@@ -17,7 +17,19 @@
 import { ACTS, sizeOf, isAct, styleOf, INSULTED } from './acts.js';
 import { hash } from './actor.js';
 import { rng } from './gfx.js';
-import { Social } from './social.js'; // the fun round: the table answers each other and him (also loads fun-acts.js)
+import { Social } from './social.js';
+import { SIGN_T } from './gesture-acts.js';
+// the answer to each sign, by temper (two each, taken in turn per person and sign, so it changes the next time).
+// The middle finger: the rude flip it right back, the rest are offended or swat it away; the throat slit: a gasp,
+// or the tough ones laugh and beckon "come at me"; OK: a nod, a thumb up, or a suspicious squint; the wag: who, ME?
+// or an eye roll
+const SIGN_ANSWERS = {
+  bird: { fuse: ['birdBack', 'offended'], ruthless: ['birdBack', 'squint'], cocky: ['birdBack', 'swat'], heavy: ['swat', 'offended'], neat: ['offended', 'squint'], twitch: ['birdBack', 'offended'], pedant: ['offended', 'squint'], loud: ['birdBack', 'offended'], deadpan: ['swat', 'birdBack'], doze: ['offended', 'swat'], metal: ['birdBack', 'comeAtMe'], drama: ['offended', 'swat'] },
+  slit: { fuse: ['comeAtMe', 'gasp'], ruthless: ['comeAtMe', 'squint'], cocky: ['comeAtMe', 'gasp'], heavy: ['gasp', 'comeAtMe'], neat: ['gasp', 'squint'], twitch: ['gasp', 'whoMe'], pedant: ['gasp', 'squint'], loud: ['comeAtMe', 'gasp'], deadpan: ['squint', 'comeAtMe'], doze: ['gasp', 'whoMe'], metal: ['comeAtMe', 'birdBack'], drama: ['gasp', 'offended'] },
+  ok: { fuse: ['squint', 'nod'], ruthless: ['squint', 'thumbsUp'], cocky: ['thumbsUp', 'nod'], heavy: ['nod', 'thumbsUp'], neat: ['squint', 'nod'], twitch: ['thumbsUp', 'nod'], pedant: ['squint', 'nod'], loud: ['thumbsUp', 'nod'], deadpan: ['squint', 'nod'], doze: ['nod', 'thumbsUp'], metal: ['thumbsUp', 'squint'], drama: ['nod', 'thumbsUp'] },
+  wag: { fuse: ['eyeRoll', 'whoMe'], ruthless: ['eyeRoll', 'squint'], cocky: ['eyeRoll', 'whoMe'], heavy: ['whoMe', 'eyeRoll'], neat: ['eyeRoll', 'whoMe'], twitch: ['whoMe', 'eyeRoll'], pedant: ['whoMe', 'eyeRoll'], loud: ['whoMe', 'eyeRoll'], deadpan: ['eyeRoll', 'whoMe'], doze: ['whoMe', 'eyeRoll'], metal: ['eyeRoll', 'whoMe'], drama: ['whoMe', 'eyeRoll'] },
+};
+export { SIGN_ANSWERS }; // the fun round: the table answers each other and him (also loads fun-acts.js)
 
 const STALL_AT = [2.2, 5.0, 8.0]; // seconds with nothing happening: look, drum, slow clap
 const HUNT_EAT = { 2: 1, 5: 2, 9: 3, 14: 4, 20: 4, 26: 4 }; // the drawer's own beats in a hunt (cards turned -> size)
@@ -32,6 +44,7 @@ export class Reactions {
     this.quiet = 0; this.stallStage = 0; this.turn = -1; // stalling
     this.showAt = 4 + (hash('show', view.n || 0) % 400) / 100; this.shows = 0; // standing shows
     this.social = new Social(this);
+    this.signN = new Map(); this.signs = []; // the hand signs: which answer comes next per person and sign; what was signed (for the checks)
     this.insultAt = new Map(); this.insultMode = new Map(); this.todo = []; // seat -> when he was last insulted and how he took it; things to do a beat later
     // a goal out on the pitch: one or two glance over at it for a second, unless a card moment is going on
     if (view.stadium && view.stadium.onMatch) { try { if (view._actsOffMatch) view._actsOffMatch(); view._actsOffMatch = view.stadium.onMatch((m) => { if (!m || m.type !== 'goal' || this.stack > 0 || this.debt) return; const idle = this.actors.filter((a) => !a.act && !a.task); const r = rng(hash('goal', m.minute || 0, m.score ? JSON.stringify(m.score) : '')); for (let i = 0; i < 2 && idle.length; i++) { const a = idle.splice(Math.floor(r() * idle.length), 1)[0]; if (i === 0 || r() < 0.5) a.look('away', -1, 0.9 + r() * 0.5, 0.9); } }); } catch (e) { /* no match hook */ } }
@@ -223,6 +236,7 @@ export class Reactions {
         break;
       }
       case 'taunt': {
+        if (ev.kind === 'gesture') { this.sign(ev); break; }
         const r = this.rnd(ev), a = this.A(ev.by), t = ev.target ?? -1, tg = this.A(t), kind = ev.kind === 'insult' ? 'insult' : ev.kind === 'clap' ? 'clap' : 'laugh'; // (a 'point' taunt no longer exists: it plays as a laugh)
         // a clap is ironic when the engine says so (he drew, bounced or was blocked just now); with no target it is the slow one
         const ironic = kind === 'clap' ? (t >= 0 ? ev.ironic !== false && (ev.ironic === true || ev.ironic === undefined) : true) : false;
@@ -265,6 +279,34 @@ export class Reactions {
       case 'newround': this.debt = null; this.hit.clear(); this.stack = 0; this.active(); for (const a of this.actors) { if (a.act) { a.act.dur = Math.min(a.act.dur, a.act.t + 0.1); } } break;
       default: break;
     }
+  }
+  // a hand sign (17 Dec): the signer's right hand makes it (his own first-person hand when it is his), the one it
+  // is aimed at answers by temper a beat later (the same answer on every screen: seeded by the event), the
+  // neighbours laugh at the middle finger, gasp at the slit
+  sign(ev) {
+    const v = this.v, r = this.rnd(ev, 7), g = SIGN_ANSWERS[ev.g] ? ev.g : 'bird', a = this.A(ev.by), t = ev.target ?? -1, tg = this.A(t), dur = ev.dur || SIGN_T[g];
+    if (ev.by === v.you && v.youHands && v.youHands.perform) v.youHands.perform('sign', { g, dur, target: t });
+    if (a) this.play(a, 'sign', { g, target: t, dur, gesture: !!a.human, seed: Math.floor(r() * 1e6) }, 3.2); // (over his own pointing, pri 3: the sign is the point)
+    this.signs.push({ T: v.T, by: ev.by, target: t, g }); if (this.signs.length > 200) this.signs.shift();
+    if (tg) {
+      const list = (SIGN_ANSWERS[g][tg.spec.temper] || ['offended', 'squint']), key = t * 8 + Object.keys(SIGN_ANSWERS).indexOf(g);
+      let k = this.signN.get(key) ?? Math.floor(r() * 2), mode = list[k % list.length]; this.signN.set(key, k + 1);
+      if (mode === 'birdBack' && tg.count > 24) mode = 'offended'; // (buried in cards: both hands are on them)
+      const at = 0.35 + r() * 0.25, seed = Math.floor(r() * 1e6);
+      this.later(at, () => {
+        if (mode === 'birdBack') this.play(tg, 'sign', { g: 'bird', target: ev.by, dur: 2.2, seed }, 3.1);
+        else if (mode === 'squint' || mode === 'whoMe' || mode === 'swat') this.play(tg, 'pointAnswer', { mode, target: ev.by, seed }, 3.1);
+        else this.play(tg, 'signAnswer', { mode, target: ev.by, seed }, 3.1);
+        this.signs.push({ T: v.T, answer: mode, seat: t, to: ev.by, g });
+      });
+      if ((g === 'bird' || g === 'slit') && r() < 0.5) this.later(at + 0.6, () => this.say(tg, 'insulted', 1, { name: this.nameOf(ev.by) }, r, 1));
+    }
+    const others = this.actors.filter((w) => w.seat !== ev.by && w.seat !== t && (!w.act || w.act.ended || (w.act.pri || 0) < 1));
+    const some = (n) => { const L = others.slice(), out = []; while (L.length && out.length < n) out.push(L.splice(Math.floor(r() * L.length), 1)[0]); return out; };
+    if (g === 'bird' && t >= 0) for (const w of some(r() < 0.5 ? 2 : 1)) this.play(w, 'watch', { size: 2, target: t, delay: 0.6 + r() * 0.5, seed: Math.floor(r() * 1e6) }, 1.2); // the neighbours laugh at whoever got it
+    else if (g === 'slit' && t >= 0) for (const w of some(1)) this.play(w, 'gasp', { delay: 0.5 + r() * 0.3, seed: Math.floor(r() * 1e6) }, 1.2);
+    else if (g === 'wag' && t >= 0) for (const w of some(1)) this.play(w, 'watch', { size: 1, target: t, delay: 0.7 + r() * 0.4, seed: Math.floor(r() * 1e6) }, 1.2);
+    if (t < 0) for (const w of this.actors) if (w.seat !== ev.by && (!w.act || w.act.ended)) w.look('seat', ev.by, 1.4, 0.6); // at the table: they all look up at him
   }
   // the 7-stack on one person: bump the act he is in, or start it
   stackOn(a, r) {

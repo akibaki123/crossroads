@@ -453,6 +453,7 @@ const HUGE = {
     add.rise += 0.55 * bang + 0.9 * roar; add.lean += 0.1 * bang - 0.12 * roar;
     const hb = Math.sin(TAU * 2.5 * t); // the bang: down hard, up slow
     add.hPitch += 0.34 * bang * boost(a, 'hPitch', 2.5, 3) * hb; add.lean += 0.09 * bang * boost(a, 'lean', 2.5, 3) * hb;
+    a.fanLower = 0.9 * bang; // (the head comes down hard: the fan goes aside, or the head bangs into it: rig-check, 17 Dec, 17.6 mm on some seeds)
     laugh(c, t, (0.9 + 0.45 * roar) * e, add);
     if (t < 2.4) c.arm(-1, 'hornsUp', 'hn');
     else if (t < 3.5) { c.arm(-1, 'cheer', 'up', { shape: 'fist', f: 12 }); c.arm(1, 'cheer', 'upL', { shape: 'hold', f: 10 }); }

@@ -15,7 +15,7 @@ import { ellDepth as ellDepthW } from './rig.js';
 
 const V = THREE.Vector3, PI = Math.PI;
 // while the free hand is at his face, chest, eyes or lips, the fan goes aside so it neither hides nor cuts the hand
-const FAN_ASIDE = new Set(['face', 'cover', 'kiss', 'wipe', 'whoMe', 'watchingYou', 'coy', 'kissFlick', 'blowSmoke', 'fingerUp', 'chest', 'dab', 'hush', 'swig']);
+const FAN_ASIDE = new Set(['face', 'cover', 'kiss', 'wipe', 'whoMe', 'watchingYou', 'coy', 'kissFlick', 'blowSmoke', 'fingerUp', 'chest', 'dab', 'hush', 'swig', 'birdUp', 'okSign', 'slitThroat', 'wagUp', 'throat']);
 // hand at the mouth or cheek: the fan goes further down, or a short person's fan hides the gesture (the looks partner, 05:05: Doris's coy needs about +1.0)
 const FAN_ASIDE_FACE = new Set(['coy', 'kissFlick', 'blowSmoke', 'kiss', 'hush', 'swig']);
 const _v = new V(), _v2 = new V(), _v3 = new V(), _vq = new V(), _m = new THREE.Matrix4(), _q = new THREE.Quaternion();
@@ -242,6 +242,7 @@ export class Actor {
     this.chooseGaze(W);
     // --- the act (reaction) writes its adds
     for (const key of POSE_KEYS) add[key] = 0;
+    this.handBig = 0; // (a hand sign makes the right hand bigger than life while it lasts: the act sets it every frame, people.js draws it)
     if (this.act) { const done = this.act.step(this, dt, W, add); if (done) this.act = null; }
     // --- body targets
     const breath = Math.sin(((T + this.breathO) / this.breathP) * 2 * PI);

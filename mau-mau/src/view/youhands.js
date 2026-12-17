@@ -229,7 +229,12 @@ export class YouHands {
   // shaking with the laugh), 'clap' (3, two quick pumps, fist and open), 'accuse' (4, a jab), 'last' (Q, the
   // finger straight up). A short flourish laid on top of the solve: it turns about the fingertip, so the
   // finger stays on the cursor (only the jab leaves it, by 3 cm for a quarter of a second)
-  perform(kind) { const dur = { insult: 1.0, laugh: 0.95, clap: 0.7, accuse: 0.45, last: 1.1 }[kind]; if (dur) this.fl = { kind, t0: this.T, dur }; }
+  // 'sign' (key 4, the gestures round): o = { g: 'bird' | 'slit' | 'ok' | 'wag', dur, target }: his hand leaves the cursor
+  // and makes the sign at whoever it is for (signPose below), then comes back
+  perform(kind, o = null) {
+    if (kind === 'sign' && o) { this.fl = { kind, g: o.g, target: o.target ?? -1, t0: this.T, dur: o.dur || 2 }; return; }
+    const dur = { insult: 1.0, laugh: 0.95, clap: 0.7, accuse: 0.45, last: 1.1 }[kind]; if (dur) this.fl = { kind, t0: this.T, dur };
+  }
   slapNow() { this.slap.v -= 3.2; }
   update(dt) {
     const v = this.v, cam = v.camera, hand = v.hand; this.T += dt; if (!(dt >= 0)) dt = 0;
@@ -249,7 +254,7 @@ export class YouHands {
     else if (hand.overDeck || hand.hover >= 0) shape = 'open';
     else if (far) shape = 'point'; // out of reach: the finger shows where the cursor is
     const fl = this.fl && !hand.drag && !hand.pressing ? this.fl : null, ft = fl ? this.T - fl.t0 : 0; if (fl && ft > fl.dur) this.fl = null;
-    if (fl && ft <= fl.dur) shape = fl.kind === 'laugh' ? 'open' : fl.kind === 'clap' ? (ft < 0.13 || (ft > 0.28 && ft < 0.41) ? 'fist' : 'open') : 'point';
+    if (fl && ft <= fl.dur) shape = fl.kind === 'sign' ? signShape(fl.g, ft) : fl.kind === 'laugh' ? 'open' : fl.kind === 'clap' ? (ft < 0.13 || (ft > 0.28 && ft < 0.41) ? 'fist' : 'open') : 'point';
     this.shape = shape; this.handR.userData.shape = shape;
     const H = this.handRL;
     H.toward(shape, dt, 22).apply();
@@ -266,7 +271,7 @@ export class YouHands {
     // a slap: the hand dips onto the table for a moment
     const dip = this.slap.x * 0.03;
     o.S.y += dip; o.E.y += dip; o.W.y += dip; o.F.y += dip;
-    if (fl && ft <= fl.dur) this.flourish(o, fl.kind, ft, fl.dur);
+    if (fl && ft <= fl.dur) { if (fl.kind === 'sign') this.signOver(o, fl, ft, cam, cf); else this.flourish(o, fl.kind, ft, fl.dur); }
     this.armR.set(o.S, o.E, o.W, o.X, o.Y); this.armR.shade(LIGHT.x, LIGHT.y, LIGHT.z);
     H.shade(LIGHT.dot(o.X), LIGHT.dot(o.Y), LIGHT.dot(o.Z));
     this.handR.matrix.makeBasis(o.X, o.Y, o.Z).setPosition(o.W); this.handR.matrixWorldNeedsUpdate = true;
@@ -299,6 +304,99 @@ export class YouHands {
     } else this.handL.visible = this.armL.mesh.visible = false;
   }
 }
+// ------------------------------------------------------------------------------------------------
+// THE HAND SIGNS, first person (17 Dec). His own hand leaves the cursor for the length of the sign and makes it at
+// whoever it is for (d: camera space, toward them), held up in front of him with the forearm standing under it:
+//   bird  the middle finger up, the back of the hand to them, two pumps then held;
+//   ok    the ring of thumb and index up at them, palm to them, two small shakes;
+//   wag   the index up, the hand and forearm tipped side to side (no no no);
+//   slit  his own neck is not on screen, so the flat hand sweeps across the bottom of the frame toward them, then
+//         the finger points at them: you're dead.
+// The wrist stays inside MAX_WRIST: where a sign wants more, the hand follows the forearm (his: "make the wrist not
+// too broken"). Pure math: test/gestures-check.mjs runs it for every sign at every target.
+export const signShape = (g, t) => (g === 'bird' ? 'bird' : g === 'ok' ? 'ok' : g === 'slit' ? (t < 0.95 ? 'flat' : 'point') : 'point');
+const _sd = new V(), _sh = new V(), _sx = new V(), _sz = new V(), _sy = new V(), _sw = new V(), _sp = new V(), _sq = new THREE.Quaternion(), _sq2 = new THREE.Quaternion(), _sm = new THREE.Matrix4();
+const pulseS = (t, t0, d) => (t <= t0 || t >= t0 + d ? 0 : Math.sin(((t - t0) / d) * PI) ** 2);
+function elbowTo(S, W, hint, E) { // two bones from S to W, the elbow toward hint (a direction); W pulled in if out of reach
+  const a = RH.upper, b = RH.fore, u = _sw.subVectors(W, S); let L = u.length(); if (L < 1e-6) { u.set(0, -1, 0); L = 1e-6; } u.divideScalar(L);
+  const Lc = clamp(L, Math.abs(a - b) + 0.05, (a + b) * 0.995); if (Lc !== L) W.copy(S).addScaledVector(u, Lc);
+  const cosA = clamp((a * a + Lc * Lc - b * b) / (2 * a * Lc), -1, 1), sinA = Math.sqrt(1 - cosA * cosA);
+  _sp.copy(hint).addScaledVector(u, -hint.dot(u)); if (_sp.lengthSq() < 1e-8) _sp.set(1, -1, 0).addScaledVector(u, -u.y); _sp.normalize();
+  return E.copy(S).addScaledVector(u, a * cosA).addScaledVector(_sp, a * sinA);
+}
+// one stage of a sign: W, the wanted finger direction Zd and back-of-hand direction Yd, the elbow's hint
+function signStage(g, t, d, up, o) {
+  _sh.copy(d).addScaledVector(up, -d.dot(up)); if (_sh.lengthSq() < 1e-6) _sh.set(0, 0, -1); _sh.normalize(); // toward them, level
+  _sx.crossVectors(up, _sh).normalize(); // level, across the line to them (his left)
+  const x0 = clamp(0.11 + 0.3 * _sh.x, -0.08, 0.22);
+  o.S.set(RH.S0[0] - 0.03, RH.S0[1] + 0.03, RH.S0[2] - 0.03); o.hint.set(0.35, -1, 0.15);
+  if (g === 'slit' && t < 0.95) { // the stroke: flat hand, palm down, fingers to the left, swept right to left low in the frame
+    const u = sm(0.15, 0.6, t);
+    o.W.set(0.24 - 0.42 * u, -0.2 + 0.02 * u, -0.3 - 0.03 * u); o.W.addScaledVector(_sh, 0.04 * u);
+    o.Zd.set(-1, 0.05, -0.4).normalize(); o.Yd.copy(up); o.hint.set(1, -0.5, 0.1);
+  } else if (g === 'slit') { // you're dead: the finger at them, two jabs
+    const j = pulseS(t, 1.05, 0.22) + pulseS(t, 1.4, 0.22);
+    o.W.set(x0 + 0.02, -0.1, -0.4).addScaledVector(d, 0.04 * j);
+    o.Zd.copy(d); o.Yd.copy(up);
+  } else {
+    o.W.set(x0, -0.07, -0.42);
+    if (g === 'bird') { const p = pulseS(t, 0.1, 0.2) + 0.85 * pulseS(t, 0.38, 0.2) + (t > 0.75 ? 0.3 * Math.max(0, Math.sin(2 * PI * 2.6 * (t - 0.75))) ** 2 : 0); o.W.addScaledVector(_sh, 0.035 * p).addScaledVector(up, 0.02 * p); }
+    if (g === 'ok') { const p = pulseS(t, 0.2, 0.22) + pulseS(t, 0.5, 0.22); o.W.addScaledVector(_sh, 0.02 * p); }
+    o.Zd.copy(up).addScaledVector(_sh, g === 'bird' ? 0.3 : 0.15);
+    if (g === 'wag') { const sw = Math.sin(2 * PI * 2.9 * t) * Math.min(1, t / 0.15); o.Zd.addScaledVector(_sx, 0.75 * sw); o.W.addScaledVector(_sx, 0.025 * sw); }
+    o.Zd.normalize();
+    if (g === 'bird') o.Yd.copy(_sh); // the back of the hand to them
+    else if (g === 'ok') o.Yd.copy(_sh).multiplyScalar(-OKTURN[0]).addScaledVector(_sx, -OKTURN[1]).normalize(); // the hand turned so the ring shows to him too (seen from behind it is hidden by the knuckles)
+    else o.Yd.copy(_sh).negate(); // the palm to them
+  }
+}
+export const OKTURN = [0.35, 1];
+const STG_A = { S: new V(), W: new V(), Zd: new V(), Yd: new V(), hint: new V() }, STG_B = { S: new V(), W: new V(), Zd: new V(), Yd: new V(), hint: new V() };
+// the sign's pose at time t (no blending with the cursor): fills out S E W F X Y Z; tip = the index tip, hand frame
+export function signPose(g, t, d, cf, tip, out) {
+  for (const k of ['S', 'E', 'W', 'F', 'X', 'Y', 'Z']) if (!out[k]) out[k] = new V();
+  const up = cf.n, A = STG_A;
+  signStage(g, t, d, up, A);
+  if (g === 'slit' && t >= 0.95 && t < 1.12) { // the stroke turns into the point
+    const w = sm(0.95, 1.12, t); signStage(g, 0.9, d, up, STG_B);
+    A.W.lerpVectors(STG_B.W, A.W, w); A.Zd.lerpVectors(STG_B.Zd, A.Zd, w).normalize(); A.Yd.lerpVectors(STG_B.Yd, A.Yd, w).normalize(); A.hint.lerpVectors(STG_B.hint, A.hint, w);
+  }
+  out.S.copy(A.S); out.W.copy(A.W);
+  elbowTo(out.S, out.W, A.hint, out.E);
+  // the hand: as close to the wanted direction as the wrist allows from the forearm
+  const f = _sz.subVectors(out.W, out.E).normalize(), lim = MAX_WRIST * 0.95, ang = Math.acos(clamp(f.dot(A.Zd), -1, 1));
+  if (ang > lim) { _sy.crossVectors(f, A.Zd); if (_sy.lengthSq() < 1e-10) _sy.set(1, 0, 0); _sy.normalize(); out.Z.copy(f).applyAxisAngle(_sy, lim); } else out.Z.copy(A.Zd);
+  out.Y.copy(A.Yd).addScaledVector(out.Z, -A.Yd.dot(out.Z)); if (out.Y.lengthSq() < 1e-8) out.Y.copy(up).addScaledVector(out.Z, -up.dot(out.Z)); out.Y.normalize();
+  out.X.crossVectors(out.Y, out.Z).normalize(); out.Y.crossVectors(out.Z, out.X).normalize();
+  out.F.copy(out.W).addScaledVector(out.X, tip.x).addScaledVector(out.Y, tip.y).addScaledVector(out.Z, tip.z);
+  return out;
+}
+// the sign laid over the cursor's solve o: in over 0.12 s, out over the last 0.22 s (snappy is fine: his words)
+export const signEnv = (t, dur) => sm(0, 0.12, t) * (1 - sm(dur - 0.22, dur, t));
+export function blendSign(o, gp, e) {
+  if (e <= 0) return o;
+  _sq.setFromRotationMatrix(_sm.makeBasis(o.X, o.Y, o.Z)); _sq2.setFromRotationMatrix(_sm.makeBasis(gp.X, gp.Y, gp.Z)); _sq.slerp(_sq2, e);
+  const tipW = _sd.copy(o.F).sub(o.W); const tx = tipW.dot(o.X), ty = tipW.dot(o.Y), tz = tipW.dot(o.Z);
+  o.S.lerp(gp.S, e); o.W.lerp(gp.W, e);
+  _sp.copy(o.E).lerp(gp.E, e).sub(o.S); const hint = _sh.copy(_sp);
+  elbowTo(o.S, o.W, hint, o.E);
+  o.X.set(1, 0, 0).applyQuaternion(_sq); o.Y.set(0, 1, 0).applyQuaternion(_sq); o.Z.set(0, 0, 1).applyQuaternion(_sq);
+  // mid-blend the hand may lead the forearm by more than the wrist allows: the whole hand is turned back toward it
+  { const f = _sz.subVectors(o.W, o.E).normalize(), ang = Math.acos(clamp(f.dot(o.Z), -1, 1)), lim = MAX_WRIST * 0.97;
+    if (ang > lim) { _sy.crossVectors(o.Z, f); if (_sy.lengthSq() > 1e-10) { _sy.normalize(); _sq2.setFromAxisAngle(_sy, ang - lim); o.X.applyQuaternion(_sq2); o.Y.applyQuaternion(_sq2); o.Z.applyQuaternion(_sq2); } } }
+  o.F.copy(o.W).addScaledVector(o.X, tx).addScaledVector(o.Y, ty).addScaledVector(o.Z, tz);
+  return o;
+}
+const _sgo = {}, _sgd = new V(), _sgi = new THREE.Matrix4();
+YouHands.prototype.signOver = function (o, fl, t, cam, cf) {
+  // toward whoever it is for (a person's head), or the pile when it is for the table
+  const a = fl.target >= 0 && fl.target !== this.v.you ? this.v.actors[fl.target] : null;
+  _sgi.copy(cam.matrixWorld).invert();
+  if (a) _sgd.copy(a.k.hc).applyMatrix4(_sgi); else _sgd.copy(cf.C);
+  _sgd.normalize();
+  signPose(fl.g, t, _sgd, cf, this.tipI, _sgo);
+  blendSign(o, _sgo, signEnv(t, fl.dur));
+};
 // the key flourishes: a turn about the fingertip (q, pivot F) and a shift (off), in camera space
 const _fq = new THREE.Quaternion(), _fq2 = new THREE.Quaternion(), _fI = new THREE.Quaternion(), _fd = new V(), _fo = new V(), _fa = new V(), _fu = new V(0, 1, -0.25).normalize();
 YouHands.prototype.flourish = function (o, kind, t, dur) {

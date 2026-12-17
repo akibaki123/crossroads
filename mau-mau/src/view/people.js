@@ -56,6 +56,7 @@ function contactBlob(im, slot, x, z, yaw, w, d, op) {
   im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true;
 }
 const _S = new THREE.Vector3(), _E = new THREE.Vector3(), _W = new THREE.Vector3(), _d = new THREE.Vector3(), _pl = new THREE.Vector3(), _hx = new THREE.Vector3(), _hy = new THREE.Vector3(), _hz = new THREE.Vector3();
+const _bs = new THREE.Vector3();
 // The hand that holds the fan grips it: the cards stand in front of the palm, their feet between the
 // thumb (in front, on the faces) and the fingers (behind, flat on the backs). The rig puts the fan above
 // the hand's line, so the drawn hand sits up into the cards and back behind them (hand lengths), and the
@@ -102,7 +103,7 @@ export class Person {
   }
 
   update(dt) {
-    const a = this.a, k = a.k, F = a.face;
+    const a = this.a, k = a.k, F = a.face; if (this.bigW == null) this.bigW = 0;
     // bones: world matrices straight from the rig (the scene root is at identity)
     const bw = [k.body, k.pelvis, k.chest, k.neck, k.head];
     for (let i = 0; i < 5; i++) { this.bones[i].matrix.copy(bw[i]); this.bones[i].matrixWorld.copy(bw[i]); this.bones[i].matrixWorldNeedsUpdate = false; }
@@ -128,7 +129,9 @@ export class Person {
         _E.copy(_S).addScaledVector(_d, la * cosA).addScaledVector(_pl, la * Math.sqrt(1 - cosA * cosA));
       }
       this.tubes[i].set(_S, _E, _W, _hx, _hy);
-      h.matrix.makeBasis(_hx, _hy, _hz).setPosition(_W); h.matrixWorldNeedsUpdate = true;
+      h.matrix.makeBasis(_hx, _hy, _hz).setPosition(_W);
+      if (i === 1) { const bw = this.bigW += ((a.handBig || 0) - this.bigW) * (1 - Math.exp(-(dt || 0) * 12)); if (bw > 0.002) h.matrix.scale(_bs.setScalar(1 + bw)); } // a hand sign: bigger than life
+      h.matrixWorldNeedsUpdate = true;
       // the contact shadows: under the palm, and along the forearm (only what is low over the cloth)
       if (this.contact) {
         const vis = h.visible && this.body.visible;

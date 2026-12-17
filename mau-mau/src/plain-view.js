@@ -158,7 +158,7 @@ export function createView(canvas, { onIntent } = {}) {
         case 'accuse': log(`${n(ev.by)} accuses ${n(ev.target)}: ${ev.right ? 'caught!' : 'wrong'}`); break;
         case 'acesteal': log(`${n(ev.by)} steals ${n(ev.from)}'s ace${ev.wins ? ' and wins' : ''}`); break;
         case 'aceback': log(`${n(ev.seat)}'s ace goes back`); break;
-        case 'taunt': log(`${n(ev.by)} ${ev.kind}s at ${n(ev.target)}`); break;
+        case 'taunt': log(`${n(ev.by)} ${ev.kind === 'gesture' ? 'signs ' + ev.g : ev.kind + 's'} at ${n(ev.target)}`); break;
         case 'win': log(`${n(ev.seat)} WINS the round`); break;
         case 'newround': log(`round ${ev.round}`); break;
         case 'join': log(`${ev.name} joins`); break;

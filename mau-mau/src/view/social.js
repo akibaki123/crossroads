@@ -101,7 +101,7 @@ export class Social {
       case 'acesteal': this.addGrudge(ev.from, ev.by, 2, 'ace'); break;
       case 'accuse': if (ev.right) this.addGrudge(ev.target, ev.by, 1, 'caught'); else R.later(0.05, () => this.thumbs(ev.by)); break;
       case 'block': this.addGrudge(ev.seat, ev.by, 0.6, 'blocked'); break;
-      case 'taunt': if (ev.target >= 0) this.addGrudge(ev.target, ev.by, ev.kind === 'insult' ? 1 : 0.5, ev.kind); break;
+      case 'taunt': if (ev.target >= 0 && !(ev.kind === 'gesture' && (ev.g === 'ok' || ev.g === 'wag'))) this.addGrudge(ev.target, ev.by, ev.kind === 'insult' || ev.kind === 'gesture' ? 1 : 0.5, ev.kind === 'gesture' ? ev.g : ev.kind); break; // (a sign: the middle finger and the slit count as an insult, OK and the wag as nothing)
       case 'reach': this.onReach(ev); this.glarePlay(ev.seat); break;
       case 'play': this.lastPlay = { seat: ev.seat, T: this.T }; delete this.reaching[ev.seat]; if (!ev.forced) this.glarePlay(ev.seat); break;
       case 'bounce': if (ev.why === 'beaten') { this.onBeaten(ev); return true; } R.later(0.05, () => this.thumbs(ev.seat)); break; // (no mocking for the beaten one: the race's own show)

@@ -41,7 +41,10 @@ export const SUITS = ['S', 'H', 'D', 'C'];
 export const RANKS = ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A'];
 const RANK_ORDER = Object.fromEntries([...RANKS, 'JK'].map((r, i) => [r, i]));
 const FAN_SUIT = { S: 0, H: 1, C: 2, D: 3, X: 4 }; // black, red, black, red, jokers
-export const TAUNTS = ['laugh', 'point', 'insult', 'clap'];
+export const TAUNTS = ['laugh', 'point', 'insult', 'clap', 'gesture'];
+// the hand signs (17 Dec, the owner: the middle finger held 3 s, the throat slit, the OK sign, the "no no no" wag)
+export const GESTURES = ['bird', 'slit', 'ok', 'wag'];
+export const GESTURE_T = { bird: 3, slit: 2.4, ok: 1.8, wag: 1.8 }; // how long each is held (s)
 export const TAUNT_TEXT_MAX = 60;
 // a typed taunt line: plain text, no control characters, trimmed, at most 60 characters
 export const cleanText = (t) => (typeof t === 'string' ? t.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, TAUNT_TEXT_MAX) : '');
@@ -447,7 +450,7 @@ function validate(g, seat, intent) {
   const S = g.seats[seat];
   switch (intent.type) {
     case 'cut': return g.phase === 'cut' && seat === g.cutter ? { ok: true } : no('turn');
-    case 'taunt': return TAUNTS.includes(intent.kind) && (intent.target === -1 || (intent.target >= 0 && intent.target < g.n && intent.target !== seat)) && g.now >= S.tauntUntil ? { ok: true } : no('taunt');
+    case 'taunt': return TAUNTS.includes(intent.kind) && (intent.kind !== 'gesture' || GESTURES.includes(intent.g)) && (intent.target === -1 || (intent.target >= 0 && intent.target < g.n && intent.target !== seat)) && g.now >= S.tauntUntil ? { ok: true } : no('taunt');
     case 'point': return intent.target === -1 || (Number.isInteger(intent.target) && intent.target >= 0 && intent.target < g.n && intent.target !== seat) ? { ok: true } : no('bad');
     case 'lastcard': return g.phase === 'play' && !g.final ? { ok: true } : no('phase');
     case 'accuse':
@@ -567,7 +570,7 @@ function apply(g, seat, intent, r) {
   const S = g.seats[seat];
   switch (intent.type) {
     case 'cut': return doCut(g, Number(intent.at));
-    case 'taunt': { S.tauntUntil = g.now + TIMES.TAUNT; const text = intent.kind === 'insult' ? cleanText(intent.text) : ''; emit(g, 'taunt', { by: seat, target: intent.target, kind: intent.kind, text: text || null, ...(intent.kind === 'clap' && intent.target >= 0 ? { ironic: clapIsIronic(g, intent.target) } : {}) }); return; }
+    case 'taunt': { S.tauntUntil = g.now + TIMES.TAUNT; const text = intent.kind === 'insult' ? cleanText(intent.text) : ''; emit(g, 'taunt', { by: seat, target: intent.target, kind: intent.kind, text: text || null, ...(intent.kind === 'clap' && intent.target >= 0 ? { ironic: clapIsIronic(g, intent.target) } : {}), ...(intent.kind === 'gesture' ? { g: intent.g, dur: GESTURE_T[intent.g] } : {}) }); return; }
     case 'point': S.pointing = intent.target; emit(g, 'point', { by: seat, target: intent.target }); return;
     case 'lastcard': S.said = true; emit(g, 'lastcard', { seat }); return;
     case 'accuse': {

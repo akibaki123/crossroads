@@ -47,6 +47,11 @@ export const POSES = {
   gun: P([[0.02, 0.04, 0.02], CURL, CURL, [1.48, 1.62, 0.62]], 0.1, [1.1, 0.05, -0.5, 0.0, 0.05]),
   horns: P([[0.02, 0.04, 0.02], CURL, CURL, [0.04, 0.06, 0.04]], 0.9, [-0.3, 1.1, -3.1, 0.3, 0.3]),
   phone: P([[0.75, 0.85, 0.4], [0.8, 0.9, 0.42], [0.85, 0.92, 0.45], [0.9, 0.95, 0.5]], 0.25, [0.35, 0.75, -1.2, 0.2, 0.3]),
+  // the gestures round (17 Dec): the middle finger alone straight up out of a fist, the thumb tucked over the curled ones
+  bird: P([CURL, [0.0, 0.02, 0.0], CURL, [1.48, 1.62, 0.62]], 0.1, [-0.3, 1.1, -3.1, 0.3, 0.3]),
+  // the OK sign: thumb and index tips meeting in a ring (fitted so the two tips are 5 mm apart: test/gestures-check.mjs
+  // measures it), the other three straight and fanned
+  ok: P([[0.824, 0.896, 0.227], [0.05, 0.12, 0.08], [0.1, 0.16, 0.1], [0.16, 0.2, 0.12]], 0.9, [0.086, 0.9, -2.7, 0.174, 0.204]),
 };
 export const poseOf = (name) => POSES[name] || POSES.open;
 

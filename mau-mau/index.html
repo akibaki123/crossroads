@@ -223,6 +223,27 @@
   /* JUDGE-2 item 4: the wheel read as a scatter of chips; a dark disc behind it and options of one width make it one menu */
   #wheel .back { position: absolute; left: 0; top: 0; transform: translate(-50%, -50%); border-radius: 50%; pointer-events: none; background: radial-gradient(ellipse at center, rgba(5, 9, 20, 0.82) 0%, rgba(5, 9, 20, 0.7) 52%, rgba(5, 9, 20, 0.35) 64%, rgba(5, 9, 20, 0) 72%); }
   #wheel .opt { min-width: 10.5em; text-align: center; }
+  /* ---- 17 Dec 12:10-12:21, the owner: "the 1 2 and 3 should be more on the side ... stacked ... at the edge of the left
+     side ... buttons should be slightly smaller"; NISI REKAO "on a similar button" as POSLEDNJA KARTA, apart from the bonus
+     keys. The bonus keys (1 UVREDA, 2 SMEH, 3 APLAUZ, 4 ZNAK, then who it goes to) are one column of equal plates at the
+     left edge, TVOJ RED above them (main.js puts it there); NISI REKAO is a second bubble just above POSLEDNJA KARTA. ---- */
+  #taunts { flex-direction: column; align-items: stretch; gap: clamp(3px, 0.6vh, 10px); left: clamp(6px, 0.7vw, 16px); bottom: clamp(8px, 2.4vh, 40px); font-size: clamp(12px, 1.75vh, 28px); }
+  #taunts .tp, #taunts .big, #taunts .small { height: clamp(24px, 3.9vh, 62px); padding: 0 0.5em 0 0.35em; gap: 0.35em; font-size: clamp(12px, 1.75vh, 28px); letter-spacing: 0.05em; }
+  #taunts .tp .lab, #taunts .tp .w { font-size: 1em; letter-spacing: 0.06em; flex: 1; }
+  #taunts .ic svg, #taunts .small .ic svg { height: 1.45em; }
+  #taunts .ms svg { height: 1.3em; }
+  #taunts kbd { width: 1.3em; height: 1.3em; font-size: 0.95em; }
+  #taunts .aim { align-self: flex-start; padding: 0.25em 0.5em; font-size: 0.95em; }
+  #nisi { position: absolute; display: flex; align-items: center; gap: 0.5em; padding: 0.5em 0.8em; box-sizing: border-box; white-space: nowrap;
+    color: #14110d; border: clamp(2px, 0.35vh, 5px) solid #14110d; border-radius: 1.1em;
+    background: #fbf6ea; background-image: radial-gradient(120% 90% at 30% 0%, #ffffff 0%, #fbf6ea 55%, #efe4cc 100%); box-shadow: inset 0 -0.3em 0 rgba(0, 0, 0, 0.07), 0 clamp(2px, 0.4vh, 6px) 0 rgba(0, 0, 0, 0.55);
+    font: 900 clamp(14px, 2.2vh, 36px)/1 var(--font); letter-spacing: 0.04em; pointer-events: auto; cursor: default; user-select: none; }
+  #nisi::after { content: ''; position: absolute; right: 1.2em; bottom: calc(-1 * clamp(10px, 1.6vh, 26px)); width: 0; height: 0;
+    border-left: clamp(6px, 0.9vh, 15px) solid transparent; border-right: clamp(6px, 0.9vh, 15px) solid transparent; border-top: clamp(10px, 1.6vh, 26px) solid #14110d; }
+  #nisi kbd { all: unset; display: inline-flex; align-items: center; justify-content: center; height: 1.35em; padding: 0 0.35em; border-radius: var(--plate-r); background: #14110d; color: #fbf6ea; font: 900 0.72em/1 var(--font); letter-spacing: 0.04em; }
+  /* the sign wheel: four plates, each with its drawn hand */
+  #wheel .opt.sg { min-width: 8.5em; display: flex; align-items: center; justify-content: center; gap: 0.4em; }
+  #wheel .opt.sg .ic svg { width: 1.5em; height: 1.5em; display: block; }
 </style>
 <script type="importmap">
 { "imports": { "three": "./vendor/three/three.module.js", "three/addons/": "./vendor/three/addons/", "peerjs": "./vendor/peerjs/peerjs.min.js" } }
@@ -243,6 +264,7 @@
   <div id="sayBox" class="off"></div>
   <div id="dalje" class="off"></div>
   <div id="last"></div>
+  <div id="nisi"></div>
   <div id="banner" class="off"></div>
   <div id="end" class="off"></div>
 </div>

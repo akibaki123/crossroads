@@ -134,7 +134,7 @@ export function createHost({ runner, hostSeat = 0, now, castName = (c) => c, onC
       const i = m.i, intent = { type: i.type };
       if (Array.isArray(i.cards)) intent.cards = i.cards.slice(0, 8).map(Number);
       if (i.drop && typeof i.drop === 'object') intent.drop = { x: Number(i.drop.x) || 0, z: Number(i.drop.z) || 0, rot: Number(i.drop.rot) || 0 };
-      for (const k of ['suit', 'kind']) if (typeof i[k] === 'string') intent[k] = i[k].slice(0, 12);
+      for (const k of ['suit', 'kind', 'g']) if (typeof i[k] === 'string') intent[k] = i[k].slice(0, 12);
       if (typeof i.text === 'string') intent.text = E.cleanText(i.text.slice(0, 400)); // plain text, capped
       for (const k of ['target', 'at']) if (Number.isFinite(i[k])) intent[k] = i[k];
       runner.push(f.seat, intent, at);

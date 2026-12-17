@@ -56,6 +56,8 @@ export const BOT_TIMES = {
   TAUNT: [2.5, 4.0],       // mocking someone who just ate cards
   POINT_FOR: 2.2,          // how long a bot keeps pointing at whoever it taunted or accused
 };
+// the rude ones: they flip the middle finger back rather than wag one
+const RUDE = new Set(['zoki', 'gaga', 'kum', 'zile', 'laki', 'mica']);
 const MIN_THINK = BOT_TIMES.MIN_THINK; // every bot forgets POSLEDNJA KARTA 1 time in 6
 
 const hash = (a, b, c = 0) => { let h = (a * 374761393 + b * 668265263 + c * 2246822519) >>> 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
@@ -78,6 +80,8 @@ export function createBots(g, { seats = [], seed = 1 } = {}) {
   api.setSeats = (list) => { api.seats = list.slice(); for (const s of [...brains.keys()]) if (!list.includes(s)) brains.delete(s); };
   api.setSeats(seats);
   const between = (B, [lo, hi]) => lo + (hi - lo) * B.rnd();
+  const debtFrom = new Map(); // seat -> who put the penalty he is paying on him
+  const sign = (gest, target) => ({ type: 'taunt', kind: 'gesture', g: gest, target });
   const turnWait = (B) => (g.turnDrawn ? between(B, B.N.afterDraw) : Math.max(MIN_THINK, between(B, B.N.think)));
 
   // ---- what the table did since last time: the taunts
@@ -85,7 +89,17 @@ export function createBots(g, { seats = [], seed = 1 } = {}) {
     for (; logAt < g.log.length; logAt++) {
       const e = g.log[logAt];
       let victim = -1, size = 0;
-      if (e.type === 'paid' && e.eaten >= 3) { victim = e.seat; size = e.eaten; }
+      if (e.type === 'debt') { for (const t of e.targets || []) debtFrom.set(t, e.from); continue; }
+      if (e.type === 'paid' && e.eaten >= 3) {
+        victim = e.seat; size = e.eaten;
+        // the one who ate it now and then throws a sign at whoever made him (the middle finger mostly, the throat
+        // slit sometimes), most of all at a person (17 Dec, the owner: "bots respond to them")
+        const doer = debtFrom.get(e.seat); debtFrom.delete(e.seat);
+        if (api.seats.includes(e.seat) && doer >= 0 && doer !== e.seat) {
+          const B = brain(e.seat), p = Math.min(0.9, (0.12 + 0.3 * B.N.taunty) * (g.seats[doer].human ? 1.6 : 0.5) * (size >= 6 ? 1.3 : 1));
+          if (B.rnd() < p && B.side.length < 2) B.side.push({ at: now + between(B, BOT_TIMES.TAUNT_BACK) * 0.6, intent: sign(B.rnd() < (RUDE.has(B.cast) ? 0.8 : 0.55) ? 'bird' : 'slit', doer) });
+        }
+      }
       else if (e.type === 'accuse') { victim = e.right ? e.target : e.by; size = e.right ? 4 : 2; }
       else if (e.type === 'bounce') { victim = e.seat; size = 1; }
       else if (e.type === 'acesteal' && e.wins) { victim = e.from; size = 12; }
@@ -94,8 +108,9 @@ export function createBots(g, { seats = [], seed = 1 } = {}) {
         continue;
       }
       else if (e.type === 'taunt' && api.seats.includes(e.target) && e.by !== e.target) {
+        if (e.kind === 'gesture') continue; // a sign at a bot is answered by the picture (its face and hands, the same on every screen)
         const B = brain(e.target);
-        if (B.rnd() < 0.6) B.side.push({ at: now + between(B, BOT_TIMES.TAUNT_BACK), intent: { type: 'taunt', kind: B.rnd() < 0.5 ? 'insult' : 'point', target: e.by } });
+        if (B.rnd() < 0.6) { const k = B.rnd(); B.side.push({ at: now + between(B, BOT_TIMES.TAUNT_BACK), intent: k < 0.4 ? { type: 'taunt', kind: 'insult', target: e.by } : k < 0.75 ? { type: 'taunt', kind: 'point', target: e.by } : sign(RUDE.has(B.cast) ? 'bird' : 'wag', e.by) }); }
         continue;
       }
       if (victim < 0) continue;
@@ -104,8 +119,9 @@ export function createBots(g, { seats = [], seed = 1 } = {}) {
         const B = brain(s);
         const p = B.N.taunty * Math.min(1, 0.15 + size / 12);
         if (B.rnd() < p && B.side.length < 2) {
-          const kinds = size >= 9 ? ['laugh', 'clap', 'clap', 'laugh'] : size >= 4 ? ['laugh', 'clap', 'insult'] : ['laugh', 'clap']; // a clap at a fresh victim is the ironic one
-          B.side.push({ at: now + between(B, BOT_TIMES.TAUNT), intent: { type: 'taunt', kind: kinds[Math.floor(B.rnd() * kinds.length)], target: victim } });
+          const kinds = size >= 9 ? ['laugh', 'clap', 'clap', 'laugh'] : size >= 4 ? ['laugh', 'clap', 'insult', 'ok'] : ['laugh', 'clap', 'wag']; // a clap at a fresh victim is the ironic one; an OK sign at one is too, a wagged finger at a wrong card
+          const kind = kinds[Math.floor(B.rnd() * kinds.length)];
+          B.side.push({ at: now + between(B, BOT_TIMES.TAUNT), intent: kind === 'ok' || kind === 'wag' ? sign(kind, victim) : { type: 'taunt', kind, target: victim } });
         }
       }
     }

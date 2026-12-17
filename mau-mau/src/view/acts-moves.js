@@ -383,6 +383,68 @@ const FUN = {
     BASE.clap(A, s, t, { f: 0.01 }, o);
     A.dv('chest', 1, 0, 0, _t1).multiplyScalar(0.035 * wave(t, 3.2)); o.grip.add(_t1); o.k = 2.6;
   },
+  // ---------------------------------------------------------------- the hand signs (17 Dec, the gestures round)
+  // The owner: "just needs to be readable for others what the fuck you just did". Each is a silhouette held out
+  // in front of him toward P.at at about his head's height (the act makes the hand bigger than life), the forearm
+  // standing up under the hand (the elbow pole down), so the wrist stays inside its limit: the hand and the
+  // forearm turn together, the wrist never folds.
+  // the middle finger: two pumps at P.at, then held with a small shake; the back of the hand to P.at
+  birdUp(A, s, t, P, o) {
+    aim(A, s, P, o, 0.52, 0.36, 0.2, [0.15, 0.6], 0.12);
+    _t1.copy(target(A, s, P, _t2)).sub(o.grip); _t1.y = 0; _t1.normalize();
+    const pump = pulse(t, 0.1, 0.2) + 0.85 * pulse(t, 0.38, 0.2) + (t > 0.75 ? 0.3 * Math.max(0, wave(t - 0.75, 2.6)) ** 2 : 0);
+    o.grip.addScaledVector(_t1, 0.06 * pump); o.grip.y += 0.035 * pump;
+    o.dir.set(0, 1, 0).addScaledVector(_t1, 0.28).normalize();
+    o.palm.copy(_t1).negate(); o.palm.addScaledVector(o.dir, -o.palm.dot(o.dir)).normalize();
+    A.dv('chest', s * 0.55, -1, -0.15, o.pole);
+    o.shape = 'bird'; o.raise = true; o.k = 3;
+  },
+  // the OK sign: the ring held up at P.at, palm toward them, two small shakes ("perfect")
+  // (the three are held up in front of him, not far out to his side: out there a neighbour's head hides them from
+  // the far seats; the head and eyes say who it is for)
+  // (the ring is turned half toward this screen's own camera as well: from the side or behind, the knuckles hide it,
+  // and every screen draws its own picture, so each one sees the ring)
+  okSign(A, s, t, P, o) {
+    aim(A, s, P, o, 0.52, 0.36, 0.2, [0.15, 0.6], 0.12);
+    _t1.copy(target(A, s, P, _t2)).sub(o.grip); _t1.y = 0; _t1.normalize();
+    const sh = pulse(t, 0.2, 0.22) + pulse(t, 0.5, 0.22);
+    o.grip.addScaledVector(_t1, 0.035 * sh); o.grip.y += 0.012 * sh;
+    o.dir.set(0, 1, 0).addScaledVector(_t1, 0.12).normalize();
+    o.palm.copy(_t1);
+    if (A.W && A.W.cam) { _az.copy(A.W.cam).sub(o.grip); _az.y = 0; if (_az.lengthSq() > 1e-6) o.palm.addScaledVector(_az.normalize(), 1.1); }
+    o.palm.addScaledVector(o.dir, -o.palm.dot(o.dir)).normalize();
+    A.dv('chest', s * 0.55, -1, -0.15, o.pole);
+    o.shape = 'ok'; o.raise = true; o.k = 3;
+  },
+  // "no no no": the index up at P.at, the hand and forearm tipped side to side like a wiper (snappy, about 3 a second)
+  wagUp(A, s, t, P, o) {
+    aim(A, s, P, o, 0.52, 0.36, 0.2, [0.15, 0.6], 0.12);
+    _t1.copy(target(A, s, P, _t2)).sub(o.grip); _t1.y = 0; _t1.normalize();
+    _ax.set(-_t1.z, 0, _t1.x); // level, across the line to P.at
+    const sw = wave(t, 2.9) * Math.min(1, t / 0.15);
+    o.grip.addScaledVector(_ax, 0.05 * sw);
+    o.dir.set(0, 1, 0).addScaledVector(_ax, 0.62 * sw).addScaledVector(_t1, 0.12).normalize();
+    o.palm.copy(_t1); o.palm.addScaledVector(o.dir, -o.palm.dot(o.dir)).normalize();
+    A.dv('chest', s * 0.55, -1, -0.15, o.pole); o.pole.addScaledVector(_ax, 0.5 * sw).normalize();
+    o.shape = 'point'; o.raise = true; o.k = 4.5;
+  },
+  // the throat slit: a flat hand drawn across his own throat, from his far side to his near side, palm down, a
+  // hand's breadth wider than the neck at both ends so the stroke reads; P.t0 = when the stroke starts (default 0.15)
+  slitThroat(A, s, t, P, o) {
+    const B = A.B, h = B.headR3, t0 = P.t0 ?? 0.15, u = ease((t - t0) / 0.42);
+    const x = -s * (h.x * 0.9 + 0.04) + s * (h.x * 1.8 + 0.12) * u; // (right hand: from his left across to his right)
+    A.at('head', x, B.headC.y - h.y * 1.12, B.headC.z + h.z * 0.7 + 0.09, o.grip); // (a hand's depth in front of the throat: closer, a short arm (Tiny) folds its elbow shut)
+    A.dv('head', -s, 0.05, 0.25, o.dir); A.dv('head', 0, -1, 0.1, o.palm); A.dv('seat', s * 0.9, -0.35, -0.1, o.pole);
+    o.shape = 'flat'; o.raise = true; o.k = t > t0 && t < t0 + 0.45 ? 5 : 2.5;
+  },
+  // thumbs up at P.at: the fist out toward them, the palm turned in so the thumb stands up, two small pumps
+  thumbsUp(A, s, t, P, o) {
+    const j = pulse(t, 0.35, 0.24) + pulse(t, 0.75, 0.24);
+    aim(A, s, P, o, 0.78, 0.2 + 0.04 * j, 0.25, [0, 0.4]);
+    A.dv('chest', -s, 0, 0.05, o.palm); o.palm.addScaledVector(o.dir, -o.palm.dot(o.dir)).normalize();
+    A.dv('chest', s * 0.8, -0.6, -0.2, o.pole);
+    o.shape = HAS.thumb ? 'thumb' : 'fist'; o.k = 2.4; o.raise = true;
+  },
 };
 Object.assign(MOVES, FUN);
 Object.assign(INFO, {
@@ -391,6 +453,7 @@ Object.assign(INFO, {
   swig: { dur: 2.2, grab: 0.5, mouth: 0.9, tip: [0.9, 1.6], down: 1.6, bottleAxis: 'hand X (the knuckle line), neck toward the thumb side' },
   seedPinch: { dur: 0.8 }, seedFlick: { dur: 0.7, release: 0.25 }, shoulderPat: { dur: 1.6 }, patAir: { dur: 1.6 },
   windup: { dur: 0.8, hit: 0.38 }, windupFist: { dur: 0.8 }, kissFlick: { dur: 1.1, release: 0.55 }, blowSmoke: { dur: 1.3 }, coy: { dur: 1.4 }, rubHands: { dur: 1.4 },
+  birdUp: { dur: 3 }, okSign: { dur: 1.8 }, wagUp: { dur: 1.8 }, slitThroat: { dur: 0.8, stroke: [0.15, 0.57] }, thumbsUp: { dur: 1.4 },
 });
 export { INFO as MOVE_INFO };
 

@@ -251,6 +251,14 @@ export function createSoundDirector({ audio, me, castOf, nSeats, cueContext, sta
               play('slow_clap', { gain: 0.9, pan: pan(by) });
               if (tg >= 0 && Math.random() < 0.75) later(1350 + rnd(0, 300), () => play(Math.random() < 0.5 ? 'tsk' : (isF(tg) ? 'sigh_f' : 'sigh_m'), { gain: 0.55, pan: pan(tg) }));
             } else play('clap_lively', { gain: 0.8, pan: pan(by) });
+          } else if (ev.kind === 'gesture') {
+            // a hand sign (17 Dec): no made-up voices, only what the recordings have. The finger: the one it is for
+            // gasps or sighs, someone snickers; the slit: a gasp; the wag: the signer's own tut. OK: nothing
+            if (ev.g === 'bird' && tg >= 0) {
+              later(450 + rnd(0, 200), () => play(Math.random() < 0.6 ? (isF(tg) ? 'gasp_f' : 'gasp_m') : (isF(tg) ? 'sigh_f' : 'sigh_m'), { gain: 0.5, pan: pan(tg) }));
+              const o = others([ev.by, tg]); if (o.length && Math.random() < 0.6) laugh(o[0], 0.45, 900 + rnd(0, 300));
+            } else if (ev.g === 'slit' && tg >= 0) later(500 + rnd(0, 150), () => play(isF(tg) ? 'gasp_f' : 'gasp_m', { gain: 0.5, pan: pan(tg) }));
+            else if (ev.g === 'wag') later(150, () => play('tsk', { gain: 0.6, pan: pan(ev.by) }));
           } else if (ev.kind === 'insult' && tg >= 0) {
             // the one insulted takes it: a hurt gasp or a sigh; sometimes someone else snickers
             later(200 + rnd(0, 200), () => play(Math.random() < 0.6 ? (isF(tg) ? 'gasp_f' : 'gasp_m') : (isF(tg) ? 'sigh_f' : 'sigh_m'), { gain: 0.5, pan: pan(tg) }));

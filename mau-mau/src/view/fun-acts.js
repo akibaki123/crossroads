@@ -16,6 +16,7 @@
 // (acts.js calls funActs() with its own base class and helpers at the end of its load, so whoever
 // imports acts.js gets these too: the rig check runs them like every other act)
 import { MOVES } from './moves.js';
+import { gestureActs } from './gesture-acts.js'; // the hand signs (17 Dec): registered with these
 
 const mv = (name, fb) => (MOVES[name] ? name : fb); // a move the looks partner has not built yet falls back
 
@@ -281,5 +282,6 @@ const PROPS = {
   seed: { sizes: [1], needs: 'seedFlick', make: (a, o) => new Seed(a, o) },
   pat: { sizes: [1], needs: 'shoulderPat', make: (a, o) => new Pat(a, o) },
 };
+Object.assign(NEW, gestureActs(K));
 return { NEW, PROPS };
 }

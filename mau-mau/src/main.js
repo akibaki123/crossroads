@@ -195,12 +195,21 @@ const ICON = {
   point: '<svg viewBox="0 0 24 24"><g transform="translate(24 0) scale(-1 1)"><path d="M2.5 10.5h10" stroke="#f2c9a0" stroke-width="3.4" stroke-linecap="round"/><rect x="9" y="8.5" width="11" height="10" rx="3.2" fill="#f2c9a0"/><path d="M11 18.5c0 2 1.5 3 3.5 3" stroke="#f2c9a0" stroke-width="2.6" fill="none" stroke-linecap="round"/></g></svg>',
   insult: '<svg viewBox="0 0 24 24"><path d="M2.5 4.5h19v12H11l-5.5 4.5v-4.5h-3z" fill="#e2483f"/><text x="12" y="13.8" font-size="8.2" font-weight="900" text-anchor="middle" fill="#fff" font-family="Arial, sans-serif">#@!</text></svg>',
   mouseRight: '<svg viewBox="0 0 24 24"><rect x="5.5" y="2.5" width="13" height="19" rx="6.5" fill="none" stroke="#f4f1ea" stroke-width="1.8"/><path d="M12 2.8v7.6h6.2V9a6.2 6.2 0 0 0-6.2-6.2z" fill="#e9a531"/><path d="M12 3v7.4M5.8 10.4h12.4" stroke="#f4f1ea" stroke-width="1.4"/></svg>',
+  // the sign plate and the sign wheel (17 Dec, the gestures round): drawn hands, the same on every machine
+  bird: '<svg viewBox="0 0 24 24"><rect x="6" y="11" width="12" height="9.5" rx="3" fill="#f2c9a0"/><rect x="10" y="1.5" width="4.2" height="12" rx="2.1" fill="#f2c9a0"/><path d="M7.3 12.6h9.6" stroke="#c98d63" stroke-width="1.1" stroke-linecap="round"/><path d="M9.6 11.2v2.6M14.6 11.2v2.6" stroke="#c98d63" stroke-width="1" stroke-linecap="round"/><rect x="8.5" y="20" width="7" height="3.5" rx="1" fill="#3d4452"/></svg>',
+  slit: '<svg viewBox="0 0 24 24"><circle cx="12" cy="7" r="5.2" fill="#f2c9a0"/><path d="M8.8 7.6h1.6M13.6 7.6h1.6" stroke="#3a1a12" stroke-width="1.4" stroke-linecap="round"/><path d="M9.5 9.2l1.4 1.2 1.1-1.1 1.1 1.1 1.4-1.2" stroke="#3a1a12" stroke-width="1" fill="none"/><rect x="9.7" y="12" width="4.6" height="4" fill="#f2c9a0"/><path d="M2 14.2h20" stroke="#e2483f" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="0.1 3.2"/><path d="M3 14.2c4 0 14 0 19 0" stroke="#e2483f" stroke-width="1.6"/><path d="M21.5 14.2l-4.5-2.2v4.4z" fill="#e2483f"/></svg>',
+  ok: '<svg viewBox="0 0 24 24"><circle cx="9" cy="14" r="4.2" fill="none" stroke="#f2c9a0" stroke-width="3"/><rect x="12" y="3" width="3.2" height="10" rx="1.6" fill="#f2c9a0" transform="rotate(8 13.6 8)"/><rect x="15.6" y="4.2" width="3" height="9.4" rx="1.5" fill="#f2c9a0" transform="rotate(18 17 9)"/><rect x="18.6" y="6.6" width="2.6" height="8" rx="1.3" fill="#f2c9a0" transform="rotate(28 20 10.6)"/><rect x="11.8" y="12" width="7.6" height="8" rx="3" fill="#f2c9a0"/></svg>',
+  wag: '<svg viewBox="0 0 24 24"><g transform="rotate(-14 12 20)"><rect x="10.3" y="2" width="3.6" height="12" rx="1.8" fill="#f2c9a0"/><rect x="7.5" y="11.5" width="9.5" height="9.5" rx="3" fill="#f2c9a0"/></g><path d="M4 6c-1.6 1.8-1.6 4.2 0 6M20 6c1.6 1.8 1.6 4.2 0 6" stroke="#e9a531" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>',
   clap: '<svg viewBox="0 0 30 24"><path d="M15 0.8l1.1 2.4 2.6-.6-1.6 2.1 2.2 1.4-2.6.3.3 2.6-2-1.7-2 1.7.3-2.6-2.6-.3 2.2-1.4-1.6-2.1 2.6.6z" fill="#e9a531"/><rect x="8.4" y="7.4" width="6.6" height="14" rx="3.2" fill="#f2c9a0" transform="rotate(-22 11.7 14.4)"/><rect x="15" y="7.4" width="6.6" height="14" rx="3.2" fill="#e3ad84" transform="rotate(22 18.3 14.4)"/><path d="M8.6 14.6l2.8 1.2M21.4 14.6l-2.8 1.2" stroke="#c98d63" stroke-width="1.3" stroke-linecap="round"/><path d="M4.4 8.6c-1.8 2.4-1.8 5.2 0 7.6M2 7.2c-2.6 3.4-2.6 7.6 0 11M25.6 8.6c1.8 2.4 1.8 5.2 0 7.6M28 7.2c2.6 3.4 2.6 7.6 0 11" stroke="#f4f1ea" stroke-width="1.4" fill="none" stroke-linecap="round"/></svg>',
 };
 // the three plates: an icon each, labels in Serbian; they never change their look in any state
 // DALJE (shown only when he may pass) and the POSLEDNJA KARTA bubble (always there, always the same)
 $('dalje').innerHTML = ICON.dalje + '<span>DALJE</span><kbd>SPACE</kbd>';
 $('last').innerHTML = '<span>POSLEDNJA KARTA!</span><kbd>Q</kbd>';
+// NISI REKAO (17 Dec 12:2x, the owner: "on a similar button if poslednja karta is on Q ... similar to the POSLEDNJA KARTA
+// word cloud"; "seperate to other 3 ... because its a gameplay part"): a second bubble just above the first, key E.
+// Always the same look, whatever is going on: it never hints when it would be right
+$('nisi').innerHTML = '<span>NISI REKAO!</span><kbd>E</kbd>';
 // where his hand's own HUD sits: the view's handBox() if it has one ({ left, right, top, bottom } in px), else
 // the hand's usual place; the bubble at its right end, level with the cards' tops; DALJE above its middle.
 // --hud-right / --hud-bottom: the corner the bubble needs, which his hand keeps clear of (CONTRACT.md)
@@ -215,6 +224,12 @@ function placeHandUi() {
   const gap = Math.round(0.012 * W + 4);
   const lx = Math.min(W - lw - gap, Math.max(hb.right + gap, W * 0.3));
   last.style.left = Math.round(lx) + 'px'; last.style.bottom = Math.round(H - hb.top + gap * 0.4) + 'px';
+  // NISI REKAO just above, its right end a little past POSLEDNJA KARTA's so its tail drops beside that bubble
+  { const n = $('nisi'), nw = n.offsetWidth || 200, tail = Math.max(10, 0.016 * H);
+    const em = parseFloat(getComputedStyle(n).fontSize) || 16, nx = Math.min(W - nw - gap * 0.5, lx + lw - nw + 1.2 * em + 1.4 * tail); // (the tail sits 1.2em in from its right end)
+    n.style.left = Math.round(nx) + 'px'; n.style.bottom = Math.round(H - hb.top + gap * 0.4 + lh + tail * 0.35) + 'px'; }
+  // TVOJ RED / VUČEŠ just above the left stack (the stack sits at the left edge, its foot near the bottom)
+  { const st = $('taunts').getBoundingClientRect(); if (st.height > 0) $('cue').style.bottom = Math.round(H - st.top + gap * 0.7) + 'px'; }
   // DALJE above the middle of his hand, over the strip's row (which sits just above the cards' tops)
   const tr = $('taunts').getBoundingClientRect(), dw = d.offsetWidth || 160, cue = $('cue').getBoundingClientRect();
   let dx = (hb.left + hb.right) / 2;
@@ -226,7 +241,7 @@ function layout() {
   const root = document.documentElement.style, last = $('last');
   const hidden = hud.classList.contains('off');
   if (hidden) { hud.style.visibility = 'hidden'; hud.classList.remove('off'); }
-  const w = last.offsetWidth, h = last.offsetHeight;
+  const nisi = $('nisi'), w = Math.max(last.offsetWidth, nisi.offsetWidth), h = last.offsetHeight + nisi.offsetHeight + Math.max(4, 0.006 * window.innerHeight);
   if (hidden) { hud.classList.add('off'); hud.style.visibility = ''; }
   const pad = Math.round(0.012 * window.innerWidth + 4);
   root.setProperty('--hud-right', Math.round(w + 2 * pad) + 'px');
@@ -249,6 +264,7 @@ function banner(text, small) { const b = $('banner'); b.innerHTML = ''; b.append
 // press, not click: a slab must answer the moment it is pressed, and look the same before and after
 const onPress = (id, fn) => $(id).addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); fn(); });
 onPress('last', () => sendIntent({ type: 'lastcard' }));
+onPress('nisi', () => accusePointed());
 onPress('dalje', () => sendIntent({ type: 'pass' }));
 const accusePointed = () => { if (ses.pointing >= 0) sendIntent({ type: 'accuse', target: ses.pointing }); }; // pointing at nobody: nothing
 // NISI REKAO accuses whoever he points at; pointing at nobody, the press does nothing (no hint, no error)
@@ -277,7 +293,8 @@ function showAim() {
 const personAt = (x, y) => { const s = view ? view.seatAt(x, y) : -1; return s >= 0 && s !== ses.me ? s : -1; };
 const hudLive = (e) => !hud.classList.contains('off') && menu.classList.contains('off') && !(e && e.target && e.target.closest && e.target.closest('#menu, #menuPanel, #sayBox, input'));
 window.addEventListener('contextmenu', (e) => { if (hudLive(e)) e.preventDefault(); });
-{ // the strip (his call of 17 Dec 03:2x: the insult first, laugh and clap second, no point button)
+{ // the left stack (his calls of 17 Dec 03:2x and 12:10: the insult first, laugh and clap, then the signs; one plate
+  // under another at the left edge, under TVOJ RED; the name he points at under them)
   const t = $('taunts');
   const ins = el('div', 'tp big ins'), ic = el('span', 'ic'); ic.innerHTML = ICON.insult;
   const ms = el('span', 'ic ms'); ms.innerHTML = ICON.mouseRight;
@@ -285,24 +302,31 @@ window.addEventListener('contextmenu', (e) => { if (hudLive(e)) e.preventDefault
   ins.addEventListener('pointerdown', (e) => { if (e.button !== 0) return; e.preventDefault(); e.stopPropagation(); pressStart('plate'); });
   const lg = el('div', 'tp small'), li = el('span', 'ic'); li.innerHTML = ICON.laugh; lg.append(el('kbd', null, '2'), li, el('span', 'w', 'SMEH'));
   const cl = el('div', 'tp small'), ci = el('span', 'ic'); ci.innerHTML = ICON.clap; cl.append(el('kbd', null, '3'), ci, el('span', 'w', 'APLAUZ'));
-  const ns = el('div', 'tp small'), ni = el('span', 'ic'); ni.innerHTML = ICON.hand; ns.id = 'nisi'; ns.append(el('kbd', null, '4'), ni, el('span', 'w', 'NISI REKAO'));
+  const zn = el('div', 'tp small zn'), zi = el('span', 'ic'); zi.innerHTML = ICON.bird; zn.append(el('kbd', null, '4'), zi, el('span', 'w', 'ZNAK'));
   for (const [node, kind] of [[lg, 'laugh'], [cl, 'clap']]) node.addEventListener('pointerdown', (e) => { if (e.button !== 0) return; e.preventDefault(); e.stopPropagation(); taunt(kind); });
-  ns.addEventListener('pointerdown', (e) => { if (e.button !== 0) return; e.preventDefault(); e.stopPropagation(); accusePointed(); });
-  t.append(ins, lg, cl, ns, el('div', 'aim'));
+  zn.addEventListener('pointerdown', (e) => { if (e.button !== 0) return; e.preventDefault(); e.stopPropagation(); pressStart('plate4'); });
+  t.append(ins, lg, cl, zn, el('div', 'aim'));
   showAim();
 }
 const taunt = (kind, text) => sendIntent({ type: 'taunt', kind, target: ses.pointing, ...(text ? { text } : {}) });
+// a hand sign at whoever he points at (the table when nobody); a tap on 4 repeats the last one (the first time, the finger)
+let lastSign = 'bird';
+const sign = (g) => { lastSign = g; sendIntent({ type: 'taunt', kind: 'gesture', g, target: ses.pointing }); };
+// the sign wheel's four (his order: the finger, the throat slit, OK, no no no), clockwise from the top
+export const SIGNS = [['bird', 'SREDNJI PRST'], ['slit', 'MRTAV SI'], ['ok', 'OK'], ['wag', 'NE NE NE']];
 
 // ---- the insult wheel: hold the RIGHT mouse button (or key 1), lean toward a line, let go; the centre
 // cancels. Laugh and clap sit as two small plates under the centre.
 export const INSULTS = ['trpaj kera', 'jebi u usta botinu', 'dobra prednja vuca', 'ajde sada vuci dok se ne raspadnes', 'vidi ga ovaj', 'odracu vas kao retarde', 'nema dalje', 'napiši svoje…'];
 const wheelEl = $('wheel');
-let wheel = null; // { x, y, mode: 'hold' | 'mouse' | 'click', pick: -1 | 0..7 | 'laugh' | 'clap' }
-function openWheel(x, y, mode) {
+let wheel = null; // { x, y, mode: 'hold' | 'mouse' | 'click', kind: 'insult' | 'sign', pick: -1 | 0..7 | 'laugh' | 'clap' }
+const wheelOpts = () => (wheel && wheel.kind === 'sign' ? SIGNS : INSULTS);
+function openWheel(x, y, mode, kind = 'insult') {
   if (wheel || !ses.snap) return;
+  if (kind === 'sign') return openSignWheel(x, y, mode);
   const H = window.innerHeight, R = Math.max(130, 0.27 * H);
   x = Math.max(R * 1.25 + 120, Math.min(window.innerWidth - R * 1.25 - 120, x)); y = Math.max(R * 0.8 + 40, Math.min(H - R * 0.8 - 40, y));
-  wheel = { x, y, mode, pick: -1, R };
+  wheel = { x, y, mode, pick: -1, R, kind };
   wheelEl.innerHTML = ''; wheelEl.style.left = x + 'px'; wheelEl.style.top = y + 'px';
   { const back = el('div', 'back'); back.style.width = Math.round(R * 2.5 + 300) + 'px'; back.style.height = Math.round(R * 1.6 + 150) + 'px'; wheelEl.appendChild(back); } // one dark disc behind the ring, so it reads as one menu, not scattered chips (JUDGE-2 item 4)
   wheelEl.appendChild(el('div', 'hub', 'pusti u sredini = ništa'));
@@ -318,6 +342,23 @@ function openWheel(x, y, mode) {
   wheelEl.classList.remove('off');
   leanWheel(mouse.x, mouse.y);
 }
+// the sign wheel: the same dark disc and plates, four options (each with its drawn hand), no small plates
+function openSignWheel(x, y, mode) {
+  const H = window.innerHeight, R = Math.max(110, 0.22 * H);
+  x = Math.max(R * 1.3 + 110, Math.min(window.innerWidth - R * 1.3 - 110, x)); y = Math.max(R + 50, Math.min(H - R - 50, y));
+  wheel = { x, y, mode, pick: -1, R, kind: 'sign' };
+  wheelEl.innerHTML = ''; wheelEl.style.left = x + 'px'; wheelEl.style.top = y + 'px';
+  { const back = el('div', 'back'); back.style.width = Math.round(R * 2.6 + 260) + 'px'; back.style.height = Math.round(R * 2.3 + 120) + 'px'; wheelEl.appendChild(back); }
+  wheelEl.appendChild(el('div', 'hub', 'pusti u sredini = ništa'));
+  SIGNS.forEach(([g, label], i) => {
+    const a = (i / SIGNS.length) * Math.PI * 2, o = el('div', 'opt sg'), ic = el('span', 'ic'); ic.innerHTML = ICON[g];
+    o.dataset.g = g; o.append(ic, el('span', null, label));
+    o.style.left = Math.sin(a) * R * 1.3 + 'px'; o.style.top = -Math.cos(a) * R * 0.95 + 'px';
+    wheelEl.appendChild(o);
+  });
+  wheelEl.classList.remove('off');
+  leanWheel(mouse.x, mouse.y);
+}
 function leanWheel(mx, my, strict = false) {
   if (!wheel) return;
   let pick = -1;
@@ -326,16 +367,18 @@ function leanWheel(mx, my, strict = false) {
   }
   for (const p of wheelEl.querySelectorAll('.mini')) { const r = p.getBoundingClientRect(); if (mx >= r.left - 4 && mx <= r.right + 4 && my >= r.top - 4 && my <= r.bottom + 4) pick = p.dataset.kind; }
   const dx = mx - wheel.x, dy = my - wheel.y, hub = Math.max(32, 0.05 * window.innerHeight);
-  if (pick === -1 && !strict && Math.hypot(dx, dy) > hub && !(dy > 0 && dy < wheel.R * 0.5 && Math.abs(dx) < wheel.R * 0.55)) { const a = Math.atan2(dx, -dy); pick = ((Math.round(a / (Math.PI * 2 / INSULTS.length)) % INSULTS.length) + INSULTS.length) % INSULTS.length; }
+  const nOpt = wheelOpts().length, minis = wheel.kind !== 'sign';
+  if (pick === -1 && !strict && Math.hypot(dx, dy) > hub && !(minis && dy > 0 && dy < wheel.R * 0.5 && Math.abs(dx) < wheel.R * 0.55)) { const a = Math.atan2(dx, -dy); pick = ((Math.round(a / (Math.PI * 2 / nOpt)) % nOpt) + nOpt) % nOpt; }
   wheel.pick = pick;
   [...wheelEl.querySelectorAll('.opt')].forEach((o, i) => o.classList.toggle('on', i === pick));
   [...wheelEl.querySelectorAll('.mini')].forEach((o) => o.classList.toggle('on', o.dataset.kind === pick));
 }
 function closeWheel(send) {
   if (!wheel) return;
-  const pick = wheel.pick; wheel = null;
+  const pick = wheel.pick, kind = wheel.kind; wheel = null;
   wheelEl.classList.add('off'); wheelEl.innerHTML = '';
   if (!send || pick === -1) return;
+  if (kind === 'sign') return sign(SIGNS[pick][0]);
   if (pick === 'laugh' || pick === 'clap') return taunt(pick);
   if (pick === INSULTS.length - 1) openSayBox(); else taunt('insult', INSULTS[pick]);
 }
@@ -347,15 +390,19 @@ function closeWheel(send) {
 const TAP = 0.25;
 let press = null;
 const freeCentre = () => [Math.round((window.innerWidth - (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--hud-right')) || 0)) / 2), Math.round(window.innerHeight * 0.45)];
+// The sign wheel works the same way on key 4 (or its plate): a tap repeats his last sign, a hold opens the wheel.
+const SIGN_PRESS = new Set(['key4', 'plate4']);
 function pressStart(how) {
   if (press || wheel || !ses.snap) return;
+  const kind = SIGN_PRESS.has(how) ? 'sign' : 'insult';
   const [cx, cy] = how === 'mouse' ? [mouse.x, mouse.y] : freeCentre();
-  press = { how, t: realNow(), timer: setTimeout(() => { if (press && press.how === how && !wheel) openWheel(cx, cy, 'hold'); }, TAP * 1000) };
+  press = { how, kind, t: realNow(), timer: setTimeout(() => { if (press && press.how === how && !wheel) openWheel(cx, cy, 'hold', kind); }, TAP * 1000) };
 }
 function pressEnd(how) {
   if (!press || press.how !== how) return;
+  const kind = press.kind;
   clearTimeout(press.timer); press = null;
-  if (!wheel) return taunt('insult', INSULTS[Math.floor(Math.random() * (INSULTS.length - 1))]); // a tap: one of his seven lines
+  if (!wheel) return kind === 'sign' ? sign(lastSign) : taunt('insult', INSULTS[Math.floor(Math.random() * (INSULTS.length - 1))]); // a tap: his last sign, or one of his seven lines
   if (wheel.mode !== 'hold') return;
   leanWheel(mouse.x, mouse.y);
   if (wheel.pick === -1) { wheel.mode = 'click'; return; } // let go in the centre: it stays open for a click
@@ -370,7 +417,7 @@ window.addEventListener('pointerdown', (e) => {
 }, true);
 window.addEventListener('pointerup', (e) => {
   if (e.button === 2) { if (press && press.how === 'mouse') { e.preventDefault(); mouse = { x: e.clientX, y: e.clientY }; pressEnd('mouse'); } }
-  else if (e.button === 0 && press && press.how === 'plate') pressEnd('plate');
+  else if (e.button === 0 && press && (press.how === 'plate' || press.how === 'plate4')) pressEnd(press.how);
 }, true);
 function openSayBox() {
   const box = $('sayBox'); box.innerHTML = '';
@@ -408,11 +455,12 @@ window.addEventListener('keydown', (e) => {
   if (e.key === '1') pressStart('key'); // the insult (tap: a random line; hold: the wheel), for the left hand
   else if (e.key === '2') taunt('laugh');
   else if (e.key === '3') taunt('clap');
-  else if (e.key === '4') accusePointed();
+  else if (e.key === '4') pressStart('key4'); // a hand sign (tap: the last one again; hold: the sign wheel)
+  else if (e.code === 'KeyE') accusePointed(); // NISI REKAO (by the key's place, so his Serbian layout does not matter)
   else if (e.key === 'q' || e.key === 'Q') sendIntent({ type: 'lastcard' });
   else if (e.key === ' ') { e.preventDefault(); if (mayPass()) sendIntent({ type: 'pass' }); }
 });
-window.addEventListener('keyup', (e) => { if (e.key === '1') pressEnd('key'); });
+window.addEventListener('keyup', (e) => { if (e.key === '1') pressEnd('key'); else if (e.key === '4') pressEnd('key4'); });
 
 // ---- MENI: sound on or off, its volume (saved), leaving the table
 function setSound({ muted, volume }) {
@@ -634,7 +682,7 @@ function setupFilm() {
 
 // ---------------------------------------------------------------------------------------------
 await loadView();
-window.__mm = { ses, E, view: () => view, snap: () => ses.snap, sendIntent, deliver, sound: () => sound, setPointing, openWheel, closeWheel, leanWheel, INSULTS };
+window.__mm = { ses, E, view: () => view, snap: () => ses.snap, sendIntent, deliver, sound: () => sound, setPointing, openWheel, closeWheel, leanWheel, INSULTS, SIGNS };
 if (FILM) setupFilm();
 else if (params.has('join')) startFriend(params.get('join'));
 else if (params.has('host') && !onlineBlockedHere()) { showMenu(); startHost(); }
