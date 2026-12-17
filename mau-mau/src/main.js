@@ -401,14 +401,17 @@ function openSignWheel(x, y, mode) {
 function leanWheel(mx, my, strict = false) {
   if (!wheel) return;
   let pick = -1;
-  if (strict) { // a click: only right on an option (or a small plate) counts; anywhere else picks nothing
-    [...wheelEl.querySelectorAll('.opt')].forEach((o, i) => { const r = o.getBoundingClientRect(); if (mx >= r.left - 6 && mx <= r.right + 6 && my >= r.top - 6 && my <= r.bottom + 6) pick = i; });
-  }
+  // the mouse right on an option picks it (a click, or the swing ending on it); otherwise the swing leans
+  [...wheelEl.querySelectorAll('.opt')].forEach((o, i) => { const r = o.getBoundingClientRect(); if (mx >= r.left - 6 && mx <= r.right + 6 && my >= r.top - 6 && my <= r.bottom + 6) pick = i; });
   for (const p of wheelEl.querySelectorAll('.mini')) { const r = p.getBoundingClientRect(); if (mx >= r.left - 4 && mx <= r.right + 4 && my >= r.top - 4 && my <= r.bottom + 4) pick = p.dataset.kind; }
   const dx = mx - wheel.x, dy = my - wheel.y, hub = Math.max(32, 0.05 * window.innerHeight);
   const nOpt = wheelOpts().length, minis = false; // (the small plates are gone, his 17:55)
-  const still = Math.hypot(mx - wheel.mx0, my - wheel.my0) <= WHEEL_STILL; // the mouse resting where it was (on whoever he points at) leans to nothing
-  if (pick === -1 && !strict && !still && Math.hypot(dx, dy) > hub && !(minis && dy > 0 && dy < wheel.R * 0.5 && Math.abs(dx) < wheel.R * 0.55)) { const a = Math.atan2(dx, -dy); pick = ((Math.round(a / (Math.PI * 2 / nOpt)) % nOpt) + nOpt) % nOpt; }
+  // his 20:10: with a wheel open his arm is locked, and a swing of the mouse (from where it was when the wheel opened) leans
+  // toward an option; a click sends what it leans to (or the option clicked on), a number sends at once
+  const sx = mx - wheel.mx0, sy = my - wheel.my0, swung = Math.hypot(sx, sy) > WHEEL_SWING;
+  if (pick === -1 && !strict && swung) { const a = Math.atan2(sx, -sy); pick = ((Math.round(a / (Math.PI * 2 / nOpt)) % nOpt) + nOpt) % nOpt; }
+  void dx; void dy; void hub;
+  if (false && !(minis && dy > 0 && dy < wheel.R * 0.5 && Math.abs(dx) < wheel.R * 0.55)) { const a = Math.atan2(dx, -dy); pick = ((Math.round(a / (Math.PI * 2 / nOpt)) % nOpt) + nOpt) % nOpt; }
   wheel.pick = pick;
   [...wheelEl.querySelectorAll('.opt')].forEach((o, i) => o.classList.toggle('on', i === pick));
   [...wheelEl.querySelectorAll('.mini')].forEach((o) => o.classList.toggle('on', o.dataset.kind === pick));
@@ -457,6 +460,7 @@ function pressEnd(how) {
   wheel.mode = 'click';
 }
 const WHEEL_STILL = 14; // px the mouse must move after a wheel opens before a lean counts
+const WHEEL_SWING = 40; // px of swing from where the mouse was when the wheel opened before it leans to an option (his 20:10)
 // the key or plate is no longer being held for a wheel (a pick, a close, Esc, the window losing focus): its release must not send a tap
 const cancelPress = () => { if (press) { clearTimeout(press.timer); press = null; } };
 // ZNAK and UVREDA (key or plate), his calls of 17:48-17:49: the key opens its wheel in the middle of the free screen, open for
@@ -515,7 +519,7 @@ function hoverCheck(force) {
 }
 // his call of 18:44: pointing lets go by itself 3 s after the mouse has left the person (so a general insult or sign is easy),
 // the 3 s standing still while a wheel is open
-let POINT_LINGER = 3; // (tests that are not about it may stretch it: window.__mm.pointLinger)
+let POINT_LINGER = 0; // his 20:10: the point goes the moment the mouse leaves the person (was 3 s, 18:44); an open wheel holds it (tests may stretch it: window.__mm.pointLinger)
 let pointOff = 0, pointOffAt = 0;
 function pointRelease() {
   const t = realNow(), dt = Math.min(0.25, Math.max(0, t - (pointOffAt || t))); pointOffAt = t;
@@ -529,7 +533,7 @@ function hoverPoint() {
   hoverCheck(false);
   if (hover.seat >= 0 && hover.seat !== ses.pointing && hover.seat !== hover.block && realNow() - hover.since >= HOVER_POINT && ses.snap) setPointing(hover.seat);
 }
-window.addEventListener('pointerdown', (e) => { if (e.button === 0 && wheel && wheel.mode === 'click' && !(e.target && e.target.closest && e.target.closest('#wheel .own'))) { e.preventDefault(); e.stopPropagation(); leanWheel(e.clientX, e.clientY, true); closeWheel(true); } }, true); // (a click in his own line's box types there)
+window.addEventListener('pointerdown', (e) => { if (e.button === 0 && wheel && wheel.mode === 'click' && !(e.target && e.target.closest && e.target.closest('#wheel .own'))) { e.preventDefault(); e.stopPropagation(); leanWheel(e.clientX, e.clientY); closeWheel(true); } }, true); // a click sends the lit option: the one under the mouse, else the one the swing leans to // (a click in his own line's box types there)
 // ---- the keys (keys.js: by e.code; the defaults are ZNAK G, UVREDA Y, SMEH H, APLAUZ U, POSLEDNJA KARTA Q, NISI REKAO E,
 // DALJE Space, PAUZA P). Esc (lowers the hand, then MENI) and the digits 1-8 (wheel picks) are fixed.
 // typing in the say box or the link box is not the game's; the volume slider is (it keeps focus after a drag)
@@ -882,6 +886,7 @@ function frame() {
   updateHud();
   // a pause (his 17:58-17:59): alone with bots everything stands still; online the people keep moving (signs, pointing) and
   // only the game's clocks stop. Either way the crowd's beds go quiet.
+  if (view) view.armLocked = !!wheel; // his 20:10: his arm is locked while a wheel is open
   const paused = !!(ses.snap && ses.snap.pause), freeze = paused && ses.snap.pauseLimit == null;
   if (view && ses.mode !== 'film') view.frame(freeze ? 0 : dt);
   if (view && view.audio && view.audio.setPaused && ses.mode !== 'film') view.audio.setPaused(paused);

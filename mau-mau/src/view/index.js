@@ -140,6 +140,7 @@ export function createView(canvas, opts = {}) {
       camera.position.x += Math.cos(a) * Math.sin(breathe.t * 0.7) * 0.002;
       camera.lookAt(view.look.x, view.look.y + shake.x * 0.012, view.look.z);
       camera.rotateZ(shake.x * 0.006);
+      tipsy.cam(camera); // (a drunk head sways; a high one breathes: his 20:16)
       camera.updateMatrixWorld(true);
     }
     W.T = view.T; W.cam.copy(camera.position); W.actors = view.actors; W.you = view.you; W.turn = view.snap ? view.snap.turn : -1;
@@ -197,7 +198,9 @@ export function createView(canvas, opts = {}) {
     onIntent({ type: 'hold', cards: d.ids.slice(), ago: +(view.T - d.t0).toFixed(2) });
   }
   function onMove(e) {
-    toNdc(e); hand.mouse.copy(ndc); hand.mouseIn = true;
+    toNdc(e);
+    if (view.armLocked) return; // a wheel is open: his arm stays where it was (pointing), the mouse only swings the wheel (his 20:10)
+    hand.mouse.copy(ndc); hand.mouseIn = true;
     if (down && !hand.drag && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 7 && down.id >= 0) {
       const ids = hand.picked.includes(down.id) ? hand.picked.slice() : [down.id];
       hand.drag = { ids, px: 0, pz: 0, vx: { x: 0, v: 0 }, t0: view.T };
@@ -208,13 +211,14 @@ export function createView(canvas, opts = {}) {
     hand.overSeat = hand.hover < 0 && !hand.drag ? view.seatAt(e.clientX, e.clientY) : -1;
     gimmicks.hoverAt(hand.hover < 0 && !hand.overDeck ? ndc : { x: 9, y: 9 }); // a prop under the mouse lifts a hair (never over a card or the deck)
     hand.overPerson = hand.overSeat >= 0;
+    if (gimmicks.pend) gimmicks.aim(hand.overSeat); // (a seed held in his hand: the person under the mouse is the one it is aimed at)
   }
   function onDown(e) {
     if (e.button !== 0) return;
     toNdc(e);
     const id = hand.pick(ndc);
     if (gimmicks.cur && (id >= 0 || (flow && flow.deckHit(ndc)))) gimmicks.cancel(); // a card or the deck: the hand is the game's again
-    else if (id < 0 && !(flow && flow.deckHit(ndc)) && gimmicks.click(ndc)) return; // a prop on the table: a gimmick (never over a card or the deck; a prop is nearer than the person behind it)
+    else if (id < 0 && !(flow && flow.deckHit(ndc)) && gimmicks.click(ndc)) { try { canvas.setPointerCapture && e.pointerId != null && canvas.setPointerCapture(e.pointerId); } catch (err) { /* a pretend mouse */ } return; } // a prop on the table: a gimmick (never over a card or the deck; a prop is nearer than the person behind it)
     down = { x: e.clientX, y: e.clientY, id }; hand.pressing = id >= 0;
     if (id < 0 && flow && flow.deckHit(ndc)) { const at = flow.cutAt(ndc); if (at !== null) onIntent({ type: 'cut', at }); else onIntent({ type: 'draw' }); down = null; }
     else if (id < 0 && flow && flow.fx && !hand.drag && hand.picked.length === 0 && flow.fx.pileHit(ndc)) { down.peek = flow.fx.mineDown(); } // the pile, with nothing of his picked: a peek while held (the pile round)
@@ -222,6 +226,7 @@ export function createView(canvas, opts = {}) {
   }
   function onUp(e) {
     hand.pressing = false;
+    if (gimmicks.pend) { toNdc(e); gimmicks.release(); return; } // (the bowl: a quick click or a held seed let go)
     if (!down) return;
     if (down.peek !== undefined) { if (down.peek && flow && flow.fx) flow.fx.mineUp(); down = null; return; } // (the peek ends the moment he lets go)
     toNdc(e);

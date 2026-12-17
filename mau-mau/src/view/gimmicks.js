@@ -125,7 +125,7 @@ export class Gimmicks {
     this.bowl = SPOTS.seedBowl ? { name: 'bowl', home: { x: SPOTS.seedBowl[0], y: TABLE_Y, z: SPOTS.seedBowl[1] }, hit: { r: 0.105, h: 0.08 }, k: 0 } : null;
     for (const k in this.gim) this.gim[k].k = 0;
   }
-  dispose(keep) { this.timers = []; if (this._chips) { for (const o of this._chips) { this.scene.remove(o.mesh); o.mesh.geometry.dispose(); o.mesh.material.dispose(); } this._chips = []; } if (this._heaps) { for (const m of this._heaps.values()) { this.scene.remove(m); m.geometry.dispose(); m.material.dispose(); } this._heaps = null; } if (this._hb) { this.scene.remove(this._hb); this._hb = null; } if (this._hp) { this.scene.remove(this._hp); this._hp = null; } if (this._flash) { this.scene.remove(this._flash); this._flash = null; } if (this.smoke) { this.smoke.dispose(); this.smoke = null; } for (const s of this.seeds) { this.scene.remove(s.mesh); s.mesh.material.dispose(); } this.seeds = []; for (const s of this.spins) if (s.own) { this.scene.remove(s.obj); } this.spins = []; for (const f of this.flames) f.removeFromParent(); this.flames = []; if (!keep) this.gim = null; }
+  dispose(keep) { this.pend = null; this.aimed = -1; if (this._aimSp) { this._aimSp.removeFromParent(); this._aimSp.material.dispose(); this._aimSp = null; } this.timers = []; if (this._chips) { for (const o of this._chips) { this.scene.remove(o.mesh); o.mesh.geometry.dispose(); o.mesh.material.dispose(); } this._chips = []; } if (this._heaps) { for (const m of this._heaps.values()) { this.scene.remove(m); m.geometry.dispose(); m.material.dispose(); } this._heaps = null; } if (this._hb) { this.scene.remove(this._hb); this._hb = null; } if (this._hp) { this.scene.remove(this._hp); this._hp = null; } if (this._flash) { this.scene.remove(this._flash); this._flash = null; } if (this.smoke) { this.smoke.dispose(); this.smoke = null; } for (const s of this.seeds) { this.scene.remove(s.mesh); s.mesh.material.dispose(); } this.seeds = []; for (const s of this.spins) if (s.own) { this.scene.remove(s.obj); } this.spins = []; for (const f of this.flames) f.removeFromParent(); this.flames = []; if (!keep) this.gim = null; }
   props() { const o = []; for (const k in this.gim) o.push(this.gim[k]); if (this.bowl) o.push(this.bowl); return o; }
 
   // ---------------------------------------------------------------- may a click be a gimmick right now?
@@ -156,9 +156,30 @@ export class Gimmicks {
     if (!this.canClick()) return false;
     const e = this.pick(ndc); if (!e) return false;
     const g = PROP_OF[e.name]; if (!g) return false;
+    if (g === 'seed') { this.pend = { t0: this.v.T, e }; return true; } // (the bowl: a quick click flicks, held it takes a seed to throw at whoever he swings to)
     return this.start(g, e);
   }
-  cancel() { if (this.cur) this.finish(true); }
+  cancel() { this.pend = null; if (this.cur && this.cur.g === 'seedhold') { this.cur.dropped = true; } if (this.cur) this.finish(true); }
+  // ---- the seed held in his hand (the swing round, 17 Dec: "if you hold left mouse button and while holding swing towards a certain player that player should get hit")
+  // pointer-down on the bowl waits 0.22 s: let go before that and it is the quick flick (as ever); still down after it, his hand takes a seed and
+  // follows the mouse; the person under the mouse is the one aimed at (a soft glow on him), nobody under it means the table; let go and it flies.
+  aim(seat) { this.aimed = seat >= 0 && this.v.actors[seat] ? seat : -1; }
+  holdBegin() {
+    const e = this.pend && this.pend.e; if (!e || this.cur) return;
+    const P = this.cur = { g: 'seedhold', e, t: 0, dur: 1e9, target: -1, v: 0, fired: {}, nudge: new V() };
+    this.live = true; this.hoverName = null; this.setup(P); this.aimed = this.v.hand && this.v.hand.overSeat >= 0 ? this.v.hand.overSeat : -1;
+    this.sfx('gl_tick', { gain: 0.6, pitch: 1.2 }); this.log.push({ T: this.v.T, g: 'seedhold', prop: e.name });
+  }
+  release() {
+    const pend = this.pend; this.pend = null; if (!pend) return false;
+    const cur = this.cur;
+    if (cur && cur.g === 'seedhold') { // let go: it flies at the one aimed at (or the table)
+      const target = this.aimed >= 0 && this.v.actors[this.aimed] ? this.aimed : -1; this.aimed = -1; this.finish(true); this.cool = 0;
+      return this.start('seed', pend.e, { target, table: target < 0, fast: true });
+    }
+    if (cur) return false;
+    return this.start('seed', pend.e); // a quick click: today's flick at whoever he points at
+  }
 
   // ---------------------------------------------------------------- his own gimmick: start it, send it
   start(g, e = null, o = {}) {
@@ -169,10 +190,11 @@ export class Gimmicks {
     if (g === 'seed') {
       const s = v.snap && v.snap.seats && v.snap.seats[me], pts = s && s.pointing >= 0 ? s.pointing : (v.youHands && v.youHands.target >= 0 ? v.youHands.target : -1);
       target = o.target ?? (pts >= 0 && v.actors[pts] ? pts : this.randomOther(o.seed));
+      if (o.table) vv = 1; // (a swing at nobody: the seed lands on the table, on every screen)
     }
     if (g === 'phone') vv = o.v ?? Math.floor(Math.random() * MESSAGES.length);
     if (g === 'spin') vv = e.name === 'chipBlue' ? 0 : e.name === 'chipRed' ? 1 : 2;
-    const P = this.cur = { g, e, t: 0, dur: DUR[g], target, v: vv, fired: {}, nudge: new V() };
+    const P = this.cur = { g, e, t: o.fast ? 0.46 : 0, dur: DUR[g], target, v: vv, fired: o.fast ? { pick: 1 } : {}, nudge: new V() };
     this.live = true; this.hoverName = null; if (e.k !== undefined) e.k = 0;
     this.setup(P);
     this.log.push({ T: v.T, g, prop: e.name, target });
@@ -198,11 +220,25 @@ export class Gimmicks {
       if (!(this.cur && this.cur.e === e) && !e.spinning) { e.group.position.y = e.home.y + 0.0035 * e.k; e.group.scale.setScalar(1 + 0.03 * e.k); }
       const w = 0.2 * e.k; for (const m of e.mats || []) m.emissive.setRGB(w * 1.0, w * 0.62, w * 0.2);
     }
+    if (this.pend && !this.cur && this.v.T - this.pend.t0 > 0.22) this.holdBegin();
+    if (this.pend && this.cur && this.cur.g === 'seedhold' && this.v.T - this.pend.t0 > 8) this.release(); // (a mouse let go outside the page: throw it anyway)
+    this.stepAim(dt);
     this.stepSpins(dt); this.stepSeeds(dt); this.stepRemote(dt);
     if (this._flash && this._flash.visible) { const f = this._flash; f.t += dt; const u = f.t / 0.18; f.scale.setScalar(0.05 + 0.1 * u); f.material.opacity = Math.max(0, 1 - u); if (u >= 1) f.visible = false; }
     for (const f of this.flames) f.tick(this.T, f.want ?? 0);
     if (this.cur && this.v.youHands && this.v.youHands.fl) this.cancel(); // a sign or a laugh key of his wins the hand
     if (this.cur) { this.cur.t += dt; this.stepCur(dt); if (this.cur && this.cur.t >= this.cur.dur) this.finish(false); }
+  }
+
+  // a soft warm glow behind the head of the one a held seed is aimed at
+  stepAim(dt) {
+    const on = this.cur && this.cur.g === 'seedhold' && this.aimed >= 0, a = on ? this.v.actors[this.aimed] : null;
+    let sp = this._aimSp;
+    if (!sp && on) { sp = this._aimSp = new THREE.Sprite(new THREE.SpriteMaterial({ map: softTex(), color: 0xffc860, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, opacity: 0 })); sp.renderOrder = 6; this.v.scene.add(sp); }
+    if (!sp) return;
+    const k = sp.material.opacity, want = a ? 0.32 : 0; sp.material.opacity = k + (want - k) * Math.min(1, dt * 12);
+    if (a) { sp.position.copy(a.k.hc); sp.position.y += 0.04; sp.scale.setScalar(0.62); }
+    sp.visible = sp.material.opacity > 0.01;
   }
 
   // ---------------------------------------------------------------- the hand (youhands.js calls handOver on every frame while live)
@@ -439,6 +475,15 @@ const SETUPS = {
       if (snap > 0) { const f = _a.copy(o.F).sub(o.W).normalize(); o.W.addScaledVector(f, 0.015 * snap); o.F.addScaledVector(f, 0.02 * snap); }
     };
   },
+  // ------------------------------------------------------------------ a seed held between his fingers, the hand leaning toward whoever it is aimed at
+  seedhold(gm, P, e) {
+    P.shape = 'pinch'; P.dirM = new V(); P.lean = 0; P.nudgeOnly = (g, o, P2, ax) => {
+      const t = P2.t, up = ease(0.05, 0.3, t), n = ax.up, a = g.aimed >= 0 ? g.v.actors[g.aimed] : null;
+      P2.lean += ((a ? 1 : 0) - P2.lean) * 0.2;
+      const k = 0.03 * up; o.W.addScaledVector(n, k); o.E.addScaledVector(n, k); o.F.addScaledVector(n, k); o.S.addScaledVector(n, k * 0.3);
+      if (a) { g.toMini(a.k.hc, P2.dirM); P2.dirM.sub(o.W).y *= 0.3; const L = P2.dirM.length(); if (L > 1e-5) { P2.dirM.divideScalar(L); o.F.addScaledVector(P2.dirM, 0.05 * P2.lean); o.W.addScaledVector(P2.dirM, 0.014 * P2.lean); } }
+    };
+  },
   // ------------------------------------------------------------------ spin
   spin(gm, P, e) {
     P.shape = 'pinch'; P.nudgeOnly = (g, o, P2, ax) => {
@@ -577,7 +622,7 @@ Gimmicks.prototype.remote = function (ev) {
     if (!MOVES.seedFlick || !MOVES.seedPinch) return;
     const B = SPOTS.seedBowl, bowl = new V(B ? B[0] : 0, TABLE_Y + 0.04, B ? B[1] : 0);
     if (!B || a.k.sh[1].distanceTo(bowl) > a.B.reach * 0.92 + a.B.grip) { a.at('seat', -0.2, TABLE_Y + 0.03, a.edge + 0.27, bowl); this.heapAt(a, bowl); }
-    let to = ev.target ?? -1; if (!(to === v.you || (to >= 0 && v.actors[to] && to !== ev.by))) to = this.randomOther(seed % 997);
+    let to = ev.target ?? -1; if (ev.v !== 1 && !(to === v.you || (to >= 0 && v.actors[to] && to !== ev.by))) to = this.randomOther(seed % 997);
     if (!put(PROP_ACTS.seed.make(a, { target: to, bowl, gesture: human, seed }), 2.5)) return;
     this.later(0.65, () => this.sfx('gl_tick', { gain: 0.5, pitch: 1.2, pan }));
     this.later(1.05, () => this.sfx('gl_flick', { gain: 0.7, pan }));
