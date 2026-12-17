@@ -25,7 +25,7 @@ const BANNERS = [
   { t: 'BEZ KARA NEMA HLEBA', bg: '#f0c020', fg: '#1a1a1a' },
   { t: 'PROFA BROJI SVE', bg: '#ffffff', fg: '#c02020' },
   { t: 'VUCI! VUCI! VUCI!', bg: '#c02020', fg: '#ffffff' },
-  { t: 'NARANDŽASTI DO GROBA', bg: '#f07a1a', fg: '#1b1b1f' },
+  { t: 'DERBI JADNIKA', bg: '#d02030', fg: '#ffffff' },
 ];
 
 function fitText(x, txt, cx, cy, size, maxW, color, weight = 900) {

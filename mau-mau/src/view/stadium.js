@@ -83,7 +83,7 @@ export function buildStadium(scene) {
   }
 
   // ---------------------------------------------------------------- the football
-  const TEAMS = ['PLAVI', 'NARANDŽASTI'], TCOL = ['#6aa0ff', '#ffa050'];
+  const TEAMS = ['CRVENA ZVEZDA', 'PARTIZAN'], TCOL = ['#ff6a6a', '#e8e8ee'];
   let lastView = null;
   match.onMatch((ev) => {
     const view = lastView;
@@ -91,7 +91,7 @@ export function buildStadium(scene) {
     const busy = !!S.celeb || S.spikeHold > 0 || S.ex > 0.7;
     if (ev.type === 'goal') {
       screen.setMatch(ev.score, ev.minute, true);
-      screen.show(view, 'GOOOL!', { color: TCOL[ev.team], hold: 4.2, prio: 8, sub: `PLAVI ${ev.score[0]}:${ev.score[1]} NARANDŽ.` });
+      screen.show(view, 'GOOOL!', { color: TCOL[ev.team], hold: 4.2, prio: 8, sub: `ZVEZDA ${ev.score[0]}:${ev.score[1]} PARTIZAN` });
       if (!busy) {
         S.gside = { team: ev.team, t: 0, dur: 6.5 };
         fx.lightFlare(); fx.lightFlare(); fx.flashes(1.2); fx.confetti(2.4); fx.volley(2, 0.8);

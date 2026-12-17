@@ -246,7 +246,7 @@ export function buildCrowd(root, fog) {
             const [x, y, z] = st.toLocal(a + (R() - 0.5) * 0.18, b + 0.12 + (R() - 0.5) * 0.08, h);
             // everyone faces the middle (the table), not just square to the stand
             const yaw = Math.atan2(-x, -z) + (R() - 0.5) * 0.25;
-            // which club: the home end blue and white, the away end orange and black, the sides mixed
+            // which club: the home end red and white, the away end black and white, the sides mixed
             let shirt, scarf, temper = 0.8 + R() * 0.4;
             const u = mixU(x, y, z);
             if (st.id === 'far') { shirt = u < 0.58 ? CLUBS.home.a : u < 0.8 ? CLUBS.home.b : u < 0.88 ? CLUBS.home.c : pick(NEUTRAL); scarf = R() < 0.6 ? CLUBS.home.b : CLUBS.home.a; temper += 0.12; }

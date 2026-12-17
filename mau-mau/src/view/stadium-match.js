@@ -148,8 +148,8 @@ const FRAG = /* glsl */`
   }`;
 
 const KITS = {
-  home: { shirt: 0x2f74d6, shorts: 0xf2f4f8, socks: 0x2f74d6, trim: 0xffffff },
-  away: { shirt: 0xf07a1a, shorts: 0x1b1b1f, socks: 0xf07a1a, trim: 0x1b1b1f },
+  home: { shirt: 0xd0202c, shorts: 0xf2f4f8, socks: 0xd0202c, trim: 0xffffff },
+  away: { shirt: 0xf2f4f8, shorts: 0x1d1d22, socks: 0xf2f4f8, trim: 0x1d1d22 }, // Partizan, black and white: white shirts with black trim and shorts, so the referee's all-black reads apart
   gkHome: { shirt: 0x9be22a, shorts: 0x1b1b1f, socks: 0x9be22a, trim: 0x1b1b1f },
   gkAway: { shirt: 0xe23a9a, shorts: 0x30264a, socks: 0xe23a9a, trim: 0xffffff },
   ref: { shirt: 0x18181c, shorts: 0x18181c, socks: 0x18181c, trim: 0xe8e040 },

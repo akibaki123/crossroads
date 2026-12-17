@@ -28,8 +28,8 @@ P.towers = [[-55, -70], [55, -70], [-55, 70], [55, 70]].map(([x, z]) => ({ x, z,
 
 // the two clubs: the home end (far, what he sees) and the away end (behind him)
 export const CLUBS = {
-  home: { name: 'PLAVI', a: 0x2f74d6, b: 0xf4f6fa, c: 0x173d80 },
-  away: { name: 'NARANDŽASTI', a: 0xf07a1a, b: 0x1b1b1f, c: 0xffc040 },
+  home: { name: 'CRVENA ZVEZDA', a: 0xd0202c, b: 0xf4f6fa, c: 0x8a1420 },
+  away: { name: 'PARTIZAN', a: 0x1d1d22, b: 0xf4f6fa, c: 0x7c7c84 },
 };
 
 // each stand: the line it faces, which way is "back" (away from the pitch), and its length axis

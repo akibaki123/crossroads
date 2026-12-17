@@ -347,7 +347,7 @@ export const SIGNS = [['bird', 'SREDNJI PRST'], ['slit', 'MRTAV SI'], ['ok', 'OK
 // Eight lines, each with its number (1-8 pick at once; a click on a line sends it); the eighth is his "kako bih vam pišo u
 // usta". His own line is written in the middle: the box is there as soon as the wheel opens, Enter starts the typing,
 // Enter again sends it. (Laugh and clap are only on their keys, H and U: his 17:55.)
-export const INSULTS = ['trpaj kera', 'jebi u usta botinu', 'dobra prednja vuca', 'ajde sada vuci dok se ne raspadnes', 'vidi ga ovaj', 'odracu vas kao retarde', 'nema dalje', 'kako bih vam pišo u usta'];
+export const INSULTS = ['trpaj kera', 'jebi u usta botinu', 'derbi jadnika', 'ajde sada vuci dok se ne raspadnes', 'vidi ga ovaj', 'odracu vas kao retarde', 'nema dalje', 'kako bih vam pišo u usta'];
 const wheelEl = $('wheel');
 let wheel = null; // { x, y, mode: 'hold' | 'mouse' | 'click', kind: 'insult' | 'sign', pick: -1 | 0..7 | 'laugh' | 'clap' }
 const wheelOpts = () => (wheel && wheel.kind === 'sign' ? SIGNS : INSULTS);
@@ -509,7 +509,19 @@ function hoverCheck(force) {
   const s = personAt(mouse.x, mouse.y);
   if (s !== hover.seat) { hover.seat = s; hover.since = t; if (s !== hover.block) hover.block = -1; }
 }
+// his call of 18:44: pointing lets go by itself 3 s after the mouse has left the person (so a general insult or sign is easy),
+// the 3 s standing still while a wheel is open
+let POINT_LINGER = 3; // (tests that are not about it may stretch it: window.__mm.pointLinger)
+let pointOff = 0, pointOffAt = 0;
+function pointRelease() {
+  const t = realNow(), dt = Math.min(0.25, Math.max(0, t - (pointOffAt || t))); pointOffAt = t;
+  if (ses.pointing < 0 || !view || !ses.snap) { pointOff = 0; return; }
+  if (hover.seat === ses.pointing || wheel || press) { if (hover.seat === ses.pointing) pointOff = 0; return; }
+  pointOff += dt;
+  if (pointOff >= POINT_LINGER) { pointOff = 0; setPointing(-1); }
+}
 function hoverPoint() {
+  pointRelease();
   hoverCheck(false);
   if (hover.seat >= 0 && hover.seat !== ses.pointing && hover.seat !== hover.block && realNow() - hover.since >= HOVER_POINT && ses.snap) setPointing(hover.seat);
 }
@@ -918,7 +930,7 @@ function setupFilm() {
 
 // ---------------------------------------------------------------------------------------------
 await loadView();
-window.__mm = { ses, E, view: () => view, snap: () => ses.snap, sendIntent, deliver, sound: () => sound, setPointing, openWheel, closeWheel, leanWheel, INSULTS, SIGNS, pauseToggle, pauseInfo, pauseMenu };
+window.__mm = { pointLinger: (sec) => { POINT_LINGER = sec; }, ses, E, view: () => view, snap: () => ses.snap, sendIntent, deliver, sound: () => sound, setPointing, openWheel, closeWheel, leanWheel, INSULTS, SIGNS, pauseToggle, pauseInfo, pauseMenu };
 if (FILM) setupFilm();
 else if (params.has('join')) startFriend(params.get('join'));
 else if (params.has('host') && !onlineBlockedHere()) { showMenu(); startHost(); }

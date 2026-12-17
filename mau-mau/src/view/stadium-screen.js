@@ -84,19 +84,20 @@ export function buildScreen(root) {
   const halo = new THREE.Mesh(new THREE.PlaneGeometry(w * 1.6, h * 3.2), haloMat); halo.position.set(0, y0 + h / 2, z + 0.15); halo.renderOrder = 2; root.add(halo);
   const haloCol = new THREE.Color(0x6a8cff), haloTo = new THREE.Color(0x6a8cff);
   // the match score: a separate strip under the panel (the card game's scores above it stay as they are)
-  const SW = 1024, SH = 80, sCanvas = document.createElement('canvas'); sCanvas.width = SW; sCanvas.height = SH;
+  const SW = 1024, SH = 124, sCanvas = document.createElement('canvas'); sCanvas.width = SW; sCanvas.height = SH;
   const sctx = sCanvas.getContext('2d'), sTex = new THREE.CanvasTexture(sCanvas); sTex.colorSpace = THREE.SRGBColorSpace; sTex.anisotropy = 8;
   const strip = new THREE.Mesh(new THREE.PlaneGeometry(w * 0.55, w * 0.55 * SH / SW), new THREE.MeshBasicMaterial({ map: sTex, fog: false, toneMapped: false }));
-  strip.position.set(0, y0 + h + 1.15, z + 0.08); root.add(strip);
+  strip.position.set(0, y0 + h + 1.15 + w * 0.55 * 44 / SW / 2, z + 0.08); root.add(strip);
   const M = { score: [0, 0], minute: 1, flash: 0, key: '' };
   function drawStrip() {
     const x = sctx; x.fillStyle = '#05070f'; x.fillRect(0, 0, SW, SH);
-    x.fillStyle = '#2f74d6'; x.fillRect(0, 0, 18, SH); x.fillStyle = '#f07a1a'; x.fillRect(SW - 18, 0, 18, SH);
+    x.fillStyle = '#10131f'; x.fillRect(0, 0, SW, 44); drawLine(x, 'DERBI JADNIKA', SW / 2, 24, 34, '#ffd23a', 600);
+    x.fillStyle = '#d0202c'; x.fillRect(0, 44, 18, SH - 44); x.fillStyle = '#f4f6fa'; x.fillRect(SW - 18, 44, 18, SH - 44);
     const hot = M.flash > 0 && Math.floor(M.flash * 6) % 2 === 0;
-    drawLine(x, 'PLAVI', 160, 42, 40, '#8fb8ff', 250);
-    drawLine(x, 'NARANDŽASTI', SW - 190, 42, 40, '#ffb070', 330);
-    drawLine(x, `${M.score[0]} : ${M.score[1]}`, SW / 2 - 40, 42, 58, hot ? '#ffd23a' : '#ffffff', 200);
-    drawLine(x, `${M.minute}'`, SW / 2 + 120, 44, 30, '#9fb6ff', 90);
+    drawLine(x, 'CRVENA ZVEZDA', 170, 86, 38, '#ff8a8a', 300);
+    drawLine(x, 'PARTIZAN', SW - 170, 86, 40, '#f0f0f4', 300);
+    drawLine(x, `${M.score[0]} : ${M.score[1]}`, SW / 2 - 40, 86, 58, hot ? '#ffd23a' : '#ffffff', 200);
+    drawLine(x, `${M.minute}'`, SW / 2 + 120, 88, 30, '#9fb6ff', 90);
     x.fillStyle = 'rgba(0,0,0,0.2)'; for (let yy = 0; yy < SH; yy += 4) x.fillRect(0, yy, SW, 1);
     x.strokeStyle = 'rgba(120,170,255,0.35)'; x.lineWidth = 4; x.strokeRect(2, 2, SW - 4, SH - 4);
     sTex.needsUpdate = true;
