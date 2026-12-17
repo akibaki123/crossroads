@@ -53,14 +53,14 @@ export function gimmickActs(K) {
 
   // a chip flicked on the table: eyes on it, the head dipped, the hand's flick, then a grin as it rattles
   class GSpin extends Act {
-    constructor(a, o) { super(a, o, o.dur || 2.2); this.tag = 'gspin'; this.peak = null; this.chip = o.chip || null; this.obj = o.obj || null; this.gm = o.gm || null; this.kind = o.kind ?? 0; }
+    constructor(a, o) { super(a, o, o.dur || 2.2); this.tag = 'gspin'; this.peak = null; this.chip = o.chip || null; this.obj = o.obj || null; this.gm = o.gm || null; this.kind = o.kind ?? 0; this.onFlick = o.onFlick || null; }
     run(t, add) {
       const a = this.a, e = env(t, 0.2, this.main, 0.4), rattle = clamp((t - 0.55) / 1.6, 0, 1) * (1 - clamp((t - 2.1) / 0.3, 0, 1));
       if (this.chip) a.look('point', -1, 0.3, 0.2, this.chip);
       this.aim(add, -1, { k: 0.55 * e, kb: 0, open: 0.4, pitch: 0.22 * e });
       add.lean += 0.05 * e + 0.02 * rattle;
       if (t < 1.4) this.arm(-1, 'chipFlick', 'cf', { at: this.chip });
-      if (this.chip && this.gm && t >= 0.5 && this.once('go')) this.gm.startRemoteSpin(this, this.chip, this.kind);
+      if (this.chip && this.gm && t >= 0.5 && this.once('go')) { if (this.onFlick) this.onFlick(this); else this.gm.startRemoteSpin(this, this.chip, this.kind); }
       this.face(t < 0.5 ? 'smirk' : 'grin', { lift: 0.4, lid: 0.2, open: 0.3 });
     }
   }

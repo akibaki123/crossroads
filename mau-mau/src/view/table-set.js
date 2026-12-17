@@ -12,7 +12,8 @@
 
 import * as THREE from 'three';
 import { Mesher, lambert, canvasTex, rng } from './gfx.js';
-import { TABLE_Y, TABLE_R, CLOTH_DROP, seatAngle, DECK } from './rig.js';
+import { TABLE_Y, TABLE_R, CLOTH_DROP, seatAngle, viewAngle, DECK } from './rig.js';
+import { layoutFor, placeItem } from './shared-layout.js';
 import { paintPhone } from './phone-screen.js';
 
 const PI = Math.PI, TAU = PI * 2;
@@ -125,12 +126,17 @@ const remapUV = (geo, tile) => { const uv = geo.attributes.uv; for (let i = 0; i
 
 // ------------------------------------------------------------------------------------------------
 // where things stand, for the people who use them (social.js: a seed from the bowl), set by buildTableSet
-export const SPOTS = { seedBowl: null, ember: null, gim: null };
+export const SPOTS = { seedBowl: null, ember: null, gim: null, shots: {}, items: {} };
 export function buildTableSet(root, n, you) {
   const own = []; // geometries and materials to free
   const keep = (o) => { own.push(o); return o; };
-  const ya = seatAngle(you, n), tx = Math.sin(ya), tz = Math.cos(ya), rx = Math.cos(ya), rz = -Math.sin(ya);
-  const at = (u, v) => [rx * u + tx * v, rz * u + tz * v];             // (right, toward you) -> world x, z
+  // (the shared round, 17 Dec) the frame the props are built in is the ANCHOR's: ya/tx/tz/rx/rz are set to the angle of the place a prop stands at
+  // (setAnchor), so a builder written for "right, toward you" builds at any angle round the table. The viewer's own frame stays in VYA/VTX/VTZ
+  // (the labels turn to him, the key light is his).
+  const VYA = seatAngle(you, n), VTX = Math.sin(VYA), VTZ = Math.cos(VYA);
+  let ya = VYA, tx = VTX, tz = VTZ, rx = Math.cos(VYA), rz = -Math.sin(VYA);
+  const setAnchor = (a) => { ya = a; tx = Math.sin(a); tz = Math.cos(a); rx = Math.cos(a); rz = -Math.sin(a); };
+  const at = (u, v) => [rx * u + tx * v, rz * u + tz * v];             // (right, toward the anchor) -> world x, z
   const R0 = TABLE_R, Y0 = TABLE_Y + 0.002;                             // the cloth's top surface
 
   // ---------------------------------------------------------------- the cloth: top with a rolled rim, then the skirt
@@ -220,7 +226,7 @@ export function buildTableSet(root, n, you) {
   // ---------------------------------------------------------------- the props
   let M = new Mesher(), G = new Mesher(), F = new Mesher();         // matte, glossy, flat with a texture
   const decals = [];                                                  // [x, z, w, d, opacity, yaw] on the cloth
-  const rnd = rng(n * 31 + you + 7);
+  const rnd = rng(n * 31 + 7);   // (the same dice on every screen: the shells and the seeds lie alike)
   // the key light comes from behind and to the right of you, so shadows fall forward and to the left
   const kx = -(tx * 0.89 + rx * 0.45), kz = -(tz * 0.89 + rz * 0.45);
   const shadow = (x, z, w, d, op, h = 0.02, yaw = 0) => decals.push([x + kx * h * 0.7, z + kz * h * 0.7, w, d, op, yaw]);
@@ -259,7 +265,7 @@ export function buildTableSet(root, n, you) {
   const nugget = (f, Mz, x, y, z, r, col, o = {}) => f.add(Mz, new THREE.IcosahedronGeometry(r, 0), { x, y, z, sx: o.sx ?? 1 + rnd() * 0.35, sy: o.sy ?? 0.72 + rnd() * 0.3, sz: o.sz ?? 1 + rnd() * 0.35, rx: rnd() * 3, ry: rnd() * 6.3, rz: rnd() * 3, color: col, grad: 0.12 });
   // a flat picture from the atlas lying on a surface (tile, size, and any Mesher options: x, z, y, ry, color tint)
   const decal = (f, tile, w, d, o) => { const g = new THREE.PlaneGeometry(w, d); g.rotateX(-PI / 2); remapUV(g, tile); return f.add(F, g, { color: 0xffffff, grad: 0, ...o }); };
-  const faceCam = (x, z) => Math.atan2(tx * 1.25 - x, tz * 1.25 - z);       // the direction from a point to your eye, as the angle round y
+  const faceCam = (x, z) => Math.atan2(VTX * 1.25 - x, VTZ * 1.25 - z);       // the direction from a point to your eye, as the angle round y
 
   // ---- a beer bottle: a lathe body, a printed label that faces you, a neck label, a gold foil neck, a crown cap, glints; on a beer mat
   function bottle(u, v, kind) {
@@ -326,7 +332,7 @@ export function buildTableSet(root, n, you) {
 
   // ---- a bowl of sunflower seeds: a deep ceramic bowl heaped with seeds, shells all round it, a saucer of shells
   function seedBowl(u, v) {
-    const [x, z] = at(u, v), f = frame(x, z, ya + 0.4);
+    const SZ = 0.17, [x, z] = at(u, v), f = frame(x, z, ya + 0.4 + PI / 2);   // (the saucer lies along the rim, not out over it: the shared round)
     const prof = [[0, 0.0], [0.045, 0.0], [0.058, 0.012], [0.09, 0.056], [0.1, 0.075], [0.095, 0.079], [0.086, 0.065], [0.058, 0.026], [0, 0.02]];
     f.lathe(G, prof, { color: 0xf4f2ea, color2: 0xffffff, grad: 0.25 }, 22);
     f.torus(G, 0.098, 0.005, { y: 0.074, rx: PI / 2, color: 0x2a5ab8, grad: 0 }, 5, 22);
@@ -341,11 +347,11 @@ export function buildTableSet(root, n, you) {
     for (let k = 0; k < 34; k++) { const a = rnd() * TAU, r = 0.112 + Math.pow(rnd(), 0.8) * 0.17; if (!onCloth(Math.cos(a) * r, Math.sin(a) * r)) continue; f.sphere(M, 0.0085, { x: Math.cos(a) * r, y: 0.0024, z: Math.sin(a) * r, sx: 0.55, sy: 0.22, sz: 1.35, ry: rnd() * PI, color: rnd() < 0.5 ? 0xd8d0be : rnd() < 0.5 ? 0x4a443c : 0x9a9080, grad: 0 }, 4, 2); }
     for (let k = 0; k < 6; k++) { const a = rnd() * TAU, r = 0.11 + rnd() * 0.08; if (!onCloth(Math.cos(a) * r, Math.sin(a) * r)) continue; f.sphere(M, 0.0078, { x: Math.cos(a) * r, y: 0.0034, z: Math.sin(a) * r, sx: 0.55, sy: 0.6, sz: 1.35, ry: rnd() * PI, color: 0x34342f, grad: 0 }, 5, 2); }
     // a saucer for the shells, heaped
-    f.cyl(G, 0.054, 0.04, 0.013, 16, { x: 0.0, z: 0.2, y: 0.0065, color: 0xd8d4c8, color2: 0xf0ece0, grad: 0.2 });
-    f.torus(G, 0.053, 0.003, { x: 0, z: 0.2, y: 0.0125, rx: PI / 2, color: 0x2a5ab8, grad: 0 }, 4, 16);
-    for (let k = 0; k < 18; k++) { const a = rnd() * TAU, r = Math.sqrt(rnd()) * 0.041; f.sphere(M, 0.0082, { x: Math.cos(a) * r, y: 0.0155 + rnd() * 0.008, z: 0.2 + Math.sin(a) * r, sx: 0.6, sy: 0.3, sz: 1.35, ry: rnd() * PI, rx: (rnd() - 0.5) * 0.5, color: rnd() < 0.5 ? 0xd8d0be : 0x4a443c, grad: 0 }, 4, 2); }
+    f.cyl(G, 0.054, 0.04, 0.013, 16, { x: 0.0, z: SZ, y: 0.0065, color: 0xd8d4c8, color2: 0xf0ece0, grad: 0.2 });
+    f.torus(G, 0.053, 0.003, { x: 0, z: SZ, y: 0.0125, rx: PI / 2, color: 0x2a5ab8, grad: 0 }, 4, 16);
+    for (let k = 0; k < 18; k++) { const a = rnd() * TAU, r = Math.sqrt(rnd()) * 0.041; f.sphere(M, 0.0082, { x: Math.cos(a) * r, y: 0.0155 + rnd() * 0.008, z: SZ + Math.sin(a) * r, sx: 0.6, sy: 0.3, sz: 1.35, ry: rnd() * PI, rx: (rnd() - 0.5) * 0.5, color: rnd() < 0.5 ? 0xd8d0be : 0x4a443c, grad: 0 }, 4, 2); }
     shadow(x, z, 0.32, 0.32, 0.55, 0.06);
-    const sp = f.P(0, 0.2); shadow(sp[0], sp[1], 0.14, 0.14, 0.4, 0.01);
+    const sp = f.P(0, SZ); shadow(sp[0], sp[1], 0.14, 0.14, 0.4, 0.01);
   }
 
   // ---- an ashtray with butts, and a lit BLUNT resting on its rim (the smoke starts at the lit end), a pack of cigarettes beside it
@@ -388,7 +394,7 @@ export function buildTableSet(root, n, you) {
     EMBER = f.pt(b1[0] + bd[0] * 0.012, b1[1] + 0.012, b1[2] + bd[1] * 0.012); // where the smoke starts
     shadow(x, z, 0.19, 0.19, 0.5, 0.025);
     // the pack of cigarettes, flat on the cloth
-    const pk = at(u + sd * 0.02, v - 0.16), pf = frame(pk[0], pk[1], ya - 0.5);
+    const pk = at(u + sd * 0.14, v - 0.02), pf = frame(pk[0], pk[1], ya - 0.5);   // (beside it along the rim, the shared round: nothing goes in toward the pile)
     pf.box(M, 0.058, 0.0145, 0.092, { y: 0.00725, color: 0xd8d4c8, grad: 0.1 });
     decal(pf, 3, 0.056, 0.09, { y: 0.0148 });
     shadow(pk[0], pk[1], 0.1, 0.13, 0.4, 0.014);
@@ -454,7 +460,7 @@ export function buildTableSet(root, n, you) {
         const q = frame(jp[0], jp[1], jy, Y0 + B);
         for (let i = 0; i < 11; i++) { const x0 = -0.04 + i * 0.01, x1 = x0 + 0.01, r0 = rAt(x0), r1 = rAt(x1), xm = (x0 + x1) / 2 + SH, rm = (r0 + r1) / 2;
           q.add(M, new THREE.CylinderGeometry(r0, r1, 0.0105, 10), { x: xm, y: rm + 0.0004, rz: -PI / 2, color: i % 2 ? 0xe6e0d0 : 0xf8f4ea, grad: 0.1 }); }           // rz -PI/2: the top (first) radius is at -x
-        for (const x of [-0.025, -0.008, 0.009, 0.026, 0.043, 0.06]) q.torus(M, rAt(x) + 0.0003, 0.0005, { x: x + SH, y: rAt(x) + 0.0004, ry: PI / 2, color: 0xcfc8b2, grad: 0 }, 3, 10);           // the lines of the paper
+        for (const x of [-0.025, -0.008, 0.009, 0.026, 0.043, 0.06]) q.torus(M, rAt(x) + 0.0002, 0.0003, { x: x + SH, y: rAt(x) + 0.0004, ry: PI / 2, color: 0xe0dac6, grad: 0 }, 3, 10);           // the lines of the paper
         q.add(M, new THREE.CylinderGeometry(0.0049, 0.0049, 0.03, 8), { x: -0.056 + SH, y: 0.0052, rz: PI / 2, color: 0xb98a48, color2: 0xd4a862, grad: 0.1 });                // the filter (tan, darker than the paper so it reads)
         q.torus(M, 0.005, 0.0006, { x: -0.07 + SH, y: 0.0046, ry: PI / 2, color: 0x8a6428, grad: 0 }, 3, 8);
         q.add(M, new THREE.ConeGeometry(0.0112, 0.034, 10), { x: 0.087 + SH, y: rAt(0.07) + 0.0004, rz: -PI / 2, color: 0xf2eddc, grad: 0.1 });                                  // the twist (a big pinched cone)
@@ -486,18 +492,46 @@ export function buildTableSet(root, n, you) {
     const [x, z] = at(u, v), f = frame(x, z, ya + 0.3), cols = [0xc92b2b, 0xf2efe6, 0x2a5ab8, 0xc92b2b, 0x2e9a50, 0xf2efe6];
     for (let k = 0; k < 6; k++) f.cyl(G, 0.03, 0.03, 0.0075, 10, { x: (rnd() - 0.5) * 0.004, z: (rnd() - 0.5) * 0.004, y: 0.00375 + k * 0.0078, color: cols[k], color2: cols[k], grad: 0.1 });
     f.cyl(G, 0.0305, 0.0305, 0.0016, 10, { y: 0.0066 + 5 * 0.0078 + 0.0014, color: 0xf6f0e0, grad: 0 });
-    // (gimmicks round) the loose blue chip, the red one with its white cap and a gold coin lie out on the open cloth beside the deck
-    // (where a spin can be seen): their own meshes, a click flicks them into a spin. Spots are tried in turn; one the deck is on is skipped
-    { const spots = [[0.43, 0.37], [0.5, 0.31], [0.47, 0.45], [0.36, 0.42]].map(([u2, v2]) => at(sB * u2 * S, v2 * S)).filter((q) => !deckHit(q[0], q[1], 0.07));
-      const sp = (i, dx = 0, dz = 0) => { const q = spots[i % Math.max(1, spots.length)] || at(sB * 0.5 * S, 0.61 * S); return [q[0] + dx, q[1] + dz]; };
-      const pb = sp(0), pr = sp(1), pc = sp(2);
-      const fb = frame(pb[0], pb[1], 0), fr = frame(pr[0], pr[1], 0), fc = frame(pc[0], pc[1], 0);
-      solo('chipBlue', pb[0], Y0, pb[1], 0, () => fb.cyl(G, 0.03, 0.03, 0.0075, 10, { y: 0.00375, color: 0x2a5ab8, grad: 0.1 }), { r: 0.036, h: 0.012 });
-      solo('chipRed', pr[0], Y0, pr[1], 0, () => { fr.cyl(G, 0.03, 0.03, 0.0075, 10, { y: 0.00375, color: 0xc92b2b, grad: 0.1 }); fr.cyl(G, 0.0305, 0.0305, 0.0016, 10, { y: 0.0083, color: 0xf6f0e0, grad: 0 }); }, { r: 0.036, h: 0.012 });
-      solo('coin', pc[0], Y0, pc[1], 0, () => fc.cyl(G, 0.0125, 0.0125, 0.0026, 12, { y: 0.0013, color: 0xe0b84a, color2: 0xe0b84a, grad: 0 }), { r: 0.024, h: 0.006 });
-      shadow(pb[0], pb[1], 0.1, 0.1, 0.35, 0.006); shadow(pr[0], pr[1], 0.1, 0.1, 0.35, 0.006); shadow(pc[0], pc[1], 0.05, 0.05, 0.3, 0.003); }
+    // (the shared round) the loose blue chip, the red one and the gold coin are items of their own (looseChip), each with a place in the layout
     for (const [cx, cz, cc] of [[-0.036, 0.075, 0xd0d4d8], [-0.078, 0.07, 0xe0b84a]]) f.cyl(G, 0.0125, 0.0125, 0.0026, 8, { x: cx, z: cz, y: 0.0013, color: cc, color2: cc, grad: 0 });
     shadow(x, z, 0.2, 0.2, 0.4, 0.02);
+  }
+  // ---- the loose chips and the gold coin: their own small meshes (a click flicks them into a spin), each at its own place in the shared layout
+  const DISC = { chipBlue: { a: 0.03, h: 0.0075, col: 0x4a8cff }, chipRed: { a: 0.03, h: 0.0091, col: 0xff5a4a }, coin: { a: 0.0125, h: 0.0026, col: 0xffd24a }, cc: { a: 0.0125, h: 0.0026, col: 0xffd24a } };
+  function looseChip(name, u, v) {
+    const [x, z] = at(u, v), f = frame(x, z, 0);
+    if (name === 'chipBlue') solo(name, x, Y0, z, 0, () => f.cyl(G, 0.03, 0.03, 0.0075, 10, { y: 0.00375, color: 0x2a5ab8, grad: 0.1 }), { r: 0.036, h: 0.012 });
+    else if (name === 'chipRed') solo(name, x, Y0, z, 0, () => { f.cyl(G, 0.03, 0.03, 0.0075, 10, { y: 0.00375, color: 0xc92b2b, grad: 0.1 }); f.cyl(G, 0.0305, 0.0305, 0.0016, 10, { y: 0.0083, color: 0xf6f0e0, grad: 0 }); }, { r: 0.036, h: 0.012 });
+    else solo(name, x, Y0, z, 0, () => f.cyl(G, 0.0125, 0.0125, 0.0026, 12, { y: 0.0013, color: 0xe0b84a, color2: 0xe0b84a, grad: 0 }), { r: 0.026, h: 0.006 });
+    GIM[name].disc = DISC[name]; shadow(x, z, name === 'coin' ? 0.05 : 0.1, name === 'coin' ? 0.05 : 0.1, 0.33, 0.005);
+  }
+  // ---- what stands by every seat (the shared round: it was one unclickable merged mesh): a coin that spins, a lighter that lights (both clicks),
+  // and one bit of scenery (a crown cap, a pack of cigarettes, a plate of peanuts, a folded napkin)
+  function seatCoin(name, u, v) {
+    const [x, z] = at(u, v), f = frame(x, z, 0);
+    solo(name, x, Y0, z, 0, () => f.cyl(G, 0.0165, 0.0165, 0.0032, 14, { y: 0.0016, color: 0xe0b84a, color2: 0xf2d064, grad: 0 }), { r: 0.03, h: 0.008 });
+    GIM[name].disc = { a: 0.0165, h: 0.0032, col: 0xffd24a };
+    f.cyl(G, 0.0148, 0.0148, 0.0028, 12, { x: 0.036, z: 0.01, y: 0.0014, color: 0xc9ccd0, grad: 0 });   // a silver one beside it (scenery)
+    shadow(x, z, 0.06, 0.06, 0.3, 0.004);
+  }
+  function seatLighter(name, u, v, yawV, col) {
+    const [x, z] = at(u, v), ly = ya + yawV, lf = frame(x, z, ly);
+    solo(name, x, Y0, z, ly, () => {
+      lf.box(G, 0.024, 0.014, 0.066, { y: 0.007, color: col, color2: col, grad: 0.3 });
+      lf.box(G, 0.024, 0.015, 0.02, { y: 0.0075, z: 0.04, color: 0xc0c4c8, grad: 0.1 });
+      lf.cyl(G, 0.007, 0.007, 0.008, 8, { y: 0.0165, z: 0.04, color: 0x98a0a8, grad: 0 });
+      lf.cyl(G, 0.0028, 0.0028, 0.004, 6, { y: 0.0205, z: 0.04, color: 0xe03030, grad: 0 });
+    }, { r: 0.04, h: 0.022 });
+    GIM[name].flame = [0, 0.024, 0.04 * 1]; // (local, rotated with the prop's group): where a flame stands when it lights
+    shadow(x, z, 0.05, 0.1, 0.34, 0.008, ly);
+  }
+  function scenery(kind, u, v, yawV) {
+    const [x, z] = at(u, v), f = frame(x, z, ya + yawV);
+    if (kind === 'cap') { f.cyl(G, 0.016, 0.0175, 0.0055, 12, { y: 0.00275, color: 0xe6bd28, grad: 0 }); f.cyl(G, 0.0125, 0.0125, 0.002, 12, { y: 0.0062, color: 0xb8261c, grad: 0 }); }
+    else if (kind === 'pack') { f.box(M, 0.045, 0.0145, 0.072, { y: 0.00725, color: 0xd8d4c8, grad: 0.1 }); decal(f, 3, 0.044, 0.07, { y: 0.0148 }); }
+    else if (kind === 'plate') { f.cyl(G, 0.058, 0.044, 0.008, 16, { y: 0.004, color: 0xd8d4c8, color2: 0xf0ece0, grad: 0.2 }); for (let k = 0; k < 14; k++) { const a = rnd() * TAU, r = Math.sqrt(rnd()) * 0.04; f.sphere(M, 0.008, { x: Math.cos(a) * r, y: 0.011 + rnd() * 0.006, z: Math.sin(a) * r, sx: 0.8, sy: 0.7, sz: 1.2, ry: rnd() * PI, color: rnd() < 0.5 ? 0xd9a860 : 0xc48a3c, grad: 0 }, 5, 3); } }
+    else { f.box(M, 0.075, 0.003, 0.075, { y: 0.0015, color: 0xf6f2e6, grad: 0 }); f.box(M, 0.075, 0.0016, 0.038, { y: 0.0038, ry: 0.5, color: 0xe9e4d4, grad: 0 }); }
+    shadow(x, z, kind === 'plate' ? 0.14 : 0.1, kind === 'plate' ? 0.14 : 0.1, 0.3, 0.006);
   }
   // ---- crumbs: little chunks lying about (chips, bread), scattered near a spot, never nearer the middle than the ring
   function crumbs(u, v, rad, count) {
@@ -511,33 +545,48 @@ export function buildTableSet(root, n, you) {
   // ---- the phone, face up in a yellow case, its screen lit (the screen is its own small glowing mesh)
   let EMBER = null;
   const screens = new Mesher();
-  function phone(u, v, yawV = 0.35) {
-    const [x, z] = at(u, v), yaw = ya + yawV, f = frame(x, z, yaw);
-    solo('phone', x, Y0, z, yaw, () => {
-      f.box(G, 0.078, 0.0105, 0.154, { y: 0.00525, color: 0xf2c030, color2: 0xfbe070, grad: 0.1 });                 // the case
-      for (const sx of [-1, 1]) for (const sz of [-1, 1]) f.cyl(G, 0.0058, 0.0058, 0.0105, 8, { x: sx * 0.0362, z: sz * 0.0742, y: 0.00525, color: 0xf2c030, color2: 0xfbe070, grad: 0.1 });
+  function phone(u, v, yawV = 0.35, name = 'phone', kind = null) {
+    const [x, z] = at(u, v), yaw = ya + yawV, f = frame(x, z, yaw), col = kind === 'off' ? 0x4a4f5c : kind === 'alert' ? 0xe6e9f0 : 0xf2c030, col2 = kind === 'off' ? 0x6a707e : kind === 'alert' ? 0xffffff : 0xfbe070;
+    solo(name, x, Y0, z, yaw, () => {
+      f.box(G, 0.078, 0.0105, 0.154, { y: 0.00525, color: col, color2: col2, grad: 0.1 });                 // the case
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) f.cyl(G, 0.0058, 0.0058, 0.0105, 8, { x: sx * 0.0362, z: sz * 0.0742, y: 0.00525, color: col, color2: col2, grad: 0.1 });
       f.box(G, 0.0705, 0.0102, 0.1445, { y: 0.0051, color: 0x16171e, grad: 0 });                                    // the black glass round the screen
     }, { r: 0.075, h: 0.012 });
-    GIM.phone.screen = { w: 0.066, d: 0.138, y: 0.0106 };                                                           // its screen is its own lit plane (a canvas, drawn by gimmicks.js)
+    GIM[name].screen = { w: 0.066, d: 0.138, y: 0.0106, kind };                                                           // its screen is its own lit plane (a canvas, drawn by gimmicks.js)
     shadow(x, z, 0.13, 0.21, 0.44, 0.01, yaw);
   }
 
-  // ---- the layout: two clusters at your two sides, tall things at the outer edge. If the deck is at a cluster
-  // (a seat that is not seat 0 sees the deck at another side), the clusters swap sides.
-  const blockedA = deckHit(...at(-0.5, 0.2), 0.12) || deckHit(...at(-0.62, -0.04), 0.05) || deckHit(...at(-0.5, 0.4), 0.06) || deckHit(...at(-0.43, 0.43), 0.05);
-  const blockedB = deckHit(...at(0.5, 0.22), 0.07) || deckHit(...at(0.62, -0.16), 0.05) || deckHit(...at(0.4, 0.4), 0.06) || deckHit(...at(0.36, 0.5), 0.1) || deckHit(...at(0.58, 0.16), 0.0);
-  const sA = blockedA || blockedB ? 1 : -1, sB = -sA;
-  // (positions moved out to the rim by the view coder, 17 Dec: a clear ring round the pile and the deck, nothing nearer the middle than 0.53)
-  // (props round, 17 Dec: the weed tray and the ashtray with the blunt are on your LEFT, near you: on the real page the right near side is under the
-  // NISI REKAO / POSLEDNJA KARTA bubbles, so the snacks (seeds, chips, keys) went there, the seed bowl up above the bubbles, the small things below them)
-  const S = Math.min(1, (R0 - 0.02) / 0.72);                         // a smaller table (two players) draws the layout closer in, so nothing hangs over the edge
-  fidget(sB * 0.3 * S, 0.43 * S);
-  shot(sA * 0.2 * S, 0.5 * S, 'shotA'); shot(sA * 0.6 * S, -0.04 * S, 'shotB');
-  seedBowl(sB * 0.56 * S, 0.14 * S); SPOTS.seedBowl = at(sB * 0.56 * S, 0.14 * S);
-  bottle(sA * 0.62 * S, -0.22 * S, 0); bottle(sB * 0.66 * S, -0.2 * S, 1);
-  const SW = S < 1 ? S * 0.94 : 1; weed(sA * 0.43 * SW, 0.43 * SW, sA * 0.7); ashtray(sA * 0.64 * S, 0.16 * S, -sA);
-  chips(sB * 0.44 * S, 0.52 * S); keys(sB * 0.3 * S, 0.57 * S); phone(sB * 0.16 * S, 0.57 * S, sB * -0.45);   // (the phone and keys in the strip under the bubbles, right of his fan)
-  crumbs(sB * 0.56 * S, 0.14 * S, 0.3, 14); crumbs(sA * 0.64 * S, 0.16 * S, 0.2, 6);
+  // ---- the layout: SHARED (shared-layout.js). Every prop has one place tied to the people (beside a seat, or in the gap between two seats), so every
+  // screen draws the same things in the same places round the table, each screen turned to its own viewer (the other seats stand on the screen's
+  // own arc: thetaOf). Each builder is run in its place's own frame (setAnchor), so it is written once, "right, toward the anchor".
+  const LAY = layoutFor(n), thetaOf = (s) => (s === you ? VYA : viewAngle(s, n, you));
+  const PLACED = {}; SPOTS.shots = {}; SPOTS.items = PLACED;
+  const LCOL = [0x2f6fd0, 0xd33a2c, 0x2aa04a, 0xf0b020, 0x8a4ad0, 0x20b8c0];
+  for (const it of LAY.items) {
+    const p = placeItem(it, n, thetaOf), rho = p.rho; setAnchor(p.ang);
+    const [wx, wz] = at(0, rho), yw = (it.row === undefined ? 0 : 0.25 * (((it.id.length * 7 + n) % 5) - 2));
+    PLACED[it.id] = { x: wx, z: wz, ang: p.ang, rho, seat: it.s, kind: it.kind, mode: it.mode };
+    switch (it.kind) {
+      case 'shot': SPOTS.shots[it.s] = [wx, wz]; if (it.s === you) shot(0, rho, 'shot' + it.s); break;      // (the others' glasses are Social's, drawn at these places)
+      case 'cc': seatCoin('cc' + it.s, 0, rho); break;
+      case 'cl': seatLighter('cl' + it.s, 0, rho, p.yaw, LCOL[it.s % LCOL.length]); break;
+      case 'scen': scenery(it.pick, 0, rho, 0.35 * (it.s + 1)); break;
+      case 'weed': weed(0, rho, 0); crumbs(0, rho, 0.22, 5); break;
+      case 'ash': ashtray(0, rho, 1); crumbs(0, rho, 0.18, 5); break;
+      case 'bowl': seedBowl(-0.06, rho); SPOTS.seedBowl = at(-0.06, rho); crumbs(0, rho, 0.3, 10); break;
+      case 'spinner': fidget(0, rho); break;
+      case 'chips': chips(0, rho); break;
+      case 'keys': keys(0, rho); break;
+      case 'bottleA': bottle(0, rho, 0); break;
+      case 'bottleB': bottle(0, rho, 1); break;
+      case 'phone': phone(0, rho, 0.25 + yw, 'phone', null); break;
+      case 'phoneB': phone(0, rho, -0.3 + yw, 'phoneB', 'alert'); break;
+      case 'phoneC': phone(0, rho, 0.6 + yw, 'phoneC', 'off'); break;
+      case 'chipBlue': case 'chipRed': case 'coin': looseChip(it.kind, 0, rho); break;
+      default: break;
+    }
+  }
+  setAnchor(VYA);
   // ---------------------------------------------------------------- the materials and meshes
   const glossy = keep(new THREE.MeshPhongMaterial({ vertexColors: true, specular: 0x9a9a9a, shininess: 70, side: THREE.DoubleSide }));
   const addMesh = (mz, mat) => { const g = keep(mz.build()); const mesh = new THREE.Mesh(g, mat); root.add(mesh); return mesh; };
@@ -557,7 +606,7 @@ export function buildTableSet(root, n, you) {
       const c = document.createElement('canvas'); c.width = 128; c.height = 256; const tex = keep(new THREE.CanvasTexture(c)); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
       const sg = keep(new THREE.PlaneGeometry(e.screen.w, e.screen.d)); sg.rotateX(-PI / 2);
       const sm = new THREE.Mesh(sg, keep(new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }))); sm.position.y = e.screen.y; grp.add(sm);
-      Object.assign(e.screen, { canvas: c, tex, mesh: sm }); paintPhone(c.getContext('2d'), 128, 256, null); tex.needsUpdate = true;
+      Object.assign(e.screen, { canvas: c, tex, mesh: sm }); paintPhone(c.getContext('2d'), 128, 256, null, 0, e.screen.kind || undefined); tex.needsUpdate = true;
     }
     grp.position.set(e.ox, e.oy, e.oz); grp.rotation.y = e.yaw; root.add(grp);
     e.group = grp; e.home = { x: e.ox, y: e.oy, z: e.oz, yaw: e.yaw }; e.parts = null;
@@ -594,6 +643,8 @@ export function buildTableSet(root, n, you) {
   let sT = 0, wispK = 1; const sRnd = Array.from({ length: NP }, (_, i) => ({ ph: i / NP, wob: rnd() * TAU, dr: (rnd() - 0.5) * 0.02 }));
   function update(dt) {
     sT += dt;
+    // the alert phone: three quick blinks once a minute, ignored the rest of the time (the same on every screen: the clock is the view's)
+    { const ph = GIM.phoneB, sc = ph && ph.screen; if (sc && sc.canvas && !sc.busy) { const q = (sT + 7) % 60, on = q < 1.2 && (q % 0.4) < 0.2; if (on !== !!sc.flash) { sc.flash = on; paintPhone(sc.canvas.getContext('2d'), 128, 256, null, on ? 1 : 0, 'alert'); sc.tex.needsUpdate = true; } } }
     if (!EMBER) return;
     wispK += ((GIM.blunt && GIM.blunt.hideWisp ? 0 : 1) - wispK) * Math.min(1, dt * 7); // (while the blunt is in his hand the table's wisp goes)
     const sz = sGeo.attributes.size.array, il = Math.hypot(EMBER[0], EMBER[2]) || 1, sIn = [-EMBER[0] / il, -EMBER[2] / il];

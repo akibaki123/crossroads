@@ -17,7 +17,6 @@ import { hash } from './actor.js';
 import { rng } from './gfx.js';
 import { TABLE_Y, TABLE_R } from './rig.js';
 import { SPOTS } from './table-set.js';
-import { seatClutter } from './seat-clutter.js';
 
 const _v = new THREE.Vector3(), _u = new THREE.Vector3(), _w = new THREE.Vector3(), _q = new THREE.Quaternion(), _m = new THREE.Matrix4(), _s = new THREE.Vector3(1, 1, 1);
 let BOTTLE_GEO = null, SEED_GEO = null;
@@ -71,12 +70,12 @@ export class Social {
     this.bottles = new THREE.InstancedMesh(bottleGeo(), mat, list.length); this.bottles.frustumCulled = false; this.bottles.name = 'fun-bottles';
     this.home = new Map();
     list.forEach((a, i) => {
-      const h = a.at('seat', -0.43, TABLE_Y + 0.002, a.edge + 0.07, new THREE.Vector3()), r = Math.hypot(h.x, h.z), lim = TABLE_R - 0.05; if (r > lim) { h.x *= lim / r; h.z *= lim / r; }
+      // (the shared round) his glass stands where the shared layout puts it (shared-layout.js), the same place on every screen
+      const sp = SPOTS.shots && SPOTS.shots[a.seat], h = sp ? new THREE.Vector3(sp[0], TABLE_Y + 0.002, sp[1]) : a.at('seat', -0.43, TABLE_Y + 0.002, a.edge + 0.07, new THREE.Vector3()), r = Math.hypot(h.x, h.z), lim = TABLE_R - 0.05; if (r > lim) { h.x *= lim / r; h.z *= lim / r; }
       this.home.set(a, { i, p: h, sign: 1 });
       _m.makeTranslation(h.x, h.y, h.z); this.bottles.setMatrixAt(i, _m);
     });
     v.scene.add(this.bottles);
-    this.clutter = seatClutter(v, list, null); // (the gimmicks round: a few small things in front of every other seat)
     if (!SEED_GEO) { SEED_GEO = new THREE.SphereGeometry(0.009, 6, 4); SEED_GEO.scale(0.6, 0.45, 1.25); }
     this.seed = new THREE.Mesh(SEED_GEO, new THREE.MeshLambertMaterial({ color: 0x2b2b2b })); this.seed.visible = false; v.scene.add(this.seed);
     this.flight = null;
@@ -275,6 +274,7 @@ export class Social {
       this.note('pat', { seat: a.seat, target: v, real: !!reach });
     }
   }
+  shake(seat) { const a = this.v.actors[seat], h = a && this.home && this.home.get(a); if (h && h.shakeT === undefined) h.shakeT = this.v.T; }
   // the beer and the seed, every frame
   propFrame(dt, W) {
     if (this.clutter && this.clutter.update) this.clutter.update(this.v.T);
@@ -288,6 +288,12 @@ export class Social {
           _w.copy(o.G).addScaledVector(_u, -0.05);
           _q.setFromUnitVectors(_v.set(0, 1, 0), _u); _m.compose(_w, _q, _s); this.bottles.setMatrixAt(h.i, _m); dirty = true; h.out = true;
         } else if (h.out) { h.out = false; h.held = false; _m.makeTranslation(h.p.x, h.p.y, h.p.z); this.bottles.setMatrixAt(h.i, _m); dirty = true; }
+        else if (h.shakeT !== undefined) { // a friend clicked his glass: it only shakes (the shared round: a glass is drunk by its owner alone)
+          const u = this.v.T - h.shakeT;
+          if (u < 0.55) { _q.setFromAxisAngle(_v.set(Math.cos(h.shakeT * 7), 0, Math.sin(h.shakeT * 7)), 0.2 * Math.sin(u * 46) * (1 - u / 0.55)); _m.compose(_w.copy(h.p), _q, _s); }
+          else { h.shakeT = undefined; _m.makeTranslation(h.p.x, h.p.y, h.p.z); }
+          this.bottles.setMatrixAt(h.i, _m); dirty = true;
+        }
       }
       if (dirty) this.bottles.instanceMatrix.needsUpdate = true;
     }

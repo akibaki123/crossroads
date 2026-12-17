@@ -47,6 +47,14 @@ export const POSES = {
   gun: P([[0.02, 0.04, 0.02], CURL, CURL, [1.48, 1.62, 0.62]], 0.1, [1.1, 0.05, -0.5, 0.0, 0.05]),
   horns: P([[0.02, 0.04, 0.02], CURL, CURL, [0.04, 0.06, 0.04]], 0.9, [-0.3, 1.1, -3.1, 0.3, 0.3]),
   phone: P([[0.75, 0.85, 0.4], [0.8, 0.9, 0.42], [0.85, 0.92, 0.45], [0.9, 0.95, 0.5]], 0.25, [0.35, 0.75, -1.2, 0.2, 0.3]),
+  // (holds round, 17 Dec; fitted by test/tmp-less numerics: the pads' distance measured on the bones) a joint held between the thumb and index pads (10 mm apart: a
+  // joint's filter end), the other three fingers loosely curled; a small glass held by the thumb and the index and middle pads (44 mm: a shot glass's wall);
+  // a phone cradled across the palm, the four fingers curled round its far edge, the thumb along its near edge
+  smoke: P([[0.83, 0.9, 0.23], [0.95, 1.05, 0.5], [1.1, 1.2, 0.5], [1.2, 1.25, 0.55]], 0.3, [0.05, 0.89, -2.65, 0.17, 0.2]),
+  // the cigar: the same hold, the pads 24 mm apart (a cigar's girth)
+  cigar: P([[0.73, 0.72, 0.15], [0.95, 1.05, 0.5], [1.1, 1.2, 0.5], [1.2, 1.25, 0.55]], 0.3, [0.23, 1.03, -2.76, 0.16, 0.07]),
+  cup: P([[0.87, 0.85, 0.27], [0.76, 0.98, 0.45], [1.15, 1.2, 0.5], [1.25, 1.3, 0.55]], 0.35, [0.03, 1.28, -2.84, -0.14, 0.16]),
+  cradle: P([[0.6, 0.9, 0.7], [0.65, 0.95, 0.7], [0.7, 1.0, 0.7], [0.8, 1.0, 0.7]], 0.3, [0.3, 0.5, -1.6, 0.2, 0.3]),
   // the gestures round (17 Dec): the middle finger alone straight up out of a fist, the thumb tucked over the curled ones
   bird: P([CURL, [0.0, 0.02, 0.0], CURL, [1.48, 1.62, 0.62]], 0.1, [-0.3, 1.1, -3.1, 0.3, 0.3]),
   // the OK sign: thumb and index tips meeting in a ring (fitted so the two tips are 5 mm apart: test/gestures-check.mjs

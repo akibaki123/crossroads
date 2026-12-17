@@ -10,6 +10,7 @@
 //
 // Where a bot puts a card on the pile comes from its own fixed sloppiness (seeded, the same every time
 // for the same card and moment), never from a fresh random roll.
+import { idsForBot } from './view/shared-layout.js';
 import { PACE } from './pace.js';
 import { check, catchable, forgotLast, topCard, identical, cardName, cardValue, mulberry, lockedIds, TIMES, SUITS } from './engine.js';
 
@@ -398,7 +399,7 @@ export function createBots(g, { seats = [], seed = 1 } = {}) {
           let r = prnd(B) * 10, gk = 'swig'; for (const [k, w] of PROP_WEIGHTS) { if ((r -= w) < 0) { gk = k; break; } }
           let target = -1;
           if (gk === 'seed') { const others = []; for (let t = 0; t < g.n; t++) if (t !== s) others.push(t); const humans = others.filter((t) => g.seats[t].human); const pool = humans.length && prnd(B) < 0.6 ? humans : others; target = pool[Math.floor(prnd(B) * pool.length)]; }
-          B.side.push({ at: now + 0.1, intent: { type: 'prop', g: gk, target, v: Math.floor(prnd(B) * 12) } });
+          { const ids = idsForBot(gk, s, g.n); B.side.push({ at: now + 0.1, intent: { type: 'prop', g: gk, id: ids.length ? ids[Math.floor(prnd(B) * ids.length)] : undefined, target, v: Math.floor(prnd(B) * 12) } }); } // (the shared round: a bot reaches for the props near it)
         }
       }
       for (let i = 0; i < B.side.length; i++) {

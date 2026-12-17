@@ -18,6 +18,7 @@ import * as THREE from 'three';
 import { RH, blendSign } from './youhands.js';
 import { MAX_WRIST, TABLE_Y } from './rig.js';
 import { SPOTS, softTex } from './table-set.js';
+import { gimmickOf, ownerOf, isNear } from './shared-layout.js';
 import { paintPhone } from './phone-screen.js';
 import { PROP_ACTS, GIM_ACTS } from './acts.js';
 import { MOVES } from './moves.js';
@@ -28,7 +29,8 @@ const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const lerp = (a, b, t) => a + (b - a) * t;
 const MINI = RH.mini;
 export const GIMMICKS = ['swig', 'seed', 'spin', 'toke', 'phone', 'puff', 'light', 'fidget'];
-export const PROP_OF = { shotA: 'swig', shotB: 'swig', bowl: 'seed', chipBlue: 'spin', chipRed: 'spin', coin: 'spin', blunt: 'puff', joint: 'toke', lighter: 'light', spinner: 'fidget', phone: 'phone' };
+// (the shared round) which gimmick a prop does comes from its id (shared-layout.js gimmickOf: 'shot2' swig, 'cc1' spin, 'cl0' light ...)
+export const PROP_OF = new Proxy({}, { get: (t, k) => (typeof k === 'string' ? gimmickOf(k) : undefined) });
 // how long each takes of his hand (seconds), and how long before another may start (a card click ends it at once)
 export const DUR = { swig: 1.5, seed: 1.05, spin: 1.25, toke: 1.5, phone: 1.5, puff: 1.5, light: 1.1, fidget: 0.45 };
 // what the phone says (the owner's tone: stupid, a little rude)
@@ -123,10 +125,35 @@ export class Gimmicks {
     if (!this.v.scene) return;
     this.smoke = new Smoke(this.v.scene, softTex());
     this.bowl = SPOTS.seedBowl ? { name: 'bowl', home: { x: SPOTS.seedBowl[0], y: TABLE_Y, z: SPOTS.seedBowl[1] }, hit: { r: 0.105, h: 0.08 }, k: 0 } : null;
-    for (const k in this.gim) this.gim[k].k = 0;
+    for (const k in this.gim) { const e = this.gim[k]; e.k = 0; e.base = { x: e.home.x, y: e.home.y, z: e.home.z, yaw: e.home.yaw }; }
+    if (this.bowl) this.bowl.base = { ...this.bowl.home };
+    // the other seats' shot glasses (drawn by Social): not his to drink, but he may click them (they shake)
+    this.others = []; this.slides = [];
+    for (const k in SPOTS.shots || {}) if (+k !== this.v.you) this.others.push({ name: 'shot' + k, other: true, seat: +k, home: { x: SPOTS.shots[k][0], y: TABLE_Y + 0.002, z: SPOTS.shots[k][1] }, hit: { r: 0.05, h: 0.08 }, k: 0 });
   }
-  dispose(keep) { this.snuff(true); this.fid = null; this.pend = null; this.aimed = -1; if (this._aimSp) { this._aimSp.removeFromParent(); this._aimSp.material.dispose(); this._aimSp = null; } this.timers = []; if (this._chips) { for (const o of this._chips) { this.scene.remove(o.mesh); o.mesh.geometry.dispose(); o.mesh.material.dispose(); } this._chips = []; } if (this._heaps) { for (const m of this._heaps.values()) { this.scene.remove(m); m.geometry.dispose(); m.material.dispose(); } this._heaps = null; } if (this._hb) { this.scene.remove(this._hb); this._hb = null; } if (this._hp) { this.scene.remove(this._hp); this._hp = null; } if (this._flash) { this.scene.remove(this._flash); this._flash = null; } if (this.smoke) { this.smoke.dispose(); this.smoke = null; } for (const s of this.seeds) { this.scene.remove(s.mesh); s.mesh.material.dispose(); } this.seeds = []; for (const s of this.spins) if (s.own) { this.scene.remove(s.obj); } this.spins = []; for (const f of this.flames) f.removeFromParent(); this.flames = []; if (!keep) this.gim = null; }
-  props() { const o = []; for (const k in this.gim) o.push(this.gim[k]); if (this.bowl) o.push(this.bowl); return o; }
+  props() { const o = []; for (const k in this.gim) o.push(this.gim[k]); if (this.bowl) o.push(this.bowl); if (this.others) o.push(...this.others); return o; }
+  entry(id) { if (!id) return null; if (id === 'bowl') return this.bowl; return (this.gim && this.gim[id]) || (this.others || []).find((o) => o.name === id) || null; }
+  // where a seat's hand is (the middle of the reach): his own seat on this screen, or an actor's seat
+  seatPoint(seat) {
+    const v = this.v, a = seat === v.you ? v.camYaw : (v.actors[seat] ? v.actors[seat].angle : 0);
+    return { x: Math.sin(a) * 1.05, z: Math.cos(a) * 1.05, ang: a };
+  }
+  farFrom(e, seat) { return !isNear(this.v.n, e.name, seat); }   // (the same answer on every screen: see shared-layout isNear)
+  // slide a prop over the cloth to (x, z) (its home follows, so everything that reads e.home sees where it is now)
+  slideTo(e, x, z, dur, done) {
+    this.slides = (this.slides || []).filter((s) => s.e !== e);
+    this.slides.push({ e, x0: e.home.x, z0: e.home.z, x1: x, z1: z, t: 0, dur, done });
+  }
+  stepSlides(dt) {
+    const L = this.slides; if (!L || !L.length) return;
+    for (let i = L.length - 1; i >= 0; i--) {
+      const s = L[i]; s.t += dt; const u = sm(0, 1, s.t / s.dur), e = s.e;
+      e.home.x = s.x0 + (s.x1 - s.x0) * u; e.home.z = s.z0 + (s.z1 - s.z0) * u;
+      if (e.group && !(this.cur && this.cur.e === e && this.cur.carried)) { e.group.position.x = e.home.x; e.group.position.z = e.home.z; }
+      if (s.t >= s.dur) { L.splice(i, 1); if (s.done) s.done(); }
+    }
+  }
+  dispose(keep) { this.snuff(true); this.fid = null; this.slides = []; this.pend = null; this.aimed = -1; if (this._aimSp) { this._aimSp.removeFromParent(); this._aimSp.material.dispose(); this._aimSp = null; } this.timers = []; if (this._chips) { for (const o of this._chips) { this.scene.remove(o.mesh); o.mesh.geometry.dispose(); o.mesh.material.dispose(); } this._chips = []; } if (this._heaps) { for (const m of this._heaps.values()) { this.scene.remove(m); m.geometry.dispose(); m.material.dispose(); } this._heaps = null; } if (this._hb) { this.scene.remove(this._hb); this._hb = null; } if (this._hp) { this.scene.remove(this._hp); this._hp = null; } if (this._flash) { this.scene.remove(this._flash); this._flash = null; } if (this.smoke) { this.smoke.dispose(); this.smoke = null; } for (const s of this.seeds) { this.scene.remove(s.mesh); s.mesh.material.dispose(); } this.seeds = []; for (const s of this.spins) if (s.own) { this.scene.remove(s.obj); } this.spins = []; for (const f of this.flames) f.removeFromParent(); this.flames = []; if (!keep) this.gim = null; }
 
   // ---------------------------------------------------------------- may a click be a gimmick right now?
   canClick() {
@@ -140,12 +167,12 @@ export class Gimmicks {
     const ray = (this._ray || (this._ray = new THREE.Ray())); ray.origin.setFromMatrixPosition(cam.matrixWorld); ray.direction.set(ndc.x, ndc.y, 0.5).unproject(cam).sub(ray.origin).normalize();
     let best = null, bd = 1e9; const sp = new THREE.Sphere();
     for (const e of this.props()) {
-      if (!PROP_OF[e.name]) continue; // (the lighter and the others are only scenery)
+      if (!gimmickOf(e.name)) continue; // (the rest is only scenery)
       const hp = e.group ? e.group.position : _a.set(e.home.x, e.home.y, e.home.z), r = e.hit.r, h = e.hit.h || r * 2, n = Math.max(1, Math.round(h / (r * 1.3)));
       const px = hp.x, py = hp.y, pz = hp.z;
       for (let i = 0; i < n; i++) {
         sp.center.set(px, py + (n === 1 ? h / 2 : (i + 0.5) / n * h), pz); sp.radius = r * (n === 1 ? 1 : 0.9);
-        const hit = ray.intersectSphere(sp, _b); if (hit) { const d = hit.distanceTo(ray.origin); if (d < bd) { bd = d; best = e; } }
+        const hit = ray.intersectSphere(sp, _b); if (hit) { const d = ray.distanceToPoint(sp.center) / sp.radius; if (d < bd) { bd = d; best = e; } } // (the one whose middle the ray passes closest to wins: close props do not steal each other's clicks)
       }
     }
     return best;
@@ -155,7 +182,8 @@ export class Gimmicks {
   click(ndc) {
     if (!this.canClick()) return false;
     const e = this.pick(ndc); if (!e) return false;
-    const g = PROP_OF[e.name]; if (!g) return false;
+    const g = gimmickOf(e.name); if (!g) return false;
+    if (g === 'swig' && ownerOf(e.name) !== this.v.you) { const S = this.v._funSocial; if (S && S.shake) S.shake(e.seat); this.sfx('gl_tick', { gain: 0.5, pitch: 0.8 }); this.cool = this.v.T + 0.3; return true; } // (somebody else's glass: it only shakes)
     if (g === 'seed') { this.pend = { t0: this.v.T, e }; return true; } // (the bowl: a quick click flicks, held it takes a seed to throw at whoever he swings to)
     return this.start(g, e);
   }
@@ -194,14 +222,24 @@ export class Gimmicks {
     }
     if (g === 'phone') vv = o.v ?? Math.floor(Math.random() * MESSAGES.length);
     if (g === 'spin') vv = e.name === 'chipBlue' ? 0 : e.name === 'chipRed' ? 1 : 2;
-    const P = this.cur = { g, e, t: o.fast ? 0.46 : 0, dur: DUR[g], target, v: vv, fired: o.fast ? { pick: 1 } : {}, nudge: new V() };
+    const far = o.slid ? true : this.farFrom(e, me);
+    // across the table: a blunt slides over to him first (and back after); everything else is done where it lies, with his arm reaching toward it
+    if ((g === 'toke' || g === 'puff') && far && !o.slid) {
+      const a = v.camYaw, to = { x: Math.sin(a) * 0.5 + Math.cos(a) * 0.2, z: Math.cos(a) * 0.5 - Math.sin(a) * 0.2 };
+      this.slideTo(e, to.x, to.z, 0.55);
+      this.cur = { g: 'wait', gg: g, e, t: 0, dur: 0.6, fired: {}, nudge: new V(), shape: 'open', nudgeOnly: () => {} }; this.live = true; this.hoverName = null;
+      this.log.push({ T: v.T, g, prop: e.name, far: true });
+      if (!o.silent) v.onIntent({ type: 'prop', g, id: e.name, target, v: vv });
+      return true;
+    }
+    const P = this.cur = { g, e, t: o.fast ? 0.46 : 0, dur: DUR[g], target, v: vv, far, fired: o.fast ? { pick: 1 } : {}, nudge: new V() };
     this.live = true; this.hoverName = null; if (e.k !== undefined) e.k = 0;
     this.setup(P);
-    this.log.push({ T: v.T, g, prop: e.name, target });
-    if (!o.silent) v.onIntent({ type: 'prop', g, target, v: vv });
+    this.log.push({ T: v.T, g, prop: e.name, target, far });
+    if (!o.silent) v.onIntent({ type: 'prop', g, id: e.name, target, v: vv });
     return true;
   }
-  defaultProp(g) { const n = { swig: 'shotA', seed: 'bowl', spin: 'chipBlue', toke: 'joint', puff: 'blunt', light: 'lighter', fidget: 'spinner', phone: 'phone' }[g]; return n === 'bowl' ? this.bowl : this.gim && this.gim[n]; }
+  defaultProp(g) { const me = this.v.you, n = { swig: 'shot' + me, seed: 'bowl', spin: 'cc' + me, toke: 'joint', puff: 'blunt', phone: 'phone', light: 'cl' + me, fidget: 'spinner' }[g]; return n === 'bowl' ? this.bowl : this.gim && (this.gim[n] || this.gim[{ spin: 'chipBlue', light: 'lighter' }[g]]); }
   randomOther(seed) {
     const list = this.v.actors.filter(Boolean).filter((a) => a.seat !== this.v.you);
     if (!list.length) return -1; const r = seed != null ? (Math.abs(Math.sin(seed * 12.9898)) % 1) : Math.random();
@@ -223,9 +261,9 @@ export class Gimmicks {
     if (this.pend && !this.cur && this.v.T - this.pend.t0 > 0.22) this.holdBegin();
     if (this.pend && this.cur && this.cur.g === 'seedhold' && this.v.T - this.pend.t0 > 8) this.release(); // (a mouse let go outside the page: throw it anyway)
     this.stepAim(dt);
-    this.stepSpins(dt); this.stepSeeds(dt); this.stepRemote(dt); this.stepLit(dt); this.stepFidget(dt);
+    this.stepSlides(dt); this.stepSpins(dt); this.stepSeeds(dt); this.stepRemote(dt); this.stepLit(dt); this.stepFidget(dt);
     if (this._flash && this._flash.visible) { const f = this._flash; f.t += dt; const u = f.t / 0.18; f.scale.setScalar(0.05 + 0.1 * u); f.material.opacity = Math.max(0, 1 - u); if (u >= 1) f.visible = false; }
-    for (const f of this.flames) f.tick(this.T, f.want ?? 0);
+    for (const f of this.flames) { f.kk = (f.kk || 0) + ((f.want || 0) - (f.kk || 0)) * Math.min(1, dt * 12); f.tick(this.T, f.kk); }
     if (this.cur && this.v.youHands && this.v.youHands.fl) this.cancel(); // a sign or a laugh key of his wins the hand
     if (this.cur) { this.cur.t += dt; this.stepCur(dt); if (this.cur && this.cur.t >= this.cur.dur) this.finish(false); }
   }
@@ -390,16 +428,18 @@ function gripFrame(gm, out, G, a, zh, off) {
 // hold is, camera space of the small copy), Gnear (where it goes for the drag / the look: optional), tilt [from, to, back0, back1] (when the axis turns),
 // lift [to, back0, back1], env [in, out0, out1] (the hand's own blend), face (camera-space direction its side normal ends up facing, optional),
 // nLoc (the side's normal in the prop's local frame), near [in0, in1, out0, out1], bob (m of sway while up)
-function holder(cfg) {
+function holder(cfg, tryKey) {
   const _up = new V(0, 1, 0);
   return (gm, P, e) => {
     const yh = gm.v.youHands;
+    if (tryKey && globalThis.__hold && globalThis.__hold[tryKey]) { const o = globalThis.__hold[tryKey]; for (const k in o) cfg[k] = Array.isArray(o[k]) ? new V(...o[k]) : o[k]; } // (the test's tries: test/tmp)
     P.shape = cfg.shape; gm.carry(P, true);
     P.home = { pos: new V(), quat: new Q(), scale: MINI }; gm.homeMini(e, 0, P.home);
     const axL = (cfg.axis ? cfg.axis(e) : _up).clone().normalize();
     P.align = new Q().setFromUnitVectors(axL, _up);
     P.a0 = axL.clone().applyQuaternion(P.home.quat).normalize();
-    P.off = cfg.shape === 'pinch' && yh ? yh.tipP.clone() : GRIP.clone();
+    P.off = cfg.at ? cfg.at.clone() : cfg.shape === 'pinch' && yh ? yh.tipP.clone() : GRIP.clone(); // (holds round: `at` = the held spot in the hand's own frame, measured on the pose)
+    P.hAx = (cfg.axH || LV(1, 0, 0)).clone().normalize();
     P.fr2 = { X: new V(), Y: new V(), Z: new V(), W: new V() }; P.roll = new Q(); P.rollSet = false;
     P.G = new V(); P.a = new V(); P.zh = new V(); P.aD = cfg.aD.clone().normalize(); P.zD = cfg.zD.clone().normalize(); P.hint = new V(0.35, -1, 0.15);
     P.G0 = new V(); P.A = { pos: new V(), quat: new Q() }; P.B = { pos: new V(), quat: new Q() }; P.nh = null;
@@ -434,8 +474,16 @@ function holder(cfg) {
         A.quat.copy(P.home.quat).slerp(P.fq, Tl);
         gm.setCarried(P, A.pos, A.quat, s2); return;
       }
-      const put = (X, Y, Z, W, out) => { _a.copy(W).addScaledVector(X, P.off.x).addScaledVector(Y, P.off.y).addScaledVector(Z, P.off.z); out.pos.copy(_a).addScaledVector(X, -cfg.hold * s2); _m.makeBasis(Z, X, Y); out.quat.setFromRotationMatrix(_m); out.quat.multiply(P.align); };
+      // the prop's axis runs along `axH` in the hand's frame (the thumb side, X, unless a hold says otherwise); its held spot sits at `at`
+      const put = (X, Y, Z, W, out) => {
+        _a.copy(W).addScaledVector(X, P.off.x).addScaledVector(Y, P.off.y).addScaledVector(Z, P.off.z);
+        const h = P.hAx, ax = _d.set(0, 0, 0).addScaledVector(X, h.x).addScaledVector(Y, h.y).addScaledVector(Z, h.z).normalize();
+        out.pos.copy(_a).addScaledVector(ax, -cfg.hold * s2);
+        const yp = _b.copy(Y).addScaledVector(ax, -Y.dot(ax)).normalize(), xp = _c.crossVectors(ax, yp);
+        _m.makeBasis(xp, ax, yp); out.quat.setFromRotationMatrix(_m); out.quat.multiply(P.align);
+      };
       put(I.X, I.Y, I.Z, I.W, A); put(o.X, o.Y, o.Z, o.W, B);
+      if (cfg.roll !== undefined && !P.rollSet) { P.roll.setFromAxisAngle(axL, cfg.roll); P.rollSet = true; } // a fixed turn about its own axis (the phone's screen to his face, whatever it lay like)
       if (!P.rollSet) { P.roll.copy(A.quat).invert().multiply(P.home.quat); P.rollSet = true; } // the prop's turn about its own axis at the start is kept all through
       A.quat.multiply(P.roll); B.quat.multiply(P.roll);
       A.pos.lerp(B.pos, w); A.quat.slerp(B.quat, w);
@@ -445,25 +493,32 @@ function holder(cfg) {
 }
 const LV = (x, y, z) => new V(x, y, z);
 
+// a smoked thing in his hand: the hold (above) plus the glow and the table's wisp hidden while it is in his fingers
+const smokeHolder = (cfg, key) => { const hold = holder(cfg, key); return (gm, P, e) => { hold(gm, P, e); P.glow = gm.glowFor(e); const B = SPOTS.gim && SPOTS.gim.blunt; if (B && e === B) B.hideWisp = true; }; };
 const SETUPS = {
   // ------------------------------------------------------------------ swig: the bottle to his mouth, tipped
   swig: holder({
-    shape: 'fist', hold: 0.035, aD: LV(0.1, -0.5, 0.86), zD: LV(-0.95, 0.2, -0.15), Gair: LV(0.03, -0.075, -0.3),
-    tilt: [0.18, 0.68, 1.04, 1.4], lift: [0.5, 1.12, 1.5], env: [0.2, 1.34, 1.5], bob: 0.012,
-  }),
+    shape: 'cup', at: LV(0.031, -0.069, 0.075), hold: 0, aD: LV(0.1, -0.5, 0.86), zD: LV(-0.95, 0.2, -0.15), Gair: LV(0.03, -0.075, -0.3),
+    tilt: [0.18, 0.68, 1.04, 1.4], lift: [0.5, 1.12, 1.5], env: [0.2, 1.34, 1.5], bob: 0.012, up: 0.85,
+  }, 'swig'),
   // ------------------------------------------------------------------ toke: the blunt to his lips (the mouth end nearest), the end away from him, a drag
-  toke: ((hold) => (gm, P, e) => { hold(gm, P, e); P.glow = gm.glowFor(e); const B = SPOTS.gim && SPOTS.gim.blunt; if (B && e === B) B.hideWisp = true; })(holder({
-    // (the prop's axis is turned round: +axis = the mouth end, so the hand takes it as it takes a bottle's neck and the lit end points away from him)
-    shape: 'pinch', hold: 0.03, axis: (e) => LV(...((e && e.axis) || [1, 0, 0])).negate(), aD: LV(0.12, -0.25, 0.96), zD: LV(-0.95, 0.2, -0.15), Gair: LV(0.03, -0.08, -0.3), Gnear: LV(0.03, -0.088, -0.245),
+  toke: smokeHolder({
+    // (holds round: the hold is the pinch of a joint's filter end: the thumb and the index pad 10 mm apart, the other fingers loosely curled; +axis = the lit end, which
+    // sticks out past the thumb side away from him, the filter end at the fingertips)
+    shape: 'smoke', at: LV(0.028, -0.054, 0.092), hold: -0.062, axis: (e) => LV(...((e && e.axis) || [1, 0, 0])), aD: LV(0.9, 0.35, -0.3), zD: LV(-0.4, 0.9, 0.2), Gair: LV(0.0, -0.055, -0.3), Gnear: LV(-0.005, -0.045, -0.235),
     tilt: [0.1, 0.5, 1.15, 1.45], lift: [0.5, 1.15, 1.5], env: [0.2, 1.3, 1.5], near: [0.5, 0.66, 1.05, 1.2], up: 0.85,
-  })),
+  }, 'toke'),
+  // the cigar: the same lift, the pinch wider (a cigar is thicker) and held a little further up
+  puff: smokeHolder({
+    shape: 'cigar', at: LV(0.034, -0.061, 0.094), hold: -0.055, axis: (e) => LV(...((e && e.axis) || [1, 0, 0])), aD: LV(0.9, 0.35, -0.3), zD: LV(-0.4, 0.9, 0.2), Gair: LV(0.0, -0.055, -0.3), Gnear: LV(-0.005, -0.045, -0.235),
+    tilt: [0.1, 0.5, 1.15, 1.45], lift: [0.5, 1.15, 1.5], env: [0.2, 1.3, 1.5], near: [0.5, 0.66, 1.05, 1.2], up: 0.85,
+  }, 'puff'),
   // ------------------------------------------------------------------ phone: up in front of his face, screen toward him, a stupid message pops up
-  phone: holder({
-    // the hand is the bottle's (a fist near his face); the phone floats just above it, turned to face him
-    shape: 'fist', hold: 0, axis: () => LV(0, 0, 1), aD: LV(0.1, -0.5, 0.86), zD: LV(-0.95, 0.2, -0.15), Gair: LV(0.02, -0.075, -0.3),
-    free: { off: LV(0, 0.14, -0.01), t0: 0.1, t1: 0.6, face: LV(-0.04, 0.32, 1), axis: LV(-0.12, -0.97, -0.1) }, // (the screen's top is the prop's -z: its long axis points down)
-    tilt: [0.1, 0.55, 1.1, 1.4], lift: [0.5, 1.12, 1.5], env: [0.2, 1.3, 1.5], up: 1.35, bob: 0.004,
-  }),
+  phone: ((hold) => (gm, P, e) => (P.far ? SETUPS.spin(gm, P, e) : hold(gm, P, e)))(holder({
+    // (holds round) the phone lies in his palm, the fingers curled round its far edge, the thumb along the near one; the hand and the phone are one
+    shape: 'cradle', at: LV(-0.004, -0.027, 0.032), hold: 0, axis: () => LV(0, 0, -1), roll: Math.PI, axH: LV(0.74, 0, 0.67), aD: LV(0.4, 0.9, 0.1), zD: LV(-0.95, 0.15, -0.1), Gair: LV(0.02, -0.07, -0.3),
+    tilt: [0.1, 0.55, 1.1, 1.4], lift: [0.5, 1.12, 1.5], env: [0.2, 1.3, 1.5], up: 0.8, bob: 0.004,
+  }, 'phone')),
   // ------------------------------------------------------------------ seed
   seed(gm, P, e) {
     P.shape = 'open'; P.dirM = new V(); P.nudgeOnly = (g, o, P2, ax) => {
@@ -525,7 +580,6 @@ SETUPS.fidget = (gm, P, e) => {
     for (const J of [o.W, o.F]) J.addScaledVector(n, -0.01 * dip).addScaledVector(r, 0.016 * flick);
   };
 };
-SETUPS.puff = SETUPS.toke;
 const STEPS = {
   swig(gm, P, dt) {
     const t = P.t, F = P.fired;
@@ -549,7 +603,11 @@ const STEPS = {
   },
   seed(gm, P, dt) {
     const t = P.t, F = P.fired, v = gm.v;
-    if (t > 0.2 && !F.pick) { F.pick = 1; gm.sfx('gl_tick', { gain: 0.6, pitch: 1.2 }); }
+    if (t > 0.2 && !F.pick) {
+      F.pick = 1; gm.sfx('gl_tick', { gain: 0.6, pitch: 1.2 });
+      // the bowl is across the table: a seed hops out of it into his hand (his arm reaches toward it as far as it goes)
+      if (P.far && P.e && P.e.home) { const yh = v.youHands, to = new V(); if (yh && yh.handW) to.copy(yh.handW); else to.set(0, TABLE_Y + 0.2, 0); gm.seed(new V(P.e.home.x, TABLE_Y + 0.1, P.e.home.z), to, 0.38, () => {}); }
+    }
     if (t > 0.62 && !F.fly) {
       F.fly = 1; gm.sfx('gl_flick', { gain: 0.8 });
       const yh = v.youHands, from = new V(); if (yh && yh.handW) from.copy(yh.handW); else from.set(0, TABLE_Y + 0.2, 0);
@@ -560,6 +618,7 @@ const STEPS = {
     const t = P.t, F = P.fired;
     if (t > 0.26 && !F.go) { F.go = 1; gm.sfx('gl_flick', { gain: 0.7 }); gm.startSpin(P.e); }
   },
+  wait() {},
 };
 STEPS.puff = STEPS.toke;
 STEPS.light = (gm, P, dt) => {
@@ -573,7 +632,8 @@ STEPS.fidget = (gm, P, dt) => {
 const ENDS = {
   swig(gm, P, cancelled) { /* the bottle goes home in finish() */ },
   phone(gm, P, cancelled) { const sc = P.e.screen; if (sc && sc.canvas) gm.paintScreen(sc, null, 0); },
-  toke(gm, P, cancelled) { if (P.glow) P.glow.visible = false; const B = SPOTS.gim && SPOTS.gim.blunt; if (B) B.hideWisp = false; },
+  toke(gm, P, cancelled) { if (P.glow) P.glow.visible = false; const B = SPOTS.gim && SPOTS.gim.blunt; if (B) B.hideWisp = false; if (P.far && P.e.base) gm.slideTo(P.e, P.e.base.x, P.e.base.z, 0.6); },
+  wait(gm, P, cancelled) { if (cancelled) gm.slideTo(P.e, P.e.base.x, P.e.base.z, 0.5); else gm.later(0, () => gm.start(P.gg, P.e, { slid: true, silent: true })); },
 };
 ENDS.puff = ENDS.toke;
 
@@ -589,8 +649,8 @@ Gimmicks.prototype.throwSeed = function (from, target, by) {
 };
 // a chip of the prop set starts spinning where it lies
 Gimmicks.prototype.startSpin = function (e) {
-  const hit = e.hit, a = e.name === 'coin' ? 0.0125 : 0.03, h = e.name === 'coin' ? 0.0026 : e.name === 'chipRed' ? 0.0091 : 0.0075;
-  this.spin(e.group, e.home.x, e.home.z, TABLE_Y + 0.002, a, h, h / 2, { pan: 0, home: e.home, entry: e, color: e.name === 'chipBlue' ? 0x4a8cff : e.name === 'chipRed' ? 0xff5a4a : 0xffd24a });
+  const d = e.disc || { a: 0.03, h: 0.0075, col: 0xffd24a }, a = d.a, h = d.h;
+  this.spin(e.group, e.home.x, e.home.z, TABLE_Y + 0.002, a, h, h / 2, { pan: 0, home: e.home, entry: e, color: d.col });
 };
 
 // ================================================================================================ somebody else's hand (friends and bots)
@@ -641,6 +701,7 @@ Gimmicks.prototype.blowSmoke = function (a, k = 1) {
 Gimmicks.prototype.remote = function (ev) {
   const v = this.v, R = v.reactions, soc = R && R.social, a = v.actors[ev.by];
   if (!a || !R || ev.by === v.you) return;
+  if (ev.g === 'swig' && ev.id && ownerOf(ev.id) >= 0 && ownerOf(ev.id) !== ev.by) return; // (a glass is drunk by its owner alone)
   const g = ev.g, human = !!a.human, r = dice(hash(ev.t || 0, ev.by, ev.v || 0, g.length)), pan = this.panOf(a.seat), seed = Math.floor(r() * 1e6);
   const busy = a.task; // a hand with a card in it does nothing else
   if (busy) return;
@@ -657,8 +718,10 @@ Gimmicks.prototype.remote = function (ev) {
     this.later(0.9, () => { if (r() < 0.5) R.say(a, 'gim_swig', 1, { name: R.nameOf(ev.by) }, r, 1); });
   } else if (g === 'seed') {
     if (!MOVES.seedFlick || !MOVES.seedPinch) return;
-    const B = SPOTS.seedBowl, bowl = new V(B ? B[0] : 0, TABLE_Y + 0.04, B ? B[1] : 0);
-    if (!B || a.k.sh[1].distanceTo(bowl) > a.B.reach * 0.92 + a.B.grip) { a.at('seat', -0.2, TABLE_Y + 0.03, a.edge + 0.27, bowl); this.heapAt(a, bowl); }
+    const B = SPOTS.seedBowl, bowl = new V(B ? B[0] : 0, TABLE_Y + 0.04, B ? B[1] : 0), bowlAt = bowl.clone();
+    // the bowl is across the table: his hand takes a seed from "wherever the bowl is": a seed hops out of it into his hand (the shared round)
+    const far = !B || this.farFrom({ name: 'bowl' }, ev.by);
+    if (far) { a.at('seat', -0.2, TABLE_Y + 0.03, a.edge + 0.27, bowl); this.later(0.12, () => { if (B) this.seed(bowlAt.clone().setY(TABLE_Y + 0.1), bowl.clone().setY(TABLE_Y + 0.07), 0.4, () => {}); }); }
     let to = ev.target ?? -1; if (ev.v !== 1 && !(to === v.you || (to >= 0 && v.actors[to] && to !== ev.by))) to = this.randomOther(seed % 997);
     if (!put(PROP_ACTS.seed.make(a, { target: to, bowl, gesture: human, seed }), 2.5)) return;
     this.later(0.65, () => this.sfx('gl_tick', { gain: 0.5, pitch: 1.2, pan }));
@@ -666,15 +729,23 @@ Gimmicks.prototype.remote = function (ev) {
     if (to !== v.you) snicker(1, 1.8, 'gim_seed', 0.5);
     this.later(1.5, () => { const w = v.actors[to]; if (w && r() < 0.7) R.say(w, 'gim_seed_hit', 1, { name: R.nameOf(ev.by) }, r, 1); });
   } else if (g === 'spin') {
-    const kind = (ev.v | 0) % 3, at = a.at('seat', -0.1, TABLE_Y + 0.002, a.edge + 0.3, new V());
-    const obj = this.chipMesh(kind); obj.mesh.position.set(at.x, TABLE_Y + 0.002, at.z); obj.mesh.quaternion.identity();
-    if (!put(new GIM_ACTS.GSpin(a, { chip: at, obj, gm: this, kind, gesture: human, seed }), 2.5)) { obj.busy = false; return; }
-    this.later(0.15, () => { if (!obj.mesh.visible) obj.mesh.visible = true; });
+    // the prop does its trick where it lies (the shared round: it is the table's own prop, the same one everywhere), his arm reaches toward it
+    const e = this.entry(ev.id) || (this.gim && (this.gim['cc' + ev.by] || this.gim.chipBlue));
+    if (!e || !e.group || e.other) return;
+    const at = new V(e.home.x, TABLE_Y + 0.002, e.home.z), kind = (ev.v | 0) % 3;
+    const onFlick = () => { if (!e.spinning) this.startSpin(e); this.sfx('gl_flick', { gain: 0.6, pan }); };
+    if (!put(new GIM_ACTS.GSpin(a, { chip: at, onFlick, gm: this, kind, gesture: human, seed }), 2.5)) return;
     this.later(2.2, () => { if (r() < 0.5) R.say(a, 'gim_spin', 1, { name: R.nameOf(ev.by) }, r, 1); });
     snicker(1, 1.4, null, 0);
-    // everybody watches the chip go round
     this.later(0.45, () => { for (const w of v.actors) if (w && !grudging(w) && w.seat !== ev.by && (!w.act || w.act.ended || (w.act.pri || 0) < 1) && r() < 0.8) w.look('point', -1, 1.8, 0.5, at); });
   } else if (g === 'phone') {
+    const e = this.entry(ev.id), far = e && e.group && e.screen && this.farFrom(e, ev.by);
+    if (far) { // a phone across the table lights up where it lies, with its message (and buzzes); his arm reaches toward it
+      const m = MESSAGES[(ev.v | 0) % MESSAGES.length], at = new V(e.home.x, TABLE_Y + 0.002, e.home.z);
+      if (!put(new GIM_ACTS.GSpin(a, { chip: at, onFlick: () => { this.sfx('gl_buzz', { gain: 0.7, pan }); this.paintScreen(e.screen, m, 0); this.later(0.2, () => this.sfx('gl_ping', { gain: 0.5, pan })); this.later(0.1, () => this.paintScreen(e.screen, m, 0.1)); this.later(0.9, () => this.paintScreen(e.screen, m, 0.9)); this.later(1.6, () => this.paintScreen(e.screen, null, 0)); }, gm: this, kind: 0, gesture: human, seed }), 2.5)) return;
+      snicker(1, 1.6, 'gim_phone', 0.6);
+      return;
+    }
     const act = new GIM_ACTS.GPhone(a, { gm: this, gesture: human, seed });
     if (!put(act, 2.5)) return;
     this.heldPhone(a, act, MESSAGES[(ev.v | 0) % MESSAGES.length]);
@@ -682,15 +753,24 @@ Gimmicks.prototype.remote = function (ev) {
     snicker(1, 1.6, 'gim_phone', 0.6);
     this.later(1.4, () => { if (r() < 0.5) R.say(a, 'gim_phone_self', 1, { name: R.nameOf(ev.by) }, r, 1); });
   } else if (g === 'toke' || g === 'puff') { // (toke: the white joint; puff: the cigar: the same act, the other prop in his hand)
-    const act = new GIM_ACTS.GToke(a, { gm: this, gesture: human, seed });
-    if (!put(act, 2.5)) return;
-    this.heldBlunt(a, act, g);
-    this.later(0.7, () => this.sfx('gl_lighter', { gain: 0.5, pan }));
-    this.later(0.95, () => this.sfx('gl_inhale', { gain: 0.8, pan }));
-    snicker(1, 2.2, 'gim_toke', 0.6);
-    this.later(2.3, () => { if (r() < 0.5) R.say(a, 'gim_toke_self', 1, { name: R.nameOf(ev.by) }, r, 1); });
+    const e = this.entry(ev.id) || (this.gim && this.gim[g === 'puff' ? 'blunt' : 'joint']), far = e && e.group && this.farFrom(e, ev.by);
+    // across the table the prop slides over the cloth to him first, and goes back after (the shared round); near, it is already by him
+    const go = () => {
+      const act = new GIM_ACTS.GToke(a, { gm: this, gesture: human, seed });
+      if (!put(act, 2.5)) { if (far) { e.group.visible = true; this.slideTo(e, e.base.x, e.base.z, 0.6); } return; }
+      this.heldBlunt(a, act, g);
+      if (far) { e.group.visible = false; this.later(act.dur, () => { e.group.visible = true; this.slideTo(e, e.base.x, e.base.z, 0.6, () => { if (e.hideWisp !== undefined) e.hideWisp = false; }); }); }
+      this.later(0.7, () => this.sfx('gl_lighter', { gain: 0.5, pan }));
+      this.later(0.95, () => this.sfx('gl_inhale', { gain: 0.8, pan }));
+      snicker(1, 2.2, 'gim_toke', 0.6);
+      this.later(2.3, () => { if (r() < 0.5) R.say(a, 'gim_toke_self', 1, { name: R.nameOf(ev.by) }, r, 1); });
+    };
+    if (far) {
+      const q = a.at('seat', -0.2, TABLE_Y + 0.003, a.edge + 0.25, new V());
+      e.hideWisp = true; this.slideTo(e, q.x, q.z, 0.5); this.later(0.55, go);
+    } else go();
   } else if (g === 'light' || g === 'fidget') { // (the table's own lighter or spinner: on every screen the same one goes, and the others look at it)
-    const e = this.gim && this.gim[g === 'light' ? 'lighter' : 'spinner']; if (!e || !e.group) return;
+    const e = this.entry(ev.id) || (this.gim && this.gim[g === 'light' ? 'lighter' : 'spinner']); if (!e || !e.group || e.other) return;
     const at = e.group.position.clone();
     if (g === 'light') this.lightUp(e, 2.4); else this.fidgetKick(e);
     for (const w of v.actors) if (w && !grudging(w) && w.seat !== ev.by && (!w.act || w.act.ended || (w.act.pri || 0) < 1) && r() < 0.6) w.look('point', -1, 1.5, 0.4, at);
@@ -768,7 +848,7 @@ Gimmicks.prototype.blowMine = function () {
 
 // the phone's screen: a message (who, text, colour) or the resting one
 Gimmicks.prototype.paintScreen = function (sc, m, t) {
-  paintPhone(sc.canvas.getContext('2d'), sc.canvas.width, sc.canvas.height, m ? { who: m[0], text: m[1], color: m[2] } : null, t); sc.tex.needsUpdate = true;
+  sc.busy = !!m; paintPhone(sc.canvas.getContext('2d'), sc.canvas.width, sc.canvas.height, m ? { who: m[0], text: m[1], color: m[2] } : null, t, m ? undefined : (sc.kind || undefined)); sc.tex.needsUpdate = true; sc.flash = false;
 };
 
 // ---- the lighter (his, or on every screen when somebody else clicks it): a spark, a flame with a flicker that holds a moment, a warm glow on the cloth round it

@@ -20,6 +20,8 @@
 
 // EVERY TIME ALLOWANCE OF THE RULES, in this one table (seconds). His call of 17 Dec 01:09: every
 // allowance about a third longer ("everything is too quick dont have time to even process").
+import { ownerOf } from './view/shared-layout.js';
+
 export const TIMES = {
   TURN: 45,          // a normal turn (an open ace uses the turn's time)
   PICK: 10,          // picking the symbol after a jack or a joker
@@ -54,6 +56,10 @@ export const GESTURE_T = { bird: 3, slit: 2.4, ok: 1.8, wag: 1.8 }; // how long 
 // Nothing about the game: an intent { type: 'prop', g, target, v } is relayed as the event `prop` so every screen shows his hand do it.
 // target = who a seed is flicked at (-1 nobody), v = a small number the gimmick uses (the phone's message, which chip).
 export const PROPS = ['swig', 'seed', 'spin', 'toke', 'phone', 'puff', 'light', 'fidget'];   // (puff: the cigar; toke: the joint; light: the lighter; fidget: the spinner)
+// (the shared round, 17 Dec) the intent also names WHICH prop (`id`, from shared-layout.js: 'shot2', 'bowl', 'coin', 'cc1' ...): every screen has the same props in the same
+// places, so the id is enough for any screen to play the click at that prop. A shot glass is drunk by its owner alone.
+const PROP_ID = /^[A-Za-z0-9]{1,12}$/;
+const propIdOk = (id, seat) => id === undefined || (typeof id === 'string' && PROP_ID.test(id) && (ownerOf(id) < 0 || ownerOf(id) === seat));
 export const PROP_GAP = 0.7;    // seconds between one person's gimmicks (in a pause the clock stands still: a count instead)
 export const PROP_PAUSE_MAX = 30; // gimmicks one person may send during one pause
 export const TAUNT_TEXT_MAX = 60;
@@ -557,7 +563,7 @@ function validate(g, seat, intent) {
     }
     case 'cut': return g.phase === 'cut' && seat === g.cutter ? { ok: true } : no('turn');
     case 'taunt': return TAUNTS.includes(intent.kind) && (intent.kind !== 'gesture' || GESTURES.includes(intent.g)) && (intent.target === -1 || (intent.target >= 0 && intent.target < g.n && intent.target !== seat)) && g.now >= S.tauntUntil ? { ok: true } : no('taunt');
-    case 'prop': return PROPS.includes(intent.g) && (intent.target === undefined || intent.target === -1 || (Number.isInteger(intent.target) && intent.target >= 0 && intent.target < g.n && intent.target !== seat)) && (g.pause ? S.propsPaused < PROP_PAUSE_MAX : g.now >= S.propUntil) ? { ok: true } : no('prop');
+    case 'prop': return PROPS.includes(intent.g) && propIdOk(intent.id, seat) && (intent.target === undefined || intent.target === -1 || (Number.isInteger(intent.target) && intent.target >= 0 && intent.target < g.n && intent.target !== seat)) && (g.pause ? S.propsPaused < PROP_PAUSE_MAX : g.now >= S.propUntil) ? { ok: true } : no('prop');
     case 'point': return intent.target === -1 || (Number.isInteger(intent.target) && intent.target >= 0 && intent.target < g.n && intent.target !== seat) ? { ok: true } : no('bad');
     // handling the pile: allowed any time (a pause included), never changes a rule. A tidy squares the landed cards (server-side:
     // every screen gets the same pile); a peek is only seen (an event), a hold lifts the top cards' edge for as long as it lasts
@@ -704,7 +710,7 @@ function apply(g, seat, intent, r) {
       if (puttingDown(g, intent.target) || graceOn(g, intent.target)) { g.held.push({ by: seat, target: intent.target, at: g.now }); return; }
       return judge(g, seat, intent.target);
     }
-    case 'prop': { if (g.pause) S.propsPaused++; else S.propUntil = g.now + PROP_GAP; emit(g, 'prop', { by: seat, g: intent.g, target: Number.isInteger(intent.target) ? intent.target : -1, v: Number.isFinite(intent.v) ? Math.max(0, Math.min(15, Math.round(intent.v))) : 0 }); return; }
+    case 'prop': { if (g.pause) S.propsPaused++; else S.propUntil = g.now + PROP_GAP; emit(g, 'prop', { by: seat, g: intent.g, ...(typeof intent.id === 'string' ? { id: intent.id } : {}), target: Number.isInteger(intent.target) ? intent.target : -1, v: Number.isFinite(intent.v) ? Math.max(0, Math.min(15, Math.round(intent.v))) : 0 }); return; }
     case 'pause': {
       const lim = pauseLimited(g);
       for (const T of g.seats) T.propsPaused = 0;
