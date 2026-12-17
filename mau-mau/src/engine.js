@@ -765,6 +765,9 @@ function applyPlay(g, seat, r, drop, auto = false) {
   emit(g, 'play', { seat, cards: r.cards.map(pub), drop: { x, z, rot }, jump: r.jump, left: S.hand.length, closes, kind: r.kind, ...(auto ? { forced: true } : {}), ...(r.group.length && r.group[0].rank === 'JK' ? { jokerSuit } : {}) });
   if (r.kind === 'steal') emit(g, 'acesteal', { by: seat, from: wasOpen.seat, wins: r.steal });
   if (r.steal) { g.openAce = null; g.chain = null; g.wantSuit = null; return win(g, seat, 'acesteal'); }
+  // his 17 Dec 19:47 answer: an ace laid as someone's last card, jumped on before he drew for it, leaves him with nothing:
+  // he wins (the ace is no longer his to cover)
+  if (r.kind === 'steal' && wasOpen && g.seats[wasOpen.seat].hand.length === 0) { g.openAce = null; g.chain = null; g.wantSuit = null; return win(g, wasOpen.seat, 'acetaken'); }
   // ends on an ace: the chain lies open, the turn stays with its owner
   if (r.na && !r.group.length) {
     const pa = r.kind === 'acecont' || r.kind === 'steal' ? wasOpen.pileAt : pileAt;
