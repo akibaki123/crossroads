@@ -233,7 +233,7 @@ export class YouHands {
   // and makes the sign at whoever it is for (signPose below), then comes back
   perform(kind, o = null) {
     if (kind === 'sign' && o) { this.fl = { kind, g: o.g, target: o.target ?? -1, t0: this.T, dur: o.dur || 2 }; return; }
-    const dur = { insult: 1.0, laugh: 0.95, clap: 0.7, accuse: 0.45, last: 1.1 }[kind]; if (dur) this.fl = { kind, t0: this.T, dur };
+    const dur = { insult: 1.0, laugh: 0.95, clap: 0.7, accuse: 0.45, last: 1.1, tidy: 1.9 }[kind]; if (dur) this.fl = { kind, t0: this.T, dur };
   }
   slapNow() { this.slap.v -= 3.2; }
   update(dt) {
@@ -251,10 +251,11 @@ export class YouHands {
     let shape = 'open';
     if (hand.drag || hand.pressing) shape = 'pinch';
     else if (jab || hand.overPerson) shape = 'point'; // over a person: the finger aimed at them, no key needed
+    else if (v.pileFx && v.pileFx.peeking) shape = 'pinch'; // his fingertips on the top card's edge (the pile round)
     else if (hand.overDeck || hand.hover >= 0) shape = 'open';
     else if (far) shape = 'point'; // out of reach: the finger shows where the cursor is
     const fl = this.fl && !hand.drag && !hand.pressing ? this.fl : null, ft = fl ? this.T - fl.t0 : 0; if (fl && ft > fl.dur) this.fl = null;
-    if (fl && ft <= fl.dur) shape = fl.kind === 'sign' ? signShape(fl.g, ft) : fl.kind === 'laugh' ? 'open' : fl.kind === 'clap' ? (ft < 0.13 || (ft > 0.28 && ft < 0.41) ? 'fist' : 'open') : 'point';
+    if (fl && ft <= fl.dur) shape = fl.kind === 'sign' ? signShape(fl.g, ft) : fl.kind === 'laugh' ? 'open' : fl.kind === 'tidy' ? 'flat' : fl.kind === 'clap' ? (ft < 0.13 || (ft > 0.28 && ft < 0.41) ? 'fist' : 'open') : 'point';
     this.shape = shape; this.handR.userData.shape = shape;
     const H = this.handRL;
     H.toward(shape, dt, 22).apply();
@@ -265,9 +266,11 @@ export class YouHands {
     // the point of the hand that goes on the cursor: the index fingertip, or the pinch when it holds a card
     H.point('index', this.tipI); H.point('pinch', this.tipP); this.tip.lerpVectors(this.tipI, this.tipP, this.pw);
     const q = this.q || (this.q = {}); q.tip = this.tip; q.pinch = this.pw; q.point = this.ptw; q.thrust = this.thrust.x; q.hold = null;
-    let o = solveRightHand(m, cf, q, this.out);
+    // (the pile round) while he peeks, the fingertips go to the lifted card's edge, not the cursor
+    let mm = m; { const pf = v.pileFx; if (pf) { const pk = this.pkC || (this.pkC = new THREE.Vector2()), w = pf.mineCursor(pk); if (w > 0) { mm = this.mmC || (this.mmC = new THREE.Vector2()); mm.set(m.x + (pk.x - m.x) * w, m.y + (pk.y - m.y) * w); } } }
+    let o = solveRightHand(mm, cf, q, this.out);
     // holding back from the pile, or coming on again, is eased (everything else is the cursor, at once)
-    if (Math.abs(o.holdWant - this.hold) > 0.002 || Math.abs(o.dropWant - this.drop) > 0.0005) { const ke2 = 1 - Math.exp(-dt * 16); this.hold += (o.holdWant - this.hold) * ke2; this.drop += (o.dropWant - this.drop) * ke2; q.hold = this.hold; q.drop = this.drop; o = solveRightHand(m, cf, q, this.out); } else { this.hold = o.holdWant; this.drop = o.dropWant; }
+    if (Math.abs(o.holdWant - this.hold) > 0.002 || Math.abs(o.dropWant - this.drop) > 0.0005) { const ke2 = 1 - Math.exp(-dt * 16); this.hold += (o.holdWant - this.hold) * ke2; this.drop += (o.dropWant - this.drop) * ke2; q.hold = this.hold; q.drop = this.drop; o = solveRightHand(mm, cf, q, this.out); } else { this.hold = o.holdWant; this.drop = o.dropWant; }
     // a slap: the hand dips onto the table for a moment
     const dip = this.slap.x * 0.03;
     o.S.y += dip; o.E.y += dip; o.W.y += dip; o.F.y += dip;
@@ -284,7 +287,7 @@ export class YouHands {
     // the cursor's ring, where the finger is not on the cursor
     { const z = Math.min(-1e-3, o.F.z), fx = o.F.x / (-z * cf.tanH * cf.aspect), fy = o.F.y / (-z * cf.tanH);
       const off = Math.hypot((fx - clampN(m.x)) * 360 * cf.aspect, (fy - clampN(m.y)) * 360); this.off = off;
-      const show = inside && !this.fl ? sm(8, 26, off) : 0, d = 0.4, rr = 11 / 360 * cf.tanH * d * (1 + 0.08 * Math.sin(this.T * 5));
+      const show = inside && !this.fl && mm === m ? sm(8, 26, off) : 0, d = 0.4, rr = 11 / 360 * cf.tanH * d * (1 + 0.08 * Math.sin(this.T * 5));
       this.cursorRing.visible = show > 0.02;
       this.cursorRing.position.set(clampN(m.x) * cf.tanH * cf.aspect * d, clampN(m.y) * cf.tanH * d, -d); this.cursorRing.scale.setScalar(rr);
       this.ringParts[0].material.opacity = 0.55 * show; this.ringParts[1].material.opacity = show; this.ringParts[2].material.opacity = show; }
@@ -406,6 +409,11 @@ YouHands.prototype.flourish = function (o, kind, t, dur) {
   if (kind === 'insult') { _fa.set(0, 1, 0).addScaledVector(_fd, -_fd.y).normalize(); _fq.setFromAxisAngle(_fa, 0.45 * Math.sin(TAU * 3.2 * t) * e); } // no, no, no: the finger sweeps side to side
   else if (kind === 'laugh') { const pulse = Math.exp(-(((t - 0.12) / 0.07) ** 2)) + Math.exp(-(((t - 0.5) / 0.07) ** 2)); _fo.y = (0.009 * Math.sin(TAU * 7.5 * t) + 0.018 * pulse) * e; _fq.setFromAxisAngle(_fd, 0.25 * Math.sin(TAU * 7.5 * t) * e); }
   else if (kind === 'clap') { const p = Math.exp(-(((t - 0.07) / 0.06) ** 2)) + Math.exp(-(((t - 0.35) / 0.06) ** 2)); _fo.z = -0.03 * p; _fo.y = 0.012 * p; _fq.setFromAxisAngle(_fa.set(1, 0, 0), -0.3 * p); }
+  else if (kind === 'tidy') { // the flat hand squares the heap: in from the side, in from the near edge twice, a pat (pilemoves.js is the character's)
+    const u = t / dur, side = Math.sin(PI * clamp(u / 0.3, 0, 1)) * (u < 0.3 ? 1 : 0), near = Math.max(0, Math.sin(PI * clamp((u - 0.45) / 0.3, 0, 1))) + Math.max(0, Math.sin(PI * clamp((u - 0.72) / 0.18, 0, 1))), pat = u > 0.88 ? Math.sin(PI * clamp((u - 0.88) / 0.12, 0, 1)) : 0;
+    _fo.x = -0.05 * side + 0.018 * Math.sin(TAU * 4 * t) * (side + near); _fo.z = -0.045 * near; _fo.y = -0.012 * pat;
+    _fq.setFromAxisAngle(_fa.set(0, 1, 0), (0.3 * side - 0.12 * near) * e); _fo.multiplyScalar(e);
+  }
   else if (kind === 'accuse') { const j = Math.sin(PI * Math.min(1, t / 0.28)) * (t < 0.28 ? 1 : 0); _fo.copy(_fd).multiplyScalar(0.03 * j); }
   else if (kind === 'last') { _fq2.setFromUnitVectors(_fd, _fu); _fq.slerpQuaternions(_fI.identity(), _fq2, 0.9 * e); _fo.y = 0.012 * e; } // the finger straight up
   // turn the hand (and half of the forearm) about the fingertip, then shift it all

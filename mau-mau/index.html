@@ -285,6 +285,8 @@
   /* MENI: KONTROLE, PAUZA and the keys list */
   #menuPanel button:disabled { opacity: 0.4; cursor: default; filter: none; transform: none; }
   #menuPanel .row > .kbtn, #menuPanel .row > .pbtn { flex: 1; }
+  #menuPanel .row > .rbtn { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 0.55em; }
+  #menuPanel .qmark { display: inline-flex; align-items: center; justify-content: center; width: 1.45em; height: 1.45em; border-radius: 50%; background: var(--amber); color: #14110d; font-weight: 900; box-shadow: 0 0.1em 0 #8a5a08; }
   #menuPanel .ktitle { font-weight: 900; letter-spacing: 0.24em; color: var(--plate-rim); font-size: 0.9em; }
   #menuPanel .klist { display: flex; flex-direction: column; gap: 0.22em; }
   #menuPanel .krow { display: flex; align-items: center; justify-content: space-between; gap: 1.2em; text-align: left; padding: 0.22em 0.5em 0.22em 0.7em; }
@@ -292,6 +294,13 @@
   #menuPanel .krow.wait { border-color: #fff; background: var(--plate-rim); color: #0d111b; }
   #menuPanel .krow .kw { font-size: 0.85em; letter-spacing: 0.04em; }
   #menuPanel .knote { font-size: 0.72em; font-weight: 600; letter-spacing: 0.03em; color: #c3cadb; max-width: 22em; min-height: 1.2em; }
+  /* the insult wheel's middle: his own line (17 Dec 17:48) */
+  #wheel { pointer-events: none; } #wheel .own { pointer-events: auto; }
+  #wheel .own { position: absolute; left: 0; top: 0; transform: translate(-50%, -50%); display: flex; align-items: center; gap: 0.4em; padding: 0.35em 0.45em 0.35em 0.7em; border-radius: var(--plate-r); background-image: var(--led), var(--plate); border: 2px solid var(--plate-rim); box-shadow: var(--lit), 0 3px 0 #05070c; font: 800 clamp(14px, 2vh, 32px)/1 var(--font); }
+  #wheel .own input { all: unset; width: 9.5em; color: #fff; font: inherit; caret-color: var(--amber); }
+  #wheel .own input::placeholder { color: #cfd8ea; opacity: 0.85; font-style: italic; }
+  #wheel .own .ent { font: 900 0.62em/1 var(--font); padding: 0.35em 0.45em; border-radius: 0.3em; background: #f4f1ea; color: #0d111b; white-space: nowrap; }
+  #wheel .own.typing { border-color: #fff; box-shadow: 0 3px 0 #05070c, 0 0 18px rgba(233, 165, 49, 0.7); }
 </style>
 <script type="importmap">
 { "imports": { "three": "./vendor/three/three.module.js", "three/addons/": "./vendor/three/addons/", "peerjs": "./vendor/peerjs/peerjs.min.js" } }

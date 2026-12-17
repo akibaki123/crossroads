@@ -195,6 +195,13 @@ export function createAudio(opts) {
     next();
   }
 
+  // a pause (his 17:58-17:59): the crowd's beds go quiet while the game is paused, and come back after
+  let bedsHeld = false;
+  function setPaused(on) {
+    on = !!on; if (on === bedsHeld) return; bedsHeld = on;
+    if (!ctx || !bedBus) return;
+    try { bedBus.gain.setTargetAtTime(on ? 0.0001 : BED_LEVEL, ctx.currentTime, on ? 0.12 : 0.4); } catch (e) { /* ignore */ }
+  }
   function applyVolume() {
     if (!ctx || !master) return;
     try { master.gain.setTargetAtTime(isMuted ? 0 : volume, ctx.currentTime, 0.02); } catch (e) { /* ignore */ }
@@ -380,7 +387,7 @@ export function createAudio(opts) {
 
   const NAMES = [...new Set([...Object.keys(FILES), ...Object.keys(POOL), 'slow_clap', 'say'])];
   return {
-    unlock, play, crowd, stack, setVolume, dispose,
+    unlock, play, crowd, stack, setVolume, dispose, setPaused,
     get muted() { return isMuted; },
     set muted(v) { isMuted = !!v; applyVolume(); },
     get volume() { return volume; },

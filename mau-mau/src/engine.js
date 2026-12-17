@@ -36,6 +36,7 @@ export const TIMES = {
   TAUNT: 1.5,
   HOLD_SHOW: 2,      // a card held out of the fan longer than this is seen by everyone (his rule of 03:41)
   HIT_GRACE: 1,      // a penalty's first grab waits this much longer (his "YOU ARE HIT" banner is up)
+  AFTER_PAID: 1,     // a person's deck click this soon after his penalty is paid is not his turn's draw (his 18:08: 10 of diamonds, 3 cards came)
   GRACE: 2,          // POSLEDNJA KARTA may still be said this long after the card that leaves him on 1 lands (his call of 17 Dec 14:53)
   CARRY_TAIL: 0.4,   // a person's hand that carried a card counts as still putting it down this long after it lets go (online)
   PAUSES: 2,         // pauses each person has a round, with friends (his call of 17 Dec 14:53; alone with bots: no limit)
@@ -53,6 +54,14 @@ export const TAUNT_TEXT_MAX = 60;
 // a typed taunt line: plain text, no control characters, trimmed, at most 60 characters
 export const cleanText = (t) => (typeof t === 'string' ? t.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, TAUNT_TEXT_MAX) : '');
 const PILE_R = 0.16; // a card let go further out is pulled in to the heap (metres from the centre)
+// handling the pile (17 Dec, the owner: "when someone clicks on the cards on table they get cleaned up a bit ... like irl someone
+// would adjust them"; "see what cards were thrown before ... on left click raise one or something like that to see under")
+export const PILE_HAND = {
+  TIDY_GAP: 2.5,   // one person's tidies are this far apart (s)
+  PEEK_GAP: 0.25,  // and their peeks (a press, then another press)
+  PEEK_MAX: 5,     // the most cards a hold lifts (the one under them shows)
+  KEEP: 0.4,       // a tidy keeps this much of each card's mess (the rest is squared), and the floor of mess below stays
+};
 
 // ---------------------------------------------------------------------------------------------
 // randomness: mulberry32, its state kept in the game (so a game is a plain object, copyable)
@@ -431,6 +440,7 @@ function grab(g, seat, forced) {
     if (took.length < k) return dropDebt(g, d);
   }
   if (d.left <= 0) {
+    S.paidAt = g.now; // (a click still on its way to the deck must not become his turn's draw: TIMES.AFTER_PAID)
     emit(g, 'paid', { seat, kind: d.kind, eaten: d.drawn });
     removeDebt(g, d);
   } else {
@@ -438,7 +448,7 @@ function grab(g, seat, forced) {
   }
 }
 // deck and pile both empty: whatever is still owed is dropped
-function dropDebt(g, d) { emit(g, 'paid', { seat: d.seat, kind: d.kind, eaten: d.drawn, dropped: d.left }); d.left = 0; removeDebt(g, d); }
+function dropDebt(g, d) { g.seats[d.seat].paidAt = g.now; emit(g, 'paid', { seat: d.seat, kind: d.kind, eaten: d.drawn, dropped: d.left }); d.left = 0; removeDebt(g, d); }
 
 // ---------------------------------------------------------------------------------------------
 // the pause (SPEC 10) and the 2-second grace with its held accusations (SPEC 6)
@@ -539,6 +549,10 @@ function validate(g, seat, intent) {
     case 'cut': return g.phase === 'cut' && seat === g.cutter ? { ok: true } : no('turn');
     case 'taunt': return TAUNTS.includes(intent.kind) && (intent.kind !== 'gesture' || GESTURES.includes(intent.g)) && (intent.target === -1 || (intent.target >= 0 && intent.target < g.n && intent.target !== seat)) && g.now >= S.tauntUntil ? { ok: true } : no('taunt');
     case 'point': return intent.target === -1 || (Number.isInteger(intent.target) && intent.target >= 0 && intent.target < g.n && intent.target !== seat) ? { ok: true } : no('bad');
+    // handling the pile: allowed any time (a pause included), never changes a rule. A tidy squares the landed cards (server-side:
+    // every screen gets the same pile); a peek is only seen (an event), a hold lifts the top cards' edge for as long as it lasts
+    case 'tidy': return g.pile.length >= 2 && g.now >= (S.tidyUntil ?? -Infinity) ? { ok: true } : no('tidy');
+    case 'peek': return intent.on === false || (g.pile.length >= 2 && g.now >= (S.peekAt ?? -Infinity) + PILE_HAND.PEEK_GAP) ? { ok: true } : no('peek');
     case 'lastcard': return g.phase === 'play' && !g.final ? { ok: true } : no('phase');
     case 'accuse':
       if (g.phase !== 'play' || g.final) return no('phase');
@@ -555,6 +569,8 @@ function validate(g, seat, intent) {
       if (d && d.active) return { ok: true, penalty: true };
       if (g.openAce && g.openAce.seat === seat) return aceCovers(g, seat).length ? no('cover') : { ok: true, aceDraw: true }; // he draws for his ace only while he holds no cover
       if (g.turn !== seat || g.pick || g.openAce || g.turnDrawn) return no('turn');
+      // his penalty cards are still coming in: a click now was meant for them (or the clock took them first), not for his turn's card
+      if (S.human && S.paidAt != null && g.now - S.paidAt < TIMES.AFTER_PAID - 1e-9) return no('just paid');
       return { ok: true };
     }
     case 'hold': {
@@ -660,6 +676,8 @@ function apply(g, seat, intent, r) {
     case 'cut': return doCut(g, Number(intent.at));
     case 'taunt': { S.tauntUntil = g.now + TIMES.TAUNT; const text = intent.kind === 'insult' ? cleanText(intent.text) : ''; emit(g, 'taunt', { by: seat, target: intent.target, kind: intent.kind, text: text || null, ...(intent.kind === 'clap' && intent.target >= 0 ? { ironic: clapIsIronic(g, intent.target) } : {}), ...(intent.kind === 'gesture' ? { g: intent.g, dur: GESTURE_T[intent.g] } : {}) }); return; }
     case 'point': S.pointing = intent.target; emit(g, 'point', { by: seat, target: intent.target }); return;
+    case 'tidy': S.tidyUntil = g.now + PILE_HAND.TIDY_GAP; tidyPile(g); emit(g, 'tidy', { by: seat }); return;
+    case 'peek': if (intent.on !== false) S.peekAt = g.now; emit(g, 'peek', { by: seat, on: intent.on !== false }); return;
     case 'lastcard':
       // inside his 2 s grace after the card that left him on 1: said in time (his cloud comes up)
       if (forgotLast(g, seat) && S.graceUntil > g.now) { S.missed = false; S.saidLast = true; } else S.said = true;
@@ -699,7 +717,10 @@ function apply(g, seat, intent, r) {
       if (id >= 0) { giveCards(g, seat, [id]); emit(g, 'draw', { seat, cards: [pub(g.cards[id])], shown: false, why: 'turn', forced: false, eaten: 1 }); }
       return;
     }
-    case 'hold': S.hold = { ids: intent.cards.slice(), since: g.pause ? g.pause.since : g.now, shown: false }; emit(g, 'hold', { seat, n: S.hold.ids.length }); return; // (in a pause its 2 s start when the pause ends)
+    case 'hold': { // (in a pause its 2 s start when the pause ends) `ago`: the card has been out of his fan that long already (his screen tells it after a short beat, so a quick play never sends one): its 2 s count from when it left
+      const ago = Math.min(1.5, Math.max(0, Number(intent.ago) || 0));
+      S.hold = { ids: intent.cards.slice(), since: (g.pause ? g.pause.since : g.now) - ago, shown: false }; emit(g, 'hold', { seat, n: S.hold.ids.length }); return;
+    }
     case 'unhold': S.hold = null; emit(g, 'unhold', { seat }); return;
     case 'play': return applyPlay(g, seat, r, intent.drop);
   }
@@ -725,7 +746,9 @@ function applyPlay(g, seat, r, drop, auto = false) {
   S.graceUntil = S.hand.length === 1 && before > 1 ? g.now + TIMES.GRACE : -Infinity; // 2 s to say it still (his call of 17 Dec 14:53)
   S.carry = null; S.reach = null;
   S.saidLast = S.hand.length === 1 && (S.said || (S.saidLast && before === 1)); // the cloud over his head (public)
-  S.said = false;
+  // the call is spent by this play, unless it only laid aces that wait for their partner: then it carries on to the
+  // card that closes them (his 17:45: said it, laid an ace and its partner, and was caught)
+  if (!(r.na && !r.group.length)) S.said = false;
   g.pick = null;
   const wasOpen = g.openAce;
   const closes = !!(r.na && r.group.length) || (r.kind === 'acecont' && r.group.length > 0);
@@ -889,6 +912,22 @@ export function eventFor(ev, seat) {
   if (ev.type === 'draw' && ev.seat !== seat && !ev.shown) return { ...ev, cards: ev.cards.map((c) => ({ id: c.id })) };
   if (ev.type === 'dealt' && ev.seat !== seat) { const { card, ...rest } = ev; void card; return rest; }
   return ev;
+}
+// TIDY: every landed card is squared toward a neat stack, each keeping a little of its own mess (so it never looks like a
+// machine did it) and the order untouched: x and z toward the heap's middle (and a hair of a per-card offset), the heading
+// toward the pile's mean heading. It is the engine that moves the numbers, so every screen shows the same pile; the view only
+// eases the cards there. Pure and deterministic (no random numbers drawn: the id decides each card's leftover mess).
+export function tidyPile(g) {
+  const P = g.pile, n = P.length; if (n < 2) return;
+  let sx = 0, sz = 0; for (const p of P) { sx += Math.sin(p.rot); sz += Math.cos(p.rot); }
+  const mean = Math.atan2(sx, sz), K = PILE_HAND.KEEP;
+  const wrap = (d) => ((d + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI;
+  for (const p of P) {
+    const h = (((p.id * 7919) % 97) / 97 - 0.5), h2 = (((p.id * 104729) % 89) / 89 - 0.5); // -0.5..0.5, fixed per card
+    const tx = h * 0.016, tz = h2 * 0.016, tr = mean + h * 0.25 + h2 * 0.1; // the leftover mess: about a centimetre, a few degrees
+    p.x = Math.round((tx + (p.x - tx) * K) * 1e4) / 1e4; p.z = Math.round((tz + (p.z - tz) * K) * 1e4) / 1e4;
+    p.rot = Math.round((tr + wrap(p.rot - tr) * K) * 1e4) / 1e4;
+  }
 }
 // every card accounted for (the check's invariant): deck + hands + pile hold each of the 160 ids once
 export function census(g) {

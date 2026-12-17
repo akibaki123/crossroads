@@ -65,7 +65,7 @@ function atlas() {
     x.save(); x.translate(192, 64); x.fillStyle = '#e8f0e0'; x.beginPath(); x.arc(0, 0, 62, 0, TAU); x.fill();
     x.fillStyle = '#1f6a2c'; x.beginPath(); x.arc(0, 0, 54, 0, TAU); x.arc(0, 0, 40, 0, TAU, true); x.fill();
     x.fillStyle = '#1f6a2c'; x.font = '900 22px "Arial Black", Arial, sans-serif'; x.textAlign = 'center'; x.fillText('LAV', 0, 8); x.restore();
-    // 2: a phone screen (portrait, drawn at its own proportions): a dusk wallpaper, the clock, a missed call from mama, a message
+    // 2: a phone screen (portrait, drawn at its own proportions): a dusk wallpaper, the clock, a missed call from Vule, a message from Lerdi
     x.fillStyle = '#e6dcc0'; x.fillRect(256, 0, 128, 128);
     tile(2, 62, 128, () => {
       const g = x.createLinearGradient(0, 0, 62, 128); g.addColorStop(0, '#2a56c8'); g.addColorStop(0.55, '#5a2a9a'); g.addColorStop(1, '#14082e');
@@ -75,20 +75,20 @@ function atlas() {
       x.font = '600 7px Arial, sans-serif'; x.fillStyle = 'rgba(255,255,255,0.85)'; x.fillText('cet 17. dec', 31, 41);
       x.fillStyle = 'rgba(255,255,255,0.94)'; x.beginPath(); x.roundRect(4, 56, 54, 17, 4); x.fill(); x.beginPath(); x.roundRect(4, 78, 54, 17, 4); x.fill();
       x.fillStyle = '#d03030'; x.beginPath(); x.arc(13, 64.5, 5.5, 0, TAU); x.fill(); x.fillStyle = '#2f9a45'; x.beginPath(); x.arc(13, 86.5, 5.5, 0, TAU); x.fill();
-      x.fillStyle = '#20202a'; x.textAlign = 'left'; x.font = '700 7px Arial, sans-serif'; x.fillText('MAMA (7)', 23, 66); x.fillText('ZORAN: gde si', 23, 88);
+      x.fillStyle = '#20202a'; x.textAlign = 'left'; x.font = '700 7px Arial, sans-serif'; x.fillText('VULE (7)', 23, 66); x.fillText('LERDI: gde si', 23, 88); // (his names, 17:57)
       x.fillStyle = 'rgba(255,255,255,0.13)'; x.beginPath(); x.moveTo(0, 0); x.lineTo(40, 0); x.lineTo(0, 70); x.closePath(); x.fill();   // a glint
     });
     // 3: a cigarette pack: red and white
     x.fillStyle = '#d8d4c8'; x.fillRect(388, 2, 124, 124); x.fillStyle = '#c0281e'; x.fillRect(388, 2, 124, 70);
     x.fillStyle = '#f4f0e0'; x.beginPath(); x.arc(450, 38, 20, 0, TAU); x.fill(); x.fillStyle = '#c0281e'; x.beginPath(); x.arc(450, 38, 11, 0, TAU); x.fill();
     x.fillStyle = '#2a2a2a'; x.fillRect(396, 88, 108, 6); x.fillRect(396, 102, 70, 6);
-    // 4: a lager label (amber bottle): cream, a red shield with a gold star, PIVO, a red foot (drawn 224 x 128)
+    // 4: a lager label (amber bottle): cream, a red shield with a gold star, JELEN, a red foot (drawn 224 x 128)
     tile(4, 224, 128, () => {
       x.fillStyle = '#f4e8c4'; x.fillRect(0, 0, 224, 128); x.fillStyle = '#b8261c'; x.fillRect(0, 0, 224, 14); x.fillRect(0, 108, 224, 20);
       x.fillStyle = '#d9a52a'; x.fillRect(0, 14, 224, 4); x.fillRect(0, 104, 224, 4);
       x.fillStyle = '#b8261c'; x.beginPath(); x.moveTo(82, 22); x.lineTo(142, 22); x.lineTo(142, 52); x.quadraticCurveTo(112, 74, 82, 52); x.closePath(); x.fill();
       x.fillStyle = '#f6c640'; x.beginPath(); for (let i = 0; i < 10; i++) { const a = i * PI / 5 - PI / 2, rr = i % 2 ? 6 : 15; x.lineTo(112 + Math.cos(a) * rr, 42 + Math.sin(a) * rr); } x.closePath(); x.fill();
-      x.fillStyle = '#7a1a12'; x.font = '900 40px "Arial Black", Arial, sans-serif'; x.textAlign = 'center'; x.fillText('PIVO', 112, 94);
+      x.fillStyle = '#7a1a12'; x.font = '900 38px "Arial Black", Arial, sans-serif'; x.textAlign = 'center'; x.fillText('JELEN', 112, 94); // (his 17:59)
       x.fillStyle = '#f4e8c4'; x.font = '800 11px Arial, sans-serif'; x.fillText('SVETLO  0,5 L', 112, 122);
     });
     // 5: a green label (the green bottle): LAV

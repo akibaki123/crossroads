@@ -5,10 +5,12 @@
 // diamond hunt it is shown face up to the table first). Hands get slower the more a player has eaten.
 
 import * as THREE from 'three';
-import { TABLE_Y, CARD_W, CARD_H, CARD_T, DECK } from './rig.js';
+import { TABLE_Y, TABLE_R, CARD_W, CARD_H, CARD_T, DECK, CLOTH_TOP } from './rig.js';
 import { TABLE_SCALE, FAN_C, faceIndex } from './cards.js';
 import { clamp } from './gfx.js';
-import { liftAbove, antiNeedle } from './flow.js';
+import { liftAbove, antiNeedle, LIE_T, STEP } from './flow.js';
+import { planTurn, turnQuat, wrapPi, SLIDE_TAU, SLIDE_DUR } from './throw.js';
+const _land2 = { p: new THREE.Vector3(), yaw: 0 };
 const _fp = new THREE.Vector3(), _fq = new THREE.Quaternion(), _fs = new THREE.Vector3(), _fe = new THREE.Euler(), _hv = new THREE.Vector3(), _hn = new THREE.Vector3(), _hz = new THREE.Vector3(), _hx = new THREE.Vector3(), _fm = new THREE.Matrix4();
 
 const PI = Math.PI;
@@ -18,10 +20,17 @@ const bez = (a, b, c, t, out) => { const u = 1 - t; return out.set(u * u * a.x +
 
 // how each one puts a card down: drop height, speed of the last bit, and a spin
 const STYLE = {
-  slap: { from: 0.14, last: 0.07, spin: 0.15, hit: 1 }, bang: { from: 0.22, last: 0.08, spin: 0.1, hit: 1.4 },
-  flick: { from: 0.07, last: 0.1, spin: 0.9, release: 0.06 }, toss: { from: 0.06, last: 0.1, spin: 0.5, release: 0.04 },
-  square: { from: 0.05, last: 0.2, spin: 0 }, neat: { from: 0.06, last: 0.15, spin: 0.05 }, plop: { from: 0.08, last: 0.14, spin: 0.2 },
+  slap: { from: 0.14, last: 0.07, spin: 0.15, hit: 1, slide: 0.022, settle: 0.07 }, bang: { from: 0.22, last: 0.08, spin: 0.1, hit: 1.4, slide: 0.026, settle: 0.06 },
+  flick: { from: 0.07, last: 0.1, spin: 0.9, release: 0.06, slide: 0.034, settle: 0.1 }, toss: { from: 0.06, last: 0.1, spin: 0.5, release: 0.04, slide: 0.03, settle: 0.09 },
+  square: { from: 0.05, last: 0.2, spin: 0, slide: 0.006, settle: 0.02 }, neat: { from: 0.06, last: 0.15, spin: 0.05, slide: 0.012, settle: 0.035 }, plop: { from: 0.08, last: 0.14, spin: 0.2, slide: 0.016, settle: 0.05 },
 };
+// (the throw round, 17 Dec) a played card is held like this: pinched at its near edge, the card's centre this far ahead of
+// the fingers (in card widths of the hand-held size) and a hair below them
+const HOLD_AHEAD = CARD_H * TABLE_SCALE * 0.42, HOLD_DOWN = 0.022, PILE_R = 0.16;
+const smooth = (u) => { u = u <= 0 ? 0 : u >= 1 ? 1 : u; return u * u * (3 - 2 * u); };
+const _pc = { x: 0, z: 0, rot: 0 }, _spotT = { x: 0, z: 0, y: 0, rot: 0 };
+const _land = { p: new THREE.Vector3(), yaw: 0 }, _sv = new THREE.Vector3(), _gg = new THREE.Vector3(), _tmpC = { id: 0, kind: 'pile', pv: null, pr: 0 };
+const _lp = new THREE.Vector3(), _lq = new THREE.Quaternion(), _ls = new THREE.Vector3(), _lm = new THREE.Matrix4(), _lm2 = new THREE.Matrix4(), _f2 = new THREE.Vector3(), _f3 = new THREE.Vector3(), _fq2 = new THREE.Quaternion();
 
 export class Task {
   constructor(flow, actor, kind, ids, o) {
@@ -39,13 +48,17 @@ export class Task {
       : { reach: 0.28, slide: 0.42, lift: 0.62, show: this.o.shown ? 0.5 : 0, insert: 0.16, back: 0.3 };
   }
   get style() { return STYLE[this.o.style] || STYLE.neat; }
+  // the moment (timeline units) the card touches the pile: the engine's `lands` when a swipe was timed
+  // where a swipe waits for the engine's play: a hair (about a frame) before the touch, so the card lands the moment the play comes
+  get pin() { return this.touch - 0.02 * this.speed; }
+  get touch() { const T = this.T; return T.reach + T.carry + T.place * 0.97; }
 
   // where the free hand must be now (world), written into out (the 'task' move)
   handTarget(A, s, out) {
     let t = this.t * this.speed; const T = this.T, f = this.flow;
     // a swipe started on 'reach': the card touches the pile at the time the engine said; until the play
     // arrives, the hand holds it there (a hair over the pile); 'beaten': it goes back to the fan
-    if (this.o.reach && !this.o.played && !this.o.cancel) { const touch = T.reach + T.carry + T.place * 0.97; if (t > touch) { t = touch; this.t = touch / this.speed; } }
+    if (this.o.reach && !this.o.played && !this.o.cancel) { const touch = this.pin; if (t > touch) { t = touch; this.t = touch / this.speed; } }
     if (this.o.cancel) return this.pullBack(A, s, out);
     // pre-holding (ULETANJE: a card out of the fan, ready): the hand holds it low over his side of the
     // table, back toward the table; once the others can see it (revealed), it is held up a little, careless
@@ -53,26 +66,22 @@ export class Task {
     out.shape = 'pinch'; out.k = 2.2; out.relax = 0.3;
     A.dv('seat', s * 0.85, -0.45, -0.2, out.pole);
     if (this.kind === 'play') {
-      const tr = T.reach, tl = tr + 0.1, tc = tl + (T.carry - 0.1), tp = tc + T.place, tb = tp + T.back;
+      const tr = T.reach, tt = this.touch, tf = tt + 0.12, tb = tf + T.back, st = this.style;
       if (t < tr) { // to the card in the fan
         this.cardTop(this.ids[0], out.grip);
         A.dv('seat', -s * 0.3, -0.4, 0.6, out.dir); A.dv('seat', 0, -0.2, 1, out.palm);
-      } else if (t < tc) { // pinched: out of the fan, up and over in an arc
-        const u = ease((t - tr) / (tc - tr));
-        this.over(_p2, 0.05); _v.copy(this.pinchAt); _v.y += 0.04;
-        const mid = _p.lerpVectors(_v, _p2, 0.5); mid.y = Math.max(_v.y, _p2.y) + 0.04; // low over the cloth
-        bez(_v, mid, _p2, u, out.grip);
-        this.downDir(out.dir, u); A.dv('seat', 0, -1, 0, out.palm);
-      } else if (t < tp) { // down onto the pile, in style
-        const u = (t - tc) / Math.max(0.01, T.place), st = this.style;
-        this.over(_p2, 0.05); const low = this.landY() + 0.02;
-        out.grip.copy(_p2); out.grip.y = low + (st.from + 0.13 - 0.13) * (1 - u * u) + 0.0;
-        if (u < 0.3) out.grip.y += (0.13 - st.from) * (1 - u / 0.3);
-        this.downDir(out.dir, 1); A.dv('seat', 0, -1, 0, out.palm);
-        out.k = 3 + (st.hit || 0) * 2;
-        if (st.release && !this.released && u > 0.55) this.release();
-        if (u >= 0.98 && !this.released) this.release();
-        out.shape = this.released ? 'open' : 'pinch';
+      } else if (t < tt) { // pinched: out of the fan, low and over the table; the card touches down at tt exactly
+        const u = (t - tr) / Math.max(0.01, tt - tr);
+        this.flightGrip(A, u, out.grip);
+        A.dv('seat', 0, -0.45, 1, out.dir); A.dv('seat', 0, -1, 0, out.palm);
+        out.k = 2.2 + (1.2 + 2 * (st.hit || 0)) * smooth((u - 0.5) / 0.5);
+        if (st.release && u > 0.9) out.shape = 'open'; // a flick lets go a hair before it lands
+      } else if (t < tf) { // let go: the hand opens and follows the card a little, then lifts
+        if (!this.released) this.release();
+        const w = smooth((t - tt) / (tf - tt)), L0 = this.landing(0, _land), sv = this.slideVec(_sv, L0);
+        this.gripEnd(A, L0, sv, out.grip); out.grip.addScaledVector(sv, 0.7 * w); out.grip.y += 0.035 * w;
+        A.dv('seat', 0, -0.45 + 0.3 * w, 1, out.dir); A.dv('seat', 0, -1, 0, out.palm);
+        out.shape = this.released ? 'open' : 'pinch'; out.k = 3 + (st.hit || 0) * 2;
       } else if (t < tb) { // back
         if (!this.released) this.release();
         out.shape = 'open'; out.k = 1;
@@ -108,6 +117,84 @@ export class Task {
       } else this.finish();
     }
   }
+
+  // ---- (the throw round) the card's own flight to the pile -------------------------------------------------
+  // where card k lies once down (its centre; the heap's own place for it) and the heading it lies at. Once the engine's
+  // play has come the snapshot knows it exactly (the card's real place); before, it is worked out from the drop.
+  landing(k, out) {
+    const f = this.flow, id = this.ids[k], idx = f.pile.indexOf(id);
+    let pc, at;
+    if (idx >= 0 && f.snap && f.snap.pile[idx]) { pc = f.snap.pile[idx]; at = idx; }
+    else { // not there yet: the engine puts card k of the bundle at the drop, 0.014 along its heading and 0.09 turned each, pulled in to the heap
+      const d = this.o.drop, r0 = Math.hypot(d.x, d.z), q = r0 > PILE_R ? PILE_R / r0 : 1, rot = d.rot || 0;
+      pc = _pc; pc.x = d.x * q + k * 0.014 * Math.cos(rot); pc.z = d.z * q - k * 0.014 * Math.sin(rot); pc.rot = rot + k * 0.09; at = f.pile.length + k;
+    }
+    const sp = f.pileSpot(pc, at, _spotT);
+    out.p.set(sp.x, sp.y, sp.z); out.yaw = sp.rot; return out;
+  }
+  // how far it slides after the touch (its way from the pinch to the spot, a few centimetres by the player's style)
+  slideVec(out, L0) {
+    out.set(L0.p.x - this.pinchAt.x, 0, L0.p.z - this.pinchAt.z); const l = out.length();
+    if (l < 1e-4) out.set(0, 0, 1); else out.divideScalar(l);
+    return out.multiplyScalar(this.style.slide);
+  }
+  // the settle: the few degrees (each card its own) it lands turned past where it ends
+  settle(k) { return (((this.ids[k] * 7919) % 97) / 97 - 0.5) * 2 * this.style.settle; }
+  // the fingers' place when card 0's centre is at the end of its way (the touch, a slide short of its place)
+  gripEnd(A, L0, sv, out) {
+    A.dv('seat', 0, 0, 1, _gg); _gg.y = 0; _gg.normalize();
+    out.copy(L0.p).sub(sv).addScaledVector(_gg, -HOLD_AHEAD); out.y += HOLD_DOWN; return out;
+  }
+  // the hand's way from the fan to the touch, u 0..1: down to a low carry in the first third, then low across the cloth
+  // and down onto the pile, arriving with a little of its speed left (which is the slide)
+  flightGrip(A, u, out) {
+    const st = this.style, S = this.pinchAt, L0 = this.landing(0, _land), sv = this.slideVec(_sv, L0), g = this.gripEnd(A, L0, sv, _gg);
+    const hc0 = Math.max(0.1, S.y - HOLD_DOWN - L0.p.y), low = 0.03 + st.from * 0.45;
+    const a = 1 - (1 - clamp(u / 0.3, 0, 1)) ** 2, b = clamp((u - 0.3) / 0.7, 0, 1), hc = (hc0 + (low - hc0) * a) * (1 - b * b);
+    const D = Math.max(0.2, Math.hypot(g.x - S.x, g.z - S.z)), dtF = (this.touch - this.T.reach) / this.speed;
+    const rho = clamp(sv.length() / SLIDE_TAU * dtF / D, 0.05, 0.7), hp = (1 - rho) * smooth(u) + rho * u;
+    out.set(S.x + (g.x - S.x) * hp, L0.p.y + hc + HOLD_DOWN, S.z + (g.z - S.z) * hp);
+    return out;
+  }
+  startFlight(H) {
+    const inv = _lm.copy(H).invert(), cs = this.flow.cs;
+    return this.ids.map((id) => {
+      cs.M[id].decompose(_lp, _lq, _ls);
+      return { p0L: _lp.clone().applyMatrix4(inv), s0: _ls.clone(), plan: planTurn(_lq) };
+    });
+  }
+  // per frame while a played card is in the hand: where it is, how it lies (position from the fingers until the last
+  // part, which brings it exactly to its place; its turn is the tip and the yaw of throw.js, nothing else)
+  flightUpdate(t, T, H) {
+    const f = this.flow, cs = f.cs, n = this.ids.length;
+    if (this.o.reach && !this.o.played && !this.o.cancel) t = Math.min(t, this.pin);
+    const tr = T.reach, tt = this.touch, u = clamp((t - tr) / Math.max(0.01, tt - tr), 0, 1);
+    const fl = this.fl || (this.fl = this.startFlight(H));
+    const e = smooth((t - tr) / 0.22), te = smooth(u / 0.4), ey = smooth(u / 0.85), wF = smooth((u - 0.55) / 0.45), thin = smooth((u - 0.75) / 0.25);
+    _hx.set(H.elements[8], 0, H.elements[10]); if (_hx.lengthSq() < 0.04) this.a.dv('seat', 0, 0, 1, _hx); _hx.y = 0; _hx.normalize();
+    _hz.set(_hx.z, 0, -_hx.x); // sideways, for a bundle
+    const L0 = this.landing(0, _land), sv = this.slideVec(_sv, L0), G = _hv.setFromMatrixPosition(H);
+    this.ids.forEach((id, k) => {
+      const o = fl[k], Lk = k ? this.landing(k, _land2) : L0, off = k - (n - 1) / 2;
+      // where the fingers hold it: its centre ahead of them, a hair below, a bundle spread a little and stacked
+      _p.copy(o.p0L).applyMatrix4(H);
+      _p2.copy(G).addScaledVector(_hx, HOLD_AHEAD).addScaledVector(_hz, off * 0.03); _p2.y += -HOLD_DOWN + k * 0.0016;
+      _p.lerp(_p2, e);
+      // the last part brings it exactly to its place less the slide
+      _p2.copy(Lk.p).sub(sv); _p.lerp(_p2, wF);
+      const yT = Lk.yaw + this.settle(k) - o.plan.psi;
+      // (the turn is the short way, and for a bundle the same way round for every card: the first card decides, the rest follow its side)
+      o.yawT = o.yawT === undefined ? (k ? fl[0].yawT + wrapPi(yT - fl[0].yawT) : wrapPi(yT)) : o.yawT + wrapPi(yT - o.yawT); // continuous: the spot may be refined when the play arrives, never a whole turn round
+      const yaw = o.yawT * ey;
+      turnQuat(o.plan, te, yaw, _q);
+      _s.copy(o.s0).lerp(_s2.set(TABLE_SCALE, 1, TABLE_SCALE), e); _s.y = _s.y + (0.4 - _s.y) * thin;
+      const M = cs.M[id]; M.compose(_p, _q, _s);
+      if (f.pile.indexOf(id) < 0) liftAbove(M, f.pileTop() + 0.00005, 0, 0, 0.55); // never below the heap it comes to
+      liftAbove(M, CLOTH_TOP + 0.001, 0, 0, TABLE_R); // nor the cloth
+      cs.layer[id] = 0;
+    });
+  }
+
   // a hand pointing down-forward toward the drop, palm down
   downDir(out, u) { const A = this.a; A.dv('seat', 0, -0.35 - 0.25 * u, 1, out); }
   // the top of a card in the fan (where the fingers pinch it), and above the pile spot
@@ -148,9 +235,9 @@ export class Task {
     A.dv('seat', -s * 0.15, -0.35 + 0.3 * rv, 1, out.dir); A.dv('seat', 0, -1 + rv, 0.3 + rv, out.palm);
     out.shape = 'pinch'; out.k = 1.8;
   }
-  // beaten to it: the card goes back into the fan, quick and annoyed
+  // beaten to it: the card goes back into the fan, quick and annoyed (it turns back the way it came: no tumble)
   pullBack(A, s, out) {
-    if (!this.released) { this.released = true; const f = this.flow; this.ids.forEach((id) => { const c = f.C[id]; c.task = null; c.after = null; f.moveTo(c, { kind: 'fan', seat: this.a.seat, i: 0 }, 0.18, 0.03); }); this.backT = this.t; }
+    if (!this.released) { this.released = true; const f = this.flow; this.ids.forEach((id) => { const c = f.C[id]; c.task = null; c.after = null; f.pullToFan(c, this.a.seat, 0.26); }); this.backT = this.t; }
     out.shape = 'fist'; out.k = 2.5;
     A.at('seat', -s * 0.05, TABLE_Y + 0.2, A.edge + 0.12, out.grip); A.dv('seat', 0, 0.2, 1, out.dir); A.dv('seat', 0, -1, 0, out.palm);
     if (this.t - this.backT > 0.45) this.finish();
@@ -161,12 +248,14 @@ export class Task {
     if (this.o.hold && !this.o.go && !this.o.cancel) return; // held ready
     this.released = true;
     const f = this.flow;
-    this.ids.forEach((id) => {
+    this.ids.forEach((id, k) => {
       const c = f.C[id]; c.task = null;
       const w = c.after || (this.kind === 'play' ? { kind: 'pile' } : { kind: 'fan', seat: this.a.seat });
       c.after = null;
-      if (this.kind === 'play') f.landOnPile(c, this.style); else f.moveTo(c, w, 0.12, 0.01);
-      if (w.kind !== c.kind) f.moveTo(c, w, 0.12, 0.01);
+      if (this.kind === 'play' && w.kind === 'pile') { // down: it already is where it lies, less the slide it still has
+        const L0 = this.landing(0, _land), sv = this.slideVec(_sv, L0);
+        f.landFlat(c, sv, this.settle(k));
+      } else f.moveTo(c, w, 0.12, 0.01);
     });
     if (this.kind === 'play' && this.style.hit) this.a.impact = Math.max(this.a.impact, 0.5 * this.style.hit);
   }
@@ -182,6 +271,7 @@ export class Task {
     if (this.kind === 'play' && !this.attached && t >= T.reach) this.attach();
     if (!this.attached || this.released) return;
     const H = this.handM(_m2);
+    if (this.kind === 'play' && !(this.o.hold && !this.o.go)) { this.flightUpdate(t, T, H); return; }
     const blendT = this.kind === 'play' ? clamp((t - T.reach) / 0.22, 0, 1) : clamp((t - T.reach) / 0.2, 0, 1);
     const e = ease(blendT);
     this.ids.forEach((id, k) => {

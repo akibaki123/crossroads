@@ -208,5 +208,7 @@ export const MOVES = {
   },
 };
 
+import { PILE_MOVES } from './pilemoves.js';
+Object.assign(MOVES, PILE_MOVES); // handling the pile: tidy, peek (the pile round)
 export const MOVE_NAMES = Object.keys(MOVES);
 export { ease, env, tri };

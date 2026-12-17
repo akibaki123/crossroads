@@ -166,6 +166,13 @@ export function createMenu(ctx) {
   }
   function logoBox(small) { const b = el('div', 'mm-logo' + (small ? ' small' : '')); b.innerHTML = logo(); return b; }
   function bigButton(cls, text, icon) { const b = el('button', cls); b.type = 'button'; if (icon) { const i = el('span', 'mm-ico'); i.innerHTML = icon; b.append(i); } b.append(el('span', 'mm-btx', text)); return b; }
+  // PRAVILA: the rules screen (src/rules.js, opened by main.js); the same button on the front, the friend's and the host's screens
+  function rulesButton(cls = '') {
+    const b = el('button', 'mm-rules ' + cls); b.type = 'button'; b.setAttribute('aria-label', 'Pravila igre');
+    b.append(el('span', 'mm-q', '?'), el('span', 'mm-btx', 'PRAVILA'));
+    b.addEventListener('click', () => { if (ctx.onRules) ctx.onRules(); });
+    return b;
+  }
   function seg(list, get, set) {
     const box = el('div', 'mm-seg'), btns = [];
     for (const [v, text] of list) {
@@ -251,7 +258,8 @@ export function createMenu(ctx) {
     const say = (t) => { fnote.textContent = t || ''; fnote.classList.toggle('off', !t); };
     if (note) { fnote.textContent = note; fnote.classList.remove('off'); }
     friends.addEventListener('click', () => { const msg = onFriends(); say(msg); });
-    left.append(play, friends, fnote);
+    const duo = el('div', 'mm-duo'); duo.append(friends, rulesButton());
+    left.append(play, duo, fnote);
 
     const set = el('div', 'mm-plate mm-settings');
     set.append(el('div', 'mm-ptitle', 'PODEŠAVANJA'));
@@ -323,7 +331,7 @@ export function createMenu(ctx) {
       const go = bigButton('go mm-start', 'POČNI', ICON.play); go.addEventListener('click', onStart); card.append(go);
       card.append(el('div', 'mm-lnote small', 'Drugari mogu da uđu i kasnije: svako preuzme mesto jednog bota, sa njegovim kartama.'));
     }
-    scr.append(card);
+    scr.append(card, rulesButton('lobby'));
     wakeFacesOnly();
   }
   // the lobby has no stage, but the portraits still come from the preview's renderer
@@ -365,7 +373,7 @@ export function createMenu(ctx) {
     left.append(logoBox(true));
     const inv = el('div', 'mm-invite');
     const nm = el('span', 'mm-host', host || 'Domaćin'); inv.append(nm, el('span', null, ' te zove na\u00a0Mau\u00a0Mau'));
-    left.append(inv, el('div', 'mm-sub', 'Sto je spreman. Izaberi lika, upiši ime i uđi.'));
+    left.append(inv, el('div', 'mm-sub', 'Sto je spreman. Izaberi lika, upiši ime i uđi.'), rulesButton('wide'));
     const card = el('div', 'mm-plate mm-settings');
     card.append(el('div', 'mm-ptitle', 'PRAVILA STOLA'), chips(mode, table));
     const body = el('div', 'mm-jbody');
@@ -470,6 +478,14 @@ const CSS = `
 #menu .mm-friends:hover, #menu .mm-copy:hover { background: linear-gradient(180deg, #2a3350, #141a2b); }
 #menu .mm-friends:active, #menu .mm-copy:active { transform: translateY(.08em); }
 #menu .mm-friends .mm-ico svg { height: .95em; color: var(--amber); }
+/* PRAVILA: a plate with an amber "?" disc; on the front it sits beside IGRAJ SA DRUGARIMA */
+#menu .mm-duo { display: flex; gap: .6em; align-items: stretch; }
+#menu .mm-duo .mm-friends { flex: 1 1 auto; width: auto; min-width: 0; }
+#menu .mm-rules { display: flex; align-items: center; justify-content: center; gap: .5em; flex: none; padding: .55em .9em; background: var(--plate); color: var(--ink); border: .12em solid var(--rim); border-radius: .5em;
+  font-size: 1.2em; font-weight: 800; letter-spacing: .08em; box-shadow: 0 .1em 0 var(--edge); transition: background .15s, transform .08s; }
+#menu .mm-rules:hover { background: linear-gradient(180deg, #2a3350, #141a2b); } #menu .mm-rules:active { transform: translateY(.08em); }
+#menu .mm-q { display: inline-flex; align-items: center; justify-content: center; width: 1.45em; height: 1.45em; border-radius: 50%; background: var(--amber); color: #14110d; font-weight: 900; font-size: .95em; letter-spacing: 0; box-shadow: 0 .08em 0 #8a5a08; }
+#menu .mm-rules.wide { width: 100%; font-size: 1.35em; } #menu .mm-rules.lobby { align-self: center; }
 #menu .mm-note { padding: .5em .8em; border-left: .22em solid var(--amber); background: rgba(13,17,27,.82); border-radius: .35em; font-size: .9em; font-weight: 600; color: #ffd9a0; line-height: 1.25; }
 /* the plates */
 #menu .mm-plate { background: rgba(13,17,27,.86); border: .12em solid var(--rim); border-radius: .55em; padding: .85em 1.05em 1em; box-shadow: 0 .14em 0 var(--edge), 0 .8em 1.6em rgba(0,0,0,.35); }

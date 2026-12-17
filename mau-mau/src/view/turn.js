@@ -1,18 +1,21 @@
 // Whose turn, and which way (the owner: "make it more obvious whos playing and in which side its going the
 // yellow chip is especially annoying going around and clipping through shit"). Nothing physical slides
 // across the cloth any more:
-//  - the player on turn stands in a warm pool of light (an additive glow on the cloth at his edge and a halo
-//    behind him), everyone else drops about 15%; his name tag grows 40%, turns the old chip's yellow and gets
-//    a bar that empties with his turn clock. On your own turn the pool is at your edge.
-//  - a ring of chevrons printed on the cloth near the rim flows the way play goes (pale); the stretch from the
-//    player on turn to the next one is bright yellow and flows faster. A queen: the ring flashes white, stops
-//    and runs the other way. An 8: the bright stretch hops over the blocked player (his tag gets a cross).
+//  - the player on turn stands in a follow spot (spotlight.js: a soft beam from the far roof, a pool on the cloth at
+//    his edge and on the grass under his chair, him lifted and everyone else about 15% down); his name tag grows
+//    40%, turns the old chip's yellow and gets a bar that empties with his turn clock. On your own turn the pool
+//    is at your edge.
+//  - a ring of chevrons printed on the cloth near the rim flows the way play goes (pale); from the player on turn
+//    it is bright yellow, running 3/4 of the way round and fading out smoothly. A queen: the ring flashes white, stops
+//    and runs the other way. An 8: SLEDEĆI hops over the blocked player (his tag gets a cross).
 //  - the next player's tag carries a small "SLEDEĆI" mark; a player drawing a penalty shows the +N on his tag.
 // buildTurn(view, scene) -> { update(dt), event(ev), dispose() }
 import * as THREE from 'three';
 import { TABLE_Y, TABLE_R, CLOTH_TOP } from './rig.js';
+import { buildSpotlight } from './spotlight.js';
 
 const PI = Math.PI, TAU = PI * 2;
+const RUN = PI * 1.5; // how far round the table the yellow on the chevrons runs from the player on turn
 const wrap = (a) => ((a + PI) % TAU + TAU) % TAU - PI;
 
 // '#rrggbb' lightened (k > 0) or darkened (k < 0)
@@ -47,12 +50,6 @@ function smallTex(text, bg, fg) {
   x.fillStyle = fg; x.fillText(text, w / 2, 26);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.userData.aspect = w / 48; return t;
 }
-function glowTex() {
-  const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d');
-  const g = x.createRadialGradient(64, 64, 4, 64, 64, 62); g.addColorStop(0, 'rgba(255,220,140,1)'); g.addColorStop(0.45, 'rgba(255,190,90,0.55)'); g.addColorStop(1, 'rgba(255,170,60,0)');
-  x.fillStyle = g; x.fillRect(0, 0, 128, 128);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
-}
 
 export function buildTurn(view, scene) {
   const R0 = TABLE_R - 0.17, R1 = TABLE_R - 0.035;
@@ -68,16 +65,18 @@ export function buildTurn(view, scene) {
         float r = length(vP.xz), th = atan(vP.x, vP.z);
         float v = (r - (uR0 + uR1) * 0.5) / ((uR1 - uR0) * 0.5);
         float d = wrapA(th - uA0) * uSign; if (d < 0.0) d += 6.2831853;
-        float bright = (uLen > 0.0 && d <= uLen) ? 1.0 : 0.0;
+        // the yellow: full at the player on turn, running about 3/4 of the way round the way play goes (uLen) and fading out smoothly
+        // along it, nothing at uLen; the pale chevrons carry on after it (the owner, 17 Dec 16:31: it should not cut out so sharply)
+        float bright = uLen > 0.0 ? 1.0 - smoothstep(0.0, uLen, d) : 0.0;
         float len = 0.12; // a chevron's length along the rim (m)
-        float sp = mix(0.12, 0.32, bright);
+        float sp = 0.2;   // one speed all round: a speed that changed along the ring would stretch the pattern more and more
         float u = th * r / len * uSign - uT * sp / len;
         // the tip leads: a chevron points the way it flows (u grows the way the pattern moves)
         float f = fract(u + abs(v) * 0.55);
         float chev = smoothstep(0.0, 0.06, f) * (1.0 - smoothstep(0.32, 0.4, f)) * (1.0 - smoothstep(0.82, 1.0, abs(v)));
         vec3 pale = vec3(1.0, 0.93, 0.85), hot = vec3(1.0, 0.84, 0.16);
         vec3 col = mix(pale, hot, bright); col = mix(col, vec3(1.0), uFlash);
-        float band = bright * 0.38 * mix(1.0, 0.35, clamp(d / max(uLen, 0.001), 0.0, 1.0)) * (1.0 - smoothstep(0.85, 1.0, abs(v)));
+        float band = bright * 0.38 * (1.0 - smoothstep(0.85, 1.0, abs(v)));
         float a = max(chev * mix(0.30, 1.0, bright), band) * uOn; col = mix(col, hot * 1.1, band * (1.0 - chev)); a = max(a, uFlash * 0.6 * (1.0 - smoothstep(0.8, 1.0, abs(v))));
         // the player on turn: a solid hot arc on the rim right at his place, so the light is ON him, not beside him
         float mark = (uLen > 0.0) ? (1.0 - smoothstep(0.16, 0.22, abs(wrapA(th - uA0)))) * (1.0 - smoothstep(0.85, 1.0, abs(v))) : 0.0;
@@ -88,12 +87,8 @@ export function buildTurn(view, scene) {
   });
   const ring = new THREE.Mesh(new THREE.RingGeometry(R0, R1, 160, 1).rotateX(-PI / 2), ringMat);
   ring.position.y = CLOTH_TOP + 0.001; ring.renderOrder = -5; ring.frustumCulled = false; scene.add(ring);
-  // ---- the pool of light: a glow on the cloth at his edge and a halo behind him (additive, no light, no shadow)
-  const gt = glowTex();
-  const pool = new THREE.Mesh(new THREE.CircleGeometry(0.3, 40).rotateX(-PI / 2), new THREE.MeshBasicMaterial({ map: gt, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.32, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
-  pool.position.y = CLOTH_TOP + 0.0015; pool.renderOrder = -4; scene.add(pool);
-  const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: gt, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.5 })); // (0.85 blew the grass out behind him)
-  halo.scale.set(1.25, 1.35, 1); scene.add(halo);
+  // ---- the follow spot: beam, pool on the cloth, footprint on the grass, the lit person (spotlight.js)
+  const spot = buildSpotlight(view, scene);
   // ---- tag marks: the clock bar, NEXT, the cross
   const barBg = new THREE.Sprite(new THREE.SpriteMaterial({ color: 0x1a1206, depthTest: false, transparent: true })); barBg.renderOrder = 7;
   const bar = new THREE.Sprite(new THREE.SpriteMaterial({ color: 0xffd23a, depthTest: false, transparent: true })); bar.renderOrder = 8;
@@ -101,7 +96,7 @@ export function buildTurn(view, scene) {
   const next = new THREE.Sprite(new THREE.SpriteMaterial({ map: smallTex('SLEDEĆI ▸', '#ffd23a', '#1a1206'), depthTest: false, transparent: true })); next.renderOrder = 7; scene.add(next);
   const cross = new THREE.Sprite(new THREE.SpriteMaterial({ map: smallTex('✕ PRESKAČE', '#c8141e', '#ffffff'), depthTest: false, transparent: true })); cross.renderOrder = 7; scene.add(cross);
 
-  const st = { a0: 0, len: 0, sign: 1, signGoal: 1, flash: 0, stop: 0, turn: -2, total: 45, tags: {}, dim: {} };
+  const st = { a0: 0, len: 0, sign: 1, signGoal: 1, flash: 0, stop: 0, turn: -2, total: 45, tags: {} };
   const angleOf = (seat) => { const a = view.actors[seat]; return seat === view.you || !a ? view.camYaw : a.angle; };
   // the next player after seat in the play direction, skipping a blocked one
   function nextOf(s, seat) {
@@ -109,12 +104,6 @@ export function buildTurn(view, scene) {
     let k = (seat + dir + n) % n, blocked = -1;
     if (s.seats[k] && s.seats[k].blocked) { blocked = k; k = (k + dir + n) % n; }
     return { k, blocked };
-  }
-  // a person's materials, dimmed or not (vertex-coloured materials: their colour multiplies)
-  function dimPerson(seat, k) {
-    const p = view.persons[seat]; if (!p) return;
-    if (st.dim[seat] === k) return; st.dim[seat] = k;
-    for (const o of p.all) o && o.traverse && o.traverse((m) => { const mt = m.material; if (mt && mt.vertexColors && mt.color && !m.isSprite) mt.color.setScalar(k); });
   }
   function setTag(seat, mode, text) {
     const p = view.persons[seat], a = view.actors[seat]; if (!p || !p.tag) return;
@@ -147,24 +136,18 @@ export function buildTurn(view, scene) {
       const sign = n === 2 ? (s.dir || 1) : Math.sign(d) || 1;
       if (sign !== st.signGoal) { st.signGoal = sign; }
       st.sign = st.signGoal;
-      const len = n === 2 ? PI : Math.abs(d) || 0.0001;
+      const len = RUN; // the yellow runs 3/4 of the way round, fading (it no longer stops at the next player)
       // ease the bright stretch's start and length (it slides from player to player, the short way)
       st.a0 += wrap(a0 - st.a0) * Math.min(1, dt * 7); st.len += (len - st.len) * Math.min(1, dt * 7);
       U.uA0.value = st.a0; U.uLen.value = st.len; U.uSign.value = st.sign;
       // a new turn: the clock bar starts full
       if (t !== st.turn) { st.turn = t; st.total = s.turnDeadline && s.now != null ? Math.max(5, s.turnDeadline - s.now) : 45; }
-      // the pool at his edge, the halo behind him
-      const at = angleOf(t), r = TABLE_R - 0.02; // centred on the rim: a glow at his edge, never reaching the pile
-      _v.set(Math.sin(at) * r, 0, Math.cos(at) * r); pool.position.x += (_v.x - pool.position.x) * Math.min(1, dt * 8); pool.position.z += (_v.z - pool.position.z) * Math.min(1, dt * 8);
-      pool.visible = true;
-      const ta = view.actors[t];
-      if (ta && t !== view.you) { halo.visible = true; _c.setFromMatrixPosition(ta.k.chest); halo.position.copy(_c).addScaledVector(_v.set(Math.sin(at), 0, Math.cos(at)), 0.25); halo.position.y = _c.y + 0.05; } else halo.visible = false;
-    } else { pool.visible = false; halo.visible = false; U.uLen.value = 0; st.turn = -2; }
-    // people: the one on turn bright, the rest about 15% down; tags
+    } else { U.uLen.value = 0; st.turn = -2; }
+    spot.update(dt);
+    // tags
     for (const st2 of (s && s.seats) || []) {
       const seat = st2.seat; if (seat === view.you || !view.persons[seat]) continue;
       const on = play && seat === s.turn, owes = st2.owes && st2.owes.left > 0;
-      dimPerson(seat, play && !on ? 0.85 : 1);
       if (on && !owes) setTag(seat, 'turn', '');
       else if (owes) setTag(seat, 'owes', ' +' + st2.owes.left);
       else setTag(seat, 'plain', '');
@@ -188,8 +171,8 @@ export function buildTurn(view, scene) {
   function event(ev) {
     if (ev.type === 'reverse') { st.flash = 1; st.stop = 0.35; }
   }
-  function dispose() { for (const o of [ring, pool, halo, barBg, bar, next, cross]) scene.remove(o); }
+  function dispose() { spot.dispose(); for (const o of [ring, barBg, bar, next, cross]) scene.remove(o); }
   // the snapshot's clock: remember when it arrived (the bar runs down between snapshots)
   const apply0 = view.apply;
-  return { update, event, dispose, applied() { st.nowAt = view.T; } };
+  return { update, event, dispose, spot, applied() { st.nowAt = view.T; } };
 }

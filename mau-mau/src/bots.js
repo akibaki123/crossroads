@@ -57,6 +57,7 @@ export const BOT_TIMES = {
   TAUNT_BACK: [2.8, 3.9],  // answering a taunt
   TAUNT: [2.5, 4.0],       // mocking someone who just ate cards
   POINT_FOR: 2.2,          // how long a bot keeps pointing at whoever it taunted or accused
+  SELECT: 0.45,            // two or more cards: they stand raised in its fan this long before the hand goes for them (readable from the other seats)
 };
 // the rude ones: they flip the middle finger back rather than wag one
 const RUDE = new Set(['zoki', 'gaga', 'kum', 'zile', 'laki', 'mica']);
@@ -105,6 +106,17 @@ export function createBots(g, { seats = [], seed = 1 } = {}) {
       else if (e.type === 'accuse') { victim = e.right ? e.target : e.by; size = e.right ? 4 : 2; }
       else if (e.type === 'bounce') { victim = e.seat; size = 1; }
       else if (e.type === 'acesteal' && e.wins) { victim = e.from; size = 12; }
+      else if (e.type === 'play' && g.phase === 'play' && g.pile.length >= 5) {
+        // now and then, rarely, a bot squares a messy heap (the pile round, 17 Dec: "like irl someone would adjust them"). No random numbers
+        // are drawn for it (a hash of the landing and the seat decides, so the bots' own streams stay as they were)
+        const mean = g.pile.reduce((a, p) => a + Math.hypot(p.x, p.z), 0) / g.pile.length;
+        let sx = 0, sz = 0; for (const p of g.pile) { sx += Math.sin(p.rot); sz += Math.cos(p.rot); }
+        if (mean > 0.03 || 1 - Math.hypot(sx, sz) / g.pile.length > 0.3) for (const s of api.seats) {
+          const B = brain(s), h = (((g.landings * 2654435761 + s * 40503 + (g.seed | 0)) >>> 0) % 10007) / 10007;
+          if (h < 0.008 && B.side.length < 2 && !B.side.some((x) => x.intent && x.intent.type === 'tidy')) B.side.push({ at: now + 1.6 + h * 80, intent: { type: 'tidy' } });
+        }
+        continue;
+      }
       else if (e.type === 'win') { // now and then a genuine clap for the winner
         for (const s of api.seats) { if (s === e.seat) continue; const B = brain(s); if (B.rnd() < 0.3 * B.N.taunty) B.side.push({ at: now + between(B, BOT_TIMES.TAUNT) * 0.5, intent: { type: 'taunt', kind: 'clap', target: e.seat } }); }
         continue;
@@ -288,7 +300,7 @@ export function createBots(g, { seats = [], seed = 1 } = {}) {
     const ints = B.main.run();
     B.main.at = now + 0.8; // if it did not change the table (lost a race), think again in a moment
     for (const it of ints) {
-      if (it.type === 'play') { it.carry = B.N.carry; B.busyUntil = now + B.N.carry + 0.02; }
+      if (it.type === 'play') { it.beat = it.cards.length >= 2 ? BOT_TIMES.SELECT : 0; it.carry = B.N.carry; B.busyUntil = now + it.beat + B.N.carry + 0.02; }
       out.push({ seat: s, intent: it });
     }
   }

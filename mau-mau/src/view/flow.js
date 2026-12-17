@@ -9,6 +9,8 @@ import { TABLE_Y, TABLE_R, DECK, CARD_T, CARD_W, CARD_H, seatAngle, CLOTH_TOP } 
 import { faceIndex, flatMatrix, FAN_C } from './cards.js';
 import { clamp } from './gfx.js';
 import { Task } from './tasks.js';
+import { PileFx } from './pilefx.js';
+import { planTurn, turnQuat, wrapPi, heading, slideLeft, SLIDE_TAU, SLIDE_DUR } from './throw.js';
 import { TABLE_SCALE, suitPath } from './cards.js';
 // Cards lying on the cloth (the pile, the deck, cards laid open) are drawn thin (40% of a card in the hand)
 // and stacked by order only: card k of a stack at its base + k * STEP, STEP 1.3x their thickness. They
@@ -73,6 +75,7 @@ const NEEDLE = 0.32, _fanP = new THREE.Vector3(); // the least of its face a fly
 const PI = Math.PI;
 const _p3 = new THREE.Vector3(), _p4 = new THREE.Vector3(), _p5 = new THREE.Vector3(), _p6 = new THREE.Vector3(), _p7 = new THREE.Vector3(), _v4 = new THREE.Vector3(), _v5 = new THREE.Vector3(), _v6 = new THREE.Vector3(), _v7 = new THREE.Vector3(), _v8 = new THREE.Vector3(), _q3 = new THREE.Quaternion(), _q4 = new THREE.Quaternion(), _q5 = new THREE.Quaternion(), _s3 = new THREE.Vector3();
 const DECK_HOME = { x: DECK.x, z: DECK.z };
+const _spot = { x: 0, z: 0, y: 0, rot: 0 };
 const ease = (u) => u * u * (3 - 2 * u);
 const _m = new THREE.Matrix4(), _m2 = new THREE.Matrix4(), _p = new THREE.Vector3(), _p2 = new THREE.Vector3(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _s = new THREE.Vector3(1, 1, 1), _e = new THREE.Euler();
 
@@ -82,6 +85,7 @@ export class Flow {
     this.C = Array.from({ length: 160 }, (_, id) => ({ id, kind: 'deck', seat: -1, i: 0, mv: null, task: null, card: null, pos: new THREE.Vector3(DECK.x, TABLE_Y, DECK.z), quat: new THREE.Quaternion(), held: null, open: false }));
     this.deck = []; for (let i = 0; i < 160; i++) this.deck.push(i);
     this.pile = []; this.pileH = []; this.pileM = new Map();
+    this.fx = new PileFx(view, this); // handling the pile: tidy, peek (pilefx.js); this.pileRate: how fast a landed card eases to its spot
     this.stickers = new Map(); // card id -> { mesh, t } (the picked symbol on the jack or joker that picked it)
     this.fans = []; // per seat: ids in fan order (the snapshot's)
     this.snap = null; this.tasks = [];
@@ -147,7 +151,7 @@ export class Flow {
     if (s.deckSeen) for (const c of s.deckSeen) this.cs.setFace(c.id, faceIndex(c));
   }
   moveTo(c, w, dur = 0.35, arc = 0.06) {
-    c.pv = null;
+    c.pv = null; c.fl = null; c.slide = null;
     const fromM = this.cs.M[c.id];
     const had = c.kind !== 'init';
     c.mv = { fp: new THREE.Vector3(), fq: new THREE.Quaternion(), fs: new THREE.Vector3(), t: 0, dur, arc, layer0: this.cs.layer[c.id] };
@@ -157,7 +161,26 @@ export class Flow {
   }
   layPile(pile) {
     this.pileH.length = 0;
-    for (let k = 0; k < pile.length; k++) this.pileH.push(CLOTH_TOP + LIE_T / 2 + 0.0004 + k * STEP);
+    for (let k = 0; k < pile.length; k++) this.pileH.push(this.pileY(k));
+  }
+  // ---- THE HEAP'S LAYOUT, in one place (the owner's later "tidy": ease the cards toward a neater stack HERE).
+  // pileY(k): the height of the centre of the k-th card from the bottom. pileSpot(pc, k, out): where that card lies,
+  // from its entry pc (x, z in metres from the centre, rot) in the snapshot, or from the drop before the engine's play
+  // has come: out = { x, z, y, rot } with rot already turned to read from your seat (readRot). The flight of a played card
+  // (tasks.js landing(), flow.js tracks) and placeMatrix's 'pile' case ask only this, so nothing else knows the layout.
+  pileY(k) { return CLOTH_TOP + LIE_T / 2 + 0.0004 + k * STEP; }
+  pileSpot(pc, k, out) {
+    let x = pc.x, z = pc.z, rot = this.readRot(pc.rot || 0);
+    const y = k < this.pileH.length ? this.pileH[k] : this.pileY(k);
+    // a stack of 7s standing: its cards fanned out across the top of the pile so each one counts
+    const d = this.snap && this.snap.debt, L = this.pile.length;
+    if (d && (d.kind === 'seven') && d.stack >= 2 && k >= L - d.stack && this.snap.pile[k] === pc) {
+      const j = k - (L - d.stack), s = d.stack, ya = this.v.camYaw, rx = Math.cos(ya), rz = -Math.sin(ya), tx = Math.sin(ya), tz = Math.cos(ya);
+      const top = this.snap.pile[L - s] || pc, off = (j - (s - 1) / 2) * 0.085;
+      x = top.x * 0.5 + rx * off + tx * (0.02 * j - 0.03); z = top.z * 0.5 + rz * off + tz * (0.02 * j - 0.03);
+      rot = this.v.camYaw + PI + (j - (s - 1) / 2) * -0.16;
+    }
+    out.x = x; out.z = z; out.y = y; out.rot = rot; return out;
   }
   stick(id, suit, label = '') {
     const old = this.stickers.get(id); if (old) { this.v.scene.remove(old.mesh); old.mesh.material.dispose(); }
@@ -189,6 +212,7 @@ export class Flow {
   // events: hands move the cards
   event(ev) {
     const v = this.v, C = this.C;
+    this.fx.event(ev);
     if (ev.type === 'reach') { this.reachStart(ev); return; }
     if (ev.type === 'cut') { this.cutStart(ev); return; }
     if (ev.type === 'hold') { this.holdStart(ev.seat, ev.n || 1); return; }
@@ -206,7 +230,7 @@ export class Flow {
       const ids = ev.cards.map((c) => c.id).filter((id) => C[id].kind === 'fan' || C[id].kind === 'deck');
       if (!ids.length) return;
       // another human's play (his hand is streamed with setHand): it goes down at once, from where it is
-      if (a.human) { for (const id of ids) this.moveTo(C[id], { kind: 'pile' }, 0.15, 0.03); return; }
+      if (a.human) { ids.forEach((id, k) => this.flyToPile(C[id], 0.2, k, ids.length)); return; }
       for (const id of ids) C[id].fanAt = (this.fans[ev.seat] || []).indexOf(id);
       this.startTask(a, 'play', ids, { drop: ev.drop || { x: 0, z: 0, rot: 0 }, style: a.spec.place, jump: ev.jump, speed: ev.jump ? 1.6 : 1 });
     } else if (ev.type === 'draw') {
@@ -330,7 +354,8 @@ export class Flow {
     if (seat === this.v.you || this.holding[seat] || this.reaching[seat]) return;
     const a = this.v.actors[seat]; if (!a) return;
     const fan = (this.fans[seat] || []).filter((id) => this.inFan(id) && !this.C[id].task);
-    const ids = fan.slice(-Math.max(1, n)); if (!ids.length) return;
+    const sel = this.v.readable ? this.v.readable.selIds(seat).filter((id) => fan.includes(id)) : [];
+    const ids = sel.length === n ? sel : fan.slice(-Math.max(1, n)); if (!ids.length) return; // (a person's clicked-up cards are the ones he takes out)
     if (a.task && !a.task.done) a.task.finish();
     for (const id of ids) { this.C[id].fanAt = fan.indexOf(id); }
     const t = new Task(this, a, 'play', ids, { drop: { x: 0, z: 0, rot: 0 }, style: a.spec.place, hold: true });
@@ -398,11 +423,18 @@ export class Flow {
       this.reaching[ev.seat] = h; return;
     }
     const fan = (this.fans[ev.seat] || []).filter((id) => this.inFan(id) && !this.C[id].task);
-    const ids = fan.slice(-Math.max(1, ev.n || 1)); if (!ids.length) return;
+    // (optional) a swipe that names its cards (ev.cards, with faces) takes exactly those out of the fan and shows their faces
+    // from the first moment, so the card reads in the air; else the cards it picked out (the event's ids, when it says: they
+    // stand raised in its fan until `from`); else the hand takes the last n and the faces come with the play
+    const named = ev.cards && ev.cards.length && ev.cards.every((c) => c && c.id != null && fan.includes(c.id));
+    const picked = !named && Array.isArray(ev.ids) && ev.ids.length && ev.ids.every((id) => fan.includes(id)) ? ev.ids.slice() : null;
+    const ids = named ? ev.cards.map((c) => c.id) : picked || fan.slice(-Math.max(1, ev.n || 1)); if (!ids.length) return;
+    if (named) for (const c of ev.cards) if (c.rank) this.cs.setFace(c.id, faceIndex(c));
     if (a.task && !a.task.done) a.task.finish();
     for (const id of ids) this.C[id].fanAt = fan.indexOf(id);
-    const t = new Task(this, a, 'play', ids, { drop: ev.drop || { x: 0, z: 0, rot: 0 }, style: a.spec.place, reach: true });
-    const T = t.T, dur = Math.max(0.3, (ev.lands ?? ev.t + 0.9) - (ev.t ?? 0));
+    const wait = ev.from != null && ev.t != null ? Math.max(0, ev.from - ev.t) : 0;
+    const t = new Task(this, a, 'play', ids, { drop: ev.drop || { x: 0, z: 0, rot: 0 }, style: a.spec.place, reach: true, ...(wait > 0.02 ? { sel: true, startAt: this.v.T + wait } : {}) });
+    const T = t.T, dur = Math.max(0.3, (ev.lands ?? ev.t + 0.9) - (ev.from ?? ev.t ?? 0));
     t.speed = (T.reach + T.carry + T.place * 0.97) / dur;
     for (const id of ids) this.C[id].task = t;
     (this.queue[a.seat] || (this.queue[a.seat] = [])).unshift(t);
@@ -421,10 +453,10 @@ export class Flow {
       R.task = P.task; R.mv = P.mv; R.pv = null; R.after = null; P.task = null; P.mv = null; P.pv = null; P.after = null;
       t.ids[k] = rid; t.offs[k] && (t.offs[k].from.copy(t.offs[k].from));
     });
-    t.o.played = true;
+    t.o.played = true; if (ev.drop) t.o.drop = ev.drop; // (the engine's own drop: pulled in to the heap)
     // touching already (or late): down now; early: it finishes its last few centimetres
-    const T = t.T, touch = T.reach + T.carry + T.place * 0.97;
-    if (t.t * t.speed >= touch - 0.02 || !t.attached) t.release(); else t.speed *= 1.5;
+    const touch = t.touch;
+    if (t.t * t.speed >= touch - 0.02 * t.speed - 0.02 || !t.attached) t.release(); else t.speed *= 1.5;
   }
   startTask(a, kind, ids, o) {
     const t = new Task(this, a, kind, ids, o);
@@ -448,6 +480,7 @@ export class Flow {
       if (!a) continue;
       const q = this.queue[a.seat]; if (!q || !q.length) continue;
       if (a.task && !a.task.done) continue;
+      if (q[0].o.startAt != null && this.v.T < q[0].o.startAt && !q[0].o.cancel) continue; // picked out first (readable.js): the hand sets off at `from`
       const t = q.shift();
       t.speed *= 1 + 1.3 * Math.min(5, q.length);
       a.task = t; a.lookOwn = t.kind === 'play' ? 0.6 : 0.2;
@@ -459,6 +492,61 @@ export class Flow {
   // the height of the pile's top at a spot (the heap a landing card rests on)
   pileTopY(x, z) {
     return this.pileTop() + 0.001;
+  }
+  // ---- (the throw round) a card that is not in a hand on its way to or from the pile --------------------------------
+  // landFlat: a hand's card has touched down: it lies where the heap puts it, with the slide it still has (applied in
+  // update) and the few degrees it landed turned past its place
+  landFlat(c, sv, dy) {
+    const from = this.cs.M[c.id]; from.decompose(_p6, _q5, _s3);
+    c.kind = 'pile'; c.seat = -1; c.i = 0; c.mv = null; c.fl = null; c.pv = null;
+    c.slide = { t: 0, vx: sv.x, vz: sv.z, dy, x0: _p6.x, z0: _p6.z, r0: heading(_q5), chk: true };
+  }
+  // a card's flight without a hand (another human's play, a beaten card going back): from the pose it has now to its
+  // place, a tip and a yaw and a low path, and a tiny slide at the end of a landing
+  track(c, kind, seat, dur, o = {}) {
+    const from = this.cs.M[c.id], p0 = new THREE.Vector3(), q0 = new THREE.Quaternion(), s0 = new THREE.Vector3();
+    from.decompose(p0, q0, s0);
+    c.mv = null; c.pv = null; c.slide = null;
+    c.kind = kind; c.seat = seat; c.i = 0;
+    c.fl = { t: 0, dur, p0, q0, s0, plan: null, back: !!o.back, arc: o.arc ?? 0.03, k: o.k || 0, n: o.n || 1, psi0: heading(q0) };
+  }
+  flyToPile(c, dur, k = 0, n = 1) { this.track(c, 'pile', -1, dur, { k, n }); }
+  pullToFan(c, seat, dur) { this.track(c, 'fan', seat, dur, { back: true, arc: 0.05 }); }
+  stepTrack(c, dt, M) { // M holds the place's matrix now; it is overwritten with the card's pose
+    const tr = c.fl; tr.t += dt;
+    const u = clamp(tr.t / tr.dur, 0, 1);
+    M.decompose(_p6, _q5, _s3); // the target
+    const toPile = c.kind === 'pile', L = toPile ? 0.014 : 0;
+    if (!tr.plan) tr.plan = planTurn(toPile ? tr.q0 : _q5);
+    const plan = tr.plan;
+    let e, te, yaw;
+    if (!tr.back) { // forward: to flat, face up: the tip by the first half, the yaw over nearly all of it
+      const psiB = heading(_q5), sl = 0.012;
+      tr.yawT = tr.yawT === undefined ? wrapPi(psiB - plan.psi) : tr.yawT + wrapPi(psiB - plan.psi - tr.yawT); // (kept continuous: the target may shift a little, never a whole turn)
+      te = ease(clamp(u / 0.5, 0, 1)); yaw = tr.yawT * ease(clamp(u / 0.9, 0, 1));
+      const rho = 0.25; e = (1 - rho) * ease(u) + rho * u;
+      _p7.copy(_p6); // the end: its place less the slide
+      if (toPile) { _v7.set(_p6.x - tr.p0.x, 0, _p6.z - tr.p0.z); const l = _v7.length(); if (l > 1e-4) _v7.multiplyScalar(sl / l); else _v7.set(0, 0, 0); _p7.sub(_v7); tr.sv = tr.sv || new THREE.Vector3(); tr.sv.copy(_v7); }
+      _p2.lerpVectors(tr.p0, _p7, e); _p2.y += Math.sin(PI * u) * tr.arc * (1 - u);
+      turnQuat(plan, te, yaw, _q2);
+      _s.lerpVectors(tr.s0, _s3, ease(clamp(u / 0.8, 0, 1))); _s.y = tr.s0.y + (_s3.y - tr.s0.y) * ease(clamp((u - 0.7) / 0.3, 0, 1));
+    } else { // back: the way it came: the yaw first
+      e = 1 - (1 - u) * (1 - u); const psiA = heading(tr.q0), planB = (tr.planB = planTurn(_q5, tr.planB));
+      if (tr.yawA === undefined) tr.yawA = wrapPi(psiA - planB.psi); // (decided once at the start: the fan shifts a few degrees as it goes, and at half a turn that would flip the way round)
+      const yawA = tr.yawA;
+      yaw = yawA * (1 - ease(clamp(u / 0.8, 0, 1))); te = 1 - ease(clamp(u / 0.8, 0, 1));
+      _p2.lerpVectors(tr.p0, _p6, e); _p2.y += Math.sin(PI * u) * tr.arc;
+      turnQuat(planB, te, yaw, _q2);
+      _s.lerpVectors(tr.s0, _s3, e);
+    }
+    M.compose(_p2, _q2, _s); _s.set(1, 1, 1);
+    // never below the heap or the cloth on the way
+    if (toPile) { const k = this.pile.indexOf(c.id); if (k > 0) liftAbove(M, this.pileH[k - 1] + LIE_T / 2 + 0.0002, this.snap.pile[k].x, this.snap.pile[k].z); }
+    liftAbove(M, CLOTH_TOP + 0.001, 0, 0, TABLE_R);
+    if (u >= 1) {
+      c.fl = null;
+      if (toPile) c.slide = { t: 0, vx: tr.sv ? tr.sv.x : 0, vz: tr.sv ? tr.sv.z : 0, dy: 0 };
+    }
   }
   // a card let go over the pile: it drops onto its spot with a small bounce
   landOnPile(c, style) {
@@ -486,6 +574,12 @@ export class Flow {
   // the angle it was thrown at (the mess stays, the top card's corner reads)
   readRot(rot) { const up = this.v.camYaw + PI; let d = rot - up; d = ((d + PI) % (2 * PI) + 2 * PI) % (2 * PI) - PI; return up + d * 0.28; }
   inFan(id) { const c = this.C[id]; return c.kind === 'fan' && !(c.task && c.task.attached); }
+  // (readable.js) a selected card stands out of its fan; a little more the further the fan is from your eye, so it reads from across the table too
+  selLift(id, a) {
+    const r = this.v.readable, l = r ? r.liftOf(id) : 0; if (!l || !a || !this.v.camera) return l;
+    const e = a.fan.elements, c = this.v.camera.position, d = Math.hypot(e[12] - c.x, e[13] - c.y, e[14] - c.z);
+    return l * clamp(d / 2.0, 0.85, 1.35);
+  }
   deckTopY() { return CLOTH_TOP + 0.0004 + this.deck.length * STEP + LIE_T; }
   // the place's matrix for a card right now
   placeMatrix(c, out) {
@@ -494,18 +588,10 @@ export class Flow {
       case 'pile': {
         const k = this.pile.indexOf(id), pc = this.snap.pile[k];
         if (!pc) return flatMatrix(out, 0, CLOTH_TOP + 0.002, 0, 0);
-        let x = pc.x, z = pc.z, rot = this.readRot(pc.rot || 0), y = this.pileH[k];
-        // a stack of 7s standing: its cards fanned out across the top of the pile so each one counts
-        const d = this.snap.debt, L = this.pile.length;
-        if (d && (d.kind === 'seven') && d.stack >= 2 && k >= L - d.stack) {
-          const j = k - (L - d.stack), s = d.stack, ya = this.v.camYaw, rx = Math.cos(ya), rz = -Math.sin(ya), tx = Math.sin(ya), tz = Math.cos(ya);
-          const top = this.snap.pile[L - s] || pc, off = (j - (s - 1) / 2) * 0.085;
-          x = top.x * 0.5 + rx * off + tx * (0.02 * j - 0.03); z = top.z * 0.5 + rz * off + tz * (0.02 * j - 0.03);
-          rot = this.v.camYaw + PI + (j - (s - 1) / 2) * -0.16;
-        }
+        const sp = this.pileSpot(pc, k, _spot), x = sp.x, z = sp.z, y = sp.y, rot = sp.rot;
         // eased: a card moving on the pile slides there
         if (!c.pv) { c.pv = new THREE.Vector3(x, y, z); c.pr = rot; }
-        const kk = Math.min(1, (this.dtNow || 0.016) * 10);
+        const kk = Math.min(1, (this.dtNow || 0.016) * (this.pileRate || 10));
         c.pv.x += (x - c.pv.x) * kk; c.pv.y += (y - c.pv.y) * kk; c.pv.z += (z - c.pv.z) * kk;
         let dr = rot - c.pr; dr = ((dr + PI) % (2 * PI) + 2 * PI) % (2 * PI) - PI; c.pr += dr * kk;
         if (c.mv) { c.pv.set(x, y, z); c.pr = rot; }
@@ -520,7 +606,8 @@ export class Flow {
         const sl = a.slots[Math.min(j, a.slots.length - 1)];
         if (!sl) return out.copy(a.fan);
         _e.set(0, 0, sl.ang); _q.setFromEuler(_e);
-        _m.compose(_p.set(sl.x, sl.y, sl.z), _q, _s).multiply(FAN_C);
+        const rl = this.selLift(id, a); // (readable.js) a selected card stands a little out of its fan, along its own up
+        _m.compose(_p.set(sl.x - Math.sin(sl.ang) * rl, sl.y + Math.cos(sl.ang) * rl, sl.z), _q, _s).multiply(FAN_C);
         out.multiplyMatrices(a.fan, _m);
         // (fix round) a fan seen edge-on (a near neighbour's, side on) was a dark blade: it turns a little about
         // the hand that holds it, so some of its backs show
@@ -548,6 +635,7 @@ export class Flow {
   update(dt, W) {
     const cs = this.cs; this.dtNow = dt;
     for (const a of this.v.actors) if (a && a.task) a.task.update(dt);
+    this.fx.update(dt);
     for (const c of this.C) {
       if (this.pending.has(c.id)) continue; // your card on the cloth: the hand UI's landing put it there
       if (this.cut && this.cutOwns(c.id)) continue; // the cut places it
@@ -555,6 +643,15 @@ export class Flow {
       if (c.task && c.task.attached && !c.task.released) continue; // in a hand
       const M = cs.M[c.id];
       this.placeMatrix(c, M);
+      if (c.fl) { this.stepTrack(c, dt, M); cs.layer[c.id] = 0; continue; }
+      if (c.slide && c.slide.chk) { // (the first frame after the touch) is its spot where it was aimed? a seven's stack fans the cards out, so then it glides there from where it lies
+        const sl = c.slide; sl.chk = false; const e = M.elements;
+        if (Math.hypot(e[12] - (sl.x0 + sl.vx), e[14] - (sl.z0 + sl.vz)) > 0.012 && c.pv) { c.pv.x = sl.x0; c.pv.z = sl.z0; c.pr = sl.r0; c.slide = null; this.placeMatrix(c, M); }
+      }
+      if (c.slide) { // the card that has just touched down keeps a little speed along its way and a few degrees of turn
+        const sl = c.slide; sl.t += dt; const w = slideLeft(sl.t);
+        if (w <= 0) c.slide = null; else { const e = M.elements; e[12] -= sl.vx * w; e[14] -= sl.vz * w; M.multiply(_m.makeRotationY(sl.dy * w)); }
+      }
       if (c.mv) {
         const m = c.mv; m.t += dt;
         const u = clamp(m.t / m.dur, 0, 1), e = u * u * (3 - 2 * u);
@@ -576,6 +673,7 @@ export class Flow {
         else if (c.kind === 'deck') { const i = this.deck.indexOf(c.id); if (i > 0) liftAbove(M, CLOTH_TOP + 0.0004 + i * STEP, DECK.x, DECK.z); }
         if (u >= 1) c.mv = null;
       }
+      if (c.kind === 'pile') this.fx.lift(c, M); // (a peek: the top cards' edge up)
       cs.layer[c.id] = 0;
     }
     this.updateStickers(dt);

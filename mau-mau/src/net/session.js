@@ -31,9 +31,21 @@ export function cleanHand(h, seat) {
 }
 const sendHandOn = (link, m) => { const str = JSON.stringify(m); if (link.sendRt) link.sendRt(str); else link.sendCtl(m); };
 const readHand = (d) => { try { const m = typeof d === 'string' ? JSON.parse(d) : d; return m && m.t === 'hand' ? m : null; } catch { return null; } };
+// his selection (CONTRACT.md "Readable from the other seats"): the ids of the cards he has clicked up in his own fan, at most 4,
+// never a face. It travels beside the hand on the same unordered channel: `n` counts up so an old one that arrives late is ignored,
+// and its sender repeats it about once a second so a lost one is replaced.
+export const MAX_SEL = 4;
+export function cleanSel(m, seat) {
+  if (!m || typeof m !== 'object' || !Array.isArray(m.ids)) return null;
+  const ids = [];
+  for (const x of m.ids) { const i = Number(x); if (Number.isInteger(i) && i >= 0 && i < 160 && !ids.includes(i)) ids.push(i); if (ids.length >= MAX_SEL) break; }
+  return { t: 'sel', seat, n: Math.round(fin(Number(m.n), 0, 1e9)), ids };
+}
+const readSel = (d) => { try { const m = typeof d === 'string' ? JSON.parse(d) : d; return m && m.t === 'sel' ? m : null; } catch { return null; } };
 export const MAX_WAIT = 0.15;
 const cleanName = (s, d) => { const t = String(s ?? '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 16); return t || d; };
 const INTENTS = new Set(['play', 'draw', 'pass', 'suit', 'lastcard', 'accuse', 'taunt', 'cut', 'point', 'hold', 'unhold', 'pause', 'resume']);
+for (const t of ['tidy', 'peek']) INTENTS.add(t); // handling the pile (the pile round, 17 Dec): a friend's tidy and peek go to the host's engine like a taunt
 
 // ---------------------------------------------------------------------------------------------
 // The table runner (solo and host): an ordered queue of intents in front of the engine, and the bots.
@@ -50,9 +62,12 @@ export function createRunner({ game, bots = null, wait = () => 0 }) {
       const ints = R.bots.tick(t); if (!ints.length) break;
       for (const x of ints) {
         if (x.intent.type === 'play' && x.intent.carry > 0) {
-          const lands = t + x.intent.carry, { carry, sayAfter, ...intent } = x.intent; void carry;
+          // two or more cards: it picks them out of its fan first (they rise in its fan for BOT_TIMES.SELECT s, the way a person's do when he
+          // clicks them), then the swipe starts: the reach event says which cards (ids only) and when the hand sets off
+          const beat = x.intent.beat || 0, from = t + beat;
+          const lands = from + x.intent.carry, { carry, beat: beat0, sayAfter, ...intent } = x.intent; void carry; void beat0;
           intent.carried = true;
-          out.push(E.reach(R.g, x.seat, { type: 'reach', t, seat: x.seat, n: intent.cards.length, drop: intent.drop || { x: 0, z: 0, rot: 0 }, lands }));
+          out.push(E.reach(R.g, x.seat, { type: 'reach', t, seat: x.seat, n: intent.cards.length, drop: intent.drop || { x: 0, z: 0, rot: 0 }, lands, ...(beat ? { from, ids: intent.cards.slice() } : {}) }));
           R.push(x.seat, intent, lands);
           if (sayAfter > 0) R.push(x.seat, { type: 'lastcard' }, lands + sayAfter); // POSLEDNJA KARTA just after it lands (inside the 2 s grace)
         } else {
@@ -90,7 +105,7 @@ export const tableOf = (g) => g.seats.map((S) => ({ seat: S.seat, name: S.name, 
 // now(): the host's real clock in seconds (the runner's realNow).
 export function createHost({ runner, hostSeat = 0, now, castName = (c) => c, onChange = null, onEvents = null }) {
   const g = runner.g;
-  const H = { friends: [], closed: false, notes: [], onChange, onEvents, onHand: null };
+  const H = { friends: [], closed: false, notes: [], onChange, onEvents, onHand: null, onSel: null };
   let ids = 0;
   const seated = () => H.friends.filter((f) => f.seat >= 0);
   // how far behind its real clock the host judges: the slowest friend's one-way delay, at most 150 ms
@@ -101,7 +116,19 @@ export function createHost({ runner, hostSeat = 0, now, castName = (c) => c, onC
     H.friends.push(f);
     link.onCtl = (m) => { f.seen = now(); onCtl(f, m); };
     // his right hand: the seat is the one this link sits in, the values cleaned; relayed to everyone else
-    link.onRt = (d) => { f.seen = now(); const m = readHand(d); if (!m || f.seat < 0) return; const h = cleanHand(m, f.seat); E.setCarry(g, f.seat, h.holding); if (H.onHand) H.onHand(f.seat, h); for (const o of seated()) if (o !== f) sendHandOn(o.link, h); };
+    link.onRt = (d) => {
+      f.seen = now();
+      const sm = readSel(d);
+      if (sm) { // his selection: only cards that are in his hand now, relayed to everyone else and to the host's own view
+        if (f.seat < 0) return;
+        const c = cleanSel(sm, f.seat); if (!c) return;
+        c.ids = c.ids.filter((id) => g.seats[f.seat].hand.includes(id));
+        if (H.onSel) H.onSel(f.seat, c);
+        for (const o of seated()) if (o !== f) sendHandOn(o.link, c);
+        return;
+      }
+      const m = readHand(d); if (!m || f.seat < 0) return; const h = cleanHand(m, f.seat); E.setCarry(g, f.seat, h.holding); if (H.onHand) H.onHand(f.seat, h); for (const o of seated()) if (o !== f) sendHandOn(o.link, h);
+    };
     link.onClose = () => drop(f);
     link.sendCtl({ t: 'welcome', host: g.seats[hostSeat].name, v: PROTO, table: tableOf(g), phase: g.phase, mode: { ...g.mode } });
     return f;
@@ -141,6 +168,7 @@ export function createHost({ runner, hostSeat = 0, now, castName = (c) => c, onC
       for (const k of ['suit', 'kind', 'g']) if (typeof i[k] === 'string') intent[k] = i[k].slice(0, 12);
       if (typeof i.text === 'string') intent.text = E.cleanText(i.text.slice(0, 400)); // plain text, capped
       for (const k of ['target', 'at']) if (Number.isFinite(i[k])) intent[k] = i[k];
+      if (i.type === 'hold' && Number.isFinite(i.ago)) intent.ago = Math.min(1.5, Math.max(0, i.ago)); // the card has been out of the fan this long already (the view tells it a moment late)
       runner.push(f.seat, intent, at);
     } else if (m.t === 'sync' && Number.isFinite(m.c)) {
       f.link.sendCtl({ t: 'sync', c: m.c, h: now() });
@@ -176,6 +204,8 @@ export function createHost({ runner, hostSeat = 0, now, castName = (c) => c, onC
   H.botSeats = botSeats;
   // the host's own right hand, to every friend
   H.sendHand = (hand) => { const h = cleanHand(hand, hostSeat); if (!h) return; E.setCarry(g, hostSeat, h.holding); for (const f of seated()) sendHandOn(f.link, h); };
+  // the host's own selection, to every friend
+  H.sendSel = (ids, n) => { const m = cleanSel({ ids, n }, hostSeat); if (!m) return; m.ids = m.ids.filter((id) => g.seats[hostSeat].hand.includes(id)); for (const f of seated()) sendHandOn(f.link, m); };
   return H;
 }
 
@@ -183,8 +213,12 @@ export function createHost({ runner, hostSeat = 0, now, castName = (c) => c, onC
 // A friend. nowLocal(): his own clock in seconds. Everything he sees comes in state messages.
 export function createGuest({ link, name, cast, nowLocal }) {
   const S = { link, name: cleanName(name, 'Friend'), cast, me: -1, table: null, welcome: null, snap: null, snapAt: 0, closed: false, full: false,
-    offset: null, rtt: -1, samples: [], onWelcome: null, onSeat: null, onState: null, onTable: null, onClosed: null, onHand: null, received: [] };
-  link.onRt = (d) => { const m = readHand(d); if (m && Number.isInteger(m.seat) && m.seat !== S.me && S.onHand) S.onHand(m.seat, m); };
+    offset: null, rtt: -1, samples: [], onWelcome: null, onSeat: null, onState: null, onTable: null, onClosed: null, onHand: null, onSel: null, received: [] };
+  link.onRt = (d) => {
+    const sm = readSel(d);
+    if (sm) { const c = cleanSel(sm, sm.seat); if (c && Number.isInteger(c.seat) && c.seat !== S.me && S.onSel) S.onSel(c.seat, c); return; }
+    const m = readHand(d); if (m && Number.isInteger(m.seat) && m.seat !== S.me && S.onHand) S.onHand(m.seat, m);
+  };
   link.onCtl = (m) => {
     if (!m || typeof m !== 'object') return;
     if (m.t === 'welcome') { S.welcome = m; S.table = m.table; if (S.onWelcome) S.onWelcome(m); }
@@ -209,6 +243,7 @@ export function createGuest({ link, name, cast, nowLocal }) {
   S.engineNow = () => (S.snap ? S.snap.now + (nowLocal() - S.snapAt) + (S.rtt > 0 ? S.rtt / 2 : 0) : 0);
   S.send = (intent) => { if (S.me >= 0 && !S.closed) link.sendCtl({ t: 'intent', i: intent, at: S.hostNow() }); };
   S.sendHand = (hand) => { if (S.me >= 0 && !S.closed) { const h = cleanHand(hand, S.me); if (h) sendHandOn(link, h); } };
+  S.sendSel = (ids, n) => { if (S.me >= 0 && !S.closed) { const m = cleanSel({ ids, n }, S.me); if (m) sendHandOn(link, m); } };
   S.leave = () => { try { link.sendCtl({ t: 'bye' }); } catch { /* gone */ } link.close(); };
   return S;
 }
