@@ -6,7 +6,7 @@
 //   gl_inhale gl_exhale gl_cough   the blunt: the drag (the ember crackles), the breath out, the cough of whoever got it
 //   gl_lighter gl_lighter_off  the flint and the flame, the little lid
 //   gl_buzz gl_ping            the phone: it vibrates twice, a notification
-export const GIM_SOUNDS = ['gl_glug', 'gl_burp', 'gl_clunk', 'gl_tick', 'gl_flick', 'gl_spin', 'gl_inhale', 'gl_exhale', 'gl_cough', 'gl_lighter', 'gl_lighter_off', 'gl_buzz', 'gl_ping'];
+export const GIM_SOUNDS = ['gl_glug', 'gl_burp', 'gl_clunk', 'gl_tick', 'gl_flick', 'gl_spin', 'gl_inhale', 'gl_exhale', 'gl_cough', 'gl_lighter', 'gl_lighter_off', 'gl_buzz', 'gl_ping', 'gl_whirr', 'gl_ring', 'gl_clack', 'gl_rattle'];
 const SET = new Set(GIM_SOUNDS);
 let NOISE = null;
 function noise(ctx) {
@@ -59,6 +59,13 @@ export function gimSynth(ctx, out, name, o = {}) {
     case 'gl_lighter_off': { tone('sine', 2500, 2300, t0, 0.07, 0.14, 0.002); puff(t0, 0.015, 0.2, 'bandpass', 4000, 3600, 5, 0.001); break; }
     case 'gl_buzz': { for (const d of [0, 0.19]) { const os = ctx.createOscillator(); os.type = 'square'; os.frequency.value = 150; const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 700; const g = ctx.createGain(); env(g, t0 + d, 0.01, 0.1, 0.03, 0.2 * G); os.connect(f); f.connect(g); g.connect(out); os.start(t0 + d); os.stop(t0 + d + 0.2); } break; }
     case 'gl_ping': { tone('sine', 880, 880, t0, 0.2, 0.22, 0.004); tone('sine', 1320, 1320, t0 + 0.11, 0.3, 0.2, 0.004); break; }
+    // (the props round, 20:14) the fidget spinner's whirr: a short grain of filtered noise, its pitch given by the speed; played over and over while it spins
+    case 'gl_whirr': { puff(t0, 0.11, 0.22, 'bandpass', 520 * P, 640 * P, 2.2, 0.012); tone('sine', 150 * P, 140 * P, t0, 0.1, 0.1, 0.012); break; }
+    // a coin's flick ring, then the clack when it lies down, then the little ring-out
+    case 'gl_ring': { tone('sine', 2400, 2350, t0, 0.5, 0.2, 0.002); tone('sine', 3620, 3580, t0, 0.32, 0.11, 0.002); tone('sine', 5100, 5050, t0, 0.18, 0.06, 0.002); break; }
+    case 'gl_clack': { puff(t0, 0.02, 0.8, 'bandpass', 2600, 1800, 2, 0.001); tone('sine', 1300, 900, t0, 0.03, 0.3, 0.001); puff(t0 + 0.05, 0.018, 0.5, 'bandpass', 2300, 1600, 2, 0.001); tone('sine', 1150, 800, t0 + 0.05, 0.03, 0.2, 0.001); tone('sine', 2900, 2880, t0 + 0.07, 0.35, 0.09, 0.002); break; }
+    // one tick of the coin's rattle (the caller plays it as often as the disc precesses)
+    case 'gl_rattle': { puff(t0, 0.016, 0.6, 'bandpass', 3000 * P, 2400 * P, 3, 0.001); tone('sine', 2100 * P, 1600 * P, t0, 0.014, 0.2, 0.001); break; }
     default: return false;
   }
   return true;

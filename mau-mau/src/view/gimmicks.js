@@ -27,10 +27,10 @@ const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const lerp = (a, b, t) => a + (b - a) * t;
 const MINI = RH.mini;
-export const GIMMICKS = ['swig', 'seed', 'spin', 'toke', 'phone'];
-export const PROP_OF = { shotA: 'swig', shotB: 'swig', bowl: 'seed', chipBlue: 'spin', chipRed: 'spin', coin: 'spin', blunt: 'toke', phone: 'phone' };
+export const GIMMICKS = ['swig', 'seed', 'spin', 'toke', 'phone', 'puff', 'light', 'fidget'];
+export const PROP_OF = { shotA: 'swig', shotB: 'swig', bowl: 'seed', chipBlue: 'spin', chipRed: 'spin', coin: 'spin', blunt: 'puff', joint: 'toke', lighter: 'light', spinner: 'fidget', phone: 'phone' };
 // how long each takes of his hand (seconds), and how long before another may start (a card click ends it at once)
-export const DUR = { swig: 1.5, seed: 1.05, spin: 1.25, toke: 1.5, phone: 1.5 };
+export const DUR = { swig: 1.5, seed: 1.05, spin: 1.25, toke: 1.5, phone: 1.5, puff: 1.5, light: 1.1, fidget: 0.45 };
 // what the phone says (the owner's tone: stupid, a little rude)
 export const MESSAGES = [
   ['VULE (7)', 'gde si sine', '#2f9a45'], ['LERDI', 'jesi ziv bre', '#2a56c8'], ['BANKA', 'stanje: 12 din', '#c0281e'], ['MAMA (8)', 'JEL JEDES', '#2f9a45'],
@@ -94,15 +94,15 @@ export function makeFlame() {
 
 // the spinning coin (Moffatt's disc, simplified): it stands up on its edge, precesses ever faster as the tilt falls, and lies down
 // buzzing. Pure: the state in, the pose out. a = the disc's radius, h = its thickness. Returns the centre and the disc's normal.
-export const SPIN = { tau: 2.7, stand: 0.14, a0: 1.2 };
+export const SPIN = { tau: 6.5, stand: 0.1, a0: 1.25 };   // (the props round: it spins longer on its edge, 6.5 s; the rattle is made live from the precession)
 export function spinPose(t, a, h, out = {}) {
   const T = SPIN.tau, u = clamp(t / T, 0, 1);
-  const rise = sm(0, SPIN.stand, t);                                   // the flick stands it up
+  const rise = sm(0, SPIN.stand, t);                                   // the flick stands it up quickly                                   // the flick stands it up
   const alpha = u >= 1 ? 0 : SPIN.a0 * rise * Math.pow(1 - u, 0.55);    // the tilt off the table: 1.2 rad .. 0
   const dec = 1 - alpha / SPIN.a0;
   const hop = t < SPIN.stand ? Math.sin(t / SPIN.stand * PI) * a * 0.35 : 0;
   // the precession's phase (integrated in closed form is awkward; the caller keeps phi) -- here only the rate
-  out.omega = TAU * (2.2 + 26 * Math.pow(Math.max(0, dec), 3)) * (alpha > 0.02 ? 1 : 0);
+  out.omega = TAU * (1.8 + 34 * Math.pow(Math.max(0, dec), 4)) * (alpha > 0.015 ? 1 : 0);   // Euler's disk: the precession races as it falls
   out.alpha = alpha;
   out.lift = a * Math.sin(alpha) + (h / 2) * Math.cos(alpha) + hop;
   out.done = u >= 1;
@@ -125,7 +125,7 @@ export class Gimmicks {
     this.bowl = SPOTS.seedBowl ? { name: 'bowl', home: { x: SPOTS.seedBowl[0], y: TABLE_Y, z: SPOTS.seedBowl[1] }, hit: { r: 0.105, h: 0.08 }, k: 0 } : null;
     for (const k in this.gim) this.gim[k].k = 0;
   }
-  dispose(keep) { this.pend = null; this.aimed = -1; if (this._aimSp) { this._aimSp.removeFromParent(); this._aimSp.material.dispose(); this._aimSp = null; } this.timers = []; if (this._chips) { for (const o of this._chips) { this.scene.remove(o.mesh); o.mesh.geometry.dispose(); o.mesh.material.dispose(); } this._chips = []; } if (this._heaps) { for (const m of this._heaps.values()) { this.scene.remove(m); m.geometry.dispose(); m.material.dispose(); } this._heaps = null; } if (this._hb) { this.scene.remove(this._hb); this._hb = null; } if (this._hp) { this.scene.remove(this._hp); this._hp = null; } if (this._flash) { this.scene.remove(this._flash); this._flash = null; } if (this.smoke) { this.smoke.dispose(); this.smoke = null; } for (const s of this.seeds) { this.scene.remove(s.mesh); s.mesh.material.dispose(); } this.seeds = []; for (const s of this.spins) if (s.own) { this.scene.remove(s.obj); } this.spins = []; for (const f of this.flames) f.removeFromParent(); this.flames = []; if (!keep) this.gim = null; }
+  dispose(keep) { this.snuff(true); this.fid = null; this.pend = null; this.aimed = -1; if (this._aimSp) { this._aimSp.removeFromParent(); this._aimSp.material.dispose(); this._aimSp = null; } this.timers = []; if (this._chips) { for (const o of this._chips) { this.scene.remove(o.mesh); o.mesh.geometry.dispose(); o.mesh.material.dispose(); } this._chips = []; } if (this._heaps) { for (const m of this._heaps.values()) { this.scene.remove(m); m.geometry.dispose(); m.material.dispose(); } this._heaps = null; } if (this._hb) { this.scene.remove(this._hb); this._hb = null; } if (this._hp) { this.scene.remove(this._hp); this._hp = null; } if (this._flash) { this.scene.remove(this._flash); this._flash = null; } if (this.smoke) { this.smoke.dispose(); this.smoke = null; } for (const s of this.seeds) { this.scene.remove(s.mesh); s.mesh.material.dispose(); } this.seeds = []; for (const s of this.spins) if (s.own) { this.scene.remove(s.obj); } this.spins = []; for (const f of this.flames) f.removeFromParent(); this.flames = []; if (!keep) this.gim = null; }
   props() { const o = []; for (const k in this.gim) o.push(this.gim[k]); if (this.bowl) o.push(this.bowl); return o; }
 
   // ---------------------------------------------------------------- may a click be a gimmick right now?
@@ -201,7 +201,7 @@ export class Gimmicks {
     if (!o.silent) v.onIntent({ type: 'prop', g, target, v: vv });
     return true;
   }
-  defaultProp(g) { const n = { swig: 'shotA', seed: 'bowl', spin: 'chipBlue', toke: 'blunt', phone: 'phone' }[g]; return n === 'bowl' ? this.bowl : this.gim && this.gim[n]; }
+  defaultProp(g) { const n = { swig: 'shotA', seed: 'bowl', spin: 'chipBlue', toke: 'joint', puff: 'blunt', light: 'lighter', fidget: 'spinner', phone: 'phone' }[g]; return n === 'bowl' ? this.bowl : this.gim && this.gim[n]; }
   randomOther(seed) {
     const list = this.v.actors.filter(Boolean).filter((a) => a.seat !== this.v.you);
     if (!list.length) return -1; const r = seed != null ? (Math.abs(Math.sin(seed * 12.9898)) % 1) : Math.random();
@@ -223,7 +223,7 @@ export class Gimmicks {
     if (this.pend && !this.cur && this.v.T - this.pend.t0 > 0.22) this.holdBegin();
     if (this.pend && this.cur && this.cur.g === 'seedhold' && this.v.T - this.pend.t0 > 8) this.release(); // (a mouse let go outside the page: throw it anyway)
     this.stepAim(dt);
-    this.stepSpins(dt); this.stepSeeds(dt); this.stepRemote(dt);
+    this.stepSpins(dt); this.stepSeeds(dt); this.stepRemote(dt); this.stepLit(dt); this.stepFidget(dt);
     if (this._flash && this._flash.visible) { const f = this._flash; f.t += dt; const u = f.t / 0.18; f.scale.setScalar(0.05 + 0.1 * u); f.material.opacity = Math.max(0, 1 - u); if (u >= 1) f.visible = false; }
     for (const f of this.flames) f.tick(this.T, f.want ?? 0);
     if (this.cur && this.v.youHands && this.v.youHands.fl) this.cancel(); // a sign or a laugh key of his wins the hand
@@ -234,7 +234,7 @@ export class Gimmicks {
   stepAim(dt) {
     const on = this.cur && this.cur.g === 'seedhold' && this.aimed >= 0, a = on ? this.v.actors[this.aimed] : null;
     let sp = this._aimSp;
-    if (!sp && on) { sp = this._aimSp = new THREE.Sprite(new THREE.SpriteMaterial({ map: softTex(), color: 0xffc860, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, opacity: 0 })); sp.renderOrder = 6; this.v.scene.add(sp); }
+    if (!sp && on) { sp = this._aimSp = new THREE.Sprite(new THREE.SpriteMaterial({ map: softTex(), color: 0xffc860, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0 })); sp.renderOrder = 6; this.v.scene.add(sp); }
     if (!sp) return;
     const k = sp.material.opacity, want = a ? 0.32 : 0; sp.material.opacity = k + (want - k) * Math.min(1, dt * 12);
     if (a) { sp.position.copy(a.k.hc); sp.position.y += 0.04; sp.scale.setScalar(0.62); }
@@ -318,16 +318,19 @@ export class Gimmicks {
     const P = this.cur; if (!P) return;
     const E = ENDS[P.g]; if (E) E(this, P, cancelled);
     if (P.carried) this.carry(P, false);
-    this.cur = null; this.live = false; this.shape = null; this.cool = this.v.T + (cancelled ? 0.2 : 0.35);
+    this.cur = null; this.live = false; this.shape = null; this.cool = this.v.T + (cancelled ? 0.2 : P.g === 'fidget' ? 0.1 : 0.35);
   }
 
   // ---------------------------------------------------------------- things that live in the world on every screen
   sfx(name, o) { const a = this.v.audio; if (a && a.play) { try { a.play(name, o); } catch (e) { /* no sound */ } } }
   // a chip (or any flat disc object) spinning on the table at (x, z); `obj` is moved by the spin; c0 = how far its centre sits above its own origin
   spin(obj, x, z, y0, a, h, c0, o = {}) {
-    for (const s of this.spins) if (s.obj === obj) { this.spins.splice(this.spins.indexOf(s), 1); break; }
-    const s = { obj, x, z, y0, a, h, c0, t: 0, phi: Math.random() * TAU, home: o.home || null, tick: 0, buzz: false, own: !!o.own };
-    this.spins.push(s); if (obj.userData) obj.userData.spinning = true; this.sfx('gl_spin', { gain: o.gain ?? 1, pan: o.pan ?? 0 });
+    const old = this.spins.find((q) => q.obj === obj);
+    if (old) { // a click while it is still spinning: a nudge that stands it back up part of the way (and a ring)
+      old.t = Math.min(old.t, SPIN.tau * 0.34); old.nudged = (old.nudged || 0) + 1; this.sfx('gl_ring', { gain: 0.5, pan: o.pan ?? 0 }); return old;
+    }
+    const s = { obj, x, z, y0, a, h, c0, t: 0, phi: Math.random() * TAU, home: o.home || null, tick: 0, buzz: false, own: !!o.own, acc: 0, lastTick: -1, pan: o.pan ?? 0 };
+    this.spins.push(s); if (obj.userData) obj.userData.spinning = true; this.sfx('gl_ring', { gain: 0.7, pan: o.pan ?? 0 });
     if (o.entry) o.entry.spinning = true;
     s.entry = o.entry || null;
     // it reads small from across the table: a soft glow in its own colour under it, pulsing with the rattle, and it is a little bigger while it spins
@@ -340,6 +343,8 @@ export class Gimmicks {
     for (let i = this.spins.length - 1; i >= 0; i--) {
       const s = this.spins[i]; s.t += dt; const p = spinPose(s.t, s.a, s.h, this._sp || (this._sp = {}));
       s.phi += p.omega * dt;
+      // the rattle: one tick per turn of the precession (so it speeds up as the disc falls), louder and higher as it goes; rate-limited
+      s.acc += p.omega * dt / TAU; if (s.acc >= 1) { s.acc = 0; const dec = 1 - p.alpha / SPIN.a0; if (this.v.T - s.lastTick > 0.028) { s.lastTick = this.v.T; this.sfx('gl_rattle', { gain: 0.25 + 0.5 * dec, pitch: 0.85 + 0.5 * dec, pan: s.pan }); } }
       const al = p.alpha, n = _a.set(Math.sin(al) * Math.cos(s.phi), Math.cos(al), Math.sin(al) * Math.sin(s.phi));
       _q.setFromUnitVectors(_b.set(0, 1, 0), n);
       // the centre over (x, z); the object's origin sits c0 below its own centre
@@ -347,6 +352,7 @@ export class Gimmicks {
       s.obj.quaternion.copy(_q); s.obj.position.set(s.x - _c.x, cy - _c.y, s.z - _c.z);
       { const big = 1 + 0.45 * sm(0, 0.25, s.t) * (1 - sm(2.2, 2.65, s.t)); s.obj.scale.setScalar(big); if (s.halo) { const u = s.t / SPIN.tau, pulse = 0.5 + 0.5 * Math.sin(s.phi * 2); s.halo.position.set(0, s.c0, 0); s.halo.scale.setScalar(s.a * (3.8 + 1.6 * pulse)); s.halo.material.opacity = 0.55 * sm(0, 0.15, s.t) * (1 - sm(0.8, 1, u)) * (0.6 + 0.4 * pulse); } }
       if (p.done) {
+        this.sfx('gl_clack', { gain: 0.8, pan: s.pan });
         if (s.entry) s.entry.spinning = false; s.obj.scale.setScalar(1); if (s.halo) s.halo.visible = false;
         if (s.home) { s.obj.position.set(s.x, s.y0, s.z); s.obj.quaternion.setFromEuler(_e.set(0, s.home.yaw || 0, 0)); } else if (s.own) s.obj.visible = false;
         this.spins.splice(i, 1);
@@ -446,9 +452,9 @@ const SETUPS = {
     tilt: [0.18, 0.68, 1.04, 1.4], lift: [0.5, 1.12, 1.5], env: [0.2, 1.34, 1.5], bob: 0.012,
   }),
   // ------------------------------------------------------------------ toke: the blunt to his lips (the mouth end nearest), the end away from him, a drag
-  toke: ((hold) => (gm, P, e) => { hold(gm, P, e); P.glow = gm.glowFor(e); const B = SPOTS.gim && SPOTS.gim.blunt; if (B) B.hideWisp = true; })(holder({
+  toke: ((hold) => (gm, P, e) => { hold(gm, P, e); P.glow = gm.glowFor(e); const B = SPOTS.gim && SPOTS.gim.blunt; if (B && e === B) B.hideWisp = true; })(holder({
     // (the prop's axis is turned round: +axis = the mouth end, so the hand takes it as it takes a bottle's neck and the lit end points away from him)
-    shape: 'pinch', hold: 0.03, axis: () => LV(...(SPOTS.gim.blunt.axis || [1, 0, 0])).negate(), aD: LV(0.12, -0.25, 0.96), zD: LV(-0.95, 0.2, -0.15), Gair: LV(0.03, -0.08, -0.3), Gnear: LV(0.03, -0.088, -0.245),
+    shape: 'pinch', hold: 0.03, axis: (e) => LV(...((e && e.axis) || [1, 0, 0])).negate(), aD: LV(0.12, -0.25, 0.96), zD: LV(-0.95, 0.2, -0.15), Gair: LV(0.03, -0.08, -0.3), Gnear: LV(0.03, -0.088, -0.245),
     tilt: [0.1, 0.5, 1.15, 1.45], lift: [0.5, 1.15, 1.5], env: [0.2, 1.3, 1.5], near: [0.5, 0.66, 1.05, 1.2], up: 0.85,
   })),
   // ------------------------------------------------------------------ phone: up in front of his face, screen toward him, a stupid message pops up
@@ -499,6 +505,27 @@ const SETUPS = {
   },
 };
 
+// ------------------------------------------------------------------ the lighter: his thumb rolls the wheel, a spark, a flame that holds a couple of seconds
+SETUPS.light = (gm, P, e) => {
+  P.shape = 'pinch'; P.nudgeOnly = (g, o, P2, ax) => {
+    const t = P2.t, dip = Math.exp(-(((t - 0.14) / 0.08) ** 2)), roll = Math.exp(-(((t - 0.3) / 0.05) ** 2)), away = ease(0.3, 0.5, t) * (1 - ease(0.95, 1.1, t));
+    P2.shape = t < 0.4 ? 'pinch' : 'open';
+    const n = ax.up, f = ax.fw, r = ax.rt;
+    // the hand drops on it, the thumb rolls (a small quick turn of the wrist), then it lifts off to the side so the flame can be seen
+    for (const J of [o.W, o.F]) J.addScaledVector(n, -0.012 * dip + 0.01 * roll).addScaledVector(f, 0.006 * roll).addScaledVector(r, 0.11 * away).addScaledVector(n, 0.05 * away);
+    o.F.addScaledVector(r, 0.01 * roll); o.E.addScaledVector(r, 0.07 * away).addScaledVector(n, 0.03 * away);
+  };
+};
+// ------------------------------------------------------------------ the fidget spinner: a quick flick of the finger
+SETUPS.fidget = (gm, P, e) => {
+  P.shape = 'point'; P.nudgeOnly = (g, o, P2, ax) => {
+    const t = P2.t, dip = Math.exp(-(((t - 0.12) / 0.07) ** 2)), flick = Math.exp(-(((t - 0.2) / 0.05) ** 2));
+    P2.shape = t < 0.3 ? 'point' : 'open';
+    const n = ax.up, r = ax.rt;
+    for (const J of [o.W, o.F]) J.addScaledVector(n, -0.01 * dip).addScaledVector(r, 0.016 * flick);
+  };
+};
+SETUPS.puff = SETUPS.toke;
 const STEPS = {
   swig(gm, P, dt) {
     const t = P.t, F = P.fired;
@@ -518,7 +545,7 @@ const STEPS = {
     const t = P.t, F = P.fired, k = ease(0.5, 0.64, t) * (1 - ease(1.08, 1.22, t));
     if (P.glow) { P.glow.visible = true; P.glow.material.opacity = 0.35 + 0.65 * k; P.glow.scale.setScalar(0.03 + 0.05 * k); }
     if (t > 0.52 && !F.in) { F.in = 1; gm.sfx('gl_inhale', { gain: 0.9 }); }
-    if (t > 1.2 && !F.out) { F.out = 1; gm.blowMine(); if (gm.v.tipsy) gm.v.tipsy.hit(); } // (the hit lands: his screen goes chill)
+    if (t > 1.2 && !F.out) { F.out = 1; gm.blowMine(); if (P.g === 'toke' && gm.v.tipsy) gm.v.tipsy.hit(); } // (the joint's hit lands: his screen goes chill; the cigar is only smoke)
   },
   seed(gm, P, dt) {
     const t = P.t, F = P.fired, v = gm.v;
@@ -534,11 +561,21 @@ const STEPS = {
     if (t > 0.26 && !F.go) { F.go = 1; gm.sfx('gl_flick', { gain: 0.7 }); gm.startSpin(P.e); }
   },
 };
+STEPS.puff = STEPS.toke;
+STEPS.light = (gm, P, dt) => {
+  const t = P.t, F = P.fired;
+  if (t > 0.32 && !F.go) { F.go = 1; gm.lightUp(P.e, 2.6); }
+};
+STEPS.fidget = (gm, P, dt) => {
+  const t = P.t, F = P.fired;
+  if (t > 0.2 && !F.go) { F.go = 1; gm.fidgetKick(P.e); }
+};
 const ENDS = {
   swig(gm, P, cancelled) { /* the bottle goes home in finish() */ },
   phone(gm, P, cancelled) { const sc = P.e.screen; if (sc && sc.canvas) gm.paintScreen(sc, null, 0); },
   toke(gm, P, cancelled) { if (P.glow) P.glow.visible = false; const B = SPOTS.gim && SPOTS.gim.blunt; if (B) B.hideWisp = false; },
 };
+ENDS.puff = ENDS.toke;
 
 // a seed from the player's hand (or an actor's) to a seat's head, or to the table's middle when nobody
 Gimmicks.prototype.throwSeed = function (from, target, by) {
@@ -553,7 +590,7 @@ Gimmicks.prototype.throwSeed = function (from, target, by) {
 // a chip of the prop set starts spinning where it lies
 Gimmicks.prototype.startSpin = function (e) {
   const hit = e.hit, a = e.name === 'coin' ? 0.0125 : 0.03, h = e.name === 'coin' ? 0.0026 : e.name === 'chipRed' ? 0.0091 : 0.0075;
-  this.spin(e.group, e.home.x, e.home.z, TABLE_Y + 0.002, a, h, h / 2, { home: e.home, entry: e, color: e.name === 'chipBlue' ? 0x4a8cff : e.name === 'chipRed' ? 0xff5a4a : 0xffd24a });
+  this.spin(e.group, e.home.x, e.home.z, TABLE_Y + 0.002, a, h, h / 2, { pan: 0, home: e.home, entry: e, color: e.name === 'chipBlue' ? 0x4a8cff : e.name === 'chipRed' ? 0xff5a4a : 0xffd24a });
 };
 
 // ================================================================================================ somebody else's hand (friends and bots)
@@ -644,14 +681,20 @@ Gimmicks.prototype.remote = function (ev) {
     this.later(0.4, () => this.sfx('gl_buzz', { gain: 0.6, pan })); this.later(0.6, () => this.sfx('gl_ping', { gain: 0.5, pan }));
     snicker(1, 1.6, 'gim_phone', 0.6);
     this.later(1.4, () => { if (r() < 0.5) R.say(a, 'gim_phone_self', 1, { name: R.nameOf(ev.by) }, r, 1); });
-  } else if (g === 'toke') {
+  } else if (g === 'toke' || g === 'puff') { // (toke: the white joint; puff: the cigar: the same act, the other prop in his hand)
     const act = new GIM_ACTS.GToke(a, { gm: this, gesture: human, seed });
     if (!put(act, 2.5)) return;
-    this.heldBlunt(a, act);
+    this.heldBlunt(a, act, g);
     this.later(0.7, () => this.sfx('gl_lighter', { gain: 0.5, pan }));
     this.later(0.95, () => this.sfx('gl_inhale', { gain: 0.8, pan }));
     snicker(1, 2.2, 'gim_toke', 0.6);
     this.later(2.3, () => { if (r() < 0.5) R.say(a, 'gim_toke_self', 1, { name: R.nameOf(ev.by) }, r, 1); });
+  } else if (g === 'light' || g === 'fidget') { // (the table's own lighter or spinner: on every screen the same one goes, and the others look at it)
+    const e = this.gim && this.gim[g === 'light' ? 'lighter' : 'spinner']; if (!e || !e.group) return;
+    const at = e.group.position.clone();
+    if (g === 'light') this.lightUp(e, 2.4); else this.fidgetKick(e);
+    for (const w of v.actors) if (w && !grudging(w) && w.seat !== ev.by && (!w.act || w.act.ended || (w.act.pri || 0) < 1) && r() < 0.6) w.look('point', -1, 1.5, 0.4, at);
+    if (r() < 0.35) this.later(1.0, () => R.say(a, g === 'light' ? 'gim_toke_self' : 'gim_spin', 1, { name: R.nameOf(ev.by) }, r, 1));
   }
 };
 // the phone in somebody's hand while his gphone act plays: a little box with a lit screen (the message on it), held where the hand is, its face toward his
@@ -672,13 +715,14 @@ Gimmicks.prototype.heapAt = function (a, p) {
   const m = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color: 0x302a26 })); m.position.set(p.x, TABLE_Y + 0.004, p.z); this.scene.add(m); this._heaps.set(a, m);
 };
 // the blunt in somebody's hand while his toke plays: a small cigar mesh that follows the grip (update() moves it)
-Gimmicks.prototype.heldBlunt = function (a, act) {
+Gimmicks.prototype.heldBlunt = function (a, act, kind) {
   if (!this._hb) {
-    const grp = new THREE.Group(), body = new THREE.Mesh(new THREE.CylinderGeometry(0.0085, 0.0075, 0.115, 8), new THREE.MeshLambertMaterial({ color: 0x8a7a4e })); body.rotation.z = Math.PI / 2; grp.add(body);
-    const tip = new THREE.Mesh(new THREE.CylinderGeometry(0.0078, 0.0078, 0.012, 8), new THREE.MeshLambertMaterial({ color: 0x3a3430 })); tip.rotation.z = Math.PI / 2; tip.position.x = 0.0575; grp.add(tip);
+    const grp = new THREE.Group(), body = new THREE.Mesh(new THREE.CylinderGeometry(0.0085, 0.0075, 0.115, 8), new THREE.MeshLambertMaterial({ color: 0x8a7a4e })); body.rotation.z = Math.PI / 2; grp.add(body); grp.bodyM = body.material;
+    const tip = new THREE.Mesh(new THREE.CylinderGeometry(0.0078, 0.0078, 0.012, 8), new THREE.MeshLambertMaterial({ color: 0x3a3430 })); tip.rotation.z = Math.PI / 2; tip.position.x = 0.0575; grp.add(tip); grp.tipM = tip.material;
     const ember = new THREE.Sprite(new THREE.SpriteMaterial({ map: softTex(), color: 0xff7a1a, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); ember.scale.set(0.035, 0.035, 1); ember.position.x = 0.063; grp.add(ember); grp.ember = ember;
     grp.visible = false; this.scene.add(grp); this._hb = grp;
   }
+  { const j = kind === 'toke'; this._hb.bodyM.color.setHex(j ? 0xeeeadc : 0x6a4220); this._hb.tipM.color.setHex(j ? 0xe2dcc8 : 0xb4b4aa); }  // (the joint is white paper, the cigar brown with grey ash)
   this._hb.act = act; this._hb.a = a; this._hb.visible = false;
 };
 Gimmicks.prototype.stepRemote = function (dt) {
@@ -725,6 +769,55 @@ Gimmicks.prototype.blowMine = function () {
 // the phone's screen: a message (who, text, colour) or the resting one
 Gimmicks.prototype.paintScreen = function (sc, m, t) {
   paintPhone(sc.canvas.getContext('2d'), sc.canvas.width, sc.canvas.height, m ? { who: m[0], text: m[1], color: m[2] } : null, t); sc.tex.needsUpdate = true;
+};
+
+// ---- the lighter (his, or on every screen when somebody else clicks it): a spark, a flame with a flicker that holds a moment, a warm glow on the cloth round it
+Gimmicks.prototype.lightUp = function (e, secs) {
+  if (!e || !e.group) return;
+  this.sfx('gl_lighter', { gain: 0.8 });
+  let L = this.lit;
+  if (!L || L.e !== e) {
+    this.snuff(true);
+    const fl = makeFlame(), grp = e.group, wr = new THREE.Group(); wr.position.set(0, 0.0215, 0.043); wr.scale.setScalar(1.9); wr.add(fl); grp.add(wr); this.flames.push(fl); // (drawn 1.9x: from his seat a real flame is a dot)
+    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: softTex(), color: 0xffa850, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0 })); glow.position.set(0, 0.03, 0.043); glow.scale.setScalar(0.16); glow.renderOrder = 7; grp.add(glow);
+    const pg = new THREE.CircleGeometry(0.15, 28); pg.rotateX(-Math.PI / 2); const pool = new THREE.Mesh(pg, new THREE.MeshBasicMaterial({ map: softTex(), color: 0xff9a40, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+    pool.position.set(e.home.x, TABLE_Y + 0.0015, e.home.z); this.scene.add(pool);
+    L = this.lit = { e, fl, glow, pool, t0: this.v.T, until: this.v.T + secs, ph: Math.random() * 6 };
+  } else { L.until = Math.max(L.until, this.v.T + secs); }
+  L.t0 = Math.min(L.t0, this.v.T);
+  const p = _a.set(0, 0.0215, 0.043); e.group.localToWorld(p); this.flash(p);
+};
+Gimmicks.prototype.snuff = function (silent) {
+  const L = this.lit; if (!L) return; this.lit = null;
+  const i = this.flames.indexOf(L.fl); if (i >= 0) this.flames.splice(i, 1);
+  if (L.fl.parent) L.fl.parent.removeFromParent(); L.glow.removeFromParent(); L.glow.material.dispose(); L.pool.removeFromParent(); L.pool.geometry.dispose(); L.pool.material.dispose();
+  if (!silent) this.sfx('gl_lighter_off', { gain: 0.6 });
+};
+Gimmicks.prototype.stepLit = function (dt) {
+  const L = this.lit; if (!L) return;
+  const age = this.v.T - L.t0, left = L.until - this.v.T;
+  if (left <= 0) { this.snuff(false); return; }
+  const k = sm(0, 0.14, age) * (0.6 + 0.4 * sm(0, 0.5, age)) * sm(0, 0.3, left);
+  L.fl.want = k;
+  const fl = 0.85 + 0.15 * Math.sin(this.v.T * 31 + L.ph) + 0.08 * Math.sin(this.v.T * 17 + 2);
+  L.glow.material.opacity = 0.55 * k * fl; L.glow.scale.setScalar(0.15 + 0.03 * fl);
+  L.pool.material.opacity = 0.34 * k * fl; L.pool.scale.setScalar(0.9 + 0.1 * fl);
+};
+// ---- the fidget spinner: a click adds speed (up to a fast blur), it whirrs with its pitch following the speed, wobbles, winds down slowly and stops
+Gimmicks.prototype.fidgetKick = function (e) {
+  e = e || (this.gim && this.gim.spinner); if (!e || !e.group) return;
+  const F = this.fid || (this.fid = { w: 0, phi: 0, acc: 0, e });
+  F.e = e; F.w = Math.min(96, F.w + (F.w < 6 ? 46 : 30)); e.spinning = true; this.sfx('gl_flick', { gain: 0.5, pitch: 1.3 });
+};
+Gimmicks.prototype.stepFidget = function (dt) {
+  const F = this.fid; if (!F) return;
+  const e = F.e, g = e && e.group; if (!g || F.w <= 0) return;
+  F.w = Math.max(0, F.w * Math.exp(-dt / 4.5) - 0.9 * dt); F.phi += F.w * dt;
+  const k = F.w / 96;
+  g.rotation.set(0.035 * k * Math.sin(F.phi * 0.37 + 1) * (F.w > 4 ? 1 : 0), e.home.yaw + F.phi, 0.035 * k * Math.sin(F.phi * 0.29) * (F.w > 4 ? 1 : 0));
+  g.position.y = e.home.y + 0.0012 * k;
+  F.acc += dt; if (F.acc >= 0.1 && F.w > 1.5) { F.acc = 0; this.sfx('gl_whirr', { gain: Math.min(1, F.w / 24) * 0.8, pitch: 0.6 + F.w / 50 }); }
+  if (F.w <= 0.6) { F.w = 0; e.spinning = false; g.rotation.set(0, e.home.yaw + F.phi, 0); g.position.y = e.home.y; this.sfx('gl_clack', { gain: 0.3, pitch: 1.4 }); }
 };
 
 // a quick pale flash where a seed lands (a soft additive sprite, 0.18 s)

@@ -71,7 +71,7 @@ export const FLIP = { THREAT: 0.006, PLAY: 0.0025, ANY: 0.0005, FOR: [2.6, 4.6] 
 // the props' own random stream, apart from the brain's (the gimmicks never change the game: a game with and without them is the same game)
 function prnd(B) { B.ps = (Math.imul(B.ps === undefined ? (B.seat | 0) * 7919 + 12345 : B.ps, 1664525) + 1013904223) >>> 0; return B.ps / 4294967296; }
 function pbetween(B, [a, b]) { return a + (b - a) * prnd(B); }
-const PROP_WEIGHTS = [['swig', 3], ['seed', 2], ['spin', 2], ['toke', 1.2], ['phone', 1.6]];
+const PROP_WEIGHTS = [['swig', 3], ['seed', 2], ['spin', 2], ['toke', 0.8], ['phone', 1.6], ['puff', 1], ['light', 0.9], ['fidget', 1.3]];
 // the rude ones: they flip the middle finger back rather than wag one
 const RUDE = new Set(['zoki', 'gaga', 'kum', 'zile', 'laki', 'mica']);
 const MIN_THINK = BOT_TIMES.MIN_THINK; // every bot forgets POSLEDNJA KARTA 1 time in 6

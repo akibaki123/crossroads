@@ -266,7 +266,7 @@ export function buildTableSet(root, n, you) {
     const [x, z] = at(u, v), f = frame(x, z, 0), amber = kind === 0, mat = amber ? 0 : 1;
     // the mat stays on the cloth when the bottle goes up
     const mg = new THREE.CircleGeometry(0.056, 28); mg.rotateX(-PI / 2); remapUV(mg, mat);
-    f.add(F, mg, { y: 0.0045, color: 0xffffff, grad: 0 });
+    f.add(F, mg, { y: 0.0049, color: 0xffffff, grad: 0 });   // (0.4 mm over the mat's top: the two at one height flickered)
     f.cyl(M, 0.056, 0.056, 0.0045, 28, { y: 0.00225, color: amber ? 0xe8dcc0 : 0xdce8d0, grad: 0 });
     solo(amber ? 'bottleA' : 'bottleB', x, Y0, z, 0, () => bottleBody(u, v, kind), { r: 0.055, h: 0.3, cy: 0.14 });
   }
@@ -298,12 +298,30 @@ export function buildTableSet(root, n, you) {
   function shot(u, v, name) {
     const [x, z] = at(u, v), f = frame(x, z, 0);
     solo(name, x, Y0, z, 0, () => {
-      f.cyl(G, 0.021, 0.0215, 0.017, 14, { y: 0.0085, color: 0xdfeef2, grad: 0 });
-      f.cyl(G, 0.0275, 0.0235, 0.054, 14, { y: 0.044, color: 0xd48a1e, color2: 0xf0b040, grad: 0.6 });
-      f.cyl(G, 0.0262, 0.0262, 0.002, 14, { y: 0.0645, color: 0xf8c444, grad: 0 });
-      f.cyl(G, 0.0278, 0.0276, 0.004, 14, { y: 0.069, color: 0xeef6f8, grad: 0 });
+      f.cyl(G, 0.021, 0.0215, 0.017, 14, { y: 0.0085, color: 0xdfeef2, grad: 0 });                                                   // the thick glass base
+      f.cyl(G, 0.0258, 0.0236, 0.046, 14, { y: 0.040, color: 0xd48a1e, color2: 0xf0b040, grad: 0.6 });                                // the rakija, its top (0.063) is the surface
+      f.lathe(G, [[0.0262, 0.0172], [0.0276, 0.0172], [0.0278, 0.0705], [0.0268, 0.0705], [0.0262, 0.0172]], { color: 0xe9a845, color2: 0xf6cc72, grad: 0.3 }, 14); // the glass wall: a thin tube, open at the top
       shadow(x, z, 0.12, 0.12, 0.4, 0.05);
     }, { r: 0.05, h: 0.08, cy: 0.035 });
+  }
+
+  // ---- a fidget spinner (his 20:14): three round lobes round a hub, bright plastic with a bearing cap in each; its own mesh, a click flicks it into a spin
+  function fidget(u, v) {
+    const [x, z] = at(u, v), f = frame(x, z, 0);
+    solo('spinner', x, Y0, z, ya * 0 + 0.4, () => {
+      const q = frame(x, z, 0.4);
+      const col = 0x1ea0e8, col2 = 0x6cc8ff, RR = 0.034, H = 0.0075;
+      q.cyl(G, 0.0125, 0.0125, H, 16, { y: H / 2, color: col, color2: col2, grad: 0.3 });
+      for (let k = 0; k < 3; k++) { const a = k * TAU / 3 + 0.5, lx = Math.cos(a) * RR, lz = Math.sin(a) * RR;
+        q.cyl(G, 0.0165, 0.0165, H, 16, { x: lx, z: lz, y: H / 2, color: col, color2: col2, grad: 0.3 });
+        q.rod(G, [0, H / 2, 0], [lx, H / 2, lz], 0.0075, { color: col, color2: col2, grad: 0.3, seg: 8 });
+        q.cyl(G, 0.0092, 0.0092, H + 0.0016, 14, { x: lx, z: lz, y: (H + 0.0016) / 2, color: 0xc4cad2, color2: 0xf0f4f8, grad: 0.4 });
+        q.cyl(G, 0.0036, 0.0036, H + 0.0026, 8, { x: lx, z: lz, y: (H + 0.0026) / 2, color: 0x4a5058, grad: 0 }); }
+      q.cyl(G, 0.0105, 0.0105, H + 0.0022, 14, { y: (H + 0.0022) / 2, color: 0xc4cad2, color2: 0xf0f4f8, grad: 0.4 });
+      q.cyl(G, 0.004, 0.004, H + 0.0032, 8, { y: (H + 0.0032) / 2, color: 0x4a5058, grad: 0 });
+      shadow(x, z, 0.1, 0.1, 0.35, 0.006);
+    }, { r: 0.052, h: 0.012 });
+    GIM.spinner.spin = true;
   }
 
   // ---- a bowl of sunflower seeds: a deep ceramic bowl heaped with seeds, shells all round it, a saucer of shells
@@ -344,18 +362,27 @@ export function buildTableSet(root, n, you) {
     const b0 = [n0[0] - nd[0] * 0.105, 0.0425, n0[1] - nd[1] * 0.105], b1 = [n0[0] + nd[0] * 0.05, 0.0535, n0[1] + nd[1] * 0.05];
     const bl = Math.hypot(b1[0] - b0[0], b1[2] - b0[2]), bd = [(b1[0] - b0[0]) / bl, (b1[2] - b0[2]) / bl];
     // (gimmicks round) the blunt is its own mesh (a hit on it): origin at its middle, in the ashtray's own turn
-    { const mid = [(b0[0] + b1[0]) / 2, (b0[1] + b1[1]) / 2, (b0[2] + b1[2]) / 2], mp = f.pt(...mid), eLoc = [b1[0] + bd[0] * 0.012 - mid[0], b1[1] + 0.012 - mid[1], b1[2] + bd[1] * 0.012 - mid[2]];
+    { const mid = [(b0[0] + b1[0]) / 2, (b0[1] + b1[1]) / 2, (b0[2] + b1[2]) / 2], mp = f.pt(...mid), eLoc = [b1[0] + bd[0] * 0.012 - mid[0], b1[1] + 0.004 - mid[1], b1[2] + bd[1] * 0.012 - mid[2]];
       solo('blunt', mp[0], mp[1], mp[2], ya + 0.8, () => {
-    // (his 18:44 "they barely read as cigar and joint": thicker, a cone that grows toward the lit end, dark leaf, a gold band, a long ash cap, a big ember)
-    const L = (t) => [b0[0] + (b1[0] - b0[0]) * t, b0[1] + (b1[1] - b0[1]) * t, b0[2] + (b1[2] - b0[2]) * t];
-    f.rod(M, L(0), L(0.36), 0.0098, { color: 0x8a5a2c, color2: 0xa87a42, grad: 0.1, seg: 8 });
-    f.rod(M, L(0.36), L(0.7), 0.0122, { color: 0x7a4e24, color2: 0x9a6a36, grad: 0.1, seg: 8 });
-    f.rod(M, L(0.7), L(1), 0.0142, { color: 0x6a4220, color2: 0x8a5c2e, grad: 0.1, seg: 8 });
-    for (const t of [0.2, 0.5]) { const c = L(t); f.rod(M, [c[0] - bd[0] * 0.0012, c[1], c[2] - bd[1] * 0.0012], [c[0] + bd[0] * 0.0012, c[1], c[2] + bd[1] * 0.0012], 0.0128 + t * 0.003, { color: 0x4a2e14, grad: 0, seg: 8 }); }   // the seam wraps
-    { const c0 = L(0.76), c1 = L(0.84); f.rod(M, c0, c1, 0.0152, { color: 0xd9a52a, color2: 0xf0c850, grad: 0.1, seg: 8 }); const c = L(0.8); f.rod(M, [c[0] - bd[0] * 0.003, c[1], c[2] - bd[1] * 0.003], [c[0] + bd[0] * 0.003, c[1], c[2] + bd[1] * 0.003], 0.0156, { color: 0xb8261c, grad: 0, seg: 8 }); }   // the band
-    f.sphere(M, 0.0078, { x: b0[0] - bd[0] * 0.008, y: b0[1], z: b0[2] - bd[1] * 0.008, sx: 1.5, color: 0x6a4420, grad: 0 }, 8, 5);                 // the twisted tip
-    f.rod(M, [b1[0] - bd[0] * 0.02, b1[1], b1[2] - bd[1] * 0.02], [b1[0] + bd[0] * 0.006, b1[1] + 0.0001, b1[2] + bd[1] * 0.006], 0.0147, { color: 0xb4b4aa, color2: 0x8a8a84, grad: 0.1, seg: 8 }); // the ash cap
-    f.sphere(G, 0.0145, { x: b1[0] + bd[0] * 0.013, y: b1[1], z: b1[2] + bd[1] * 0.013, color: 0xff5a10, color2: 0xffb03a, grad: 0 }, 8, 5);               // the glowing end
+    // (his 20:14 "the cigar looks awful ... make them look like this") a straight brown roll of even thickness, a rounded cap at the mouth end, a faint spiral
+    // of the wrapper leaf, a paper band (cream with a red stripe and gold edges; no brand), a cut end with grey ash and a small ember
+    const CR = 0.0128, dx = b1[0] - b0[0], dy = b1[1] - b0[1], dz = b1[2] - b0[2], dl = Math.hypot(dx, dy, dz), d3 = [dx / dl, dy / dl, dz / dl];
+    const u1 = (() => { const c = [d3[1] * 0 - d3[2] * 1, d3[2] * 0 - d3[0] * 0, d3[0] * 1 - d3[1] * 0]; const l = Math.hypot(...c) || 1; return [c[0] / l, c[1] / l, c[2] / l]; })();
+    const u2 = [d3[1] * u1[2] - d3[2] * u1[1], d3[2] * u1[0] - d3[0] * u1[2], d3[0] * u1[1] - d3[1] * u1[0]];
+    const L = (t, off = 0) => [b0[0] + dx * t + d3[0] * off, b0[1] + dy * t + d3[1] * off, b0[2] + dz * t + d3[2] * off];
+    const cols = [[0x6e4220, 0x7e4e28], [0x7a4a24, 0x8a5a2e], [0x70431f, 0x80512a]];
+    for (let i = 0; i < 6; i++) { const c = cols[i % 3]; f.rod(M, L(0.03 + i * 0.15), L(0.03 + (i + 1) * 0.15 + 0.004), CR, { color: c[0], color2: c[1], grad: 0.25, seg: 12 }); }
+    f.sphere(M, CR * 1.01, { x: L(0.03)[0], y: L(0.03)[1], z: L(0.03)[2], color: 0x6a3e1c, color2: 0x7e4e28, grad: 0.2 }, 12, 8);              // the rounded cap
+    f.sphere(M, CR * 0.55, { x: L(0.0)[0] + d3[0] * 0.003, y: L(0.0)[1], z: L(0.0)[2] + d3[2] * 0.003, sy: 0.9, color: 0x5a3216, grad: 0 }, 8, 6);    // its little pigtail
+    // the wrapper leaf's spiral, faint and a touch lighter than the leaf
+    { let prev = null; const N = 34; for (let i = 0; i <= N; i++) { const t = 0.08 + 0.84 * i / N, ang = t * 21, c = Math.cos(ang) * (CR + 0.0003), sn = Math.sin(ang) * (CR + 0.0003), p = L(t); const q = [p[0] + u1[0] * c + u2[0] * sn, p[1] + u1[1] * c + u2[1] * sn, p[2] + u1[2] * c + u2[2] * sn]; if (prev) f.rod(M, prev, q, 0.0008, { color: 0x9a6c3a, grad: 0, seg: 3 }); prev = q; } }
+    // the band: cream, a red stripe, gold edges
+    f.rod(M, L(0.66), L(0.78), CR + 0.0007, { color: 0xeee2c4, grad: 0, seg: 12 });
+    f.rod(M, L(0.70), L(0.74), CR + 0.0011, { color: 0xb8261c, grad: 0, seg: 12 });
+    for (const t of [0.66, 0.78]) f.rod(M, L(t - 0.007), L(t + 0.007), CR + 0.0013, { color: 0xd9a52a, color2: 0xf0c850, grad: 0.1, seg: 12 });
+    // the cut end: grey ash, a small ember in it
+    f.rod(M, L(0.93), L(1.0, 0.006), CR * 0.94, { color: 0xb4b4aa, color2: 0x8a8a84, grad: 0.2, seg: 10 });
+    f.sphere(G, 0.0072, { x: L(1.0, 0.0085)[0], y: L(1.0, 0.0085)[1], z: L(1.0, 0.0085)[2], color: 0xff5a10, color2: 0xffb03a, grad: 0 }, 8, 5);               // the glowing end
       }, { r: 0.075, h: 0.025 });
       GIM.blunt.axis = [bd[0], (b1[1] - b0[1]) / bl, bd[1]]; GIM.blunt.len = bl; GIM.blunt.ember = eLoc; }
     EMBER = f.pt(b1[0] + bd[0] * 0.012, b1[1] + 0.012, b1[2] + bd[1] * 0.012); // where the smoke starts
@@ -417,16 +444,25 @@ export function buildTableSet(root, n, you) {
         lf.cyl(G, 0.008, 0.008, 0.008, 8, { y: 0.0145, z: 0.043, color: 0x98a0a8, grad: 0 });
         lf.cyl(G, 0.003, 0.003, 0.004, 6, { y: 0.0188, z: 0.043, color: 0xe03030, grad: 0 });   // the thumb wheel's flint, a red pip
       }, { r: 0.04, h: 0.02 }); }
-    // the half-rolled blunt: the wrap open as a trough with the leaf heaped in it, a flap of wrap still flat beside it, and the rolled end
-    const bf = frame(...f.P(0.072, -0.052), yaw - 0.1, Y0 + B), br = 0.0185;
-    const tg = new THREE.CylinderGeometry(br, br, 0.08, 14, 1, true, PI / 2 + 0.94, 4.4); bf.add(M, tg, { x: -0.04, y: br + 0.0008, rz: PI / 2, color: 0xb88a50, color2: 0xd0a468, grad: 0.1 });
-    bf.sphere(M, 0.0135, { x: -0.04, y: br + 0.0052, sx: 3.1, sy: 0.9, color: 0x3c9a32, color2: 0x74c046, grad: 0.1 }, 10, 5);
-    for (let k = 0; k < 6; k++) nugget(bf, M, -0.072 + k * 0.0125 + (rnd() - 0.5) * 0.004, br + 0.0125, (rnd() - 0.5) * 0.008, 0.0058 + rnd() * 0.002, pick(GREENS));
-    bf.box(M, 0.08, 0.0016, 0.05, { x: -0.04, z: 0.043, y: 0.0014, rx: 0.05, color: 0xcaa064, grad: 0 });             // the loose flap
-    bf.box(M, 0.08, 0.0014, 0.007, { x: -0.04, z: 0.0195, y: 0.0125, rx: 0.5, color: 0xe6d8a8, grad: 0 });            // its glued strip, curling up
-    bf.add(M, new THREE.CylinderGeometry(0.0192, 0.0192, 0.062, 14), { x: 0.031, y: 0.0192, rz: PI / 2, color: 0xa87a42, color2: 0xc09252, grad: 0.1 });
-    bf.add(M, new THREE.ConeGeometry(0.0192, 0.026, 14), { x: 0.075, y: 0.0192, rz: -PI / 2, color: 0x9a6c38, grad: 0.1 });
-    for (const rx of [0.012, 0.034]) bf.torus(M, 0.0196, 0.0013, { x: rx, y: 0.0192, ry: PI / 2, color: 0x6e4a24, grad: 0 }, 3, 12);
+    // (his 20:14) the joint: a white paper cone, thin at the mouth end with a small tan rolled filter, the wide end twisted shut, faint lines on the paper and
+    // a few green flecks showing through near the wide end. Its own mesh (a click is a toke). It lies where the half-rolled blunt did; the papers, grinder and bud stay.
+    { const jp = f.P(0.07, -0.056), jy = yaw - 0.1, jf = frame(jp[0], jp[1], jy, Y0 + B);
+      const SH = -0.0155, rAt = (x) => 0.0043 + (x + 0.04) / 0.11 * 0.0062;          // a long slim cone, 0.17 long: x from -0.04 (mouth side) to 0.07 (wide end), radius 3.6 mm to 9.2 mm
+      const w0 = jf.pt(-0.075 + SH, 0.007, 0), w1 = jf.pt(0.102 + SH, 0.007, 0), jl = Math.hypot(w1[0] - w0[0], w1[2] - w0[2]);
+      const jd = [(w1[0] - w0[0]) / jl, (w1[2] - w0[2]) / jl];
+      solo('joint', jp[0], Y0 + B + 0.0085, jp[1], jy, () => {
+        const q = frame(jp[0], jp[1], jy, Y0 + B);
+        for (let i = 0; i < 11; i++) { const x0 = -0.04 + i * 0.01, x1 = x0 + 0.01, r0 = rAt(x0), r1 = rAt(x1), xm = (x0 + x1) / 2 + SH, rm = (r0 + r1) / 2;
+          q.add(M, new THREE.CylinderGeometry(r0, r1, 0.0105, 10), { x: xm, y: rm + 0.0004, rz: -PI / 2, color: i % 2 ? 0xe6e0d0 : 0xf8f4ea, grad: 0.1 }); }           // rz -PI/2: the top (first) radius is at -x
+        for (const x of [-0.025, -0.008, 0.009, 0.026, 0.043, 0.06]) q.torus(M, rAt(x) + 0.0003, 0.0005, { x: x + SH, y: rAt(x) + 0.0004, ry: PI / 2, color: 0xcfc8b2, grad: 0 }, 3, 10);           // the lines of the paper
+        q.add(M, new THREE.CylinderGeometry(0.0049, 0.0049, 0.03, 8), { x: -0.056 + SH, y: 0.0052, rz: PI / 2, color: 0xb98a48, color2: 0xd4a862, grad: 0.1 });                // the filter (tan, darker than the paper so it reads)
+        q.torus(M, 0.005, 0.0006, { x: -0.07 + SH, y: 0.0046, ry: PI / 2, color: 0x8a6428, grad: 0 }, 3, 8);
+        q.add(M, new THREE.ConeGeometry(0.0112, 0.034, 10), { x: 0.087 + SH, y: rAt(0.07) + 0.0004, rz: -PI / 2, color: 0xf2eddc, grad: 0.1 });                                  // the twist (a big pinched cone)
+        q.rod(M, [0.102 + SH, rAt(0.07) + 0.0004, 0], [0.11 + SH, rAt(0.07) + 0.0035, 0.002], 0.0012, { color: 0xe8e2d0, grad: 0, seg: 4 });
+        for (let k = 0; k < 8; k++) { const x = 0.032 + k * 0.0048, a = (k * 2.1) % 6.28; q.sphere(M, 0.0012, { x: x + SH, y: rAt(x) * (0.55 + 0.5 * Math.cos(a)) + 0.0006, z: Math.sin(a) * rAt(x) * 0.8, color: 0x58a040, grad: 0 }, 5, 4); }  // flecks through the paper
+      }, { r: 0.075, h: 0.022 });
+      GIM.joint.axis = [1, 0, 0]; GIM.joint.len = 0.18; GIM.joint.ember = [0.108 + SH, rAt(0.07) - 0.0085 + 0.0004, 0]; // (its own long axis, local: filter end to the twisted end)
+    }
     shadow(x, z, TW * 1.3, TD * 1.5, 0.5, 0.012, yaw);
     const gp = f.P(gx, gz), pp = f.P(px, pz); shadow(gp[0], gp[1], 0.1, 0.1, 0.22, 0.03); shadow(pp[0], pp[1], 0.13, 0.13, 0.2, 0.025);
   }
@@ -495,6 +531,7 @@ export function buildTableSet(root, n, you) {
   // (props round, 17 Dec: the weed tray and the ashtray with the blunt are on your LEFT, near you: on the real page the right near side is under the
   // NISI REKAO / POSLEDNJA KARTA bubbles, so the snacks (seeds, chips, keys) went there, the seed bowl up above the bubbles, the small things below them)
   const S = Math.min(1, (R0 - 0.02) / 0.72);                         // a smaller table (two players) draws the layout closer in, so nothing hangs over the edge
+  fidget(sB * 0.3 * S, 0.43 * S);
   shot(sA * 0.2 * S, 0.5 * S, 'shotA'); shot(sA * 0.6 * S, -0.04 * S, 'shotB');
   seedBowl(sB * 0.56 * S, 0.14 * S); SPOTS.seedBowl = at(sB * 0.56 * S, 0.14 * S);
   bottle(sA * 0.62 * S, -0.22 * S, 0); bottle(sB * 0.66 * S, -0.2 * S, 1);
