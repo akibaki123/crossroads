@@ -18,6 +18,7 @@ import { rng } from './gfx.js';
 import { PACE, paceFor } from '../pace.js';
 import { MOVES } from './moves.js';
 import { MOVES as ACT_MOVES } from './acts-moves.js';
+import { gimmickActs } from './gimmick-acts.js';
 import { funActs } from './fun-acts.js';
 // the acts' own arm moves (acts-moves.js), added to the rig's table unless it already has the name
 for (const k of Object.keys(ACT_MOVES)) if (!MOVES[k]) MOVES[k] = ACT_MOVES[k];
@@ -1046,3 +1047,5 @@ export const isAct = (act, name) => !!act && (act.tag === name || act.constructo
 const FUN = funActs({ Act, laugh, win, env, ease, clamp, TAU });
 for (const k in FUN.NEW) if (!ACTS[k]) ACTS[k] = FUN.NEW[k];
 export const PROP_ACTS = FUN.PROPS, FUN_ACTS = Object.keys(FUN.NEW);
+// the gimmicks' acts (gimmick-acts.js): what a friend's or a bot's click on a prop looks like on the other screens
+export const GIM_ACTS = gimmickActs({ Act, env, ease, clamp, TAU, laugh }).SPECIAL;

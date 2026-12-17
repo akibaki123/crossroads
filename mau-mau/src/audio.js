@@ -23,6 +23,8 @@
 // createAudio({ context, base, onError }): the check renders offline with its own context; `base`
 // is the folder URL of the sound files (default: ./sound/ next to this file).
 
+import { gimSynth } from './gimmick-sound.js';
+
 const START_VOLUME = 0.35;
 
 // how many takes each sound has: <name>_<i>.mp3 in ./sound/ (written by test/sound-prep.py)
@@ -236,6 +238,7 @@ export function createAudio(opts) {
     try {
       if (!live() || isMuted) return;
       if (name === 'slow_clap') { slowClap(o); return; }
+      if (name.startsWith('gl_')) { gimSound(name, o); return; }   // the gimmicks' made sounds (gimmick-sound.js)
       const sp = specOf(name);
       if (!sp) return;                               // `say` and unknown names: nothing, on purpose
       const file = takeOf(name);
@@ -261,6 +264,16 @@ export function createAudio(opts) {
       tail.connect(buses[sp.bus]);
       s.start(t, off);
     } catch (e) { if (onError) onError(e); }   // a sound that fails is a sound that is not heard
+  }
+  // the gimmicks' sounds are made, not recorded (nothing in ./sound/ is a swig or a spinning chip): one gain and pan per call
+  function gimSound(name, o) {
+    const opt = o || {};
+    const pan = clamp(Number.isFinite(opt.pan) ? opt.pan : 0, -1, 1);
+    const g = ctx.createGain(); g.gain.value = clamp(Number.isFinite(opt.gain) ? opt.gain : 1, 0, 3) * 0.7;
+    let tail = g;
+    if (pan && ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = pan; g.connect(p); tail = p; }
+    tail.connect(buses.table);
+    gimSynth(ctx, g, name, { at: opt.at, pitch: Number.isFinite(opt.pitch) && opt.pitch > 0 ? clamp(opt.pitch, 0.5, 2) : 1 });
   }
   // three dry, slow single claps from one person, a little uneven
   function slowClap(o) {
@@ -370,6 +383,8 @@ export function createAudio(opts) {
     } catch (e) { if (onError) onError(e); }
   }
 
+  // (the gimmicks round) the crowd's beds go dull and far away while he is high: 0 = as always, 1 = muffled
+  function setHaze(k) { if (!ctx || !bedTone) return; try { bedTone.frequency.setTargetAtTime(2500 - 1900 * Math.max(0, Math.min(1, k)), ctx.currentTime, 0.4); } catch (e) { /* ignore */ } }
   function setVolume(v) {
     try {
       volume = clamp(Number.isFinite(v) ? v : START_VOLUME, 0, 1);
@@ -387,7 +402,7 @@ export function createAudio(opts) {
 
   const NAMES = [...new Set([...Object.keys(FILES), ...Object.keys(POOL), 'slow_clap', 'say'])];
   return {
-    unlock, play, crowd, stack, setVolume, dispose, setPaused,
+    unlock, play, crowd, stack, setVolume, setHaze, dispose, setPaused,
     get muted() { return isMuted; },
     set muted(v) { isMuted = !!v; applyVolume(); },
     get volume() { return volume; },

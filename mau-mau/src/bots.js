@@ -58,8 +58,16 @@ export const BOT_TIMES = {
   TAUNT_BACK: [2.8, 3.9],  // answering a taunt
   TAUNT: [2.5, 4.0],       // mocking someone who just ate cards
   POINT_FOR: 2.2,          // how long a bot keeps pointing at whoever it taunted or accused
+  PROP_FIRST: [12, 50],    // the first stupid thing a bot does with a prop on the table (17 Dec: gimmicks), from the start of the round
+  PROP_EVERY: [45, 110],   // and every so often after that (divided by 0.6 + its taunty: the mouthy ones do more)
+  PROP_BACK: [2.2, 3.6],   // flicking a seed back at whoever flicked one at it
   SELECT: 0.45,            // two or more cards: they stand raised in its fan this long before the hand goes for them (readable from the other seats)
 };
+// what a bot does with the props, and how often (sum 10): the beer, the seeds, the chips, the blunt, the phone
+// the props' own random stream, apart from the brain's (the gimmicks never change the game: a game with and without them is the same game)
+function prnd(B) { B.ps = (Math.imul(B.ps === undefined ? (B.seat | 0) * 7919 + 12345 : B.ps, 1664525) + 1013904223) >>> 0; return B.ps / 4294967296; }
+function pbetween(B, [a, b]) { return a + (b - a) * prnd(B); }
+const PROP_WEIGHTS = [['swig', 3], ['seed', 2], ['spin', 2], ['toke', 1.2], ['phone', 1.6]];
 // the rude ones: they flip the middle finger back rather than wag one
 const RUDE = new Set(['zoki', 'gaga', 'kum', 'zile', 'laki', 'mica']);
 const MIN_THINK = BOT_TIMES.MIN_THINK; // every bot forgets POSLEDNJA KARTA 1 time in 6
@@ -120,6 +128,10 @@ export function createBots(g, { seats = [], seed = 1 } = {}) {
       }
       else if (e.type === 'win') { // now and then a genuine clap for the winner
         for (const s of api.seats) { if (s === e.seat) continue; const B = brain(s); if (B.rnd() < 0.3 * B.N.taunty) B.side.push({ at: now + between(B, BOT_TIMES.TAUNT) * 0.5, intent: { type: 'taunt', kind: 'clap', target: e.seat } }); }
+        continue;
+      }
+      else if (e.type === 'prop') { // a seed flicked at a bot: now and then it flicks one back
+        if (e.g === 'seed' && api.seats.includes(e.target) && e.by !== e.target) { const B = brain(e.target); if (prnd(B) < 0.4 && B.side.length < 2) B.side.push({ at: now + pbetween(B, BOT_TIMES.PROP_BACK), intent: { type: 'prop', g: 'seed', target: e.by, v: 0 } }); }
         continue;
       }
       else if (e.type === 'taunt' && api.seats.includes(e.target) && e.by !== e.target) {
@@ -204,7 +216,7 @@ export function createBots(g, { seats = [], seed = 1 } = {}) {
       if (can(s, ch.all.map((c) => c.id))) opts.push({ cards: ch.all, v: score(B, s, ch.all) + 8, chain: ch });
     }
     // an open ace jumped as the last card wins
-    if (g.openAce && g.openAce.seat !== s) { const H = hand(s); if (H.length === 1 && identical(H[0], top) && can(s, [H[0].id])) opts.push({ cards: [H[0]], v: 2000 }); }
+    // (an ace jumped on someone's open ace as the last card no longer wins, his 17 Dec 19:41: no bot goes for it bare)
     opts.sort((a, b) => b.v - a.v);
     return opts[0] || null;
   }
@@ -333,6 +345,17 @@ export function createBots(g, { seats = [], seed = 1 } = {}) {
           if (now >= B.acc.at && catchable(g, target) && check(g, s, { type: 'accuse', target }).ok) { pointAt(B, s, target, now, out); out.push({ seat: s, intent: { type: 'accuse', target } }); B.acc.at = Infinity; }
         } else B.acc = null;
       } else B.acc = null;
+      // now and then it does something stupid with a prop on the table, never while a play is due soon (a pause: the bots do nothing at all)
+      if (B.propAt === undefined) B.propAt = now + pbetween(B, BOT_TIMES.PROP_FIRST);
+      if (now >= B.propAt) {
+        B.propAt = now + pbetween(B, BOT_TIMES.PROP_EVERY) / (0.6 + B.N.taunty);
+        if ((g.phase === 'play' || g.phase === 'roundEnd') && !g.final && now >= B.busyUntil && !(B.main && Number.isFinite(B.main.at) && B.main.at - now < 2.5) && B.side.length < 2) {
+          let r = prnd(B) * 10, gk = 'swig'; for (const [k, w] of PROP_WEIGHTS) { if ((r -= w) < 0) { gk = k; break; } }
+          let target = -1;
+          if (gk === 'seed') { const others = []; for (let t = 0; t < g.n; t++) if (t !== s) others.push(t); const humans = others.filter((t) => g.seats[t].human); const pool = humans.length && prnd(B) < 0.6 ? humans : others; target = pool[Math.floor(prnd(B) * pool.length)]; }
+          B.side.push({ at: now + 0.1, intent: { type: 'prop', g: gk, target, v: Math.floor(prnd(B) * 12) } });
+        }
+      }
       for (let i = 0; i < B.side.length; i++) {
         const x = B.side[i];
         if (now < x.at) continue;

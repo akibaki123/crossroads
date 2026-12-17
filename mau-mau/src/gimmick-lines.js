@@ -1,0 +1,173 @@
+// What the table says about the props (17 Dec, the gimmicks round): somebody swigs his beer, flicks a seed at somebody, spins a chip,
+// takes a drag. Same voice as lines.js (old friends who know each other too well); merged into CATEGORIES and LINES there.
+// {name} is the one who did it (for gim_seed_hit: the one who threw the seed). Plain module, no imports, runs in Node.
+
+export const GIM_CATEGORIES = {
+  gim_swig: [1],       // the one drinking, about himself, on the way up
+  gim_burp: [1],       // somebody else, after the burp
+  gim_seed: [1],       // a neighbour, after a seed went across the table
+  gim_seed_hit: [1],   // the one the seed hit
+  gim_spin: [1],       // the one who spun a chip, or a watcher
+  gim_toke: [1],       // a neighbour, about the smoke
+  gim_toke_self: [1],  // the one who took a drag
+  gim_phone: [1],      // a neighbour, about whatever just buzzed
+  gim_phone_self: [1], // the one holding the phone, reading it
+  gim_phone: [1],      // a neighbour, about whatever just buzzed
+  gim_phone_self: [1], // the one holding the phone, reading it
+};
+
+export const GIM_LINES = {
+  gim_swig: {
+    1: [
+      "Thirsty work, losing.",
+      "Cheers. To me.",
+      "This one's for my cards.",
+      "Don't judge me.",
+      "Medicinal.",
+      "I earned this.",
+      "Drinking to forget this hand.",
+      "One for the road. The road is short.",
+      "Liquid courage, activate.",
+      "Needed that.",
+      "Save some for me, thief.",
+      "Cold one. Warm game.",
+      "Every sip makes me better. Science.",
+    ],
+  },
+  gim_burp: {
+    1: [
+      "{name}! Manners!",
+      "Wow. Just wow, {name}.",
+      "Was that a burp or a bus?",
+      "Beautiful, {name}. Truly.",
+      "Did the table just move?",
+      "Say excuse me, {name}.",
+      "That's why nobody sits near you.",
+      "Disgusting. Do it again.",
+      "{name}, the neighbours heard that.",
+      "Ten out of ten. Technique's perfect.",
+      "My ears. {name}, my ears.",
+      "That came from the soul, {name}.",
+      "Is that what the beer does?",
+    ],
+  },
+  gim_seed: {
+    1: [
+      "Hey, no ammo wars!",
+      "{name}, stop wasting seeds.",
+      "Good aim, {name}. Terrible manners.",
+      "The bowl is for eating, {name}.",
+      "Oh, that's war now.",
+      "{name} started it. I saw.",
+      "Seeds are for snacking, not sniping.",
+      "Ha! Right in the face.",
+      "Somebody's getting seeds back.",
+      "Sunflower sniper over here.",
+      "Look at {name}, fighting with food.",
+      "I'd duck if I were you.",
+      "{name}, you're gonna lose an eye.",
+    ],
+  },
+  gim_seed_hit: {
+    1: [
+      "Really, {name}? Seeds?",
+      "I felt that, {name}.",
+      "Oh, it's on now.",
+      "You missed my eye. Barely.",
+      "{name}, you'll pay for that.",
+      "Hey! That one had a shell on it.",
+      "That's how you want it, {name}?",
+      "Ow. Okay. Okay.",
+      "A seed. In my face. Wow.",
+      "Remember this, {name}. I will.",
+      "Keep flicking, {name}. See what happens.",
+      "My eyebrow, {name}!",
+      "I'm keeping that seed as evidence.",
+    ],
+  },
+  gim_spin: {
+    1: [
+      "Bet you can't keep it going.",
+      "Look at it go.",
+      "Ten dinars it falls over first.",
+      "That chip has more spin than my hand.",
+      "Spin it again. It's the best thing here.",
+      "It's wobbling. Like my luck.",
+      "Easy, {name}, it's a game, not a casino.",
+      "The only winner at this table.",
+      "Round and round. Like my mother's advice.",
+      "Okay, that's actually cool.",
+      "Did you pay for that chip?",
+      "It's slowing. Just like this game.",
+      "Faster, chip. Faster.",
+    ],
+  },
+  gim_toke: {
+    1: [
+      "{name}, open a window.",
+      "Smells like a Saturday in here.",
+      "Great, now we're all in it.",
+      "Pass it, {name}. Don't be like that.",
+      "That's a lot of smoke for one lung.",
+      "{name}, we're outdoors. It still reached me.",
+      "The cloud's got better cards than me.",
+      "Blow it the other way, {name}.",
+      "I'm cool. I'm totally cool. Pass it.",
+      "That's not a cigar, {name}. We all know.",
+      "Is that the weather or you?",
+      "{name} is on a different level tonight.",
+      "Fog on the pitch. Thanks, {name}.",
+    ],
+  },
+  gim_toke_self: {
+    1: [
+      "Mmm. Smooth.",
+      "Now I'm relaxed. Deal.",
+      "Don't tell my mother.",
+      "That's the good stuff.",
+      "I can hear colours. Is that normal?",
+      "Everything's funny now.",
+      "Ahh. Cards, you say?",
+      "Totally for my health.",
+      "Where was I? Who am I?",
+      "I'm fine. You're fine. Everyone's fine.",
+      "My turn? Was it my turn?",
+      "I can see the future. It's cards.",
+      "Okay. Now I'm winning.",
+    ],
+  },
+  gim_phone: {
+    1: [
+      "Who's texting you at this hour?",
+      "Phones away, {name}. This is a card game.",
+      "Is that your mother again?",
+      "{name}, get off the phone. Play.",
+      "Read it out loud, {name}.",
+      "Oh, now we're all waiting for the phone.",
+      "Bet it's the bank.",
+      "{name}'s popular tonight.",
+      "Put that thing down and deal.",
+      "Is it important? It never is.",
+      "That ringtone should be illegal.",
+      "{name}, we saw that. Share it.",
+      "Somebody needs {name}, badly.",
+    ],
+  },
+  gim_phone_self: {
+    1: [
+      "Mama. Again.",
+      "It's the bank. We're doomed.",
+      "Nobody. It's nobody. Shut up.",
+      "Hold on, this is important.",
+      "I didn't win a kidney, did I?",
+      "My battery is at two percent. Like my luck.",
+      "I'll answer later. Never.",
+      "He wants the car back.",
+      "Wrong number. Ha. Wrong number.",
+      "Great. Now I owe somebody money.",
+      "Delete. Delete. Delete.",
+      "Sorry, sorry. Zoran again.",
+      "I'm reading. I'm allowed to read.",
+    ],
+  },
+};

@@ -256,6 +256,7 @@ export class YouHands {
     else if (far) shape = 'point'; // out of reach: the finger shows where the cursor is
     const fl = this.fl && !hand.drag && !hand.pressing ? this.fl : null, ft = fl ? this.T - fl.t0 : 0; if (fl && ft > fl.dur) this.fl = null;
     if (fl && ft <= fl.dur) shape = fl.kind === 'sign' ? signShape(fl.g, ft) : fl.kind === 'laugh' ? 'open' : fl.kind === 'tidy' ? 'flat' : fl.kind === 'clap' ? (ft < 0.13 || (ft > 0.28 && ft < 0.41) ? 'fist' : 'open') : 'point';
+    const gm = this.gimmick && this.gimmick.live ? this.gimmick : null; if (gm && gm.shape) shape = gm.shape; // (the gimmicks round: a prop gimmick has his hand: gimmicks.js)
     this.shape = shape; this.handR.userData.shape = shape;
     const H = this.handRL;
     H.toward(shape, dt, 22).apply();
@@ -275,6 +276,7 @@ export class YouHands {
     const dip = this.slap.x * 0.03;
     o.S.y += dip; o.E.y += dip; o.W.y += dip; o.F.y += dip;
     if (fl && ft <= fl.dur) { if (fl.kind === 'sign') this.signOver(o, fl, ft, cam, cf); else this.flourish(o, fl.kind, ft, fl.dur); }
+    if (gm) gm.handOver(o, this, cam, cf);
     this.armR.set(o.S, o.E, o.W, o.X, o.Y); this.armR.shade(LIGHT.x, LIGHT.y, LIGHT.z);
     H.shade(LIGHT.dot(o.X), LIGHT.dot(o.Y), LIGHT.dot(o.Z));
     this.handR.matrix.makeBasis(o.X, o.Y, o.Z).setPosition(o.W); this.handR.matrixWorldNeedsUpdate = true;

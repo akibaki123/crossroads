@@ -1,0 +1,54 @@
+// The phone's screen, painted on a canvas (the table's phone and the one a friend holds up). Resting: the dusk wallpaper, the
+// clock, two old notifications. With a message (the gimmicks round): a big popup over it, a green or red banner, who it is from
+// and what they want, a little pulse ring.
+const TAU = Math.PI * 2;
+// kind 'off': switched off (black with a glint); 'alert': the green wallpaper, the time and the BUKIRAJ TURU card (t > 0: it flashes)
+function glint(x) { x.fillStyle = 'rgba(255,255,255,0.13)'; x.beginPath(); x.moveTo(0, 0); x.lineTo(40, 0); x.lineTo(0, 70); x.closePath(); x.fill(); }
+function paintAlert(x, flash) {
+  const g = x.createLinearGradient(0, 0, 62, 128); g.addColorStop(0, flash ? '#3a9a5a' : '#1c6a3a'); g.addColorStop(0.55, flash ? '#2a5a8a' : '#103a5a'); g.addColorStop(1, '#14082e');
+  x.fillStyle = g; x.fillRect(0, 0, 62, 128); x.fillStyle = 'rgba(90,220,140,' + (flash ? 0.6 : 0.35) + ')'; x.beginPath(); x.arc(46, 120, 30, 0, TAU); x.fill();
+  x.fillStyle = '#fff'; x.textAlign = 'center'; x.font = '800 22px Arial, sans-serif'; x.fillText('21:47', 31, 30); x.font = '600 7px Arial, sans-serif'; x.fillStyle = 'rgba(255,255,255,0.85)'; x.fillText('cet 17. dec', 31, 41);
+  x.fillStyle = flash ? '#fff2a0' : '#ffffff'; x.beginPath(); x.roundRect(3, 48, 56, 66, 6); x.fill();
+  x.strokeStyle = '#e02424'; x.lineWidth = 2; x.beginPath(); x.roundRect(3, 48, 56, 66, 6); x.stroke();
+  x.fillStyle = '#e02424'; x.beginPath(); x.roundRect(3, 48, 56, 10, [6, 6, 0, 0]); x.fill();
+  x.fillStyle = '#fff'; x.font = '900 6px Arial, sans-serif'; x.fillText('! HITNO !', 31, 55.5);
+  const cx = 31, cy = 75, R = 11;
+  x.strokeStyle = '#1f8a3a'; x.lineWidth = 1.6; x.beginPath(); x.arc(cx, cy, R, 0, TAU); x.stroke();
+  x.lineWidth = 1.4; x.beginPath(); x.moveTo(cx + 2, cy + 2); x.quadraticCurveTo(cx + 3, cy + 6, cx + 6.5, cy + 9.2); x.stroke();
+  x.fillStyle = '#2aa84a';
+  for (let k = 0; k < 4; k++) { x.save(); x.translate(cx, cy); x.rotate(k * Math.PI / 2 + Math.PI / 4);
+    x.beginPath(); x.moveTo(0, 0); x.bezierCurveTo(-4.8, -2.5, -5.5, -8.5, -2.2, -8.8); x.bezierCurveTo(-0.6, -9, 0, -7.6, 0, -6.6); x.bezierCurveTo(0, -7.6, 0.6, -9, 2.2, -8.8); x.bezierCurveTo(5.5, -8.5, 4.8, -2.5, 0, 0); x.fill(); x.restore(); }
+  x.fillStyle = '#222'; x.font = '700 4.4px Arial, sans-serif'; x.fillText('L U C K Y  W H E E L S', 31, 93);
+  x.fillStyle = '#e02424'; x.font = '900 8.2px "Arial Black", Arial, sans-serif'; x.fillText('BUKIRAJ', 31, 103); x.fillText('TURU', 31, 111);
+  glint(x);
+}
+export function paintPhone(x, W, H, msg, t = 0, kind = 'lerdi') {
+  const k = W / 62; x.save(); x.setTransform(k, 0, 0, k, 0, 0);
+  if (kind === 'off') { x.fillStyle = '#07080c'; x.fillRect(0, 0, 62, 128); const g = x.createLinearGradient(0, 0, 62, 128); g.addColorStop(0, 'rgba(255,255,255,0.10)'); g.addColorStop(0.4, 'rgba(255,255,255,0.02)'); g.addColorStop(1, 'rgba(255,255,255,0.06)'); x.fillStyle = g; x.fillRect(0, 0, 62, 128); glint(x); x.restore(); return; }
+  if (kind === 'alert') { paintAlert(x, t > 0); x.restore(); return; }
+  const g = x.createLinearGradient(0, 0, 62, 128); g.addColorStop(0, '#2a56c8'); g.addColorStop(0.55, '#5a2a9a'); g.addColorStop(1, '#14082e');
+  x.fillStyle = g; x.fillRect(0, 0, 62, 128);
+  x.fillStyle = 'rgba(255,140,60,0.5)'; x.beginPath(); x.arc(46, 120, 30, 0, TAU); x.fill();
+  x.fillStyle = '#ffffff'; x.textAlign = 'center'; x.font = '800 22px Arial, sans-serif'; x.fillText('21:47', 31, 30);
+  x.font = '600 7px Arial, sans-serif'; x.fillStyle = 'rgba(255,255,255,0.85)'; x.fillText('cet 17. dec', 31, 41);
+  if (!msg) {
+    x.fillStyle = 'rgba(255,255,255,0.94)'; x.beginPath(); x.roundRect(3, 56, 56, 17, 4); x.fill(); x.beginPath(); x.roundRect(3, 78, 56, 17, 4); x.fill();
+    x.fillStyle = '#d03030'; x.beginPath(); x.arc(9.5, 64.5, 4, 0, TAU); x.fill(); x.fillStyle = '#2f9a45'; x.beginPath(); x.arc(9.5, 86.5, 4, 0, TAU); x.fill();
+    x.fillStyle = '#20202a'; x.textAlign = 'left'; x.font = '700 6.6px Arial, sans-serif'; x.fillText('VULE (7)', 16, 67); x.fillText('LERDI: gde si', 16, 89); // (his 18:26: Vule and Lerdi, the text a letter further left)
+  } else {
+    // a big popup: a coloured header with the sender, the text in black on white, wrapped
+    const pop = 1 + 0.06 * Math.max(0, Math.sin(Math.min(1, t * 3) * Math.PI));
+    x.save(); x.translate(31, 74); x.scale(pop, pop); x.translate(-31, -74);
+    x.fillStyle = 'rgba(0,0,0,0.35)'; x.beginPath(); x.roundRect(3, 50, 58, 52, 5); x.fill();
+    x.fillStyle = '#ffffff'; x.beginPath(); x.roundRect(2, 48, 58, 52, 5); x.fill();
+    x.fillStyle = msg.color || '#2f9a45'; x.beginPath(); x.roundRect(2, 48, 58, 13, 5); x.rect(2, 55, 58, 6); x.fill();
+    x.fillStyle = '#ffffff'; x.textAlign = 'left'; x.font = '800 7px Arial, sans-serif'; x.fillText(String(msg.who || '').slice(0, 14), 6, 57.5);
+    x.fillStyle = '#16161c'; x.font = '700 7.6px Arial, sans-serif';
+    const words = String(msg.text || '').split(' '); let line = '', y = 71;
+    for (const w of words) { const tryL = line ? line + ' ' + w : w; if (x.measureText(tryL).width > 50 && line) { x.fillText(line, 6, y); y += 9; line = w; } else line = tryL; }
+    if (line) x.fillText(line, 6, y);
+    x.restore();
+  }
+  x.fillStyle = 'rgba(255,255,255,0.13)'; x.beginPath(); x.moveTo(0, 0); x.lineTo(40, 0); x.lineTo(0, 70); x.closePath(); x.fill();   // a glint
+  x.restore();
+}

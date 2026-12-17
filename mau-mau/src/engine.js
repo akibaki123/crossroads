@@ -50,6 +50,12 @@ export const TAUNTS = ['laugh', 'point', 'insult', 'clap', 'gesture'];
 // the hand signs (17 Dec, the owner: the middle finger held 3 s, the throat slit, the OK sign, the "no no no" wag)
 export const GESTURES = ['bird', 'slit', 'ok', 'wag'];
 export const GESTURE_T = { bird: 3, slit: 2.4, ok: 1.8, wag: 1.8 }; // how long each is held (s)
+// the table's props that can be clicked (17 Dec, the owner: "funny things to click, do around the table"): which gimmick his hand does.
+// Nothing about the game: an intent { type: 'prop', g, target, v } is relayed as the event `prop` so every screen shows his hand do it.
+// target = who a seed is flicked at (-1 nobody), v = a small number the gimmick uses (the phone's message, which chip).
+export const PROPS = ['swig', 'seed', 'spin', 'toke', 'phone'];
+export const PROP_GAP = 0.7;    // seconds between one person's gimmicks (in a pause the clock stands still: a count instead)
+export const PROP_PAUSE_MAX = 30; // gimmicks one person may send during one pause
 export const TAUNT_TEXT_MAX = 60;
 // a typed taunt line: plain text, no control characters, trimmed, at most 60 characters
 export const cleanText = (t) => (typeof t === 'string' ? t.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, TAUNT_TEXT_MAX) : '');
@@ -110,7 +116,7 @@ export function createGame(opts = {}) {
     cards: [], deck: [], seenTop: 0, pile: [],
     seats: list.map((s, i) => ({
       seat: i, name: String(s.name ?? 'Seat ' + (i + 1)), cast: s.cast || null, human: !!s.human, connected: s.connected !== false,
-      hand: [], debts: [], wins: 0, points: 0, place: 1, streak: 0, said: false, missed: false, accusedAt: -1, tauntUntil: -1, pointing: -1, hold: null,
+      hand: [], debts: [], wins: 0, points: 0, place: 1, streak: 0, said: false, missed: false, accusedAt: -1, tauntUntil: -1, propUntil: -1, propsPaused: 0, pointing: -1, hold: null,
       graceUntil: -Infinity, reach: null, carry: null, pausesUsed: 0,
     })),
     phase: 'cut', dir: 1, turn: -1, dealer: 0, cutter: 0, first: 0,
@@ -326,7 +332,7 @@ function aceDraw(g, forced) {
     return setTurn(g, nextOf(g, s));
   }
   giveCards(g, s, [id]); A.drawn++;
-  emit(g, 'draw', { seat: s, cards: [pub(g.cards[id])], shown: false, why: 'ace', forced: !!forced, eaten: A.drawn });
+  emit(g, 'draw', { seat: s, cards: [pub(g.cards[id])], shown: true, why: 'ace', forced: !!forced, eaten: A.drawn }); // shown to everyone (his 17 Dec 19:42)
   // a cover now: his turn's clock goes on (with what was left of it); none: the next draw's allowance
   if (aceCovers(g, s).length) aceClock(g);
   else { A.mustDraw = true; A.drawDeadline = g.now + TIMES.NEXT_GRAB; A.setAt = g.now; A.warn = 0; }
@@ -548,6 +554,7 @@ function validate(g, seat, intent) {
     }
     case 'cut': return g.phase === 'cut' && seat === g.cutter ? { ok: true } : no('turn');
     case 'taunt': return TAUNTS.includes(intent.kind) && (intent.kind !== 'gesture' || GESTURES.includes(intent.g)) && (intent.target === -1 || (intent.target >= 0 && intent.target < g.n && intent.target !== seat)) && g.now >= S.tauntUntil ? { ok: true } : no('taunt');
+    case 'prop': return PROPS.includes(intent.g) && (intent.target === undefined || intent.target === -1 || (Number.isInteger(intent.target) && intent.target >= 0 && intent.target < g.n && intent.target !== seat)) && (g.pause ? S.propsPaused < PROP_PAUSE_MAX : g.now >= S.propUntil) ? { ok: true } : no('prop');
     case 'point': return intent.target === -1 || (Number.isInteger(intent.target) && intent.target >= 0 && intent.target < g.n && intent.target !== seat) ? { ok: true } : no('bad');
     // handling the pile: allowed any time (a pause included), never changes a rule. A tidy squares the landed cards (server-side:
     // every screen gets the same pile); a peek is only seen (an event), a hold lifts the top cards' edge for as long as it lasts
@@ -641,8 +648,9 @@ function validatePlay(g, seat, ids) {
   if (na) {
     const lastAce = cards[na - 1];
     if (group.length) { if (!closerFitsAce(group[0], lastAce)) return bounce('ace'); }
-    else if (kind === 'steal' && after.length === 0 && cards.every((c) => identical(c, top))) steal = true; // the only place an ace finishes
-    else if (!after.length) return bounce('ace'); // an ace is never a last card otherwise; with anything else left he may commit to it
+    // an ace never finishes, a jump-in included (his 17 Dec 19:41); laid as his last card (19:42) it lies open and he draws,
+    // each card shown, until he finds one that goes on it
+    else win = false;
   }
   return { ok: true, kind, na, group, cards, jump: kind === 'steal' || (kind === 'jump' || kind === 'answer') && !myTurn, win, steal };
 }
@@ -688,8 +696,10 @@ function apply(g, seat, intent, r) {
       if (puttingDown(g, intent.target) || graceOn(g, intent.target)) { g.held.push({ by: seat, target: intent.target, at: g.now }); return; }
       return judge(g, seat, intent.target);
     }
+    case 'prop': { if (g.pause) S.propsPaused++; else S.propUntil = g.now + PROP_GAP; emit(g, 'prop', { by: seat, g: intent.g, target: Number.isInteger(intent.target) ? intent.target : -1, v: Number.isFinite(intent.v) ? Math.max(0, Math.min(15, Math.round(intent.v))) : 0 }); return; }
     case 'pause': {
       const lim = pauseLimited(g);
+      for (const T of g.seats) T.propsPaused = 0;
       if (lim) S.pausesUsed++;
       g.pause = { by: seat, since: g.now };
       emit(g, 'pause', { by: seat, left: lim ? TIMES.PAUSES - S.pausesUsed : null });

@@ -13,6 +13,7 @@
 import * as THREE from 'three';
 import { Mesher, lambert, canvasTex, rng } from './gfx.js';
 import { TABLE_Y, TABLE_R, CLOTH_DROP, seatAngle, DECK } from './rig.js';
+import { paintPhone } from './phone-screen.js';
 
 const PI = Math.PI, TAU = PI * 2;
 
@@ -124,7 +125,7 @@ const remapUV = (geo, tile) => { const uv = geo.attributes.uv; for (let i = 0; i
 
 // ------------------------------------------------------------------------------------------------
 // where things stand, for the people who use them (social.js: a seed from the bowl), set by buildTableSet
-export const SPOTS = { seedBowl: null, ember: null };
+export const SPOTS = { seedBowl: null, ember: null, gim: null };
 export function buildTableSet(root, n, you) {
   const own = []; // geometries and materials to free
   const keep = (o) => { own.push(o); return o; };
@@ -217,7 +218,7 @@ export function buildTableSet(root, n, you) {
   }
 
   // ---------------------------------------------------------------- the props
-  const M = new Mesher(), G = new Mesher(), F = new Mesher();       // matte, glossy, flat with a texture
+  let M = new Mesher(), G = new Mesher(), F = new Mesher();         // matte, glossy, flat with a texture
   const decals = [];                                                  // [x, z, w, d, opacity, yaw] on the cloth
   const rnd = rng(n * 31 + you + 7);
   // the key light comes from behind and to the right of you, so shadows fall forward and to the left
@@ -241,6 +242,16 @@ export function buildTableSet(root, n, you) {
     };
   };
 
+
+  // ---- the props that move (the gimmicks round, 17 Dec): a few props are built as their OWN small meshes, centred on their own origin
+  // (oy: the height they stand on), unturned (their yaw goes on the group), so gimmicks.js can lift, tip, spin and carry them
+  const GIM = {};
+  function solo(name, ox, oy, oz, yaw, build, hit) {
+    const sv = [M, G, F]; M = new Mesher(); G = new Mesher(); F = new Mesher();
+    try { build(); } finally { var parts = { M, G, F }; [M, G, F] = sv; }
+    GIM[name] = { name, ox, oy, oz, yaw, parts, hit: hit || { r: 0.05, h: 0.03 } };
+  }
+
   // ---- small helpers for the props (17 Dec props round)
   const GREENS = [0x1c5a22, 0x2a7a2a, 0x3a9232, 0x4aa63a, 0x62b83c, 0x8cc84e, 0x4a7a1e];
   const pick = (a) => a[Math.floor(rnd() * a.length)];
@@ -252,12 +263,16 @@ export function buildTableSet(root, n, you) {
 
   // ---- a beer bottle: a lathe body, a printed label that faces you, a neck label, a gold foil neck, a crown cap, glints; on a beer mat
   function bottle(u, v, kind) {
-    const [x, z] = at(u, v), f = frame(x, z, 0), amber = kind === 0;
-    const body = amber ? 0x5e2a08 : 0x1a6a2c, body2 = amber ? 0x93501a : 0x3a9a48, mat = amber ? 0 : 1;
-    // the mat
+    const [x, z] = at(u, v), f = frame(x, z, 0), amber = kind === 0, mat = amber ? 0 : 1;
+    // the mat stays on the cloth when the bottle goes up
     const mg = new THREE.CircleGeometry(0.056, 28); mg.rotateX(-PI / 2); remapUV(mg, mat);
     f.add(F, mg, { y: 0.0045, color: 0xffffff, grad: 0 });
     f.cyl(M, 0.056, 0.056, 0.0045, 28, { y: 0.00225, color: amber ? 0xe8dcc0 : 0xdce8d0, grad: 0 });
+    solo(amber ? 'bottleA' : 'bottleB', x, Y0, z, 0, () => bottleBody(u, v, kind), { r: 0.055, h: 0.3, cy: 0.14 });
+  }
+  function bottleBody(u, v, kind) {
+    const [x, z] = at(u, v), f = frame(x, z, 0), amber = kind === 0;
+    const body = amber ? 0x5e2a08 : 0x1a6a2c, body2 = amber ? 0x93501a : 0x3a9a48;
     const prof = [[0, 0.005], [0.031, 0.005], [0.039, 0.012], [0.0415, 0.03], [0.0415, 0.135], [0.039, 0.158], [0.031, 0.185], [0.022, 0.212], [0.0185, 0.232], [0.0178, 0.262], [0.0198, 0.27], [0.0198, 0.277], [0, 0.277]];
     f.lathe(G, prof, { color: body, color2: body2, grad: 0.5 }, 16);
     // the label: a curved strip of the atlas wrapped on the side that faces you (tile 4 or 5)
@@ -277,6 +292,18 @@ export function buildTableSet(root, n, you) {
     G.rod(hp(0.0176, 0.2), hp(0.0172, 0.268), 0.0024, { color: 0xffffff, grad: 0, seg: 4 });
     G.sphere(0.0034, { x: hp(0.0415, 0.04)[0], y: f.y0 + 0.0455, z: hp(0.0415, 0.04)[2], color: 0xffffff, grad: 0 }, 5, 3);
     shadow(x, z, 0.2, 0.2, 0.5, 0.1);
+  }
+
+  // ---- a rakija shot glass (his 17 Dec call): a clear thick-based glass with amber in it; his swig gimmick takes it
+  function shot(u, v, name) {
+    const [x, z] = at(u, v), f = frame(x, z, 0);
+    solo(name, x, Y0, z, 0, () => {
+      f.cyl(G, 0.021, 0.0215, 0.017, 14, { y: 0.0085, color: 0xdfeef2, grad: 0 });
+      f.cyl(G, 0.0275, 0.0235, 0.054, 14, { y: 0.044, color: 0xd48a1e, color2: 0xf0b040, grad: 0.6 });
+      f.cyl(G, 0.0262, 0.0262, 0.002, 14, { y: 0.0645, color: 0xf8c444, grad: 0 });
+      f.cyl(G, 0.0278, 0.0276, 0.004, 14, { y: 0.069, color: 0xeef6f8, grad: 0 });
+      shadow(x, z, 0.12, 0.12, 0.4, 0.05);
+    }, { r: 0.05, h: 0.08, cy: 0.035 });
   }
 
   // ---- a bowl of sunflower seeds: a deep ceramic bowl heaped with seeds, shells all round it, a saucer of shells
@@ -315,12 +342,22 @@ export function buildTableSet(root, n, you) {
       f.rod(M, p, q, 0.0055, { color: 0xf0ece0, grad: 0, seg: 5 }); f.rod(M, p, [p[0] + (q[0] - p[0]) * 0.3, 0.035, p[2] + (q[2] - p[2]) * 0.3], 0.0058, { color: 0xd89a40, grad: 0, seg: 5 }); }
     // the blunt: a fat tan roll lying across the middle and out over a notch, twisted tip inside, ash and a glowing end outside
     const b0 = [n0[0] - nd[0] * 0.105, 0.0425, n0[1] - nd[1] * 0.105], b1 = [n0[0] + nd[0] * 0.05, 0.0535, n0[1] + nd[1] * 0.05];
-    f.rod(M, b0, b1, 0.0092, { color: 0xa87a42, color2: 0xc89a5a, grad: 0.1, seg: 8 });
     const bl = Math.hypot(b1[0] - b0[0], b1[2] - b0[2]), bd = [(b1[0] - b0[0]) / bl, (b1[2] - b0[2]) / bl];
-    for (const t of [0.18, 0.4, 0.62]) { const c = [b0[0] + (b1[0] - b0[0]) * t, b0[1] + (b1[1] - b0[1]) * t, b0[2] + (b1[2] - b0[2]) * t]; f.rod(M, [c[0] - bd[0] * 0.0012, c[1], c[2] - bd[1] * 0.0012], [c[0] + bd[0] * 0.0012, c[1], c[2] + bd[1] * 0.0012], 0.0099, { color: 0x6e4a24, grad: 0, seg: 8 }); }   // the seam wraps
-    f.sphere(M, 0.0094, { x: b0[0] - bd[0] * 0.006, y: b0[1], z: b0[2] - bd[1] * 0.006, sx: 1.2, color: 0x8a5e2e, grad: 0 }, 8, 5);                 // the twisted tip
-    f.rod(M, [b1[0] - bd[0] * 0.012, b1[1], b1[2] - bd[1] * 0.012], [b1[0] + bd[0] * 0.004, b1[1] + 0.0001, b1[2] + bd[1] * 0.004], 0.0097, { color: 0x9a9a92, grad: 0, seg: 8 }); // the ash cap
-    f.sphere(G, 0.0105, { x: b1[0] + bd[0] * 0.011, y: b1[1], z: b1[2] + bd[1] * 0.011, color: 0xff5a10, color2: 0xffb03a, grad: 0 }, 8, 5);               // the glowing end
+    // (gimmicks round) the blunt is its own mesh (a hit on it): origin at its middle, in the ashtray's own turn
+    { const mid = [(b0[0] + b1[0]) / 2, (b0[1] + b1[1]) / 2, (b0[2] + b1[2]) / 2], mp = f.pt(...mid), eLoc = [b1[0] + bd[0] * 0.012 - mid[0], b1[1] + 0.012 - mid[1], b1[2] + bd[1] * 0.012 - mid[2]];
+      solo('blunt', mp[0], mp[1], mp[2], ya + 0.8, () => {
+    // (his 18:44 "they barely read as cigar and joint": thicker, a cone that grows toward the lit end, dark leaf, a gold band, a long ash cap, a big ember)
+    const L = (t) => [b0[0] + (b1[0] - b0[0]) * t, b0[1] + (b1[1] - b0[1]) * t, b0[2] + (b1[2] - b0[2]) * t];
+    f.rod(M, L(0), L(0.36), 0.0098, { color: 0x8a5a2c, color2: 0xa87a42, grad: 0.1, seg: 8 });
+    f.rod(M, L(0.36), L(0.7), 0.0122, { color: 0x7a4e24, color2: 0x9a6a36, grad: 0.1, seg: 8 });
+    f.rod(M, L(0.7), L(1), 0.0142, { color: 0x6a4220, color2: 0x8a5c2e, grad: 0.1, seg: 8 });
+    for (const t of [0.2, 0.5]) { const c = L(t); f.rod(M, [c[0] - bd[0] * 0.0012, c[1], c[2] - bd[1] * 0.0012], [c[0] + bd[0] * 0.0012, c[1], c[2] + bd[1] * 0.0012], 0.0128 + t * 0.003, { color: 0x4a2e14, grad: 0, seg: 8 }); }   // the seam wraps
+    { const c0 = L(0.76), c1 = L(0.84); f.rod(M, c0, c1, 0.0152, { color: 0xd9a52a, color2: 0xf0c850, grad: 0.1, seg: 8 }); const c = L(0.8); f.rod(M, [c[0] - bd[0] * 0.003, c[1], c[2] - bd[1] * 0.003], [c[0] + bd[0] * 0.003, c[1], c[2] + bd[1] * 0.003], 0.0156, { color: 0xb8261c, grad: 0, seg: 8 }); }   // the band
+    f.sphere(M, 0.0078, { x: b0[0] - bd[0] * 0.008, y: b0[1], z: b0[2] - bd[1] * 0.008, sx: 1.5, color: 0x6a4420, grad: 0 }, 8, 5);                 // the twisted tip
+    f.rod(M, [b1[0] - bd[0] * 0.02, b1[1], b1[2] - bd[1] * 0.02], [b1[0] + bd[0] * 0.006, b1[1] + 0.0001, b1[2] + bd[1] * 0.006], 0.0147, { color: 0xb4b4aa, color2: 0x8a8a84, grad: 0.1, seg: 8 }); // the ash cap
+    f.sphere(G, 0.0145, { x: b1[0] + bd[0] * 0.013, y: b1[1], z: b1[2] + bd[1] * 0.013, color: 0xff5a10, color2: 0xffb03a, grad: 0 }, 8, 5);               // the glowing end
+      }, { r: 0.075, h: 0.025 });
+      GIM.blunt.axis = [bd[0], (b1[1] - b0[1]) / bl, bd[1]]; GIM.blunt.len = bl; GIM.blunt.ember = eLoc; }
     EMBER = f.pt(b1[0] + bd[0] * 0.012, b1[1] + 0.012, b1[2] + bd[1] * 0.012); // where the smoke starts
     shadow(x, z, 0.19, 0.19, 0.5, 0.025);
     // the pack of cigarettes, flat on the cloth
@@ -372,11 +409,14 @@ export function buildTableSet(root, n, you) {
     kf.box(M, 0.074, 0.009, 0.046, { y: 0.0045, color: 0xc99a58, grad: 0.1 });
     decal(kf, 7, 0.072, 0.044, { y: 0.0092 });
     kf.box(M, 0.05, 0.0012, 0.022, { x: -0.03, z: -0.026, y: 0.0066, rx: -0.12, color: 0xf6f2e4, grad: 0 });
-    const lf = frame(...f.P(0.02, 0.066), yaw + 1.9, Y0 + B);
-    lf.box(G, 0.027, 0.012, 0.072, { y: 0.006, color: 0x2fc060, color2: 0x62e08a, grad: 0.3 });
-    lf.box(G, 0.027, 0.013, 0.02, { y: 0.0066, z: 0.043, color: 0xc0c4c8, grad: 0.1 });
-    lf.cyl(G, 0.008, 0.008, 0.008, 8, { y: 0.0145, z: 0.043, color: 0x98a0a8, grad: 0 });
-    lf.cyl(G, 0.003, 0.003, 0.004, 6, { y: 0.0188, z: 0.043, color: 0xe03030, grad: 0 });   // the thumb wheel's flint, a red pip
+    { const lp = f.P(0.02, 0.066), ly = yaw + 1.9;
+      solo('lighter', lp[0], Y0 + B, lp[1], ly, () => {
+        const lf = frame(lp[0], lp[1], ly, Y0 + B);
+        lf.box(G, 0.027, 0.012, 0.072, { y: 0.006, color: 0x2fc060, color2: 0x62e08a, grad: 0.3 });
+        lf.box(G, 0.027, 0.013, 0.02, { y: 0.0066, z: 0.043, color: 0xc0c4c8, grad: 0.1 });
+        lf.cyl(G, 0.008, 0.008, 0.008, 8, { y: 0.0145, z: 0.043, color: 0x98a0a8, grad: 0 });
+        lf.cyl(G, 0.003, 0.003, 0.004, 6, { y: 0.0188, z: 0.043, color: 0xe03030, grad: 0 });   // the thumb wheel's flint, a red pip
+      }, { r: 0.04, h: 0.02 }); }
     // the half-rolled blunt: the wrap open as a trough with the leaf heaped in it, a flap of wrap still flat beside it, and the rolled end
     const bf = frame(...f.P(0.072, -0.052), yaw - 0.1, Y0 + B), br = 0.0185;
     const tg = new THREE.CylinderGeometry(br, br, 0.08, 14, 1, true, PI / 2 + 0.94, 4.4); bf.add(M, tg, { x: -0.04, y: br + 0.0008, rz: PI / 2, color: 0xb88a50, color2: 0xd0a468, grad: 0.1 });
@@ -410,10 +450,17 @@ export function buildTableSet(root, n, you) {
     const [x, z] = at(u, v), f = frame(x, z, ya + 0.3), cols = [0xc92b2b, 0xf2efe6, 0x2a5ab8, 0xc92b2b, 0x2e9a50, 0xf2efe6];
     for (let k = 0; k < 6; k++) f.cyl(G, 0.03, 0.03, 0.0075, 10, { x: (rnd() - 0.5) * 0.004, z: (rnd() - 0.5) * 0.004, y: 0.00375 + k * 0.0078, color: cols[k], color2: cols[k], grad: 0.1 });
     f.cyl(G, 0.0305, 0.0305, 0.0016, 10, { y: 0.0066 + 5 * 0.0078 + 0.0014, color: 0xf6f0e0, grad: 0 });
-    f.cyl(G, 0.03, 0.03, 0.0075, 10, { x: 0.066, z: 0.03, y: 0.00375, color: 0x2a5ab8, grad: 0.1 });
-    f.cyl(G, 0.03, 0.03, 0.0075, 10, { x: 0.062, z: -0.05, y: 0.00375, rx: 0, color: 0xc92b2b, grad: 0.1 });
-    f.cyl(G, 0.0305, 0.0305, 0.0016, 10, { x: 0.062, z: -0.05, y: 0.0083, color: 0xf6f0e0, grad: 0 });
-    for (const [cx, cz, cc] of [[-0.05, 0.05, 0xe0b84a], [-0.036, 0.075, 0xd0d4d8], [-0.078, 0.07, 0xe0b84a]]) f.cyl(G, 0.0125, 0.0125, 0.0026, 8, { x: cx, z: cz, y: 0.0013, color: cc, color2: cc, grad: 0 });
+    // (gimmicks round) the loose blue chip, the red one with its white cap and a gold coin lie out on the open cloth beside the deck
+    // (where a spin can be seen): their own meshes, a click flicks them into a spin. Spots are tried in turn; one the deck is on is skipped
+    { const spots = [[0.43, 0.37], [0.5, 0.31], [0.47, 0.45], [0.36, 0.42]].map(([u2, v2]) => at(sB * u2 * S, v2 * S)).filter((q) => !deckHit(q[0], q[1], 0.07));
+      const sp = (i, dx = 0, dz = 0) => { const q = spots[i % Math.max(1, spots.length)] || at(sB * 0.5 * S, 0.61 * S); return [q[0] + dx, q[1] + dz]; };
+      const pb = sp(0), pr = sp(1), pc = sp(2);
+      const fb = frame(pb[0], pb[1], 0), fr = frame(pr[0], pr[1], 0), fc = frame(pc[0], pc[1], 0);
+      solo('chipBlue', pb[0], Y0, pb[1], 0, () => fb.cyl(G, 0.03, 0.03, 0.0075, 10, { y: 0.00375, color: 0x2a5ab8, grad: 0.1 }), { r: 0.036, h: 0.012 });
+      solo('chipRed', pr[0], Y0, pr[1], 0, () => { fr.cyl(G, 0.03, 0.03, 0.0075, 10, { y: 0.00375, color: 0xc92b2b, grad: 0.1 }); fr.cyl(G, 0.0305, 0.0305, 0.0016, 10, { y: 0.0083, color: 0xf6f0e0, grad: 0 }); }, { r: 0.036, h: 0.012 });
+      solo('coin', pc[0], Y0, pc[1], 0, () => fc.cyl(G, 0.0125, 0.0125, 0.0026, 12, { y: 0.0013, color: 0xe0b84a, color2: 0xe0b84a, grad: 0 }), { r: 0.024, h: 0.006 });
+      shadow(pb[0], pb[1], 0.1, 0.1, 0.35, 0.006); shadow(pr[0], pr[1], 0.1, 0.1, 0.35, 0.006); shadow(pc[0], pc[1], 0.05, 0.05, 0.3, 0.003); }
+    for (const [cx, cz, cc] of [[-0.036, 0.075, 0xd0d4d8], [-0.078, 0.07, 0xe0b84a]]) f.cyl(G, 0.0125, 0.0125, 0.0026, 8, { x: cx, z: cz, y: 0.0013, color: cc, color2: cc, grad: 0 });
     shadow(x, z, 0.2, 0.2, 0.4, 0.02);
   }
   // ---- crumbs: little chunks lying about (chips, bread), scattered near a spot, never nearer the middle than the ring
@@ -430,11 +477,12 @@ export function buildTableSet(root, n, you) {
   const screens = new Mesher();
   function phone(u, v, yawV = 0.35) {
     const [x, z] = at(u, v), yaw = ya + yawV, f = frame(x, z, yaw);
-    f.box(G, 0.078, 0.0105, 0.154, { y: 0.00525, color: 0xf2c030, color2: 0xfbe070, grad: 0.1 });                 // the case
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) f.cyl(G, 0.0058, 0.0058, 0.0105, 8, { x: sx * 0.0362, z: sz * 0.0742, y: 0.00525, color: 0xf2c030, color2: 0xfbe070, grad: 0.1 });
-    f.box(G, 0.0705, 0.0102, 0.1445, { y: 0.0051, color: 0x16171e, grad: 0 });                                    // the black glass round the screen
-    const sg = new THREE.PlaneGeometry(0.066, 0.138); sg.rotateX(-PI / 2); remapUV(sg, 2);
-    const p = f.P(0, 0); screens.add(sg, { x: p[0], y: Y0 + 0.0106, z: p[1], ry: yaw, color: 0xffffff, grad: 0 });
+    solo('phone', x, Y0, z, yaw, () => {
+      f.box(G, 0.078, 0.0105, 0.154, { y: 0.00525, color: 0xf2c030, color2: 0xfbe070, grad: 0.1 });                 // the case
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) f.cyl(G, 0.0058, 0.0058, 0.0105, 8, { x: sx * 0.0362, z: sz * 0.0742, y: 0.00525, color: 0xf2c030, color2: 0xfbe070, grad: 0.1 });
+      f.box(G, 0.0705, 0.0102, 0.1445, { y: 0.0051, color: 0x16171e, grad: 0 });                                    // the black glass round the screen
+    }, { r: 0.075, h: 0.012 });
+    GIM.phone.screen = { w: 0.066, d: 0.138, y: 0.0106 };                                                           // its screen is its own lit plane (a canvas, drawn by gimmicks.js)
     shadow(x, z, 0.13, 0.21, 0.44, 0.01, yaw);
   }
 
@@ -447,10 +495,11 @@ export function buildTableSet(root, n, you) {
   // (props round, 17 Dec: the weed tray and the ashtray with the blunt are on your LEFT, near you: on the real page the right near side is under the
   // NISI REKAO / POSLEDNJA KARTA bubbles, so the snacks (seeds, chips, keys) went there, the seed bowl up above the bubbles, the small things below them)
   const S = Math.min(1, (R0 - 0.02) / 0.72);                         // a smaller table (two players) draws the layout closer in, so nothing hangs over the edge
+  shot(sA * 0.2 * S, 0.5 * S, 'shotA'); shot(sA * 0.6 * S, -0.04 * S, 'shotB');
   seedBowl(sB * 0.56 * S, 0.14 * S); SPOTS.seedBowl = at(sB * 0.56 * S, 0.14 * S);
   bottle(sA * 0.62 * S, -0.22 * S, 0); bottle(sB * 0.66 * S, -0.2 * S, 1);
   const SW = S < 1 ? S * 0.94 : 1; weed(sA * 0.43 * SW, 0.43 * SW, sA * 0.7); ashtray(sA * 0.64 * S, 0.16 * S, -sA);
-  chips(sB * 0.5 * S, 0.61 * S); keys(sB * 0.36, 0.68 * S); phone(sB * 0.2, 0.66 * S, sB * -0.45);   // (the phone and keys in the strip under the bubbles, right of his fan)
+  chips(sB * 0.44 * S, 0.52 * S); keys(sB * 0.3 * S, 0.57 * S); phone(sB * 0.16 * S, 0.57 * S, sB * -0.45);   // (the phone and keys in the strip under the bubbles, right of his fan)
   crumbs(sB * 0.56 * S, 0.14 * S, 0.3, 14); crumbs(sA * 0.64 * S, 0.16 * S, 0.2, 6);
   // ---------------------------------------------------------------- the materials and meshes
   const glossy = keep(new THREE.MeshPhongMaterial({ vertexColors: true, specular: 0x9a9a9a, shininess: 70, side: THREE.DoubleSide }));
@@ -458,6 +507,25 @@ export function buildTableSet(root, n, you) {
   addMesh(M, keep(lambert({ side: THREE.DoubleSide }))); addMesh(G, glossy); addMesh(F, keep(lambert({ map: atlas(), alphaTest: 0.45 })));
   const scr = addMesh(screens, keep(new THREE.MeshBasicMaterial({ map: atlas(), vertexColors: true, toneMapped: false })));
   scr.visible = true;
+  // (gimmicks round) the props that move: each its own group of up to three small meshes, with materials of its own so a hover can glow it
+  for (const k of Object.keys(GIM)) {
+    const e = GIM[k], grp = new THREE.Group(); grp.name = 'gim-' + k; e.mats = [];
+    for (const [pk, mk] of [['M', () => lambert({ side: THREE.DoubleSide })], ['G', () => new THREE.MeshPhongMaterial({ vertexColors: true, specular: 0x9a9a9a, shininess: 70, side: THREE.DoubleSide })], ['F', () => lambert({ map: atlas(), alphaTest: 0.45 })]]) {
+      const mz = e.parts[pk]; if (!mz.n) continue;
+      const g = keep(mz.build()); g.translate(-e.ox, -e.oy, -e.oz); g.rotateY(-e.yaw); g.computeBoundingSphere();
+      const mat = keep(mk()); e.mats.push(mat);
+      grp.add(new THREE.Mesh(g, mat));
+    }
+    if (e.screen) {
+      const c = document.createElement('canvas'); c.width = 128; c.height = 256; const tex = keep(new THREE.CanvasTexture(c)); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+      const sg = keep(new THREE.PlaneGeometry(e.screen.w, e.screen.d)); sg.rotateX(-PI / 2);
+      const sm = new THREE.Mesh(sg, keep(new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }))); sm.position.y = e.screen.y; grp.add(sm);
+      Object.assign(e.screen, { canvas: c, tex, mesh: sm }); paintPhone(c.getContext('2d'), 128, 256, null); tex.needsUpdate = true;
+    }
+    grp.position.set(e.ox, e.oy, e.oz); grp.rotation.y = e.yaw; root.add(grp);
+    e.group = grp; e.home = { x: e.ox, y: e.oy, z: e.oz, yaw: e.yaw }; e.parts = null;
+  }
+  SPOTS.gim = GIM;
 
   // ---------------------------------------------------------------- soft shadows: under the table on the grass, under every prop on the cloth
   {
@@ -486,10 +554,11 @@ export function buildTableSet(root, n, you) {
     fragmentShader: 'uniform sampler2D map; varying vec4 vC; void main() { float a = texture2D(map, gl_PointCoord).a * vC.a; if (a < 0.004) discard; gl_FragColor = vec4(vC.rgb, a); }',
   }));
   const smoke = new THREE.Points(sGeo, sMat); smoke.frustumCulled = false; smoke.renderOrder = 3; root.add(smoke);
-  let sT = 0; const sRnd = Array.from({ length: NP }, (_, i) => ({ ph: i / NP, wob: rnd() * TAU, dr: (rnd() - 0.5) * 0.02 }));
+  let sT = 0, wispK = 1; const sRnd = Array.from({ length: NP }, (_, i) => ({ ph: i / NP, wob: rnd() * TAU, dr: (rnd() - 0.5) * 0.02 }));
   function update(dt) {
     sT += dt;
     if (!EMBER) return;
+    wispK += ((GIM.blunt && GIM.blunt.hideWisp ? 0 : 1) - wispK) * Math.min(1, dt * 7); // (while the blunt is in his hand the table's wisp goes)
     const sz = sGeo.attributes.size.array, il = Math.hypot(EMBER[0], EMBER[2]) || 1, sIn = [-EMBER[0] / il, -EMBER[2] / il];
     for (let i = 0; i < NP; i++) {
       const r = sRnd[i], age = ((sT * 0.3 + r.ph) % 1);              // 0 at the ember .. 1 gone
@@ -498,11 +567,11 @@ export function buildTableSet(root, n, you) {
       const h = age * 0.13, w = Math.sin(sT * 1.3 + r.wob + age * 5) * 0.01 * age + r.dr * age, dr = age * age * 0.07;
       sPos[i * 3] = EMBER[0] + w + sIn[0] * dr; sPos[i * 3 + 1] = EMBER[1] + h; sPos[i * 3 + 2] = EMBER[2] + Math.cos(sT * 0.9 + r.wob) * 0.006 * age + sIn[1] * dr;
       sz[i] = 0.026 + age * 0.045;
-      const a = Math.min(1, age * 6) * Math.pow(1 - age, 1.4) * 0.7;
+      const a = Math.min(1, age * 6) * Math.pow(1 - age, 1.4) * 0.7 * wispK;
       sCol[i * 4] = 0.88; sCol[i * 4 + 1] = 0.9; sCol[i * 4 + 2] = 0.95; sCol[i * 4 + 3] = a;
     }
     sGeo.attributes.position.needsUpdate = true; sGeo.attributes.aCol.needsUpdate = true; sGeo.attributes.size.needsUpdate = true;
   }
   update(0);
-  return { dispose() { for (const o of own) if (o && o.dispose) o.dispose(); }, keyDir: [kx, kz], update };
+  return { dispose() { for (const o of own) if (o && o.dispose) o.dispose(); if (SPOTS.gim === GIM) SPOTS.gim = null; }, keyDir: [kx, kz], update, gim: GIM };
 }

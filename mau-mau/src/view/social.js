@@ -17,25 +17,25 @@ import { hash } from './actor.js';
 import { rng } from './gfx.js';
 import { TABLE_Y, TABLE_R } from './rig.js';
 import { SPOTS } from './table-set.js';
+import { seatClutter } from './seat-clutter.js';
 
 const _v = new THREE.Vector3(), _u = new THREE.Vector3(), _w = new THREE.Vector3(), _q = new THREE.Quaternion(), _m = new THREE.Matrix4(), _s = new THREE.Vector3(1, 1, 1);
 let BOTTLE_GEO = null, SEED_GEO = null;
-function bottleGeo() { // a brown long-neck: base at y 0, 0.235 tall; a cream label with a red band and a gold trim, gold foil, a crown cap (colours by height, 17 Dec props round)
+function bottleGeo() { // a rakija shot glass (his 17 Dec call, in place of the yellow beers): base at y 0, 0.07 tall: a thick pale base, amber inside, a pale rim
   if (BOTTLE_GEO) return BOTTLE_GEO;
-  const P = [[0, 0], [0.03, 0], [0.033, 0.006], [0.033, 0.044], [0.033, 0.048], [0.033, 0.06], [0.033, 0.108], [0.033, 0.114], [0.033, 0.13], [0.03, 0.15], [0.016, 0.18], [0.0125, 0.21], [0.0135, 0.226], [0.012, 0.235], [0, 0.235]].map(([x, y]) => new THREE.Vector2(x, y));
+  const P = [[0, 0], [0.021, 0], [0.023, 0.004], [0.0235, 0.017], [0.0275, 0.07], [0.0262, 0.07], [0.0255, 0.064], [0, 0.064]].map(([x, y]) => new THREE.Vector2(x, y));
   BOTTLE_GEO = new THREE.LatheGeometry(P, 14);
   const c = [], pos = BOTTLE_GEO.attributes.position;
   for (let i = 0; i < pos.count; i++) {
-    const y = pos.getY(i); let col;
-    if (y > 0.2275) col = [0.78, 0.56, 0.12];                                  // the crown cap
-    else if (y > 0.195) col = [0.92, 0.76, 0.28];                              // the foil neck
-    else if (y > 0.1135 && y < 0.1145) col = [0.86, 0.66, 0.2];                // the gold trim over the label
-    else if (y >= 0.0595 && y <= 0.1085) col = [0.96, 0.9, 0.68];             // the label
-    else if (y >= 0.0475 && y < 0.0595) col = [0.74, 0.14, 0.1];               // its red band
-    else { const k = Math.min(1, y / 0.19); col = [0.3 + 0.2 * k, 0.15 + 0.1 * k, 0.04 + 0.05 * k]; } // the glass, a little lighter up the shoulders
+    const y = pos.getY(i), r = Math.hypot(pos.getX(i), pos.getZ(i)); let col;
+    if (y > 0.0685) col = [0.92, 0.96, 0.97];                                   // the rim
+    else if (y < 0.017 && r > 0.02) col = [0.84, 0.92, 0.95];                   // the thick glass base
+    else if (y >= 0.0635 && r < 0.0258) col = [0.98, 0.72, 0.22];               // the surface of the rakija, lit
+    else col = [0.86 + 0.1 * (y / 0.07), 0.46 + 0.14 * (y / 0.07), 0.08 + 0.06 * (y / 0.07)]; // amber, lighter toward the top
     c.push(...col);
   }
   BOTTLE_GEO.setAttribute('color', new THREE.Float32BufferAttribute(c, 3));
+  BOTTLE_GEO.scale(1.4, 1.4, 1.4); // (a little over life size: from across the table a real shot glass is a speck)
   return BOTTLE_GEO;
 }
 
@@ -64,10 +64,10 @@ export class Social {
     if (this.v._funSocial) this.v._funSocial.dispose(); this.v._funSocial = this; // (a new table: the old one's props go)
     this.props();
   }
-  // every one of them has his own beer standing by his right hand; a seed from the bowl can fly
+  // every one of them has his own beer standing by his right hand; a seed from the bowl can fly (the 'bottle' is a rakija glass since 17 Dec)
   props() {
     const v = this.v, list = this.actors; if (!v.scene || !list.length) return;
-    const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
+    const mat = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x2a1400 });
     this.bottles = new THREE.InstancedMesh(bottleGeo(), mat, list.length); this.bottles.frustumCulled = false; this.bottles.name = 'fun-bottles';
     this.home = new Map();
     list.forEach((a, i) => {
@@ -76,11 +76,12 @@ export class Social {
       _m.makeTranslation(h.x, h.y, h.z); this.bottles.setMatrixAt(i, _m);
     });
     v.scene.add(this.bottles);
+    this.clutter = seatClutter(v, list, null); // (the gimmicks round: a few small things in front of every other seat)
     if (!SEED_GEO) { SEED_GEO = new THREE.SphereGeometry(0.009, 6, 4); SEED_GEO.scale(0.6, 0.45, 1.25); }
     this.seed = new THREE.Mesh(SEED_GEO, new THREE.MeshLambertMaterial({ color: 0x2b2b2b })); this.seed.visible = false; v.scene.add(this.seed);
     this.flight = null;
   }
-  dispose() { const sc = this.v.scene; if (!sc) return; if (this.bottles) { sc.remove(this.bottles); this.bottles.material.dispose(); } if (this.seed) { sc.remove(this.seed); this.seed.material.dispose(); } }
+  dispose() { const sc = this.v.scene; if (!sc) return; if (this.bottles) { sc.remove(this.bottles); this.bottles.material.dispose(); } if (this.clutter) { this.clutter.dispose(); this.clutter = null; } if (this.seed) { sc.remove(this.seed); this.seed.material.dispose(); } }
   get T() { return this.v.T; }
   A(seat) { return this.v.actors[seat] || null; }
   get actors() { return this.v.actors.filter(Boolean); }
@@ -276,6 +277,7 @@ export class Social {
   }
   // the beer and the seed, every frame
   propFrame(dt, W) {
+    if (this.clutter && this.clutter.update) this.clutter.update(this.v.T);
     if (this.bottles) {
       let dirty = false;
       for (const [a, h] of this.home) {
@@ -283,7 +285,7 @@ export class Social {
         if (act && A.mode === 'swig' && t >= 0.5 && t <= 1.75) {
           const o = A.out; if (!h.held) { h.held = true; h.sign = (o.X.y >= 0 ? 1 : -1) * (a.arms[1].side || -1) * -1; }
           _u.copy(o.X).multiplyScalar(h.sign).normalize(); // the bottle's up: along the knuckle line, the neck on the thumb side
-          _w.copy(o.G).addScaledVector(_u, -0.075);
+          _w.copy(o.G).addScaledVector(_u, -0.05);
           _q.setFromUnitVectors(_v.set(0, 1, 0), _u); _m.compose(_w, _q, _s); this.bottles.setMatrixAt(h.i, _m); dirty = true; h.out = true;
         } else if (h.out) { h.out = false; h.held = false; _m.makeTranslation(h.p.x, h.p.y, h.p.z); this.bottles.setMatrixAt(h.i, _m); dirty = true; }
       }
@@ -311,7 +313,7 @@ export class Social {
   // a swig after a good laugh, now and then
   swigAfter(a) {
     if (!MOVES.swig || !this.home || !this.home.get(a) || a.task || a.remoteOn) return;
-    a.act = PROP_ACTS.swig.make(a, { bottle: this.home.get(a).p.clone().setY(TABLE_Y + 0.12), delay: 0.25 + 1.3 * a.rnd(), seed: 9 }); a.act.pri = 0.6; // (a beat after the laugh, each on his own clock: never a toast in step)
+    a.act = PROP_ACTS.swig.make(a, { bottle: this.home.get(a).p.clone().setY(TABLE_Y + 0.035), delay: 0.25 + 1.3 * a.rnd(), seed: 9 }); a.act.pri = 0.6; // (a beat after the laugh, each on his own clock: never a toast in step)
     this.note('swig', { seat: a.seat });
   }
 

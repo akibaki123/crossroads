@@ -44,7 +44,7 @@ export function cleanSel(m, seat) {
 const readSel = (d) => { try { const m = typeof d === 'string' ? JSON.parse(d) : d; return m && m.t === 'sel' ? m : null; } catch { return null; } };
 export const MAX_WAIT = 0.15;
 const cleanName = (s, d) => { const t = String(s ?? '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 16); return t || d; };
-const INTENTS = new Set(['play', 'draw', 'pass', 'suit', 'lastcard', 'accuse', 'taunt', 'cut', 'point', 'hold', 'unhold', 'pause', 'resume']);
+const INTENTS = new Set(['play', 'draw', 'pass', 'suit', 'lastcard', 'accuse', 'taunt', 'prop', 'cut', 'point', 'hold', 'unhold', 'pause', 'resume']);
 for (const t of ['tidy', 'peek']) INTENTS.add(t); // handling the pile (the pile round, 17 Dec): a friend's tidy and peek go to the host's engine like a taunt
 
 // ---------------------------------------------------------------------------------------------
@@ -167,7 +167,7 @@ export function createHost({ runner, hostSeat = 0, now, castName = (c) => c, onC
       if (i.drop && typeof i.drop === 'object') intent.drop = { x: Number(i.drop.x) || 0, z: Number(i.drop.z) || 0, rot: Number(i.drop.rot) || 0 };
       for (const k of ['suit', 'kind', 'g']) if (typeof i[k] === 'string') intent[k] = i[k].slice(0, 12);
       if (typeof i.text === 'string') intent.text = E.cleanText(i.text.slice(0, 400)); // plain text, capped
-      for (const k of ['target', 'at']) if (Number.isFinite(i[k])) intent[k] = i[k];
+      for (const k of ['target', 'at', 'v']) if (Number.isFinite(i[k])) intent[k] = i[k];
       if (i.type === 'hold' && Number.isFinite(i.ago)) intent.ago = Math.min(1.5, Math.max(0, i.ago)); // the card has been out of the fan this long already (the view tells it a moment late)
       runner.push(f.seat, intent, at);
     } else if (m.t === 'sync' && Number.isFinite(m.c)) {

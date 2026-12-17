@@ -1,4 +1,4 @@
-// What the people at the table say. Plain ES module, no imports, runs in Node.
+// What the people at the table say. Plain ES module, runs in Node (its one import is gimmick-lines.js, also plain).
 //
 //   pick(category, tier, { cast, name, n, rnd }) -> string | null
 //
@@ -12,6 +12,8 @@
 // laughing at others pain and everyone is having fun". Short, dry, cruel the way old friends are.
 // The insults are about how someone plays, their luck, their face right now, their pile of cards.
 // Never about what a person is, never sexual. Bigger tiers are not longer, they are less composed.
+
+import { GIM_CATEGORIES, GIM_LINES } from './gimmick-lines.js'; // the props' lines (17 Dec): merged in below
 
 // category -> the tiers it has (a category with one tier ignores the tier it is asked for)
 export const CATEGORIES = {
@@ -956,6 +958,8 @@ export const OWN = {
 };
 
 export const CAST = Object.keys(OWN);
+
+Object.assign(CATEGORIES, GIM_CATEGORIES); Object.assign(LINES, GIM_LINES);
 
 // how often a character's own line replaces a shared one, when they have one for the category
 const OWN_SHARE = 0.25;

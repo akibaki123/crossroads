@@ -1,0 +1,65 @@
+// The gimmicks' sounds (17 Dec). No recording of a beer being swigged, a lighter, a spinning chip or a phone is in ./sound/, so
+// these are made: short noise and tone shapes, the way the 7s' tension tone is. audio.js plays them through the table bus.
+//   gl_glug gl_burp gl_clunk   the beer: a swallow, the burp, the bottle put down
+//   gl_tick gl_flick           a seed picked up, a seed flicked; also a chip's click
+//   gl_spin                    a chip spun: a rattle that speeds up and ends in a buzz (2.7 s, matches gimmicks.js SPIN)
+//   gl_inhale gl_exhale gl_cough   the blunt: the drag (the ember crackles), the breath out, the cough of whoever got it
+//   gl_lighter gl_lighter_off  the flint and the flame, the little lid
+//   gl_buzz gl_ping            the phone: it vibrates twice, a notification
+export const GIM_SOUNDS = ['gl_glug', 'gl_burp', 'gl_clunk', 'gl_tick', 'gl_flick', 'gl_spin', 'gl_inhale', 'gl_exhale', 'gl_cough', 'gl_lighter', 'gl_lighter_off', 'gl_buzz', 'gl_ping'];
+const SET = new Set(GIM_SOUNDS);
+let NOISE = null;
+function noise(ctx) {
+  if (NOISE && NOISE.sampleRate === ctx.sampleRate) return NOISE;
+  const n = Math.floor(ctx.sampleRate * 1.5), b = ctx.createBuffer(1, n, ctx.sampleRate), d = b.getChannelData(0);
+  let s = 12345; for (let i = 0; i < n; i++) { s = (s * 1664525 + 1013904223) >>> 0; d[i] = (s / 4294967296) * 2 - 1; }
+  NOISE = b; return b;
+}
+export function gimSynth(ctx, out, name, o = {}) {
+  if (!SET.has(name)) return false;
+  const t0 = (Number.isFinite(o.at) ? Math.max(ctx.currentTime, o.at) : ctx.currentTime) + 0.005, G = (o.gain ?? 1), P = o.pitch ?? 1;
+  // building blocks
+  const env = (g, t, a, hold, r, peak) => { g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak), t + a); g.gain.setValueAtTime(Math.max(0.0002, peak), t + a + hold); g.gain.exponentialRampToValueAtTime(0.0001, t + a + hold + r); };
+  const tone = (type, f0, f1, t, dur, peak, a = 0.005, dest = out) => {
+    const os = ctx.createOscillator(); os.type = type; os.frequency.setValueAtTime(f0, t); os.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
+    const g = ctx.createGain(); env(g, t, a, 0, dur, peak * G); os.connect(g); g.connect(dest); os.start(t); os.stop(t + a + dur + 0.05); return os;
+  };
+  const puff = (t, dur, peak, fType, f0, f1, q = 1, a = 0.004, hold = 0) => {
+    const s = ctx.createBufferSource(); s.buffer = noise(ctx); s.loop = true; s.loopStart = Math.random() * 0.5;
+    const f = ctx.createBiquadFilter(); f.type = fType; f.Q.value = q; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(Math.max(40, f1), t + dur);
+    const g = ctx.createGain(); env(g, t, a, hold, dur, peak * G * (fType === 'bandpass' ? 4.5 / Math.sqrt(q) : 1.6)); s.connect(f); f.connect(g); g.connect(out); s.start(t); s.stop(t + a + hold + dur + 0.05); return g;
+  };
+  switch (name) {
+    case 'gl_glug': { // a swallow: a low bubble that drops, a second smaller one on its tail
+      tone('sine', 330 * P, 120 * P, t0, 0.13, 0.5, 0.012); tone('sine', 250 * P, 110 * P, t0 + 0.1, 0.1, 0.35, 0.01);
+      puff(t0, 0.16, 0.08, 'lowpass', 900, 300, 0.7, 0.02); break;
+    }
+    case 'gl_burp': { // a pulse train that falls in pitch, wobbling, through a low-pass
+      const os = ctx.createOscillator(); os.type = 'sawtooth'; os.frequency.setValueAtTime(115 * P, t0); os.frequency.exponentialRampToValueAtTime(62 * P, t0 + 0.55);
+      const lfo = ctx.createOscillator(); lfo.frequency.value = 27; const lg = ctx.createGain(); lg.gain.value = 14; lfo.connect(lg); lg.connect(os.frequency);
+      const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.setValueAtTime(900, t0); f.frequency.exponentialRampToValueAtTime(260, t0 + 0.55); f.Q.value = 2.5;
+      const g = ctx.createGain(); env(g, t0, 0.03, 0.22, 0.32, 0.55 * G); os.connect(f); f.connect(g); g.connect(out); os.start(t0); lfo.start(t0); os.stop(t0 + 0.7); lfo.stop(t0 + 0.7); break;
+    }
+    case 'gl_clunk': { tone('sine', 170 * P, 55, t0, 0.14, 0.7, 0.003); puff(t0, 0.05, 0.18, 'bandpass', 1400, 700, 1.2, 0.002); break; }
+    case 'gl_tick': { puff(t0, 0.025, 0.7, 'bandpass', 3200 * P, 2400 * P, 3, 0.001); tone('sine', 1900 * P, 1300 * P, t0, 0.02, 0.22, 0.001); break; }
+    case 'gl_flick': { puff(t0, 0.09, 0.3, 'bandpass', 1800 * P, 5200 * P, 2.2, 0.003); break; }
+    case 'gl_spin': { // a chip spun on a table: ticks at the precession's rate, ever faster, a buzz at the end
+      const T = 2.7; let t = 0.05;
+      while (t < T - 0.35) {
+        const u = t / T, dec = 1 - Math.pow(1 - u, 0.55), rate = 2 * (2.2 + 26 * dec * dec * dec);
+        puff(t0 + t, 0.012, (0.14 + 0.1 * dec) * 1, 'bandpass', 2400, 2000, 4, 0.0008); tone('sine', 1250, 1100, t0 + t, 0.02, 0.03 + 0.05 * dec, 0.001);
+        t += 1 / Math.min(70, rate);
+      }
+      puff(t0 + T - 0.35, 0.4, 0.2, 'bandpass', 1900, 1200, 3, 0.1, 0.1); tone('sine', 1500, 900, t0 + T - 0.3, 0.38, 0.05, 0.08); break;
+    }
+    case 'gl_inhale': { puff(t0, 0.55, 0.22, 'bandpass', 900, 2800, 1.2, 0.2, 0.15); for (let k = 0; k < 9; k++) puff(t0 + 0.05 + k * 0.07 + Math.random() * 0.03, 0.012, 0.1, 'bandpass', 3500, 3000, 2, 0.001); break; }
+    case 'gl_exhale': { puff(t0, 0.9, 0.2, 'highpass', 1400, 900, 0.5, 0.12, 0.35); puff(t0, 0.9, 0.12, 'bandpass', 600, 300, 0.7, 0.1, 0.3); break; }
+    case 'gl_cough': { for (const [d, p] of [[0, 1], [0.2, 0.8], [0.38, 0.6]]) { tone('sawtooth', 190 * P, 120 * P, t0 + d, 0.09, 0.35 * p, 0.005); puff(t0 + d, 0.1, 0.3 * p, 'bandpass', 1100, 700, 1.5, 0.004); } break; }
+    case 'gl_lighter': { puff(t0, 0.012, 0.35, 'bandpass', 4200, 4000, 5, 0.001); tone('square', 3800, 3000, t0, 0.02, 0.1, 0.001); puff(t0 + 0.07, 0.35, 0.16, 'lowpass', 1500, 500, 0.7, 0.05, 0.1); break; }
+    case 'gl_lighter_off': { tone('sine', 2500, 2300, t0, 0.07, 0.14, 0.002); puff(t0, 0.015, 0.2, 'bandpass', 4000, 3600, 5, 0.001); break; }
+    case 'gl_buzz': { for (const d of [0, 0.19]) { const os = ctx.createOscillator(); os.type = 'square'; os.frequency.value = 150; const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 700; const g = ctx.createGain(); env(g, t0 + d, 0.01, 0.1, 0.03, 0.2 * G); os.connect(f); f.connect(g); g.connect(out); os.start(t0 + d); os.stop(t0 + d + 0.2); } break; }
+    case 'gl_ping': { tone('sine', 880, 880, t0, 0.2, 0.22, 0.004); tone('sine', 1320, 1320, t0 + 0.11, 0.3, 0.2, 0.004); break; }
+    default: return false;
+  }
+  return true;
+}

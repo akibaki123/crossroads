@@ -1,0 +1,689 @@
+// THE GIMMICKS (17 Dec, the owner: "funny things to click, do around the table, some gimmicks so it feels interesting"; "fun elements
+// that make playing with friends fun"). Between turns the props on the table can be clicked, and his right hand does something
+// stupid with each:
+//   swig    a shot of rakija: the glass up to his mouth, down in one, a grimace, a knock                       (1.5 s)
+//   seed    the bowl: a sunflower seed flicked at whoever he points at (a random one otherwise)       (1.0 s)
+//   spin    a chip or the gold coin: flicked, it spins on its edge and rattles flat, for everyone      (hand 1.25 s: it gets out of the way)
+//   toke    the blunt: lifted, a drag (the ember flares), blown out as a cloud over the table          (1.5 s)
+//   phone   the phone: up in front of his face, a stupid message pops on the screen                    (1.5 s)
+// Rules: a click on his cards, the deck or the pile is never a gimmick; a prop click while a card is picked or on its way does
+// nothing; a card click cancels a gimmick on the spot (the hand is his again); each is under 1.5 s of his hand.
+// Online: the click is an intent { type: 'prop', g, target, v }; the engine relays it as the event `prop`, and every OTHER
+// screen plays it on his character (gimmick-acts.js). A bot does one now and then, and the others notice (reactions.js).
+//
+// This file: the props' hover and their local performance (his own right hand, first person), the effects every screen
+// draws (smoke, flames, seeds in flight, spinning chips) and the sounds. Pure math where it can be (Node runs it in the checks).
+
+import * as THREE from 'three';
+import { RH, blendSign } from './youhands.js';
+import { MAX_WRIST, TABLE_Y } from './rig.js';
+import { SPOTS, softTex } from './table-set.js';
+import { paintPhone } from './phone-screen.js';
+import { PROP_ACTS, GIM_ACTS } from './acts.js';
+import { MOVES } from './moves.js';
+
+const V = THREE.Vector3, Q = THREE.Quaternion, PI = Math.PI, TAU = PI * 2;
+const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+const lerp = (a, b, t) => a + (b - a) * t;
+const MINI = RH.mini;
+export const GIMMICKS = ['swig', 'seed', 'spin', 'toke', 'phone'];
+export const PROP_OF = { shotA: 'swig', shotB: 'swig', bowl: 'seed', chipBlue: 'spin', chipRed: 'spin', coin: 'spin', blunt: 'toke', phone: 'phone' };
+// how long each takes of his hand (seconds), and how long before another may start (a card click ends it at once)
+export const DUR = { swig: 1.5, seed: 1.05, spin: 1.25, toke: 1.5, phone: 1.5 };
+// what the phone says (the owner's tone: stupid, a little rude)
+export const MESSAGES = [
+  ['VULE (7)', 'gde si sine', '#2f9a45'], ['LERDI', 'jesi ziv bre', '#2a56c8'], ['BANKA', 'stanje: 12 din', '#c0281e'], ['MAMA (8)', 'JEL JEDES', '#2f9a45'],
+  ['KUM', 'ajde na pivo', '#d9a52a'], ['TIKET', 'fali ti 1 meč', '#c0281e'], ['NEPOZNAT', 'osvojili ste bubreg', '#555'], ['KOMŠIJA', 'pomeri auto', '#2a56c8'],
+  ['OPERATER', '0 MB ostalo', '#c0281e'], ['BAJA', 'ja sam pobedio!!', '#2f9a45'], ['CIKA', 'nemoj opet', '#5a2a9a'], ['PICERIJA', 'vaša pica je kod komšije', '#d9a52a'],
+];
+
+const _a = new V(), _b = new V(), _c = new V(), _d = new V(), _m = new THREE.Matrix4(), _q = new Q(), _q2 = new Q(), _e = new THREE.Euler();
+
+// ------------------------------------------------------------------------------------------------ small effects every screen draws
+// smoke: soft puffs that drift, widen and fade (the same sprite shader as the table's wisp)
+export class Smoke {
+  constructor(scene, tex, n = 48) {
+    this.n = n; this.p = new Float32Array(n * 3); this.col = new Float32Array(n * 4); this.size = new Float32Array(n);
+    this.vel = Array.from({ length: n }, () => new V()); this.age = new Float32Array(n).fill(9); this.life = new Float32Array(n).fill(1); this.s0 = new Float32Array(n); this.s1 = new Float32Array(n); this.k = 0;
+    const g = this.geo = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(this.p, 3)); g.setAttribute('aCol', new THREE.BufferAttribute(this.col, 4)); g.setAttribute('size', new THREE.BufferAttribute(this.size, 1));
+    this.mat = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, uniforms: { map: { value: tex }, scale: { value: 700 } },
+      vertexShader: 'attribute float size; attribute vec4 aCol; varying vec4 vC; uniform float scale; void main() { vC = aCol; vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_PointSize = size * scale / -mv.z; gl_Position = projectionMatrix * mv; }',
+      fragmentShader: 'uniform sampler2D map; varying vec4 vC; void main() { float a = texture2D(map, gl_PointCoord).a * vC.a; if (a < 0.004) discard; gl_FragColor = vec4(vC.rgb, a); }',
+    });
+    this.pts = new THREE.Points(g, this.mat); this.pts.frustumCulled = false; this.pts.renderOrder = 4; scene.add(this.pts); this.scene = scene;
+  }
+  // n puffs from p, going along dir at `speed` (m/s) with `spread`, living `life` s, as wide as `big` metres at the end
+  emit(p, dir, n, o = {}) {
+    for (let j = 0; j < n; j++) {
+      const i = this.k++ % this.n, sp = (o.speed ?? 0.5) * (0.7 + 0.6 * Math.random()), sd = o.spread ?? 0.3;
+      this.p[i * 3] = p.x + (Math.random() - 0.5) * 0.02; this.p[i * 3 + 1] = p.y + (Math.random() - 0.5) * 0.02; this.p[i * 3 + 2] = p.z + (Math.random() - 0.5) * 0.02;
+      this.vel[i].copy(dir).multiplyScalar(sp).add(_a.set((Math.random() - 0.5) * sd, (Math.random() - 0.3) * sd * 0.6, (Math.random() - 0.5) * sd).multiplyScalar(sp * 0.6));
+      this.age[i] = -(o.stagger ?? 0.12) * j * Math.random(); this.life[i] = (o.life ?? 2.8) * (0.8 + 0.4 * Math.random());
+      this.s0[i] = o.small ?? 0.03; this.s1[i] = (o.big ?? 0.3) * (0.7 + 0.6 * Math.random()); this.col[i * 4] = 0.9; this.col[i * 4 + 1] = 0.91; this.col[i * 4 + 2] = 0.94; this.col[i * 4 + 3] = 0;
+      this.alpha = o.alpha ?? 0.34;
+    }
+  }
+  update(dt) {
+    let live = false;
+    for (let i = 0; i < this.n; i++) {
+      this.age[i] += dt; const a = this.age[i];
+      if (a < 0 || a > this.life[i]) { if (a > this.life[i]) { this.size[i] = 0; this.col[i * 4 + 3] = 0; } if (a < 0) { this.col[i * 4 + 3] = 0; live = true; } continue; }
+      live = true; const u = a / this.life[i], v = this.vel[i], drag = Math.exp(-dt * 1.7);
+      v.multiplyScalar(drag); v.y += dt * 0.05;
+      this.p[i * 3] += v.x * dt; this.p[i * 3 + 1] += v.y * dt; this.p[i * 3 + 2] += v.z * dt;
+      this.size[i] = this.s0[i] + (this.s1[i] - this.s0[i]) * Math.sqrt(u);
+      this.col[i * 4 + 3] = sm(0, 0.08, u) * Math.pow(1 - u, 1.3) * (this.alpha ?? 0.34);
+    }
+    this.geo.attributes.position.needsUpdate = this.geo.attributes.aCol.needsUpdate = this.geo.attributes.size.needsUpdate = true;
+    this.pts.visible = live;
+  }
+  dispose() { this.scene.remove(this.pts); this.geo.dispose(); this.mat.dispose(); }
+}
+
+// a small flame (two additive cones, flickering) that can be put on anything: o.group.position is where its foot is
+export function makeFlame() {
+  const g = new THREE.Group();
+  const mk = (r, h, col, op) => { const c = new THREE.ConeGeometry(r, h, 10); c.translate(0, h / 2, 0); const m = new THREE.Mesh(c, new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: op, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false })); m.renderOrder = 6; g.add(m); return m; };
+  g.outer = mk(0.0085, 0.036, 0xff8a1e, 0.85); g.inner = mk(0.0045, 0.022, 0xfff2a0, 0.95); g.visible = false; g.k = 0;
+  g.tick = (T, k) => { g.k = k; g.visible = k > 0.02; if (!g.visible) return; const fl = 1 + 0.14 * Math.sin(T * 37) + 0.1 * Math.sin(T * 23 + 1); g.scale.set(k * (1 + 0.06 * Math.sin(T * 29)), k * fl, k); g.rotation.z = 0.08 * Math.sin(T * 17); };
+  return g;
+}
+
+// the spinning coin (Moffatt's disc, simplified): it stands up on its edge, precesses ever faster as the tilt falls, and lies down
+// buzzing. Pure: the state in, the pose out. a = the disc's radius, h = its thickness. Returns the centre and the disc's normal.
+export const SPIN = { tau: 2.7, stand: 0.14, a0: 1.2 };
+export function spinPose(t, a, h, out = {}) {
+  const T = SPIN.tau, u = clamp(t / T, 0, 1);
+  const rise = sm(0, SPIN.stand, t);                                   // the flick stands it up
+  const alpha = u >= 1 ? 0 : SPIN.a0 * rise * Math.pow(1 - u, 0.55);    // the tilt off the table: 1.2 rad .. 0
+  const dec = 1 - alpha / SPIN.a0;
+  const hop = t < SPIN.stand ? Math.sin(t / SPIN.stand * PI) * a * 0.35 : 0;
+  // the precession's phase (integrated in closed form is awkward; the caller keeps phi) -- here only the rate
+  out.omega = TAU * (2.2 + 26 * Math.pow(Math.max(0, dec), 3)) * (alpha > 0.02 ? 1 : 0);
+  out.alpha = alpha;
+  out.lift = a * Math.sin(alpha) + (h / 2) * Math.cos(alpha) + hop;
+  out.done = u >= 1;
+  return out;
+}
+
+// ------------------------------------------------------------------------------------------------
+export class Gimmicks {
+  constructor(view) {
+    this.v = view; this.gim = null; this.hoverName = null; this.cur = null; this.cool = 0; this.live = false; this.shape = null; this.log = [];
+    this.inv = new THREE.Matrix4(); this.spins = []; this.seeds = []; this.flames = []; this.smoke = null; this.T = 0; this.onGimmick = null;
+    this.nudge = new V(); this.sent = 0;
+  }
+  get scene() { return this.v.scene; }
+  // the table was built (view.setTable): take its movable props
+  attach() {
+    this.dispose(true); this.gim = SPOTS.gim || {}; this.cur = null; this.live = false;
+    if (!this.v.scene) return;
+    this.smoke = new Smoke(this.v.scene, softTex());
+    this.bowl = SPOTS.seedBowl ? { name: 'bowl', home: { x: SPOTS.seedBowl[0], y: TABLE_Y, z: SPOTS.seedBowl[1] }, hit: { r: 0.105, h: 0.08 }, k: 0 } : null;
+    for (const k in this.gim) this.gim[k].k = 0;
+  }
+  dispose(keep) { this.timers = []; if (this._chips) { for (const o of this._chips) { this.scene.remove(o.mesh); o.mesh.geometry.dispose(); o.mesh.material.dispose(); } this._chips = []; } if (this._heaps) { for (const m of this._heaps.values()) { this.scene.remove(m); m.geometry.dispose(); m.material.dispose(); } this._heaps = null; } if (this._hb) { this.scene.remove(this._hb); this._hb = null; } if (this._hp) { this.scene.remove(this._hp); this._hp = null; } if (this._flash) { this.scene.remove(this._flash); this._flash = null; } if (this.smoke) { this.smoke.dispose(); this.smoke = null; } for (const s of this.seeds) { this.scene.remove(s.mesh); s.mesh.material.dispose(); } this.seeds = []; for (const s of this.spins) if (s.own) { this.scene.remove(s.obj); } this.spins = []; for (const f of this.flames) f.removeFromParent(); this.flames = []; if (!keep) this.gim = null; }
+  props() { const o = []; for (const k in this.gim) o.push(this.gim[k]); if (this.bowl) o.push(this.bowl); return o; }
+
+  // ---------------------------------------------------------------- may a click be a gimmick right now?
+  canClick() {
+    const v = this.v, h = v.hand; if (!v.snap || !h || this.cur) return false;
+    const yh = this.v.youHands; if (yh && yh.fl) return false; // (a hand sign or a laugh of his is going: that is his hand's)
+    return !h.drag && !h.pressing && !(h.picked && h.picked.length) && !(h.landing && h.landing.length) && this.v.T >= this.cool;
+  }
+  // which prop is under the ndc point (the nearest along the ray), by a few spheres up each one's height
+  pick(ndc) {
+    const cam = this.v.camera; cam.updateMatrixWorld();
+    const ray = (this._ray || (this._ray = new THREE.Ray())); ray.origin.setFromMatrixPosition(cam.matrixWorld); ray.direction.set(ndc.x, ndc.y, 0.5).unproject(cam).sub(ray.origin).normalize();
+    let best = null, bd = 1e9; const sp = new THREE.Sphere();
+    for (const e of this.props()) {
+      if (!PROP_OF[e.name]) continue; // (the lighter and the others are only scenery)
+      const hp = e.group ? e.group.position : _a.set(e.home.x, e.home.y, e.home.z), r = e.hit.r, h = e.hit.h || r * 2, n = Math.max(1, Math.round(h / (r * 1.3)));
+      const px = hp.x, py = hp.y, pz = hp.z;
+      for (let i = 0; i < n; i++) {
+        sp.center.set(px, py + (n === 1 ? h / 2 : (i + 0.5) / n * h), pz); sp.radius = r * (n === 1 ? 1 : 0.9);
+        const hit = ray.intersectSphere(sp, _b); if (hit) { const d = hit.distanceTo(ray.origin); if (d < bd) { bd = d; best = e; } }
+      }
+    }
+    return best;
+  }
+  hoverAt(ndc) { const ok = this.canClick(); this.hoverName = ok ? (this.pick(ndc) || {}).name || null : null; }
+  // a click (the pointer-down, after cards and the deck had their turn). Returns true when it was a gimmick's.
+  click(ndc) {
+    if (!this.canClick()) return false;
+    const e = this.pick(ndc); if (!e) return false;
+    const g = PROP_OF[e.name]; if (!g) return false;
+    return this.start(g, e);
+  }
+  cancel() { if (this.cur) this.finish(true); }
+
+  // ---------------------------------------------------------------- his own gimmick: start it, send it
+  start(g, e = null, o = {}) {
+    if (this.cur) return false;
+    const v = this.v, me = v.you;
+    if (!e) e = this.defaultProp(g); if (!e) return false;
+    let target = -1, vv = 0;
+    if (g === 'seed') {
+      const s = v.snap && v.snap.seats && v.snap.seats[me], pts = s && s.pointing >= 0 ? s.pointing : (v.youHands && v.youHands.target >= 0 ? v.youHands.target : -1);
+      target = o.target ?? (pts >= 0 && v.actors[pts] ? pts : this.randomOther(o.seed));
+    }
+    if (g === 'phone') vv = o.v ?? Math.floor(Math.random() * MESSAGES.length);
+    if (g === 'spin') vv = e.name === 'chipBlue' ? 0 : e.name === 'chipRed' ? 1 : 2;
+    const P = this.cur = { g, e, t: 0, dur: DUR[g], target, v: vv, fired: {}, nudge: new V() };
+    this.live = true; this.hoverName = null; if (e.k !== undefined) e.k = 0;
+    this.setup(P);
+    this.log.push({ T: v.T, g, prop: e.name, target });
+    if (!o.silent) v.onIntent({ type: 'prop', g, target, v: vv });
+    return true;
+  }
+  defaultProp(g) { const n = { swig: 'shotA', seed: 'bowl', spin: 'chipBlue', toke: 'blunt', phone: 'phone' }[g]; return n === 'bowl' ? this.bowl : this.gim && this.gim[n]; }
+  randomOther(seed) {
+    const list = this.v.actors.filter(Boolean).filter((a) => a.seat !== this.v.you);
+    if (!list.length) return -1; const r = seed != null ? (Math.abs(Math.sin(seed * 12.9898)) % 1) : Math.random();
+    return list[Math.floor(r * list.length)].seat;
+  }
+
+  // ---------------------------------------------------------------- the frame
+  update(dt) {
+    this.T += dt;
+    const cam = this.v.camera; this.inv.copy(cam.matrixWorld).invert();
+    if (this.smoke) { const h = this.v.renderer ? this.v.renderer.domElement.clientHeight : 720; this.smoke.mat.uniforms.scale.value = (h || 720) * 0.97; this.smoke.update(dt); }
+    // hover: the prop under the mouse lifts a hair and warms
+    if (this.gim) for (const e of this.props()) {
+      if (!e.group) continue;
+      const want = this.hoverName === e.name && !this.cur ? 1 : 0; e.k += (want - e.k) * Math.min(1, dt * 14);
+      if (!(this.cur && this.cur.e === e) && !e.spinning) { e.group.position.y = e.home.y + 0.0035 * e.k; e.group.scale.setScalar(1 + 0.03 * e.k); }
+      const w = 0.2 * e.k; for (const m of e.mats || []) m.emissive.setRGB(w * 1.0, w * 0.62, w * 0.2);
+    }
+    this.stepSpins(dt); this.stepSeeds(dt); this.stepRemote(dt);
+    if (this._flash && this._flash.visible) { const f = this._flash; f.t += dt; const u = f.t / 0.18; f.scale.setScalar(0.05 + 0.1 * u); f.material.opacity = Math.max(0, 1 - u); if (u >= 1) f.visible = false; }
+    for (const f of this.flames) f.tick(this.T, f.want ?? 0);
+    if (this.cur && this.v.youHands && this.v.youHands.fl) this.cancel(); // a sign or a laugh key of his wins the hand
+    if (this.cur) { this.cur.t += dt; this.stepCur(dt); if (this.cur && this.cur.t >= this.cur.dur) this.finish(false); }
+  }
+
+  // ---------------------------------------------------------------- the hand (youhands.js calls handOver on every frame while live)
+  // Everything here is in the small copy's camera space (x right, y up, -z ahead), like the hand itself.
+  toMini(p, out) { return out.copy(p).applyMatrix4(this.inv).multiplyScalar(MINI); }
+  fromMini(p, out) { return out.copy(p).multiplyScalar(1 / MINI).applyMatrix4(this.v.camera.matrixWorld); }
+  axes(cf) { // level 'ahead' and 'right' in camera space, and the table's up
+    const up = this._up || (this._up = new V()), fw = this._fw || (this._fw = new V()), rt = this._rt || (this._rt = new V());
+    up.copy(cf.n); fw.set(0, 0, -1).addScaledVector(up, up.z); fw.normalize(); rt.crossVectors(fw, up).normalize(); return { up, fw, rt };
+  }
+  handOver(o, yh, cam, cf) {
+    const P = this.cur; if (!P) return;
+    const H = this.hs || (this.hs = { gp: { S: new V(), E: new V(), W: new V(), F: new V(), X: new V(), Y: new V(), Z: new V() }, id: { S: new V(), E: new V(), W: new V(), F: new V(), X: new V(), Y: new V(), Z: new V() }, fr: new V(), ax: null });
+    const ax = H.ax = this.axes(cf);
+    if (P.nudgeOnly) { P.nudgeOnly(this, o, P, ax); return; }
+    const ideal = P.ideal(this, P.t, ax, H.fr); // { G, X-axis a, zh, yh, env }
+    this.poseFrom(H.gp, ideal, yh);
+    const env = ideal.env;
+    blendSign(o, H.gp, env);
+    // the prop rides the hand once the blend is (nearly) all gimmick, the path before that
+    const w = sm(0.6, 1, env);
+    P.place(this, P, w, o, H.gp, ax, yh);
+    P.last = { env };
+  }
+  // a hand frame for a wanted wrist W, finger direction Zd and back-of-hand direction Yd (as signPose does it): the wrist is held inside MAX_WRIST of the forearm
+  poseFrom(gp, I, yh) {
+    gp.S.set(RH.S0[0] - 0.03, RH.S0[1] + 0.03, RH.S0[2] - 0.03);
+    gp.W.copy(I.W);
+    const hint = I.hint || _c.set(0.35, -1, 0.15);
+    // elbow
+    const a = RH.upper, b = RH.fore, u = _d.subVectors(gp.W, gp.S); let L = u.length(); if (L < 1e-6) { u.set(0, -1, 0); L = 1e-6; } u.divideScalar(L);
+    const Lc = clamp(L, Math.abs(a - b) + 0.05, (a + b) * 0.995); if (Lc !== L) gp.W.copy(gp.S).addScaledVector(u, Lc);
+    const cosA = clamp((a * a + Lc * Lc - b * b) / (2 * a * Lc), -1, 1), sinA = Math.sqrt(1 - cosA * cosA);
+    _a.copy(hint).addScaledVector(u, -hint.dot(u)); if (_a.lengthSq() < 1e-8) _a.set(1, -1, 0).addScaledVector(u, -u.y); _a.normalize();
+    gp.E.copy(gp.S).addScaledVector(u, a * cosA).addScaledVector(_a, a * sinA);
+    // the hand: as close to the wanted direction as the wrist allows
+    const f = _b.subVectors(gp.W, gp.E).normalize(), lim = MAX_WRIST * 0.95, ang = Math.acos(clamp(f.dot(I.Zd), -1, 1));
+    if (ang > lim) { _a.crossVectors(f, I.Zd); if (_a.lengthSq() < 1e-10) _a.set(1, 0, 0); _a.normalize(); gp.Z.copy(f).applyAxisAngle(_a, lim); } else gp.Z.copy(I.Zd);
+    gp.Y.copy(I.Yd).addScaledVector(gp.Z, -I.Yd.dot(gp.Z)); if (gp.Y.lengthSq() < 1e-8) gp.Y.set(0, 1, 0).addScaledVector(gp.Z, -gp.Z.y); gp.Y.normalize();
+    gp.X.crossVectors(gp.Y, gp.Z).normalize(); gp.Y.crossVectors(gp.Z, gp.X).normalize();
+    const tip = yh.tipI; gp.F.copy(gp.W).addScaledVector(gp.X, tip.x).addScaledVector(gp.Y, tip.y).addScaledVector(gp.Z, tip.z);
+    return gp;
+  }
+  // a hand frame { X, Y, Z } for a grip at G: the wrist is the grip minus the hand's own offset (hand frame vector `off`)
+  wristFor(out, G, X, Y, Z, off) { return out.copy(G).addScaledVector(X, -off.x).addScaledVector(Y, -off.y).addScaledVector(Z, -off.z); }
+
+  // ---------------------------------------------------------------- carrying a prop in the overlay (it rides the hand, drawn over the table)
+  carry(P, on) {
+    const e = P.e, grp = e.group, yh = this.v.youHands; if (!grp || !yh) return;
+    if (on) { grp.removeFromParent(); yh.group.add(grp); grp.matrixAutoUpdate = true; P.carried = true; }
+    else if (P.carried) { grp.removeFromParent(); this.v.scene.add(grp); this.v.tableObj && this.v.tableObj() ? this.v.tableObj().root.add(grp) : 0; this.restore(e); P.carried = false; }
+  }
+  restore(e) { const g = e.group; if (!g || !e.home) return; g.position.set(e.home.x, e.home.y, e.home.z); g.rotation.set(0, e.home.yaw, 0); g.quaternion.setFromEuler(_e.set(0, e.home.yaw, 0)); g.scale.setScalar(1); }
+  setCarried(P, pos, quat, scale) { const g = P.e.group; g.position.copy(pos); g.quaternion.copy(quat); g.scale.setScalar(scale); }
+  // the home pose of a prop in the small copy: where it stands on the table, turned as the camera sees it
+  homeMini(e, lift, out) {
+    const p = _c.set(e.home.x, e.home.y + (lift || 0), e.home.z); this.toMini(p, out.pos);
+    out.quat.setFromEuler(_e.set(0, e.home.yaw, 0)); _q.setFromRotationMatrix(_m.extractRotation(this.inv)); out.quat.premultiply(_q); out.scale = MINI; return out;
+  }
+
+  // ---------------------------------------------------------------- somebody else's gimmick (the event `prop`; his own comes back too and is ignored)
+  event(ev) {
+    if (!ev || ev.by === this.v.you) return;
+    try { this.remote(ev); } catch (e) { if (typeof console !== 'undefined') console.warn('gimmick', e); }
+  }
+
+  // ---------------------------------------------------------------- what each gimmick is
+  setup(P) {
+    const e = P.e; P.shape = 'open'; P.hs = {};
+    const S = SETUPS[P.g]; if (S) S(this, P, e);
+  }
+  stepCur(dt) {
+    const P = this.cur; if (!P) return; const S = STEPS[P.g]; if (S) S(this, P, dt);
+    this.shape = P.shape;
+  }
+  finish(cancelled) {
+    const P = this.cur; if (!P) return;
+    const E = ENDS[P.g]; if (E) E(this, P, cancelled);
+    if (P.carried) this.carry(P, false);
+    this.cur = null; this.live = false; this.shape = null; this.cool = this.v.T + (cancelled ? 0.2 : 0.35);
+  }
+
+  // ---------------------------------------------------------------- things that live in the world on every screen
+  sfx(name, o) { const a = this.v.audio; if (a && a.play) { try { a.play(name, o); } catch (e) { /* no sound */ } } }
+  // a chip (or any flat disc object) spinning on the table at (x, z); `obj` is moved by the spin; c0 = how far its centre sits above its own origin
+  spin(obj, x, z, y0, a, h, c0, o = {}) {
+    for (const s of this.spins) if (s.obj === obj) { this.spins.splice(this.spins.indexOf(s), 1); break; }
+    const s = { obj, x, z, y0, a, h, c0, t: 0, phi: Math.random() * TAU, home: o.home || null, tick: 0, buzz: false, own: !!o.own };
+    this.spins.push(s); if (obj.userData) obj.userData.spinning = true; this.sfx('gl_spin', { gain: o.gain ?? 1, pan: o.pan ?? 0 });
+    if (o.entry) o.entry.spinning = true;
+    s.entry = o.entry || null;
+    // it reads small from across the table: a soft glow in its own colour under it, pulsing with the rattle, and it is a little bigger while it spins
+    s.col = o.color ?? (obj.userData && obj.userData.glow) ?? 0xffe9a0;
+    let halo = obj.userData && obj.userData.halo; if (!halo) { halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: softTex(), color: s.col, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); halo.renderOrder = 5; obj.add(halo); obj.userData = obj.userData || {}; obj.userData.halo = halo; }
+    halo.material.color.setHex(s.col); halo.visible = true; s.halo = halo;
+    return s;
+  }
+  stepSpins(dt) {
+    for (let i = this.spins.length - 1; i >= 0; i--) {
+      const s = this.spins[i]; s.t += dt; const p = spinPose(s.t, s.a, s.h, this._sp || (this._sp = {}));
+      s.phi += p.omega * dt;
+      const al = p.alpha, n = _a.set(Math.sin(al) * Math.cos(s.phi), Math.cos(al), Math.sin(al) * Math.sin(s.phi));
+      _q.setFromUnitVectors(_b.set(0, 1, 0), n);
+      // the centre over (x, z); the object's origin sits c0 below its own centre
+      const cy = s.y0 + p.lift; _c.set(0, s.c0, 0).applyQuaternion(_q);
+      s.obj.quaternion.copy(_q); s.obj.position.set(s.x - _c.x, cy - _c.y, s.z - _c.z);
+      { const big = 1 + 0.45 * sm(0, 0.25, s.t) * (1 - sm(2.2, 2.65, s.t)); s.obj.scale.setScalar(big); if (s.halo) { const u = s.t / SPIN.tau, pulse = 0.5 + 0.5 * Math.sin(s.phi * 2); s.halo.position.set(0, s.c0, 0); s.halo.scale.setScalar(s.a * (3.8 + 1.6 * pulse)); s.halo.material.opacity = 0.55 * sm(0, 0.15, s.t) * (1 - sm(0.8, 1, u)) * (0.6 + 0.4 * pulse); } }
+      if (p.done) {
+        if (s.entry) s.entry.spinning = false; s.obj.scale.setScalar(1); if (s.halo) s.halo.visible = false;
+        if (s.home) { s.obj.position.set(s.x, s.y0, s.z); s.obj.quaternion.setFromEuler(_e.set(0, s.home.yaw || 0, 0)); } else if (s.own) s.obj.visible = false;
+        this.spins.splice(i, 1);
+      }
+    }
+  }
+  // a seed in flight (from p0 to p1, a hop in it); onHit() at the end
+  seed(p0, p1, dur, onHit) {
+    let s = this.seeds.find((x) => !x.live && x.mesh);
+    if (!s) { const geo = new THREE.SphereGeometry(0.013, 8, 5); geo.scale(0.6, 0.45, 1.3); const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color: 0x3a3836, emissive: 0x2a2826 })); this.scene.add(mesh); s = { mesh }; this.seeds.push(s); }
+    Object.assign(s, { live: true, p0: p0.clone(), p1: p1.clone(), t: 0, dur, onHit }); s.mesh.visible = true; return s;
+  }
+  stepSeeds(dt) {
+    for (const s of this.seeds) {
+      if (!s.live) continue; s.t += dt; const u = Math.min(1, s.t / s.dur);
+      s.mesh.position.lerpVectors(s.p0, s.p1, u); s.mesh.position.y += Math.sin(PI * u) * 0.1; s.mesh.rotation.x += dt * 30; s.mesh.rotation.z += dt * 17;
+      if (u >= 1) { s.live = false; s.mesh.visible = false; if (s.onHit) s.onHit(); }
+    }
+  }
+}
+
+// ================================================================================================ the six
+const GRIP = new V(0, -0.04, 0.052);   // the fist's hole, in the hand's frame (a bottle's axis goes through it, along X)
+const ease = sm;
+
+// ---- a hand frame that grips along an axis a (a bottle): X = a, Z as near `zh` as is square to it, Y = Z x X; the wrist = grip - offset
+function gripFrame(gm, out, G, a, zh, off) {
+  const X = out.X.copy(a).normalize(), Z = out.Z.copy(zh).addScaledVector(X, -zh.dot(X)).normalize(), Y = out.Y.crossVectors(Z, X).normalize();
+  out.W = out.W || new V(); gm.wristFor(out.W, G, X, Y, Z, off); return out;
+}
+
+// ---- a prop carried to his face (the bottle, the blunt, the phone, the lighter): the hand follows a path of its own and the prop rides it.
+// cfg: shape (the hand's), hold (m along the prop's axis from its middle to where the hand holds it, + toward the axis' +end), axis(e) (the
+// prop's own long axis, local), aD (the axis' direction while it is up, in camera space), zD (the hand's finger direction up there), Gair (where the
+// hold is, camera space of the small copy), Gnear (where it goes for the drag / the look: optional), tilt [from, to, back0, back1] (when the axis turns),
+// lift [to, back0, back1], env [in, out0, out1] (the hand's own blend), face (camera-space direction its side normal ends up facing, optional),
+// nLoc (the side's normal in the prop's local frame), near [in0, in1, out0, out1], bob (m of sway while up)
+function holder(cfg) {
+  const _up = new V(0, 1, 0);
+  return (gm, P, e) => {
+    const yh = gm.v.youHands;
+    P.shape = cfg.shape; gm.carry(P, true);
+    P.home = { pos: new V(), quat: new Q(), scale: MINI }; gm.homeMini(e, 0, P.home);
+    const axL = (cfg.axis ? cfg.axis(e) : _up).clone().normalize();
+    P.align = new Q().setFromUnitVectors(axL, _up);
+    P.a0 = axL.clone().applyQuaternion(P.home.quat).normalize();
+    P.off = cfg.shape === 'pinch' && yh ? yh.tipP.clone() : GRIP.clone();
+    P.fr2 = { X: new V(), Y: new V(), Z: new V(), W: new V() }; P.roll = new Q(); P.rollSet = false;
+    P.G = new V(); P.a = new V(); P.zh = new V(); P.aD = cfg.aD.clone().normalize(); P.zD = cfg.zD.clone().normalize(); P.hint = new V(0.35, -1, 0.15);
+    P.G0 = new V(); P.A = { pos: new V(), quat: new Q() }; P.B = { pos: new V(), quat: new Q() }; P.nh = null;
+    const [t0, t1, tb0, tb1] = cfg.tilt, [l1, lb0, lb1] = cfg.lift, [ei, eo0, eo1] = cfg.env, nr = cfg.near;
+    P.ideal = (g, t, ax) => {
+      const L = ease(0, l1, t) * (1 - ease(lb0, lb1, t)), Tl = ease(t0, t1, t) * (1 - ease(tb0, tb1, t)), N = nr ? ease(nr[0], nr[1], t) * (1 - ease(nr[2], nr[3], t)) : 0;
+      P.s = lerp(MINI, cfg.up ?? 0.75, L);
+      P.G0.copy(P.home.pos).addScaledVector(P.a0, cfg.hold * MINI);
+      P.G.copy(P.G0).lerp(cfg.Gair, L); if (N > 0) P.G.lerp(cfg.Gnear, N);
+      if (cfg.bob) P.G.y += cfg.bob * Math.sin(t * 9) * ease(0.5, 0.7, t) * (1 - ease(lb0 - 0.15, lb0 - 0.05, t));
+      P.a.copy(P.a0).lerp(P.aD, Tl).normalize();
+      // the hand's finger direction: from level ahead to zD; with `face`, rolled about the axis so the prop's side faces him
+      P.zh.copy(ax.fw).lerp(P.zD, Tl);
+      if (cfg.face && P.nh && Tl > 0.01) { // roll about the axis: n_h = (nx ny nz) in the hand frame is fixed; find Z so that it lands on `face`
+        const X = P.a, e1 = _c.copy(ax.fw).addScaledVector(X, -ax.fw.dot(X)).normalize(), e2 = _d.crossVectors(X, e1);
+        const u = _b.copy(cfg.face).addScaledVector(X, -cfg.face.dot(X)).normalize(), gam = Math.atan2(P.nh.y, P.nh.z), psi = gam + Math.atan2(u.dot(e2), u.dot(e1));
+        const Zf = _a.copy(e1).multiplyScalar(Math.cos(psi)).addScaledVector(e2, Math.sin(psi));
+        P.zh.copy(Zf.lerp(e1, 1 - Tl));
+      }
+      gripFrame(gm, P.fr2, P.G, P.a, P.zh, P.off);
+      if (!P.nh) { // the prop's side normal (at home, world-ish) in the hand frame at the start
+        const n = (cfg.nLoc ? cfg.nLoc : _up).clone().applyQuaternion(P.home.quat), I = P.fr2; P.nh = new V(n.dot(I.X), n.dot(I.Y), n.dot(I.Z));
+      }
+      return { W: P.fr2.W, Zd: P.fr2.Z, Yd: P.fr2.Y, env: ease(0, ei, t) * (1 - ease(eo0, eo1, t)), hint: P.hint };
+    };
+    P.place = (g, P2, w, o, gp, ax, yh2) => {
+      const s2 = P.s, I = P.fr2, A = P.A, B = P.B;
+      if (cfg.free) { // the prop does not ride the hand: it goes its own way (position from the hold, turned to face him), the hand is only near it (a phone: the fist cannot turn to hold it square)
+        const f = cfg.free, Tl = ease(f.t0, f.t1, P.t), L = ease(0, cfg.lift[0], P.t) * (1 - ease(cfg.lift[1], cfg.lift[2], P.t));
+        A.pos.copy(P.G).addScaledVector(_c.copy(f.off), L);
+        if (!P.fq) { P.fq = new Q(); const n = f.face.clone().normalize(), z = f.axis.clone().addScaledVector(n, -f.axis.dot(n)).normalize(), x = new V().crossVectors(n, z); _m.makeBasis(x, n, z); P.fq.setFromRotationMatrix(_m); }
+        A.quat.copy(P.home.quat).slerp(P.fq, Tl);
+        gm.setCarried(P, A.pos, A.quat, s2); return;
+      }
+      const put = (X, Y, Z, W, out) => { _a.copy(W).addScaledVector(X, P.off.x).addScaledVector(Y, P.off.y).addScaledVector(Z, P.off.z); out.pos.copy(_a).addScaledVector(X, -cfg.hold * s2); _m.makeBasis(Z, X, Y); out.quat.setFromRotationMatrix(_m); out.quat.multiply(P.align); };
+      put(I.X, I.Y, I.Z, I.W, A); put(o.X, o.Y, o.Z, o.W, B);
+      if (!P.rollSet) { P.roll.copy(A.quat).invert().multiply(P.home.quat); P.rollSet = true; } // the prop's turn about its own axis at the start is kept all through
+      A.quat.multiply(P.roll); B.quat.multiply(P.roll);
+      A.pos.lerp(B.pos, w); A.quat.slerp(B.quat, w);
+      gm.setCarried(P, A.pos, A.quat, s2);
+    };
+  };
+}
+const LV = (x, y, z) => new V(x, y, z);
+
+const SETUPS = {
+  // ------------------------------------------------------------------ swig: the bottle to his mouth, tipped
+  swig: holder({
+    shape: 'fist', hold: 0.035, aD: LV(0.1, -0.5, 0.86), zD: LV(-0.95, 0.2, -0.15), Gair: LV(0.03, -0.075, -0.3),
+    tilt: [0.18, 0.68, 1.04, 1.4], lift: [0.5, 1.12, 1.5], env: [0.2, 1.34, 1.5], bob: 0.012,
+  }),
+  // ------------------------------------------------------------------ toke: the blunt to his lips (the mouth end nearest), the end away from him, a drag
+  toke: ((hold) => (gm, P, e) => { hold(gm, P, e); P.glow = gm.glowFor(e); const B = SPOTS.gim && SPOTS.gim.blunt; if (B) B.hideWisp = true; })(holder({
+    // (the prop's axis is turned round: +axis = the mouth end, so the hand takes it as it takes a bottle's neck and the lit end points away from him)
+    shape: 'pinch', hold: 0.03, axis: () => LV(...(SPOTS.gim.blunt.axis || [1, 0, 0])).negate(), aD: LV(0.12, -0.25, 0.96), zD: LV(-0.95, 0.2, -0.15), Gair: LV(0.03, -0.08, -0.3), Gnear: LV(0.03, -0.088, -0.245),
+    tilt: [0.1, 0.5, 1.15, 1.45], lift: [0.5, 1.15, 1.5], env: [0.2, 1.3, 1.5], near: [0.5, 0.66, 1.05, 1.2], up: 0.85,
+  })),
+  // ------------------------------------------------------------------ phone: up in front of his face, screen toward him, a stupid message pops up
+  phone: holder({
+    // the hand is the bottle's (a fist near his face); the phone floats just above it, turned to face him
+    shape: 'fist', hold: 0, axis: () => LV(0, 0, 1), aD: LV(0.1, -0.5, 0.86), zD: LV(-0.95, 0.2, -0.15), Gair: LV(0.02, -0.075, -0.3),
+    free: { off: LV(0, 0.14, -0.01), t0: 0.1, t1: 0.6, face: LV(-0.04, 0.32, 1), axis: LV(-0.12, -0.97, -0.1) }, // (the screen's top is the prop's -z: its long axis points down)
+    tilt: [0.1, 0.55, 1.1, 1.4], lift: [0.5, 1.12, 1.5], env: [0.2, 1.3, 1.5], up: 1.35, bob: 0.004,
+  }),
+  // ------------------------------------------------------------------ seed
+  seed(gm, P, e) {
+    P.shape = 'open'; P.dirM = new V(); P.nudgeOnly = (g, o, P2, ax) => {
+      const t = P2.t, dip = Math.exp(-(((t - 0.18) / 0.09) ** 2)), snap = Math.exp(-(((t - 0.62) / 0.06) ** 2)), aim = ease(0.45, 0.6, t) * (1 - ease(0.8, 1.0, t));
+      P2.shape = t < 0.14 ? 'open' : t < 0.6 ? 'pinch' : 'open';
+      // the hand lifts off the bowl with the seed, turns toward whoever it is for, then the wrist snaps at them
+      const lift = ease(0.28, 0.5, t) * (1 - ease(0.7, 0.95, t)), n = ax.up;
+      const k = 0.02 * dip * -1 + 0.05 * lift + 0.02 * snap;
+      o.W.addScaledVector(n, k); o.E.addScaledVector(n, k); o.F.addScaledVector(n, k); o.S.addScaledVector(n, k * 0.3);
+      const a = P2.target >= 0 ? g.v.actors[P2.target] : null;
+      if (a || P2.target === g.v.you) {
+        if (a) g.toMini(a.k.hc, P2.dirM); else P2.dirM.set(0, 0, 0.0);
+        P2.dirM.sub(o.W).y *= 0.3; const L = P2.dirM.length(); if (L > 1e-5 && a) { P2.dirM.divideScalar(L); o.F.addScaledVector(P2.dirM, 0.045 * aim + 0.03 * snap); o.W.addScaledVector(P2.dirM, 0.012 * aim + 0.02 * snap); o.E.addScaledVector(P2.dirM, 0.006 * aim); }
+      }
+      if (snap > 0) { const f = _a.copy(o.F).sub(o.W).normalize(); o.W.addScaledVector(f, 0.015 * snap); o.F.addScaledVector(f, 0.02 * snap); }
+    };
+  },
+  // ------------------------------------------------------------------ spin
+  spin(gm, P, e) {
+    P.shape = 'pinch'; P.nudgeOnly = (g, o, P2, ax) => {
+      const t = P2.t, kick = Math.exp(-(((t - 0.26) / 0.06) ** 2)), away = ease(0.32, 0.55, t) * (1 - ease(0.95, 1.22, t));
+      P2.shape = t < 0.24 ? 'pinch' : 'open';
+      const n = ax.up, f = ax.fw, r = ax.rt, k = 0.016 * kick;
+      o.W.addScaledVector(n, 0.5 * k).addScaledVector(f, 0.6 * k); o.F.addScaledVector(n, 0.5 * k).addScaledVector(f, 0.6 * k); o.E.addScaledVector(f, 0.3 * k);
+      // then the hand gets out of the way (up and to the right, hanging loose) so the chip can be seen, and comes back to the cursor
+      const dx = 0.075 * away, dy = 0.07 * away;
+      for (const J of [o.W, o.F]) J.addScaledVector(r, dx).addScaledVector(n, dy);
+      o.E.addScaledVector(r, dx * 0.6).addScaledVector(n, dy * 0.5);
+    };
+  },
+};
+
+const STEPS = {
+  swig(gm, P, dt) {
+    const t = P.t, F = P.fired;
+    if (t > 0.6 && !F.g1) { F.g1 = 1; gm.sfx('gl_glug', { gain: 0.9 }); }
+    if (t > 0.78 && !F.g2) { F.g2 = 1; gm.sfx('gl_glug', { gain: 0.85, pitch: 1.1 }); }
+    if (t > 0.95 && !F.g3) { F.g3 = 1; gm.sfx('gl_glug', { gain: 0.8, pitch: 0.92 }); }
+    if (t > 1.16 && !F.burp) { F.burp = 1; gm.sfx('gl_burp', { gain: 1 }); if (gm.v.tipsy) gm.v.tipsy.drink(); } // (the shot is down: his screen goes blurry)
+    if (t > 1.42 && !F.down) { F.down = 1; gm.sfx('gl_clunk', { gain: 0.9 }); }
+  },
+  phone(gm, P, dt) {
+    const t = P.t, F = P.fired, sc = P.e.screen;
+    if (t > 0.42 && !F.buzz) { F.buzz = 1; gm.sfx('gl_buzz', { gain: 0.9 }); }
+    if (t > 0.62 && !F.ping) { F.ping = 1; gm.sfx('gl_ping', { gain: 0.7 }); }
+    if (sc && sc.canvas && t > 0.55 && t < 1.45) { gm.paintScreen(sc, MESSAGES[(P.v | 0) % MESSAGES.length], t - 0.55); }
+  },
+  toke(gm, P, dt) {
+    const t = P.t, F = P.fired, k = ease(0.5, 0.64, t) * (1 - ease(1.08, 1.22, t));
+    if (P.glow) { P.glow.visible = true; P.glow.material.opacity = 0.35 + 0.65 * k; P.glow.scale.setScalar(0.03 + 0.05 * k); }
+    if (t > 0.52 && !F.in) { F.in = 1; gm.sfx('gl_inhale', { gain: 0.9 }); }
+    if (t > 1.2 && !F.out) { F.out = 1; gm.blowMine(); if (gm.v.tipsy) gm.v.tipsy.hit(); } // (the hit lands: his screen goes chill)
+  },
+  seed(gm, P, dt) {
+    const t = P.t, F = P.fired, v = gm.v;
+    if (t > 0.2 && !F.pick) { F.pick = 1; gm.sfx('gl_tick', { gain: 0.6, pitch: 1.2 }); }
+    if (t > 0.62 && !F.fly) {
+      F.fly = 1; gm.sfx('gl_flick', { gain: 0.8 });
+      const yh = v.youHands, from = new V(); if (yh && yh.handW) from.copy(yh.handW); else from.set(0, TABLE_Y + 0.2, 0);
+      gm.throwSeed(from, P.target, v.you);
+    }
+  },
+  spin(gm, P, dt) {
+    const t = P.t, F = P.fired;
+    if (t > 0.26 && !F.go) { F.go = 1; gm.sfx('gl_flick', { gain: 0.7 }); gm.startSpin(P.e); }
+  },
+};
+const ENDS = {
+  swig(gm, P, cancelled) { /* the bottle goes home in finish() */ },
+  phone(gm, P, cancelled) { const sc = P.e.screen; if (sc && sc.canvas) gm.paintScreen(sc, null, 0); },
+  toke(gm, P, cancelled) { if (P.glow) P.glow.visible = false; const B = SPOTS.gim && SPOTS.gim.blunt; if (B) B.hideWisp = false; },
+};
+
+// a seed from the player's hand (or an actor's) to a seat's head, or to the table's middle when nobody
+Gimmicks.prototype.throwSeed = function (from, target, by) {
+  const v = this.v, a = target >= 0 ? v.actors[target] : null, to = new V();
+  if (a) to.copy(a.k.hc).y -= 0.03; else if (target === v.you) to.copy(v.camera.position).add(_a.set(0, -0.05, 0)); else to.set(0, TABLE_Y + 0.03, 0);
+  this.seed(from, to, 0.45, () => {
+    this.sfx('gl_tick', { gain: 0.7, pitch: 0.9 }); this.flash(to);
+    if (a && v.reactions) { try { v.reactions.play(a, 'flinch', { target: by, seed: 7 }, 2.0); } catch (e) { /* no act */ } }
+    else if (target === v.you && v.kick) v.kick(0.5);
+  });
+};
+// a chip of the prop set starts spinning where it lies
+Gimmicks.prototype.startSpin = function (e) {
+  const hit = e.hit, a = e.name === 'coin' ? 0.0125 : 0.03, h = e.name === 'coin' ? 0.0026 : e.name === 'chipRed' ? 0.0091 : 0.0075;
+  this.spin(e.group, e.home.x, e.home.z, TABLE_Y + 0.002, a, h, h / 2, { home: e.home, entry: e, color: e.name === 'chipBlue' ? 0x4a8cff : e.name === 'chipRed' ? 0xff5a4a : 0xffd24a });
+};
+
+// ================================================================================================ somebody else's hand (friends and bots)
+const hash = (...a) => { let h = 2166136261; for (const x of a) { h = Math.imul(h ^ (Math.round(x * 100) | 0), 16777619); h ^= h >>> 15; } return h >>> 0; };
+const dice = (seed) => { let s = seed | 0; return () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
+const CHIP = [{ c: 0x2e6fd8, h: 0.0075, a: 0.034 }, { c: 0xc83a2a, h: 0.0091, a: 0.034 }, { c: 0xe0b030, h: 0.0032, a: 0.026 }]; // (a little fatter than the table's, to read across it)
+
+// timers (seconds from now, on the view's clock: a paused view does not run them)
+Gimmicks.prototype.later = function (sec, fn) { (this.timers || (this.timers = [])).push({ t: this.T + sec, fn }); };
+Gimmicks.prototype.runTimers = function () { const L = this.timers; if (!L || !L.length) return; for (let i = L.length - 1; i >= 0; i--) if (L[i].t <= this.T) { const f = L[i].fn; L.splice(i, 1); try { f(); } catch (e) { /* a late effect that cannot run */ } } };
+// where a seat sounds from: left or right of the screen (-1..1)
+Gimmicks.prototype.panOf = function (seat) {
+  const v = this.v, a = v.actors[seat]; if (!a || seat === v.you) return 0;
+  _a.copy(a.k.hc).project(v.camera); return clamp(_a.x * 0.8, -0.9, 0.9);
+};
+Gimmicks.prototype.chipMesh = function (kind) {
+  const c = CHIP[kind] || CHIP[0], a = c.a || 0.03;
+  this._chips = this._chips || [];
+  let o = this._chips.find((x) => !x.busy && x.kind === kind);
+  if (!o) {
+    const geo = new THREE.CylinderGeometry(a, a, c.h, 24); geo.translate(0, c.h / 2, 0);
+    const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color: c.c, emissive: 0x000000 })); mesh.frustumCulled = false;
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(a * 0.86, a * 0.07, 5, 24), new THREE.MeshLambertMaterial({ color: kind === 2 ? 0xfff0a8 : 0xf4f1e8 })); rim.rotation.x = Math.PI / 2; rim.position.y = c.h * 0.9; mesh.add(rim);
+    this.scene.add(mesh); o = { mesh, kind, a, h: c.h, busy: false };
+    this._chips.push(o);
+  }
+  o.busy = true; o.mesh.visible = false; return o;
+};
+// a chip flicked on the table by somebody else: it lies where his hand is (shown 0.15 s in), the flick at 0.5 s of the act stands it up
+// on its edge, it rattles and lies down (the act calls this at the flick)
+Gimmicks.prototype.startRemoteSpin = function (act, at, kind) {
+  const o = act.obj || this.chipMesh(kind), y0 = TABLE_Y + 0.002;
+  o.mesh.visible = true; o.mesh.position.set(at.x, y0, at.z);
+  const pan = this.panOf(act.a.seat), s = this.spin(o.mesh, at.x, at.z, y0, o.a, o.h, o.h / 2, { own: true, pan, color: [0x4a8cff, 0xff5a4a, 0xffd24a][act.kind | 0] ?? 0xffe9a0 });
+  s.owner = o; this.sfx('gl_flick', { gain: 0.6, pan });
+  return s;
+};
+// a puff of smoke from somebody's mouth, blown out over the table
+Gimmicks.prototype.blowSmoke = function (a, k = 1) {
+  if (!this.smoke) return; const B = a.B;
+  a.at('head', 0, B.headC.y - B.headR3.y * 0.3, B.headC.z + B.headR3.z + 0.03, _a);
+  _b.set(0, 0, 0).sub(_a); _b.y = 0; _b.normalize(); _b.y = 0.12;
+  this.smoke.emit(_a, _b, Math.round(16 * k), { speed: 0.55, spread: 0.35, life: 3.2, big: 0.34, small: 0.05, stagger: 0.5, alpha: 0.3 });
+  this.sfx('gl_exhale', { gain: 0.8, pan: this.panOf(a.seat) });
+};
+
+// the event `prop` from somebody else: play his character doing it, and let the table notice
+Gimmicks.prototype.remote = function (ev) {
+  const v = this.v, R = v.reactions, soc = R && R.social, a = v.actors[ev.by];
+  if (!a || !R || ev.by === v.you) return;
+  const g = ev.g, human = !!a.human, r = dice(hash(ev.t || 0, ev.by, ev.v || 0, g.length)), pan = this.panOf(a.seat), seed = Math.floor(r() * 1e6);
+  const busy = a.task; // a hand with a card in it does nothing else
+  if (busy) return;
+  const grudging = (w) => !!(soc && soc.grudge && soc.grudge(w.seat)); // (fun-check D2: somebody who holds a grudge keeps his eyes on his man: no gimmick of his, and the others' glances at a prop skip him)
+  if (grudging(a)) return;
+  const put = (act, pri) => { const cur = a.act; if (cur && !cur.ended && (cur.pri || 0) > pri && cur.t < cur.dur - 0.4) return false; a.act = act; act.pri = pri; return true; };
+  const others = () => v.actors.filter((w) => w && !grudging(w) && w.seat !== ev.by && w.seat !== (ev.target ?? -1) && (!w.act || w.act.ended || (w.act.pri || 0) < 1));
+  const snicker = (n, after, cat, chance) => { const L = others(); for (let i = 0; i < n && L.length; i++) { const w = L.splice(Math.floor(r() * L.length), 1)[0]; this.later(after + 0.15 * i, () => { R.play(w, 'watch', { size: 1, target: ev.by, seed: Math.floor(r() * 1e6) }, 1.2); this.sfx('laugh_' + w.id, { gain: 0.5, pan: this.panOf(w.seat) }); if (cat) R.say(w, cat, 1, { name: R.nameOf(ev.by) }, r, chance); }); } };
+  if (g === 'swig') {
+    const h = soc && soc.home && soc.home.get(a); if (!h || !MOVES.swig) return;
+    if (!put(PROP_ACTS.swig.make(a, { bottle: h.p.clone().setY(TABLE_Y + 0.035), gesture: human, seed }), 2.5)) return;
+    for (const [t, n, o] of [[1.0, 'gl_glug', { gain: 0.8 }], [1.2, 'gl_glug', { gain: 0.75, pitch: 1.1 }], [1.4, 'gl_glug', { gain: 0.7, pitch: 0.92 }], [1.75, 'gl_burp', { gain: 0.9 }], [2.1, 'gl_clunk', { gain: 0.8 }]]) this.later(t, () => this.sfx(n, { ...o, pan }));
+    snicker(1 + (r() < 0.4 ? 1 : 0), 2.0, 'gim_burp', 0.6);
+    this.later(0.9, () => { if (r() < 0.5) R.say(a, 'gim_swig', 1, { name: R.nameOf(ev.by) }, r, 1); });
+  } else if (g === 'seed') {
+    if (!MOVES.seedFlick || !MOVES.seedPinch) return;
+    const B = SPOTS.seedBowl, bowl = new V(B ? B[0] : 0, TABLE_Y + 0.04, B ? B[1] : 0);
+    if (!B || a.k.sh[1].distanceTo(bowl) > a.B.reach * 0.92 + a.B.grip) { a.at('seat', -0.2, TABLE_Y + 0.03, a.edge + 0.27, bowl); this.heapAt(a, bowl); }
+    let to = ev.target ?? -1; if (!(to === v.you || (to >= 0 && v.actors[to] && to !== ev.by))) to = this.randomOther(seed % 997);
+    if (!put(PROP_ACTS.seed.make(a, { target: to, bowl, gesture: human, seed }), 2.5)) return;
+    this.later(0.65, () => this.sfx('gl_tick', { gain: 0.5, pitch: 1.2, pan }));
+    this.later(1.05, () => this.sfx('gl_flick', { gain: 0.7, pan }));
+    if (to !== v.you) snicker(1, 1.8, 'gim_seed', 0.5);
+    this.later(1.5, () => { const w = v.actors[to]; if (w && r() < 0.7) R.say(w, 'gim_seed_hit', 1, { name: R.nameOf(ev.by) }, r, 1); });
+  } else if (g === 'spin') {
+    const kind = (ev.v | 0) % 3, at = a.at('seat', -0.1, TABLE_Y + 0.002, a.edge + 0.3, new V());
+    const obj = this.chipMesh(kind); obj.mesh.position.set(at.x, TABLE_Y + 0.002, at.z); obj.mesh.quaternion.identity();
+    if (!put(new GIM_ACTS.GSpin(a, { chip: at, obj, gm: this, kind, gesture: human, seed }), 2.5)) { obj.busy = false; return; }
+    this.later(0.15, () => { if (!obj.mesh.visible) obj.mesh.visible = true; });
+    this.later(2.2, () => { if (r() < 0.5) R.say(a, 'gim_spin', 1, { name: R.nameOf(ev.by) }, r, 1); });
+    snicker(1, 1.4, null, 0);
+    // everybody watches the chip go round
+    this.later(0.45, () => { for (const w of v.actors) if (w && !grudging(w) && w.seat !== ev.by && (!w.act || w.act.ended || (w.act.pri || 0) < 1) && r() < 0.8) w.look('point', -1, 1.8, 0.5, at); });
+  } else if (g === 'phone') {
+    const act = new GIM_ACTS.GPhone(a, { gm: this, gesture: human, seed });
+    if (!put(act, 2.5)) return;
+    this.heldPhone(a, act, MESSAGES[(ev.v | 0) % MESSAGES.length]);
+    this.later(0.4, () => this.sfx('gl_buzz', { gain: 0.6, pan })); this.later(0.6, () => this.sfx('gl_ping', { gain: 0.5, pan }));
+    snicker(1, 1.6, 'gim_phone', 0.6);
+    this.later(1.4, () => { if (r() < 0.5) R.say(a, 'gim_phone_self', 1, { name: R.nameOf(ev.by) }, r, 1); });
+  } else if (g === 'toke') {
+    const act = new GIM_ACTS.GToke(a, { gm: this, gesture: human, seed });
+    if (!put(act, 2.5)) return;
+    this.heldBlunt(a, act);
+    this.later(0.7, () => this.sfx('gl_lighter', { gain: 0.5, pan }));
+    this.later(0.95, () => this.sfx('gl_inhale', { gain: 0.8, pan }));
+    snicker(1, 2.2, 'gim_toke', 0.6);
+    this.later(2.3, () => { if (r() < 0.5) R.say(a, 'gim_toke_self', 1, { name: R.nameOf(ev.by) }, r, 1); });
+  }
+};
+// the phone in somebody's hand while his gphone act plays: a little box with a lit screen (the message on it), held where the hand is, its face toward his
+Gimmicks.prototype.heldPhone = function (a, act, m) {
+  if (!this._hp) {
+    const grp = new THREE.Group(), body = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.14, 0.012), new THREE.MeshLambertMaterial({ color: 0x1b1b22 })); grp.add(body);
+    const c = document.createElement('canvas'); c.width = 128; c.height = 256; const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+    const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.063, 0.13), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false })); scr.position.z = 0.0066; grp.add(scr);
+    grp.visible = false; grp.sc = { canvas: c, tex }; this.scene.add(grp); this._hp = grp;
+  }
+  this._hp.act = act; this._hp.a = a; this._hp.m = m; this._hp.visible = false; this.paintScreen(this._hp.sc, null, 0);
+};
+// somebody's own heap of seeds on the table when the bowl is out of his reach (a flat dark mound, there for good once it is needed)
+Gimmicks.prototype.heapAt = function (a, p) {
+  this._heaps = this._heaps || new Map();
+  if (this._heaps.has(a)) { p.copy(this._heaps.get(a).position); p.y = TABLE_Y + 0.03; return; }
+  const geo = new THREE.SphereGeometry(0.036, 12, 7); geo.scale(1, 0.34, 1);
+  const m = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color: 0x302a26 })); m.position.set(p.x, TABLE_Y + 0.004, p.z); this.scene.add(m); this._heaps.set(a, m);
+};
+// the blunt in somebody's hand while his toke plays: a small cigar mesh that follows the grip (update() moves it)
+Gimmicks.prototype.heldBlunt = function (a, act) {
+  if (!this._hb) {
+    const grp = new THREE.Group(), body = new THREE.Mesh(new THREE.CylinderGeometry(0.0085, 0.0075, 0.115, 8), new THREE.MeshLambertMaterial({ color: 0x8a7a4e })); body.rotation.z = Math.PI / 2; grp.add(body);
+    const tip = new THREE.Mesh(new THREE.CylinderGeometry(0.0078, 0.0078, 0.012, 8), new THREE.MeshLambertMaterial({ color: 0x3a3430 })); tip.rotation.z = Math.PI / 2; tip.position.x = 0.0575; grp.add(tip);
+    const ember = new THREE.Sprite(new THREE.SpriteMaterial({ map: softTex(), color: 0xff7a1a, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); ember.scale.set(0.035, 0.035, 1); ember.position.x = 0.063; grp.add(ember); grp.ember = ember;
+    grp.visible = false; this.scene.add(grp); this._hb = grp;
+  }
+  this._hb.act = act; this._hb.a = a; this._hb.visible = false;
+};
+Gimmicks.prototype.stepRemote = function (dt) {
+  this.runTimers();
+  const hb = this._hb;
+  if (hb && hb.act) {
+    const act = hb.act, A = hb.a.arms[1];
+    if (act.ended || act.t > act.dur - 0.05) { hb.visible = false; hb.act = null; }
+    else if (act.t >= 0.15 && A.mode === 'toke' && A.out) {
+      const o = A.out; hb.visible = true; _a.copy(o.G).addScaledVector(o.X, 0.0).addScaledVector(o.Y, 0.0);
+      hb.position.copy(_a); _q.setFromUnitVectors(_b.set(1, 0, 0), _c.copy(o.X).normalize()); hb.quaternion.copy(_q);
+      const t = act.t, drag = clamp((t - 0.55) / 0.7, 0, 1) * (1 - clamp((t - 1.3) / 0.1, 0, 1)); hb.ember.material.opacity = 0.45 + 0.55 * drag; hb.ember.scale.setScalar(0.03 + 0.04 * drag);
+    } else hb.visible = false;
+  }
+  const hp = this._hp;
+  if (hp && hp.act) {
+    const act = hp.act, A = hp.a.arms[1];
+    if (act.ended || act.t > act.dur - 0.05) { hp.visible = false; hp.act = null; this.paintScreen(hp.sc, null, 0); }
+    else if (act.t >= 0.2 && A.mode === 'phone' && A.out) {
+      const o = A.out; hp.visible = true; hp.position.copy(o.G).y += 0.03;
+      _a.copy(hp.a.k.hc).sub(hp.position).normalize(); _b.set(0, 1, 0); _c.crossVectors(_b, _a).normalize(); _d.crossVectors(_a, _c); _m.makeBasis(_c, _d, _a); hp.quaternion.setFromRotationMatrix(_m);
+      if (act.t > 0.55 && act.t < 2.2) this.paintScreen(hp.sc, hp.m, act.t - 0.55);
+    } else hp.visible = false;
+  }
+  // a chip mesh that finished its spin goes back to the pool (spin() hides it; busy off)
+  if (this._chips) for (const o of this._chips) if (o.busy && !o.mesh.visible) o.busy = false;
+};
+
+// the ember's glow on a blunt (a soft additive sprite at its lit end, child of the prop's group)
+Gimmicks.prototype.glowFor = function (e) {
+  if (e.glow) return e.glow;
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: softTex(), color: 0xff7a1a, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false }));
+  sp.renderOrder = 8; sp.scale.setScalar(0.03); const em = e.ember || [0, 0, 0]; sp.position.set(em[0], em[1], em[2]); sp.visible = false; e.group.add(sp); e.glow = sp; return sp;
+};
+// his own exhale: a cloud from just below the lens, drifting out over the table
+Gimmicks.prototype.blowMine = function () {
+  if (!this.smoke) return; const cam = this.v.camera; cam.updateMatrixWorld();
+  _a.set(0, 0, -1).transformDirection(cam.matrixWorld); _a.y = 0; _a.normalize(); _b.copy(cam.position).addScaledVector(_a, 0.3); _b.y -= 0.1;
+  _c.copy(_a); _c.y = 0.1;
+  this.smoke.emit(_b, _c, 18, { speed: 0.6, spread: 0.4, life: 3.4, big: 0.4, small: 0.06, stagger: 0.5, alpha: 0.24 });
+  this.sfx('gl_exhale', { gain: 0.9 });
+};
+
+// the phone's screen: a message (who, text, colour) or the resting one
+Gimmicks.prototype.paintScreen = function (sc, m, t) {
+  paintPhone(sc.canvas.getContext('2d'), sc.canvas.width, sc.canvas.height, m ? { who: m[0], text: m[1], color: m[2] } : null, t); sc.tex.needsUpdate = true;
+};
+
+// a quick pale flash where a seed lands (a soft additive sprite, 0.18 s)
+Gimmicks.prototype.flash = function (p) {
+  const f = this._flash || (this._flash = (() => { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: softTex(), color: 0xfff2c0, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); sp.renderOrder = 7; sp.visible = false; this.scene.add(sp); return sp; })());
+  f.position.copy(p); f.visible = true; f.t = 0;
+};

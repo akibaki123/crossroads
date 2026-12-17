@@ -13,6 +13,8 @@ import { Reactions } from './reactions.js';
 import { buildStadium } from './stadium.js';
 import { Bubbles } from './bubbles.js';
 import { YouHands } from './youhands.js';
+import { Tipsy } from './tipsy.js';
+import { Gimmicks } from './gimmicks.js';
 import { buildLook } from './look.js';
 import { buildTurn } from './turn.js';
 import { Readable } from './readable.js';
@@ -56,10 +58,12 @@ export function createView(canvas, opts = {}) {
   view.bubbles = new Bubbles(scene); const lastUntil = {};
   const look = buildLook(scene, renderer, camera, overlay); view.lookFx = look;
   const youHands = new YouHands(view, overlay, scene); view.youHands = youHands;
+  const gimmicks = new Gimmicks(view); view.gimmicks = gimmicks; const tipsy = new Tipsy(canvas, opts.audio); view.tipsy = tipsy; youHands.gimmick = gimmicks; // the props on the table that his hand plays with
   view.hand = hand;
 
   // ------------------------------------------------------------------------------------------------
   view.setTable = function ({ seats, you }) {
+    gimmicks.cancel();
     for (const p of view.persons) if (p) p.dispose(scene);
     if (table) table.dispose();
     view.bubbles.clear();
@@ -92,6 +96,7 @@ export function createView(canvas, opts = {}) {
     W.props = [a - PI * 0.4, a + PI * 0.4].map((b) => ({ x: Math.sin(b) * 0.5, z: Math.cos(b) * 0.5, r: 0.1 }));
     view.look = new THREE.Vector3(Math.sin(a) * (CAM.back - (CAM.up - TABLE_Y) / Math.tan(CAM.down)), TABLE_Y, Math.cos(a) * (CAM.back - (CAM.up - TABLE_Y) / Math.tan(CAM.down)));
     stadium.orient(a);
+    gimmicks.attach();
     flow = new Flow(view, cs, hand);
     reactions = new Reactions(view, flow);
     view.flow = flow; view.reactions = reactions; view.pileFx = flow.fx;
@@ -103,6 +108,7 @@ export function createView(canvas, opts = {}) {
     if (snap && snap.seats) for (const st of snap.seats) { const a = view.actors[st.seat]; if (!a || st.saidLast === undefined) continue; const on = !!st.saidLast && snap.phase === 'play'; view.bubbles.setLast(a, on); lastUntil[st.seat] = on ? Infinity : 0; } /* the cloud only during play: at the round's end it would cover the winner's name on the big screen (JUDGE-2 item 6) */ if (flow) flow.apply(snap); if (reactions) reactions.apply(snap); if (view.readable) view.readable.apply(snap); };
   view.event = function (ev) {
     if (ev.type === 'point' && ev.by === view.you) youHands.point(ev.target ?? -1);
+    if (ev.type === 'prop') gimmicks.event(ev);
     // your own card that came back (a bounce) ends the hold your drag started (sendHoldOut below); a play ends it by itself
     if (ev.seat === view.you && (ev.type === 'bounce' || ev.type === 'play')) { if (ev.type === 'bounce' && holdOut) onIntent({ type: 'unhold' }); holdOut = false; }
     if (view.readable) view.readable.event(ev);
@@ -146,6 +152,7 @@ export function createView(canvas, opts = {}) {
     view.bubbles.cam = camera; view.bubbles.update(dt, view.persons);
     if (view.readable) view.readable.update(dt);
     if (flow) flow.update(dt, W);
+    gimmicks.update(dt); if (!opts.headless) tipsy.update(dt);
     sendHoldOut();
     youHands.update(dt);
     hand.update(dt, cs);
@@ -197,12 +204,15 @@ export function createView(canvas, opts = {}) {
     if (!hand.drag) hand.hover = hand.pick(ndc);
     if (flow) { flow.hoverDeck(ndc); hand.overDeck = hand.hover < 0 && !hand.drag && flow.deckHit(ndc); }
     hand.overSeat = hand.hover < 0 && !hand.drag ? view.seatAt(e.clientX, e.clientY) : -1;
+    gimmicks.hoverAt(hand.hover < 0 && !hand.overDeck ? ndc : { x: 9, y: 9 }); // a prop under the mouse lifts a hair (never over a card or the deck)
     hand.overPerson = hand.overSeat >= 0;
   }
   function onDown(e) {
     if (e.button !== 0) return;
     toNdc(e);
     const id = hand.pick(ndc);
+    if (gimmicks.cur && (id >= 0 || (flow && flow.deckHit(ndc)))) gimmicks.cancel(); // a card or the deck: the hand is the game's again
+    else if (id < 0 && !(flow && flow.deckHit(ndc)) && gimmicks.click(ndc)) return; // a prop on the table: a gimmick (never over a card or the deck; a prop is nearer than the person behind it)
     down = { x: e.clientX, y: e.clientY, id }; hand.pressing = id >= 0;
     if (id < 0 && flow && flow.deckHit(ndc)) { const at = flow.cutAt(ndc); if (at !== null) onIntent({ type: 'cut', at }); else onIntent({ type: 'draw' }); down = null; }
     else if (id < 0 && flow && flow.fx && !hand.drag && hand.picked.length === 0 && flow.fx.pileHit(ndc)) { down.peek = flow.fx.mineDown(); } // the pile, with nothing of his picked: a peek while held (the pile round)
