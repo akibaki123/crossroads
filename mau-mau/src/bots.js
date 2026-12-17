@@ -10,6 +10,7 @@
 //
 // Where a bot puts a card on the pile comes from its own fixed sloppiness (seeded, the same every time
 // for the same card and moment), never from a fresh random roll.
+import { PACE } from './pace.js';
 import { check, catchable, forgotLast, topCard, identical, cardName, cardValue, mulberry, lockedIds, TIMES, SUITS } from './engine.js';
 
 // THE BOTS' TIMING, all in this one table (the director, 17 Dec: "bots play too fast to follow").
@@ -300,7 +301,7 @@ export function createBots(g, { seats = [], seed = 1 } = {}) {
     const ints = B.main.run();
     B.main.at = now + 0.8; // if it did not change the table (lost a race), think again in a moment
     for (const it of ints) {
-      if (it.type === 'play') { it.beat = it.cards.length >= 2 ? BOT_TIMES.SELECT : 0; it.carry = B.N.carry; B.busyUntil = now + it.beat + B.N.carry + 0.02; }
+      if (it.type === 'play') { it.beat = it.cards.length >= 2 ? BOT_TIMES.SELECT : 0; const carry = B.N.carry * (g.turn === s ? PACE.swipe : PACE.swipeRace); it.carry = carry; B.busyUntil = now + it.beat + carry + 0.02; }
       out.push({ seat: s, intent: it });
     }
   }

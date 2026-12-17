@@ -16,12 +16,14 @@ import { CARD_W, CARD_H, TABLE_Y } from './rig.js';
 import { TABLE_SCALE } from './cards.js';
 import { spring, clamp } from './gfx.js';
 import { TIDY_LENGTH } from './pilemoves.js';
+import { PACE, paceFor } from '../pace.js';
 
 const W2 = CARD_W * TABLE_SCALE / 2, H2 = CARD_H * TABLE_SCALE / 2; // a pile card's half width and half length (m)
 const MAXN = 5, THETA = 0.9; // how many lift at most; the top card's angle (rad, about 52 degrees)
 const MAXN_HAND = 2; // a character's hand lifts two cards at most
 const THETA_HAND = 0.6; // a character's hand reaches the middle of the table with its arm stretched: its peek lifts less (about 34 degrees)
 const STEPS = [0.7, 1.2, 1.7, 2.2]; // seconds into a hold when the 2nd, 3rd, 4th and 5th card lift
+const CLICK_T = 0.3, LINGER = 3; // a press shorter than this is a click: each click lifts one more card, they stay LINGER s after the last click and then drop (his 18:44)
 const MIN_ON = 0.45; // a quick click still shows the card under it this long
 const HIT_R = 0.3; // the pile's reach for a click (m from the middle)
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _d = new THREE.Vector3(), _l = new THREE.Vector3(), _h = new THREE.Vector3();
@@ -49,14 +51,20 @@ export class PileFx {
   // ---- his own presses (index.js): the peek starts at once on his screen, and goes to the table as an intent
   mineDown() {
     const v = this.v, f = this.f; if (!v.snap || f.pile.length < 2) return false;
+    const pk = this.pk;
+    if (pk && pk.me && pk.lingering && !pk.on) { pk.on = true; pk.t0 = v.T; pk.offAt = null; return true; } // another click while the last ones are still up: one more
     this.startPeek(v.you, true);
     v.onIntent({ type: 'peek', on: true });
     return true;
   }
   mineUp() {
-    if (!this.pk || !this.pk.me || !this.pk.on) return;
-    this.endPeek(this.v.T);
-    this.v.onIntent({ type: 'peek', on: false });
+    const pk = this.pk; if (!pk || !pk.me || !pk.on) return;
+    const v = this.v, T = v.T;
+    if (T - pk.t0 < CLICK_T) { // a click: what is up stays up (one more than before), and drops LINGER s after the last click
+      pk.base = pk.n; pk.on = false; pk.lingering = true; pk.offAt = T + LINGER; pk.endT = T; return;
+    }
+    pk.lingering = false; this.endPeek(T);
+    v.onIntent({ type: 'peek', on: false });
   }
   get peeking() { return !!(this.pk && this.pk.me && this.pk.on); }
   // his own hand follows the lifted edge: the weight (0..1) and where, in ndc (index.js / youhands.js)
@@ -122,14 +130,15 @@ export class PileFx {
     if (T > this.rateUntil && f.pileRate !== 10) f.pileRate = 10;
     for (let i = this.tidies.length - 1; i >= 0; i--) {
       const x = this.tidies[i];
-      if (T - x.t0 > TIDY_LENGTH + 0.1) { this.releaseHand(x.seat); this.tidies.splice(i, 1); }
+      if (T - x.t0 > TIDY_LENGTH * paceFor(v.you, x.seat, PACE.moveClock) + 0.1) { this.releaseHand(x.seat); this.tidies.splice(i, 1); }
     }
     const pk = this.pk; if (!pk) return;
     if (pk.on && pk.t0 + 9 < T) this.endPeek(T); // a release that never came
     if (pk.on === false && pk.offAt != null && T < pk.offAt) { /* a quick click: still up for its minimum */ }
-    const held = pk.on || (pk.offAt != null && T < pk.offAt);
+    const held = pk.on || (pk.offAt != null && T < pk.offAt) || !!pk.lingering;
     const len = f.pile.length, most = pk.me ? MAXN : MAXN_HAND, cap = Math.min(most, len - 1);
-    let n = 1; if (held) for (const s of STEPS) if (T - pk.t0 >= s) n++;
+    if (pk.lingering && !pk.on && T >= pk.offAt) { pk.lingering = false; v.onIntent({ type: 'peek', on: false }); } // the clicks' time is up: they drop (and the table is told)
+    let n = (pk.base || 0) + 1; if (pk.lingering && !pk.on) n = pk.base; else if (held) for (const s of STEPS) if (T - pk.t0 >= s) n++;
     n = held ? Math.min(n, cap) : 0; pk.n = n;
     // the angles: the top one stands at THETA whatever lifts under it, the ones below follow at less
     this.seatXZ(pk.seat, this.dir);

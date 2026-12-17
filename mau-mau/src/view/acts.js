@@ -15,6 +15,7 @@
 // move; a laugh is a rhythm, never a held pose; the face plays to the viewer's seat (aim()).
 
 import { rng } from './gfx.js';
+import { PACE, paceFor } from '../pace.js';
 import { MOVES } from './moves.js';
 import { MOVES as ACT_MOVES } from './acts-moves.js';
 import { funActs } from './fun-acts.js';
@@ -162,7 +163,7 @@ class Act {
   }
   step(a, dt, W, add) {
     a.W = W;
-    this.t += dt;
+    this.t += dt / paceFor(a.you, a.seat, this.pace ?? PACE.actClock);
     if (this.t < 0) { this.wait(add); return false; }
     this.cr = this.cl = false;
     this.run(this.t, add, W);

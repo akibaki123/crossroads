@@ -13,13 +13,14 @@ const ANSWER_T = { offended: 2.1, comeAtMe: 2.4, gasp: 1.8, nod: 1.6, thumbsUp: 
 export const SIGN_BIG = { bird: 0.75, slit: 0.45, ok: 0.7, wag: 0.6 };
 const RUDE_FACE = { fuse: 'snarl', cocky: 'grin', loud: 'grin', metal: 'snarl', ruthless: 'smirk', twitch: 'grin' };
 
+import { PACE } from '../pace.js';
 export function gestureActs(K) {
 const { Act, laugh, win, env, clamp, TAU } = K;
 
 class Sign extends Act {
-  constructor(a, o) { const g = o.g || 'bird'; super(a, o, o.dur || SIGN_T[g] || 2); this.tag = 'sign'; this.g = g; this.peak = [0.3, Math.max(0.5, this.main - 0.45)]; }
+  constructor(a, o) { const g = o.g || 'bird'; super(a, o, o.dur || SIGN_T[g] || 2); this.tag = 'sign'; this.g = g; this.pace = 1; /* (the speed round) the sign's own clock is not slowed: the hold stays as long as GESTURE_T says */ this.peak = [0.3, Math.max(0.5, this.main - 0.45)]; }
   run(t, add) {
-    const a = this.a, v = this.target, T = this.main, e = env(t, 0.1, T, 0.3), at = this.at(v), g = this.g, sd = this.sideOf(v);
+    const a = this.a, v = this.target, T = this.main, e = env(t, 0.1 * PACE.signRise, T, 0.3 * PACE.signFall), at = this.at(v), g = this.g, sd = this.sideOf(v);
     this.eyes(v);
     a.handBig = (SIGN_BIG[g] || 0.5) * e;
     if (g === 'bird') {

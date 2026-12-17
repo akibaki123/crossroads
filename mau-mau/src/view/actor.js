@@ -32,6 +32,9 @@ export function hash(...xs) {
 
 const POSE_KEYS = ['x', 'z', 'bounce', 'tilt', 'rise', 'lean', 'side', 'twist', 'shrugL', 'shrugR', 'hYaw', 'hPitch', 'hRoll'];
 
+import { PACE, paceFor } from '../pace.js';
+const FAN_ARMS = new Set(['hold', 'fanTwo', 'fan', 'cheer']);
+const SIGN_ARMS = new Set(['birdUp', 'okSign', 'wagUp', 'slitThroat']);
 export class Actor {
   constructor(spec, seat, n, seed = 1, you = -1, angle = null, scale = 1) {
     this.spec = spec; this.id = spec.id; this.seat = seat; this.n = n; this.you = you;
@@ -49,9 +52,10 @@ export class Actor {
     this.sp = {}; for (const key of POSE_KEYS) this.sp[key] = { x: 0, v: 0 };
     this.edge = this.B.seatR - TABLE_R; // distance from the hip joint to the table edge, forward
     const K = spec.k || 1;
-    this.kBody = 55 * K; this.cBody = 2 * 0.62 * (spec.damp || 1) * Math.sqrt(this.kBody);
-    this.kHead = 120 * K; this.cHead = 2 * 0.6 * (spec.damp || 1) * Math.sqrt(this.kHead);
-    this.kArm = 120 * K; this.cArm = 2 * 0.62 * (spec.damp || 1) * Math.sqrt(this.kArm);
+    const pc = (x) => paceFor(you, seat, x); // (the speed round) a character's springs are slower by the table in pace.js; his own seat's are not
+    this.kBody = 55 * K / pc(PACE.body) ** 2; this.cBody = 2 * 0.62 * (spec.damp || 1) * Math.sqrt(this.kBody);
+    this.kHead = 120 * K / pc(PACE.head) ** 2; this.cHead = 2 * 0.6 * (spec.damp || 1) * Math.sqrt(this.kHead);
+    this.kArm = 120 * K; this.armPace = pc(PACE.arm); /* (slower per move below: the hand that holds the fan keeps its old speed) */ this.cArm = 2 * 0.62 * (spec.damp || 1) * Math.sqrt(this.kArm);
     this.arms = [1, -1].map((side) => ({
       side, mode: side > 0 ? 'hold' : 'rest', P: {}, t: 0, st: newArmState(), out: newArmOut(),
       req: { grip: new V(), dir: new V(0, 0, 1), palm: new V(0, -1, 0), pole: new V(0, -1, 0), raise: false },
@@ -282,7 +286,7 @@ export class Actor {
       const o = A.o;
       o.k = 1; o.raise = false; o.relax = A.side > 0 && A.mode === 'hold' ? 0.15 : 0.45; o.lean = 0; o.side = 0; o.twist = 0;
       MOVES[A.mode](this, A.side, A.t, A.P, o);
-      A.t += dt;
+      A.t += dt / paceFor(this.you, this.seat, PACE.moveClock);
       this.floor(o.grip, o.dir); // a hand over the table stays on or above it
       // an arm still up from a raised move is still raised until the hand is down past the shoulder
       const S = this.k.sh[armIndex(A.side)];
@@ -326,7 +330,8 @@ export class Actor {
     for (const A of this.arms) {
       const o = A.o;
       if (!A.init || first) { for (let i = 0; i < 3; i++) { A.g[i].x = o.grip.getComponent(i); A.g[i].v = 0; } A.dir.copy(o.dir); A.palm.copy(o.palm); A.pole.copy(o.pole); A.init = true; }
-      const kk = this.kArm * (o.k || 1), cc = this.cArm * Math.sqrt(o.k || 1);
+      const sg = (FAN_ARMS.has(A.mode) ? 1 : this.armPace ** 2) * (SIGN_ARMS.has(A.mode) ? paceFor(this.you, this.seat, PACE.signArm) ** 2 : 1); // (the speed round) the signs' hands are quick springs: slowed more
+      const kk = this.kArm * (o.k || 1) / sg, cc = this.cArm * Math.sqrt(o.k || 1) / Math.sqrt(sg);
       for (let i = 0; i < 3; i++) spring(A.g[i], o.grip.getComponent(i), kk, cc, dt);
       // the hand's spring never runs on past the arm's full length: chasing a target out of reach it waits at
       // arm's length, so the hand comes back from where it really is (a spring left a metre beyond the hand

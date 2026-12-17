@@ -430,6 +430,9 @@ export class Flow {
     const picked = !named && Array.isArray(ev.ids) && ev.ids.length && ev.ids.every((id) => fan.includes(id)) ? ev.ids.slice() : null;
     const ids = named ? ev.cards.map((c) => c.id) : picked || fan.slice(-Math.max(1, ev.n || 1)); if (!ids.length) return;
     if (named) for (const c of ev.cards) if (c.rank) this.cs.setFace(c.id, faceIndex(c));
+    // faces in flight (his 18:10): the swipe names its cards, so each card in the hand shows its face from the first moment (the fan's
+    // ids may be placeholders: the faces go to the cards by place, and the play swaps in the real ones)
+    if (!named && ev.cards && ev.cards.length === ids.length) ids.forEach((id, k) => { const c = ev.cards[k]; if (c && c.rank) this.cs.setFace(id, faceIndex(c)); });
     if (a.task && !a.task.done) a.task.finish();
     for (const id of ids) this.C[id].fanAt = fan.indexOf(id);
     const wait = ev.from != null && ev.t != null ? Math.max(0, ev.from - ev.t) : 0;

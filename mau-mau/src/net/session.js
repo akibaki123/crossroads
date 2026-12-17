@@ -67,7 +67,7 @@ export function createRunner({ game, bots = null, wait = () => 0 }) {
           const beat = x.intent.beat || 0, from = t + beat;
           const lands = from + x.intent.carry, { carry, beat: beat0, sayAfter, ...intent } = x.intent; void carry; void beat0;
           intent.carried = true;
-          out.push(E.reach(R.g, x.seat, { type: 'reach', t, seat: x.seat, n: intent.cards.length, drop: intent.drop || { x: 0, z: 0, rot: 0 }, lands, ...(beat ? { from, ids: intent.cards.slice() } : {}) }));
+          out.push(E.reach(R.g, x.seat, { type: 'reach', t, seat: x.seat, n: intent.cards.length, drop: intent.drop || { x: 0, z: 0, rot: 0 }, lands, ...(beat ? { from, ids: intent.cards.slice() } : {}), cards: intent.cards.map((id) => ({ id, rank: R.g.cards[id].rank, suit: R.g.cards[id].suit })) }));
           R.push(x.seat, intent, lands);
           if (sayAfter > 0) R.push(x.seat, { type: 'lastcard' }, lands + sayAfter); // POSLEDNJA KARTA just after it lands (inside the 2 s grace)
         } else {
