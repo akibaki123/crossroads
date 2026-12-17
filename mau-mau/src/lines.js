@@ -44,10 +44,63 @@ export const CATEGORIES = {
   insulted: [1],
   clap_ironic_reply: [1],
   clap_real_reply: [1],
+  card_shown: [1, 2],
+  card_tease: [1],
 };
 
 // ---- the shared lines: LINES[category][tier] = [...]
 export const LINES = {
+  // someone turned a card round in his hand so the table sees it (the flip round, 17 Dec); name = the one showing it.
+  // 1: any card; 2: a joker, a 7 or the 2 of diamonds, aimed at whoever is next
+  card_shown: {
+    1: [
+      "Ooh, scary. Put it away.",
+      "That's your big threat? Cute.",
+      "Nobody cares, {name}.",
+      "Is that supposed to scare me?",
+      "Show-and-tell with {name}. Riveting.",
+      "Turn it back, you're embarrassing yourself.",
+      "Great card. Truly. Shit, but great.",
+      "{name}'s bluffing with garbage again.",
+      "We can see it, genius.",
+      "That card's as useless as you, {name}.",
+      "Thanks for the spoiler, dumbass.",
+      "Bold move, showing us your trash.",
+      "Show us something that hurts, {name}.",
+    ],
+    2: [
+      "Oh, fuck off, {name}.",
+      "Put that away, you psycho.",
+      "Don't you dare, {name}.",
+      "Who's that for? Who's that for?!",
+      "{name}'s loaded. Great. Love that.",
+      "Somebody's about to eat. Not me.",
+      "Yeah yeah, we see it. Asshole.",
+      "Is that a threat, {name}?",
+      "Oh, that's evil. I love it.",
+      "Keep waving it, {name}. Do it.",
+      "Nope. Nope. Not looking at it.",
+      "Jesus. Who pissed you off, {name}?",
+      "Do it then, coward.",
+    ],
+  },
+  // the bot that turned it, to whoever it is aimed at (name = the next player)
+  card_tease: {
+    1: [
+      "See this, {name}? It's for you.",
+      "Guess who this one's for, {name}.",
+      "Look at it. Look at it, {name}.",
+      "Just so you know, {name}.",
+      "Say hi to your future, {name}.",
+      "Fair warning, {name}.",
+      "Saving this one. For you.",
+      "Count your cards, {name}. Enjoy it.",
+      "Don't get comfy, {name}.",
+      "Something special. Just for you.",
+      "Look but don't touch.",
+      "Peekaboo, {name}.",
+    ],
+  },
   // the others, watching someone eat cards (name = the one eating)
   watch_eat: {
     1: [

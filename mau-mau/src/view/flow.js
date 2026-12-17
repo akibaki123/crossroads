@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { TABLE_Y, TABLE_R, DECK, CARD_T, CARD_W, CARD_H, seatAngle, CLOTH_TOP } from './rig.js';
 import { faceIndex, flatMatrix, FAN_C } from './cards.js';
+import { FLIP_T, flipEase } from './handui.js';
 import { clamp } from './gfx.js';
 import { Task } from './tasks.js';
 import { PileFx } from './pilefx.js';
@@ -70,6 +71,11 @@ export function antiNeedle(M, eye, thr, pivot = null) {
   M.premultiply(_am);
   return th;
 }
+// a turned card in another's fan rises this much (m) out of it: mid-spin, and while it is shown
+const FLIP_UP = 0.012;
+// once turned: risen this much (m) out of the fan, straightened this share of its lean in the fan, tilted (rad) so its face looks
+// up toward the table's middle rather than down into the cloth
+const FLIP_LOOK = { rise: 0.055, straight: -0.9, tilt: -0.35 };
 const NEEDLE = 0.32, _fanP = new THREE.Vector3(); // the least of its face a flying card shows
 
 const PI = Math.PI;
@@ -113,6 +119,9 @@ export class Flow {
       for (const c of C) if (c.task && !c.task.attached && c.kind === 'fan' && c.seat === st.seat && !ids.includes(c.id)) ids.splice(Math.min(c.fanAt ?? ids.length, ids.length), 0, c.id);
       this.fans[st.seat] = ids;
     }
+    // cards turned round to the table in other hands (the flip round): their faces are public now
+    this.shown = new Set();
+    for (const st of s.seats || []) if (st.seat !== this.v.you) for (const c of st.shown || []) { this.shown.add(c.id); C[c.id].card = c; this.cs.setFace(c.id, faceIndex(c)); }
     if (s.you && s.you.hand) {
       for (const c of s.you.hand) { want.set(c.id, { kind: 'you' }); C[c.id].card = c; }
       // cards you let go stay on the cloth until the engine answers (a play lands them, a bounce returns them)
@@ -215,7 +224,7 @@ export class Flow {
     this.fx.event(ev);
     if (ev.type === 'reach') { this.reachStart(ev); return; }
     if (ev.type === 'cut') { this.cutStart(ev); return; }
-    if (ev.type === 'hold') { this.holdStart(ev.seat, ev.n || 1); return; }
+    if (ev.type === 'hold') { this.holdStart(ev.seat, ev.n || 1, ev.shown); return; }
     if (ev.type === 'revealed') { this.holdReveal(ev.seat, ev.cards || []); return; }
     if (ev.type === 'unhold') { this.holdEnd(ev.seat); return; }
     if (ev.type === 'bounce' && ev.why === 'beaten' && this.reaching[ev.seat]) { const t = this.reaching[ev.seat]; t.o.cancel = true; delete this.reaching[ev.seat]; return; }
@@ -350,12 +359,12 @@ export class Flow {
   // ------------------------------------------------------------------------------------------------
   // HOLDING (the owner: "if you hold card for more then 2 sec others can see it"): a player holding cards
   // ready out of his fan; after 2 s the faces are known to everyone and the card turns to your seat
-  holdStart(seat, n) {
+  holdStart(seat, n, shown) {
     if (seat === this.v.you || this.holding[seat] || this.reaching[seat]) return;
     const a = this.v.actors[seat]; if (!a) return;
     const fan = (this.fans[seat] || []).filter((id) => this.inFan(id) && !this.C[id].task);
     const sel = this.v.readable ? this.v.readable.selIds(seat).filter((id) => fan.includes(id)) : [];
-    const ids = sel.length === n ? sel : fan.slice(-Math.max(1, n)); if (!ids.length) return; // (a person's clicked-up cards are the ones he takes out)
+    const ids = sel.length === n ? sel : this.takeFromFan(fan, n, shown); if (!ids.length) return; // (a person's clicked-up cards are the ones he takes out; else a turned card it names, else the last)
     if (a.task && !a.task.done) a.task.finish();
     for (const id of ids) { this.C[id].fanAt = fan.indexOf(id); }
     const t = new Task(this, a, 'play', ids, { drop: { x: 0, z: 0, rot: 0 }, style: a.spec.place, hold: true });
@@ -409,6 +418,23 @@ export class Flow {
       else { f.visible = true; f.position.setFromMatrixPosition(this.cs.M[t.ids[0]]); const k = Math.sin(Math.PI * Math.min(1, d.t / 0.45)); f.scale.setScalar(0.5 * k + 0.05); f.material.opacity = k; }
     }
   }
+  // which cards a hand takes out of a fan for a reach or a hold whose faces are not known yet: the shown ones it
+  // names first (a turned card being played goes from its own slot), then from the end, never another turned card
+  takeFromFan(fan, n, shown) {
+    n = Math.max(1, n || 1);
+    const named = (shown || []).filter((id) => fan.includes(id)).slice(0, n);
+    const rest = fan.filter((id) => !named.includes(id) && !(this.shown && this.shown.has(id)));
+    let ids = named.concat(rest.slice(Math.max(0, rest.length - (n - named.length))));
+    if (ids.length < n) ids = ids.concat(fan.filter((id) => !ids.includes(id)).slice(-(n - ids.length)));
+    return ids;
+  }
+  // the turn of each card in another's fan (c.turnOut, 0..1): toward 1 while the snapshot says it is shown (the next frame's placeMatrix uses it)
+  updateShown(dt) {
+    for (const c of this.C) {
+      const want = c.kind === 'fan' && this.shown && this.shown.has(c.id) ? 1 : 0;
+      if (want || c.turnOut > 0) c.turnOut = clamp((c.turnOut || 0) + clamp(want - (c.turnOut || 0), -dt / FLIP_T, dt / FLIP_T), 0, 1);
+    }
+  }
   // a bot starts its swipe: the hand takes n cards from the fan now and is timed to touch the pile at
   // ev.lands (host seconds); the play (with the faces) arrives then and the card is already down
   reachStart(ev) {
@@ -425,10 +451,11 @@ export class Flow {
     const fan = (this.fans[ev.seat] || []).filter((id) => this.inFan(id) && !this.C[id].task);
     // (optional) a swipe that names its cards (ev.cards, with faces) takes exactly those out of the fan and shows their faces
     // from the first moment, so the card reads in the air; else the cards it picked out (the event's ids, when it says: they
-    // stand raised in its fan until `from`); else the hand takes the last n and the faces come with the play
+    // stand raised in its fan until `from`); else a card turned round to the table that it names (ev.shown, the flip round),
+    // then the last n, and the faces come with the play
     const named = ev.cards && ev.cards.length && ev.cards.every((c) => c && c.id != null && fan.includes(c.id));
     const picked = !named && Array.isArray(ev.ids) && ev.ids.length && ev.ids.every((id) => fan.includes(id)) ? ev.ids.slice() : null;
-    const ids = named ? ev.cards.map((c) => c.id) : picked || fan.slice(-Math.max(1, ev.n || 1)); if (!ids.length) return;
+    const ids = named ? ev.cards.map((c) => c.id) : picked || this.takeFromFan(fan, ev.n, ev.shown); if (!ids.length) return;
     if (named) for (const c of ev.cards) if (c.rank) this.cs.setFace(c.id, faceIndex(c));
     // faces in flight (his 18:10): the swipe names its cards, so each card in the hand shows its face from the first moment (the fan's
     // ids may be placeholders: the faces go to the cards by place, and the play swaps in the real ones)
@@ -612,6 +639,8 @@ export class Flow {
         const rl = this.selLift(id, a); // (readable.js) a selected card stands a little out of its fan, along its own up
         _m.compose(_p.set(sl.x - Math.sin(sl.ang) * rl, sl.y + Math.cos(sl.ang) * rl, sl.z), _q, _s).multiply(FAN_C);
         out.multiplyMatrices(a.fan, _m);
+        // turned round to the table (the flip round): half a turn about its long side, in its own slot
+        if (c.turnOut > 0) { const u = flipEase(c.turnOut), F = FLIP_LOOK; out.multiply(_m.makeTranslation(0, 0, FLIP_UP * Math.sin(Math.PI * c.turnOut) + F.rise * u)).multiply(_m2.makeRotationY(-sl.ang * F.straight * u)).multiply(_m2.makeRotationX(F.tilt * u)).multiply(_m2.makeRotationZ(PI * u)); }
         // (fix round) a fan seen edge-on (a near neighbour's, side on) was a dark blade: it turns a little about
         // the hand that holds it, so some of its backs show
         if (this.v.camera) antiNeedle(out, this.v.camera.position, 0.3, _fanP.setFromMatrixPosition(a.fan));
@@ -682,6 +711,7 @@ export class Flow {
     this.updateStickers(dt);
     this.updateCut(dt);
     this.updateHolds(dt);
+    this.updateShown(dt);
   }
 
   // ------------------------------------------------------------------------------------------------

@@ -41,6 +41,7 @@ const CSS = `
   #plain .seen { font-size: 12px; margin-top: 4px; text-align: center; }
   #plain .hand { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; max-width: 74vw; }
   #plain .hand .card { cursor: pointer; transition: transform 80ms; }
+  #plain .hand .card.shown { outline: 3px dashed #7ab8ff; outline-offset: -3px; opacity: .75; }
   #plain .hand .card.pick { transform: translateY(-16px); }
   #plain .log { position: absolute; left: 10px; top: 46px; width: 300px; max-height: 46vh; overflow: hidden; font-size: 12px; color: #d8e8d6; display: flex; flex-direction: column-reverse; }
   #plain .log div { padding: 1px 0; }
@@ -87,6 +88,7 @@ export function createView(canvas, { onIntent } = {}) {
       e.appendChild(el('div', 'ct', `${S.count} cards${S.blocked ? ' · blocked' : ''}${snap.scoring === 'points' || snap.mode.scoring === 'points' ? ` · ${S.points} pts` : ` · ${S.wins} wins`}`));
       if (S.owes) e.appendChild(el('div', 'ow', S.owes.kind === 'diamonds' ? `hunting ${S.owes.left} ♦ (${S.owes.drawn} drawn)` : `drawing ${S.owes.left} more`));
       const b = el('div', 'backs'); for (let i = 0; i < Math.min(S.count, 24); i++) b.appendChild(el('i')); e.appendChild(b);
+      if (S.shown && S.shown.length) e.appendChild(el('div', 'ow', 'shows ' + S.shown.map(cardText).join(' '))); // turned round to the table
       root.appendChild(e);
     }
     const centre = el('div', 'centre');
@@ -107,6 +109,7 @@ export function createView(canvas, { onIntent } = {}) {
       for (const c of me.hand) {
         const ce = cardEl(c);
         if (c.locked) ce.classList.add('lock');
+        if (c.shown) { ce.classList.add('shown'); ce.title = 'turned round: the others see it'; }
         const k = picked.indexOf(c.id);
         if (k >= 0) { ce.classList.add('pick'); ce.appendChild(el('span', 'num', String(k + 1))); }
         h.appendChild(ce);
@@ -163,6 +166,7 @@ export function createView(canvas, { onIntent } = {}) {
         case 'newround': log(`round ${ev.round}`); break;
         case 'join': log(`${ev.name} joins`); break;
         case 'leave': log(`${ev.name} left; a bot plays on`); break;
+        case 'flip': log(`${n(ev.seat)} ${ev.on ? 'shows ' + cardText(ev.card) : 'turns a card back'}`); break;
         case 'reshuffle': log('the pile is shuffled into a new deck'); break;
         default: break;
       }
@@ -171,6 +175,7 @@ export function createView(canvas, { onIntent } = {}) {
     frame() { if (dirty) { dirty = false; render(); } },
     resize() {},
     handBox() { const h = root.querySelector('.hand'); if (!h) return null; const r = h.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom }; },
+    cardAt(x, y) { const e = document.elementFromPoint(x, y); const c = e && e.closest && e.closest('#plain .hand [data-id]'); return c ? Number(c.dataset.id) : -1; },
     seatAt(x, y) { const e = document.elementFromPoint(x, y); const s = e && e.closest && e.closest('[data-seat]'); return s ? Number(s.dataset.seat) : -1; },
     setSelecting(kind) { selecting = kind; dirty = true; },
     dispose() { root.remove(); st.remove(); if (canvas) canvas.style.display = ''; },

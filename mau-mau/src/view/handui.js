@@ -17,6 +17,12 @@ export const sortHand = (h) => h.slice().sort((a, b) => (SUIT_ORDER[a.suit] - SU
 const D = 0.6; // how far in front of the eye your hand is held
 export const HUD_FREE = { w: 0.27, h: 0.31 }; // the bottom-right corner belongs to the HUD's buttons
 const _m = new THREE.Matrix4(), _m2 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _s = new THREE.Vector3(1, 1, 1);
+// a card turned round to the table (the flip round, 17 Dec: "its turned the wrong way for you"): it spins half a turn
+// about its own long side where it sits, in FLIP_T seconds, rising a hair mid-spin; then he sees its back
+export const FLIP_T = 0.32;
+const _rz = new THREE.Matrix4();
+export const flipEase = (u) => u * u * (3 - 2 * u);
+export function stepFlip(e, want, dt) { if (e.fl == null) e.fl = want; e.fl += clamp(want - e.fl, -dt / FLIP_T, dt / FLIP_T); return e.fl; }
 const _ray = new THREE.Ray(), _plane = new THREE.Plane(), _inv = new THREE.Matrix4(), _q2 = new THREE.Quaternion(), _s3 = new THREE.Vector3(), _s4 = new THREE.Vector3();
 
 export class HandUI {
@@ -79,7 +85,9 @@ export class HandUI {
       const tilt = -0.2 - slot.row * 0.04;
       // the card rises along its own up (so a lifted card in a tilted fan rises out of the fan, not sideways)
       const ux = -Math.sin(e.rot.x), uy = Math.cos(e.rot.x);
-      this.camMatrix(cs.M[e.id], e.x.x + ux * e.lift.x, e.y.x + uy * e.lift.x, e.z, e.rot.x, tilt);
+      const fl = stepFlip(e, e.card && e.card.shown ? 1 : 0, dt), up = e.lift.x + Math.sin(Math.PI * fl) * 0.018;
+      this.camMatrix(cs.M[e.id], e.x.x + ux * up, e.y.x + uy * up, e.z, e.rot.x, tilt);
+      if (fl > 0) cs.M[e.id].multiply(_rz.makeRotationZ(Math.PI * flipEase(fl)));
       cs.layer[e.id] = 1; e.wm = cs.M[e.id];
       // a card coming in from the deck (or back from the cloth): it flies from there into its slot
       if (e.fly) {
@@ -106,6 +114,7 @@ export class HandUI {
         const cx = P.x + Math.sin(sway) * CARD_H * 0.42 + k * 0.004, cy = P.y - Math.cos(sway) * CARD_H * 0.42, cz = P.z - 0.012 - k * 0.002;
         _m.compose(_v.set(cx, cy, cz), _q, _s).multiply(FAN_C);
         cs.M[id].multiplyMatrices(this.v.camera.matrixWorld, _m); cs.layer[id] = 1;
+        const e = this.byId.get(id); if (e && e.fl > 0) cs.M[id].multiply(_rz.makeRotationZ(Math.PI * flipEase(stepFlip(e, e.card && e.card.shown ? 1 : 0, dt)))); // (still turned in his fingers)
       });
     } else if (this.drag) {
       const d = this.drag, ids = d.ids;

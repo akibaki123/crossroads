@@ -116,7 +116,7 @@ export function createGame(opts = {}) {
     cards: [], deck: [], seenTop: 0, pile: [],
     seats: list.map((s, i) => ({
       seat: i, name: String(s.name ?? 'Seat ' + (i + 1)), cast: s.cast || null, human: !!s.human, connected: s.connected !== false,
-      hand: [], debts: [], wins: 0, points: 0, place: 1, streak: 0, said: false, missed: false, accusedAt: -1, tauntUntil: -1, propUntil: -1, propsPaused: 0, pointing: -1, hold: null,
+      hand: [], debts: [], wins: 0, points: 0, place: 1, streak: 0, said: false, missed: false, accusedAt: -1, tauntUntil: -1, propUntil: -1, propsPaused: 0, pointing: -1, hold: null, shown: [],
       graceUntil: -Infinity, reach: null, carry: null, pausesUsed: 0,
     })),
     phase: 'cut', dir: 1, turn: -1, dealer: 0, cutter: 0, first: 0,
@@ -510,6 +510,9 @@ function judge(g, by, target) {
 }
 // a bot has started putting n cards down; they land at `lands` (the runner judges the play then): the reach event
 export function reach(g, seat, ev) { g.seats[seat].reach = { n: ev.n, lands: ev.lands }; g.log.push(ev); return ev; }
+// of these cards of his, the ones turned round to the table (public already): a reach or a hold names them, so the
+// picture takes that card out of the fan and not another
+export function shownOf(g, seat, ids) { const S = g.seats[seat]; return S && Array.isArray(ids) ? ids.filter((id) => S.shown.includes(id)) : []; }
 // a person's right hand carries n cards (online, from the hand he sends; 0: it let go)
 export function setCarry(g, seat, n) {
   const S = g.seats[seat]; if (!S) return;
@@ -587,6 +590,11 @@ function validate(g, seat, intent) {
       return { ok: true };
     }
     case 'unhold': return S.hold ? { ok: true } : no('none');
+    case 'flip': { // a card of his own hand turned round to the table (the flip round, 17 Dec 16:06): any moment of a round, a pause too
+      if (g.phase !== 'deal' && g.phase !== 'play') return no('phase');
+      const ids = intent.cards;
+      return Array.isArray(ids) && ids.length === 1 && S.hand.includes(ids[0]) ? { ok: true } : no('bad');
+    }
     case 'play': return validatePlay(g, seat, intent.cards);
     default: return no('bad');
   }
@@ -729,9 +737,15 @@ function apply(g, seat, intent, r) {
     }
     case 'hold': { // (in a pause its 2 s start when the pause ends) `ago`: the card has been out of his fan that long already (his screen tells it after a short beat, so a quick play never sends one): its 2 s count from when it left
       const ago = Math.min(1.5, Math.max(0, Number(intent.ago) || 0));
-      S.hold = { ids: intent.cards.slice(), since: (g.pause ? g.pause.since : g.now) - ago, shown: false }; emit(g, 'hold', { seat, n: S.hold.ids.length }); return;
+      S.hold = { ids: intent.cards.slice(), since: (g.pause ? g.pause.since : g.now) - ago, shown: false }; emit(g, 'hold', { seat, n: S.hold.ids.length, shown: shownOf(g, seat, S.hold.ids) }); return;
     }
     case 'unhold': S.hold = null; emit(g, 'unhold', { seat }); return;
+    case 'flip': { // toggles; turned out, its face is everyone's (the event carries it), turned back it carries only the id
+      const id = intent.cards[0], on = !S.shown.includes(id);
+      S.shown = on ? [...S.shown, id] : S.shown.filter((x) => x !== id);
+      emit(g, 'flip', { seat, card: on ? pub(g.cards[id]) : { id }, on });
+      return;
+    }
     case 'play': return applyPlay(g, seat, r, intent.drop);
   }
 }
@@ -739,6 +753,7 @@ function apply(g, seat, intent, r) {
 function applyPlay(g, seat, r, drop, auto = false) {
   const S = g.seats[seat], ids = r.cards.map((c) => c.id), before = S.hand.length;
   S.hold = null; // a play ends any hold
+  if (S.shown.length) S.shown = S.shown.filter((id) => !r.cards.some((c) => c.id === id)); // a turned card played lands face up as any other
   S.hand = S.hand.filter((id) => !ids.includes(id));
   // where it lies: where the hand let it go, pulled in to the heap
   let x = Number(drop && drop.x) || 0, z = Number(drop && drop.z) || 0, rot = Number(drop && drop.rot) || 0;
@@ -849,7 +864,7 @@ function placeSeats(g) {
 }
 function newRound(g) {
   const all = [];
-  for (const S of g.seats) { all.push(...S.hand); S.hand = []; S.debts = []; S.said = false; S.missed = false; S.saidLast = false; S.accusedAt = -1; S.hold = null; S.graceUntil = -Infinity; S.reach = null; S.carry = null; S.pausesUsed = 0; }
+  for (const S of g.seats) { all.push(...S.hand); S.hand = []; S.debts = []; S.said = false; S.missed = false; S.saidLast = false; S.accusedAt = -1; S.hold = null; S.shown = []; S.graceUntil = -Infinity; S.reach = null; S.carry = null; S.pausesUsed = 0; }
   g.held = [];
   for (const p of g.pile) all.push(p.id);
   all.push(...g.deck);
@@ -908,6 +923,7 @@ export function snapshotFor(g, seat = -1) {
         blocked: g.blocked === S.seat, wins: S.wins, points: S.points, place: S.place, streak: S.streak, pointing: S.pointing,
         saidLast: !!S.saidLast && S.hand.length === 1,
         pauses: S.human && lim ? TIMES.PAUSES - S.pausesUsed : null,
+        shown: S.shown.filter((id) => S.hand.includes(id)).map((id) => pub(g.cards[id])), // turned round to the table: every screen sees them (the flip round)
         holding: S.hold ? { n: S.hold.ids.length, since: at(S.hold.since), ...(g.now - S.hold.since > TIMES.HOLD_SHOW - 1e-9 && S.hold.shown ? { faces: S.hold.ids.map((id) => pub(g.cards[id])) } : {}) } : null,
       };
     }),
@@ -915,7 +931,7 @@ export function snapshotFor(g, seat = -1) {
     openAce: g.openAce ? { seat: g.openAce.seat, deadline: at(g.openAce.mustDraw ? g.openAce.drawDeadline : g.turnDeadline), mustDraw: !!g.openAce.mustDraw, drawn: g.openAce.drawn } : null,
     turnDeadline: at(g.turnDeadline), cutDeadline: g.phase === 'cut' ? at(g.cutDeadline) : null, nextRoundAt: g.phase === 'roundEnd' ? at(g.nextAt) : null,
     pause: g.pause ? { by: g.pause.by, since: g.pause.since, othersAt: g.pause.since + TIMES.RESUME_OTHERS } : null, pauseLimit: lim ? TIMES.PAUSES : null,
-    you: me ? { seat, hand: me.hand.slice().sort((a, b) => fanOrder(g.cards[a], g.cards[b])).map((id) => ({ ...pub(g.cards[id]), locked: locked.includes(id) })), said: me.said, drawn: g.turn === seat && g.turnDrawn } : null,
+    you: me ? { seat, hand: me.hand.slice().sort((a, b) => fanOrder(g.cards[a], g.cards[b])).map((id) => ({ ...pub(g.cards[id]), locked: locked.includes(id), ...(me.shown.includes(id) ? { shown: true } : {}) })), said: me.said, drawn: g.turn === seat && g.turnDrawn } : null,
     round: g.round, winner: g.winner, winHow: g.winHow, reveal: g.reveal ? g.reveal.map((r) => ({ seat: r.seat, hand: r.hand.slice(), points: r.points })) : null,
     landings: g.landings,
   };

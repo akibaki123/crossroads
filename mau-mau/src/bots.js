@@ -63,6 +63,10 @@ export const BOT_TIMES = {
   PROP_BACK: [2.2, 3.6],   // flicking a seed back at whoever flicked one at it
   SELECT: 0.45,            // two or more cards: they stand raised in its fan this long before the hand goes for them (readable from the other seats)
 };
+// turning a card round to the table (the flip round): the odds per card landed (times the bot's taunty + 0.5), and
+// how long it stays turned (s). THREAT: a 7, joker or 2 of diamonds while the next player holds 3 or fewer; PLAY: the
+// card it is about to play on its own turn; ANY: a 7, joker or 2 of diamonds for no reason
+export const FLIP = { THREAT: 0.006, PLAY: 0.0025, ANY: 0.0005, FOR: [2.6, 4.6] };
 // what a bot does with the props, and how often (sum 10): the beer, the seeds, the chips, the blunt, the phone
 // the props' own random stream, apart from the brain's (the gimmicks never change the game: a game with and without them is the same game)
 function prnd(B) { B.ps = (Math.imul(B.ps === undefined ? (B.seat | 0) * 7919 + 12345 : B.ps, 1664525) + 1013904223) >>> 0; return B.ps / 4294967296; }
@@ -317,6 +321,46 @@ export function createBots(g, { seats = [], seed = 1 } = {}) {
       out.push({ seat: s, intent: it });
     }
   }
+  // ---- turning a card round to the table (the flip round, 17 Dec, his "bots do it too sometimes"): a threat (a 7, a
+  // joker or the 2 of diamonds when the next player is low), a tease (the card it is about to play on its turn), now
+  // and then a joker or a 7 for no reason. One bot at a time; turned back after a few seconds, or played. Its odds
+  // come from a hash of the moment (not the brain's own dice), and nothing any bot decides ever reads a shown card.
+  let flipping = null, flipSeen = '';
+  const flipNext = (s) => ((s + g.dir) % g.n + g.n) % g.n;
+  const threat = (c) => c.rank === 'JK' || c.rank === '7' || (c.rank === '2' && c.suit === 'D');
+  function flips(now, out) {
+    const live = g.phase === 'play' && !g.final && g.winner < 0;
+    if (flipping) {
+      const F = flipping, S = g.seats[F.seat];
+      if (!S || !api.seats.includes(F.seat)) { flipping = null; return; }
+      if (F.pending) {
+        if (!live || !S.hand.includes(F.id)) { flipping = null; return; }
+        if (now >= F.at) { F.pending = false; out.push({ seat: F.seat, intent: { type: 'flip', cards: [F.id] } }); }
+        return;
+      }
+      if (!S.shown.includes(F.id)) { flipping = null; return; } // played (or a new deal)
+      if (now >= F.until) { out.push({ seat: F.seat, intent: { type: 'flip', cards: [F.id] } }); flipping = null; }
+      return;
+    }
+    if (!live) return;
+    const key = g.round + ':' + g.landings; if (key === flipSeen) return; flipSeen = key; // one chance per card landed
+    if (g.seats.some((S) => !S.human && S.shown.length)) return; // never two bots at once
+    const order = api.seats.slice().sort((a, b) => hash(seed, g.landings, a) - hash(seed, g.landings, b));
+    for (const s of order) {
+      const B = brain(s), H = hand(s); if (!H.length || g.seats[s].debts.length) continue;
+      const nx = flipNext(s), low = g.seats[nx].hand.length <= 3, mood = 0.5 + B.N.taunty;
+      let card = null, p = 0;
+      const bad = H.filter(threat);
+      if (bad.length && low) { card = bad[0]; p = FLIP.THREAT * mood; }
+      else if (g.turn === s && !g.pick && !g.openAce) { const b = bestPlay(B, s, false); if (b && b.cards.length === 1 && b.cards[0].rank !== 'A') { card = b.cards[0]; p = FLIP.PLAY * mood; } }
+      if (!card && bad.length) { card = bad[0]; p = FLIP.ANY * mood; }
+      if (!card || hash(B.key, g.landings, 91 + g.round * 7) >= p) continue;
+      const k = hash(B.key, g.landings, 93);
+      flipping = { seat: s, id: card.id, pending: true, at: now + 0.7 + 0.8 * k, until: now + 0.7 + 0.8 * k + FLIP.FOR[0] + (FLIP.FOR[1] - FLIP.FOR[0]) * hash(B.key, g.landings, 95) };
+      return;
+    }
+  }
+
   // a pause: the bots do nothing; when it ends every moment a bot had planned moves on by its length
   let resumeAt = g.log.length;
   function shiftAll(dt) {
@@ -326,6 +370,7 @@ export function createBots(g, { seats = [], seed = 1 } = {}) {
       for (const x of B.side) x.at += dt;
       if (B.busyUntil > 0) B.busyUntil += dt;
     }
+    if (flipping) { flipping.at += dt; flipping.until += dt; }
   }
   api.tick = (now) => {
     if (g.pause) return [];
@@ -379,6 +424,7 @@ export function createBots(g, { seats = [], seed = 1 } = {}) {
       }
       if (now >= B.main.at) emitMain(B, s, now, out);
     }
+    flips(now, out);
     return out;
   };
   api.nextTime = () => {
@@ -391,6 +437,7 @@ export function createBots(g, { seats = [], seed = 1 } = {}) {
       if (B.acc) m(B.acc.at);
       for (const x of B.side) m(x.at);
     }
+    if (flipping) m(flipping.pending ? flipping.at : flipping.until);
     return t;
   };
   return api;

@@ -44,7 +44,7 @@ export function cleanSel(m, seat) {
 const readSel = (d) => { try { const m = typeof d === 'string' ? JSON.parse(d) : d; return m && m.t === 'sel' ? m : null; } catch { return null; } };
 export const MAX_WAIT = 0.15;
 const cleanName = (s, d) => { const t = String(s ?? '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 16); return t || d; };
-const INTENTS = new Set(['play', 'draw', 'pass', 'suit', 'lastcard', 'accuse', 'taunt', 'prop', 'cut', 'point', 'hold', 'unhold', 'pause', 'resume']);
+const INTENTS = new Set(['play', 'draw', 'pass', 'suit', 'lastcard', 'accuse', 'taunt', 'prop', 'cut', 'point', 'hold', 'unhold', 'pause', 'resume', 'flip']);
 for (const t of ['tidy', 'peek']) INTENTS.add(t); // handling the pile (the pile round, 17 Dec): a friend's tidy and peek go to the host's engine like a taunt
 
 // ---------------------------------------------------------------------------------------------
@@ -67,7 +67,7 @@ export function createRunner({ game, bots = null, wait = () => 0 }) {
           const beat = x.intent.beat || 0, from = t + beat;
           const lands = from + x.intent.carry, { carry, beat: beat0, sayAfter, ...intent } = x.intent; void carry; void beat0;
           intent.carried = true;
-          out.push(E.reach(R.g, x.seat, { type: 'reach', t, seat: x.seat, n: intent.cards.length, drop: intent.drop || { x: 0, z: 0, rot: 0 }, lands, ...(beat ? { from, ids: intent.cards.slice() } : {}), cards: intent.cards.map((id) => ({ id, rank: R.g.cards[id].rank, suit: R.g.cards[id].suit })) }));
+          out.push(E.reach(R.g, x.seat, { type: 'reach', t, seat: x.seat, n: intent.cards.length, drop: intent.drop || { x: 0, z: 0, rot: 0 }, lands, shown: E.shownOf(R.g, x.seat, intent.cards), ...(beat ? { from, ids: intent.cards.slice() } : {}), cards: intent.cards.map((id) => ({ id, rank: R.g.cards[id].rank, suit: R.g.cards[id].suit })) }));
           R.push(x.seat, intent, lands);
           if (sayAfter > 0) R.push(x.seat, { type: 'lastcard' }, lands + sayAfter); // POSLEDNJA KARTA just after it lands (inside the 2 s grace)
         } else {

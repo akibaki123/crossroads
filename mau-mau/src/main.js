@@ -477,8 +477,12 @@ function digitPick(d) {
 }
 window.addEventListener('pointerdown', (e) => {
   if (e.button !== 2 || !hudLive(e)) return;
-  e.preventDefault(); e.stopPropagation(); // the right button does nothing of its own now (his call: it was UVREDA); it still closes an open wheel
+  e.preventDefault(); e.stopPropagation(); // the right button: no insult wheel any more (his call: it was UVREDA); it closes an open wheel, else turns a card of his, else squares the pile
   if (wheel) { cancelPress(); closeWheel(false); return; }
+  // on one of his own cards: turns it round to the table, or back (the flip round; his words of 17 Dec 16:06: "pressing
+  // right click on a card you are holding should turn it around"). Not while a card of his is dragged or landing.
+  const id = view && view.cardAt ? view.cardAt(e.clientX, e.clientY) : -1;
+  if (id >= 0 && ses.snap && ses.snap.you && ses.snap.you.hand.some((c) => c.id === id)) { sendIntent({ type: 'flip', cards: [id] }); return; }
   if (view && view.pileRight) view.pileRight(e.clientX, e.clientY); // on the pile: his hand squares it (the pile round, 17 Dec; the engine's tidy)
 }, true);
 window.addEventListener('pointerup', (e) => {

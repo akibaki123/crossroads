@@ -10,6 +10,7 @@ import { buildTable } from './table.js';
 import { HandUI } from './handui.js';
 import { Flow } from './flow.js';
 import { Reactions } from './reactions.js';
+import { Shown } from './shown.js';
 import { buildStadium } from './stadium.js';
 import { Bubbles } from './bubbles.js';
 import { YouHands } from './youhands.js';
@@ -54,7 +55,7 @@ export function createView(canvas, opts = {}) {
     actors: [], persons: [], n: 0, you: 0, snap: null, T: 0, camYaw: 0, selecting: null,
     lines: opts.lines || null, audio: opts.audio || null,
   };
-  let table = null, hand = new HandUI(view), flow = null, reactions = null;
+  let table = null, hand = new HandUI(view), flow = null, reactions = null, shown = null;
   view.bubbles = new Bubbles(scene); const lastUntil = {};
   const look = buildLook(scene, renderer, camera, overlay); view.lookFx = look;
   const youHands = new YouHands(view, overlay, scene); view.youHands = youHands;
@@ -99,7 +100,8 @@ export function createView(canvas, opts = {}) {
     gimmicks.attach();
     flow = new Flow(view, cs, hand);
     reactions = new Reactions(view, flow);
-    view.flow = flow; view.reactions = reactions; view.pileFx = flow.fx;
+    shown = new Shown(view);
+    view.flow = flow; view.reactions = reactions; view.pileFx = flow.fx; view.shown = shown;
     view.readable = new Readable(view, flow); // what the others do, readable from here (readable.js)
     resize();
   };
@@ -112,7 +114,7 @@ export function createView(canvas, opts = {}) {
     // your own card that came back (a bounce) ends the hold your drag started (sendHoldOut below); a play ends it by itself
     if (ev.seat === view.you && (ev.type === 'bounce' || ev.type === 'play')) { if (ev.type === 'bounce' && holdOut) onIntent({ type: 'unhold' }); holdOut = false; }
     if (view.readable) view.readable.event(ev);
-    if (flow) flow.event(ev); if (reactions) reactions.event(ev); stadium.event(ev, view); look.event(ev); if (view.turnFx) view.turnFx.event(ev);
+    if (flow) flow.event(ev); if (reactions) reactions.event(ev); if (shown) shown.event(ev); stadium.event(ev, view); look.event(ev); if (view.turnFx) view.turnFx.event(ev);
     // he said it: a plate over his head that cannot be missed, for the moment he says it (nothing stays after)
     // (the cloud stays while the snapshot's seats[i].saidLast is true; until the engine sends that flag, 2.5 s)
     if (ev.type === 'lastcard') { const a = view.actors[ev.seat]; if (a) { view.bubbles.setLast(a, true); lastUntil[ev.seat] = view.T + 2.5; } }
@@ -330,6 +332,13 @@ export function createView(canvas, opts = {}) {
       a.remoteOn = true; a.backTo = 0; a.nextFidget = view.T + 2; // his own hand: no idle fidgets over it
     }
   }
+  // which of his own cards is under the mouse (client px), for the right button's turn (the flip round); -1 while a card
+  // of his is being dragged, thrown or is landing
+  view.cardAt = function (cx, cy) {
+    if (hand.drag || hand.pressing || hand.landing.length) return -1;
+    const r = canvas.getBoundingClientRect();
+    return hand.pick(new THREE.Vector2(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1));
+  };
   view.setSelecting = (k) => { view.selecting = k; canvas.style.cursor = k ? 'crosshair' : ''; };
   view.dispose = function () {
     window.removeEventListener('blur', onBlur);
