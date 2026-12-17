@@ -77,7 +77,7 @@ export function createAudio(opts) {
   const injected = (opts && opts.context) || null;
   const onError = (opts && opts.onError) || null;      // the check listens here; the page never does
   let base = (opts && opts.base) || null;
-  let ctx = null, master = null, buses = null, bedBus = null, bedTone = null;
+  let ctx = null, master = null, buses = null, bedBus = null, bedTone = null, sfxOut = null, musicOut = null, sfxLevel = 1, musicLevel = 1;
   let volume = START_VOLUME, isMuted = false;
   let wantCrowd = null;          // the excitement last asked for, or null for none
   let wantStack = 0;             // the stack height last asked for
@@ -132,12 +132,15 @@ export function createAudio(opts) {
     const shaper = ctx.createWaveShaper();
     shaper.curve = softClipCurve();
     try { shaper.oversample = '2x'; } catch (e) { /* older engines */ }
+    // (his 18 Dec 00:35 "we need sound and music volume"): ZVUCI and MUZIKA, each its own knob before the master
+    sfxOut = ctx.createGain(); sfxOut.gain.value = sfxLevel; sfxOut.connect(master);
+    musicOut = ctx.createGain(); musicOut.gain.value = musicLevel; musicOut.connect(master);
     buses = {};
-    for (const k of Object.keys(BUS)) { const g = ctx.createGain(); g.gain.value = BUS[k]; g.connect(master); buses[k] = g; }
+    for (const k of Object.keys(BUS)) { const g = ctx.createGain(); g.gain.value = BUS[k]; g.connect(sfxOut); buses[k] = g; }
     // the beds: their own bus, through a low-pass whose opening is the crowd's brightness
     bedTone = ctx.createBiquadFilter(); bedTone.type = 'lowpass'; bedTone.frequency.value = 2500; bedTone.Q.value = 0.5;
     bedBus = ctx.createGain(); bedBus.gain.value = BED_LEVEL;
-    bedTone.connect(bedBus); bedBus.connect(master);
+    bedTone.connect(bedBus); bedBus.connect(musicOut); // (the stadium's loops are the music: MUZIKA)
     master.connect(comp); comp.connect(shaper); shaper.connect(ctx.destination);
   }
 
@@ -385,6 +388,10 @@ export function createAudio(opts) {
 
   // (the gimmicks round) the crowd's beds go dull and far away while he is high: 0 = as always, 1 = muffled
   function setHaze(k) { if (!ctx || !bedTone) return; try { bedTone.frequency.setTargetAtTime(2500 - 1900 * Math.max(0, Math.min(1, k)), ctx.currentTime, 0.4); } catch (e) { /* ignore */ } }
+  // ZVUCI (every sound but the loops) and MUZIKA (the loops, and the table's radio through musicNode()), 0..1 each
+  function setSfx(v) { sfxLevel = clamp(Number.isFinite(v) ? v : 1, 0, 1); if (ctx && sfxOut) try { sfxOut.gain.setTargetAtTime(sfxLevel, ctx.currentTime, 0.02); } catch (e) { /* ignore */ } }
+  function setMusic(v) { musicLevel = clamp(Number.isFinite(v) ? v : 1, 0, 1); if (ctx && musicOut) try { musicOut.gain.setTargetAtTime(musicLevel, ctx.currentTime, 0.02); } catch (e) { /* ignore */ } }
+  function musicNode() { return musicOut; }
   function setVolume(v) {
     try {
       volume = clamp(Number.isFinite(v) ? v : START_VOLUME, 0, 1);
@@ -402,7 +409,7 @@ export function createAudio(opts) {
 
   const NAMES = [...new Set([...Object.keys(FILES), ...Object.keys(POOL), 'slow_clap', 'say'])];
   return {
-    unlock, play, crowd, stack, setVolume, setHaze, dispose, setPaused,
+    unlock, play, crowd, stack, setVolume, setSfx, setMusic, musicNode, levels: () => ({ sfx: sfxLevel, music: musicLevel, sfxGain: sfxOut ? sfxOut.gain.value : null, musicGain: musicOut ? musicOut.gain.value : null }), setHaze, dispose, setPaused,
     get muted() { return isMuted; },
     set muted(v) { isMuted = !!v; applyVolume(); },
     get volume() { return volume; },

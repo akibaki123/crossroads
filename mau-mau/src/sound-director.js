@@ -29,7 +29,7 @@ const rnd = (a, b) => a + Math.random() * (b - a);
 // ---- his own cues: a tiny synth (its own context, unlocked by the same click)
 export function createCues(opts) {
   const injected = (opts && opts.context) || null;
-  let ctx = null, out = null, vol = 0.35, muted = false;
+  let ctx = null, out = null, vol = 0.35, muted = false, sfx = 1;
   const C = {
     unlock() {
       try {
@@ -47,6 +47,7 @@ export function createCues(opts) {
       } catch { /* no sound here */ }
     },
     setVolume(v) { vol = Math.max(0, Math.min(1, v)); apply(); },
+    setSfx(v) { sfx = Math.max(0, Math.min(1, v)); apply(); }, // (his own cues are sounds: ZVUCI)
     set muted(m) { muted = !!m; apply(); }, get muted() { return muted; },
     // your turn: a bright bell, A5 then E6 (a fifth up), glassy and short
     chime(at) {
@@ -92,7 +93,7 @@ export function createCues(opts) {
     calls: 0,
     get state() { return ctx ? ctx.state : 'none'; },
   };
-  function apply() { if (out) out.gain.value = muted ? 0 : 0.85 * vol; }
+  function apply() { if (out) out.gain.value = muted ? 0 : 0.85 * vol * sfx; }
   const ok = () => !!ctx && (injected ? ctx.state !== 'closed' : ctx.state === 'running') && !muted;
   const T = (at) => (Number.isFinite(at) ? Math.max(ctx.currentTime, at) : ctx.currentTime) + 0.005;
   function env(p, t, peak, a, dec) {
@@ -190,6 +191,8 @@ export function createSoundDirector({ audio, me, castOf, nSeats, cueContext, sta
     plays: 0, cues,
     unlock() { try { A.unlock(); } catch { /* */ } cues.unlock(); },
     setVolume(v) { try { A.setVolume(v); } catch { /* */ } cues.setVolume(v); },
+    setSfx(v) { try { A.setSfx && A.setSfx(v); } catch { /* */ } cues.setSfx(v); },
+    setMusic(v) { try { A.setMusic && A.setMusic(v); } catch { /* */ } },
     get muted() { return !!A.muted; },
     set muted(m) { try { A.muted = !!m; } catch { /* */ } cues.muted = !!m; },
     attachStadium, onMatch,

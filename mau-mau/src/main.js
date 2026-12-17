@@ -20,7 +20,7 @@ const canvas = $('game'), hud = $('hud'), menu = $('menu');
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
 const save = (o) => { try { localStorage.setItem(KEY, JSON.stringify(o)); } catch { /* this visit only */ } };
-const settings = { uletanje: true, scoring: 'wins', target: 300, seats: 4, cast: 'zoki', name: '', muted: false, volume: 0.6, ...load() };
+const settings = { uletanje: true, scoring: 'wins', target: 300, seats: 4, cast: 'zoki', name: '', muted: false, volume: 0.6, sfx: 1, music: 1, ...load() };
 const realNow = () => performance.now() / 1000;
 
 // ---------------------------------------------------------------------------------------------
@@ -41,7 +41,7 @@ async function loadView() {
   window.addEventListener('resize', () => view.resize && view.resize());
   // the sound: the events played through audio.js (sound-director.js), unlocked by every click or key
   sound = createSoundDirector({ audio, me: () => ses.me, castOf: (s) => (ses.table[s] ? ses.table[s].cast : null), nSeats: () => ses.table.length });
-  sound.setVolume(settings.volume); sound.muted = settings.muted;
+  sound.setVolume(settings.volume); sound.setSfx(settings.sfx); sound.setMusic(settings.music); sound.muted = settings.muted;
   const unlock = () => sound.unlock();
   window.addEventListener('pointerdown', unlock, true);
   window.addEventListener('keydown', unlock, true);
@@ -572,11 +572,13 @@ window.addEventListener('keyup', (e) => { if (press && press.code === e.code && 
 // the table. In solo, opening it pauses the game (pauseMenu, the pause's own code); the keys view lists every action with its key.
 let panelView = 'main'; // 'main' | 'keys'
 let binding = null, bindNote = '', pauseBtn = null; // binding: the action waiting for its next key press
-function setSound({ muted, volume }) {
+function setSound({ muted, volume, sfx, music }) {
   if (muted != null) settings.muted = !!muted;
   if (volume != null) settings.volume = Math.max(0, Math.min(1, volume));
+  if (sfx != null) settings.sfx = Math.max(0, Math.min(1, sfx));
+  if (music != null) settings.music = Math.max(0, Math.min(1, music));
   save(settings);
-  if (sound) { sound.muted = settings.muted; sound.setVolume(settings.volume); }
+  if (sound) { sound.muted = settings.muted; sound.setVolume(settings.volume); sound.setSfx(settings.sfx); sound.setMusic(settings.music); }
   $('soundBtn').textContent = settings.muted ? '🔇' : '🔊';
   const p = $('menuPanel'); if (muted != null && !p.classList.contains('off')) fillMenuPanel(); // (not on every volume step: that would rebuild the slider under his hand)
 }
@@ -600,6 +602,9 @@ function fillMenuPanel() {
   const r2 = el('div', 'row'), vol = el('input'); vol.type = 'range'; vol.min = 0; vol.max = 1; vol.step = 0.05; vol.value = settings.volume;
   vol.addEventListener('input', () => setSound({ volume: Number(vol.value) }));
   r2.append(el('span', null, 'JAČINA'), vol);
+  // (his 18 Dec 00:35 "we need sound and music volume"): the sounds and the music (the stadium's loops and the radio), each its own slider, saved
+  const slider = (label, key) => { const r = el('div', 'row'), s = el('input'); s.type = 'range'; s.min = 0; s.max = 1; s.step = 0.05; s.value = settings[key]; s.id = 'vol-' + key; s.addEventListener('input', () => setSound({ [key]: Number(s.value) })); r.append(el('span', null, label), s); return r; };
+  const rSfx = slider('ZVUCI', 'sfx'), rMusic = slider('MUZIKA', 'music');
   const r4 = el('div', 'row'), kb = el('button', 'kbtn', 'KONTROLE');
   kb.addEventListener('click', () => { panelView = 'keys'; binding = null; bindNote = ''; fillMenuPanel(); });
   r4.appendChild(kb);
@@ -617,7 +622,7 @@ function fillMenuPanel() {
   leave.addEventListener('click', () => { location.href = location.pathname + (PLAIN ? '?plain' : ''); });
   back.addEventListener('click', () => setMenuPanel(false));
   r3.append(back, leave);
-  p.append(r1, r2, r4, rr, r3);
+  p.append(r1, r2, rSfx, rMusic, r4, rr, r3);
 }
 // KONTROLE: every action with its key; click a row, then press the new key (Esc cancels; a key another action holds swaps)
 const actName = (id) => { const a = K.ACTIONS.find((x) => x.id === id); return a ? a.name : id; };
