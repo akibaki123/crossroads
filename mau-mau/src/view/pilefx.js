@@ -23,7 +23,7 @@ const MAXN = 5, THETA = 0.9; // how many lift at most; the top card's angle (rad
 const MAXN_HAND = 2; // a character's hand lifts two cards at most
 const THETA_HAND = 0.6; // a character's hand reaches the middle of the table with its arm stretched: its peek lifts less (about 34 degrees)
 const STEPS = [0.7, 1.2, 1.7, 2.2]; // seconds into a hold when the 2nd, 3rd, 4th and 5th card lift
-const CLICK_T = 0.3, LINGER = 3; // a press shorter than this is a click: each click lifts one more card, they stay LINGER s after the last click and then drop (his 18:44)
+const CLICK_T = 0.3, LINGER = 2; // a press shorter than this is a click: each click lifts one more card, they stay LINGER s after the last click and then drop (his 18:44; 2 s, his 19:32)
 const MIN_ON = 0.45; // a quick click still shows the card under it this long
 const HIT_R = 0.3; // the pile's reach for a click (m from the middle)
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _d = new THREE.Vector3(), _l = new THREE.Vector3(), _h = new THREE.Vector3();
