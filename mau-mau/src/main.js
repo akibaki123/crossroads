@@ -339,7 +339,7 @@ function openWheel(x, y, mode, kind = 'insult') {
   if (kind === 'sign') return openSignWheel(x, y, mode);
   const H = window.innerHeight, R = Math.max(130, 0.27 * H);
   x = Math.max(R * 1.25 + 120, Math.min(window.innerWidth - R * 1.25 - 120, x)); y = Math.max(R * 0.8 + 40, Math.min(H - R * 0.8 - 40, y));
-  wheel = { x, y, mode, pick: -1, R, kind };
+  wheel = { x, y, mode, pick: -1, R, kind, mx0: mouse.x, my0: mouse.y }; // where the mouse was: a lean counts only once it moves
   wheelEl.innerHTML = ''; wheelEl.style.left = x + 'px'; wheelEl.style.top = y + 'px';
   { const back = el('div', 'back'); back.style.width = Math.round(R * 2.5 + 300) + 'px'; back.style.height = Math.round(R * 1.6 + 150) + 'px'; wheelEl.appendChild(back); } // one dark disc behind the ring, so it reads as one menu, not scattered chips (JUDGE-2 item 4)
   wheelEl.appendChild(el('div', 'hub', 'pusti u sredini = ništa'));
@@ -361,7 +361,7 @@ function openWheel(x, y, mode, kind = 'insult') {
 function openSignWheel(x, y, mode) {
   const H = window.innerHeight, R = Math.max(110, 0.22 * H);
   x = Math.max(R * 1.3 + 110, Math.min(window.innerWidth - R * 1.3 - 110, x)); y = Math.max(R + 50, Math.min(H - R - 50, y));
-  wheel = { x, y, mode, pick: -1, R, kind: 'sign' };
+  wheel = { x, y, mode, pick: -1, R, kind: 'sign', mx0: mouse.x, my0: mouse.y };
   wheelEl.innerHTML = ''; wheelEl.style.left = x + 'px'; wheelEl.style.top = y + 'px';
   { const back = el('div', 'back'); back.style.width = Math.round(R * 2.6 + 260) + 'px'; back.style.height = Math.round(R * 2.3 + 120) + 'px'; wheelEl.appendChild(back); }
   wheelEl.appendChild(el('div', 'hub', 'pusti u sredini = ništa'));
@@ -383,7 +383,8 @@ function leanWheel(mx, my, strict = false) {
   for (const p of wheelEl.querySelectorAll('.mini')) { const r = p.getBoundingClientRect(); if (mx >= r.left - 4 && mx <= r.right + 4 && my >= r.top - 4 && my <= r.bottom + 4) pick = p.dataset.kind; }
   const dx = mx - wheel.x, dy = my - wheel.y, hub = Math.max(32, 0.05 * window.innerHeight);
   const nOpt = wheelOpts().length, minis = wheel.kind !== 'sign';
-  if (pick === -1 && !strict && Math.hypot(dx, dy) > hub && !(minis && dy > 0 && dy < wheel.R * 0.5 && Math.abs(dx) < wheel.R * 0.55)) { const a = Math.atan2(dx, -dy); pick = ((Math.round(a / (Math.PI * 2 / nOpt)) % nOpt) + nOpt) % nOpt; }
+  const still = Math.hypot(mx - wheel.mx0, my - wheel.my0) <= WHEEL_STILL; // the mouse resting where it was (on whoever he points at) leans to nothing
+  if (pick === -1 && !strict && !still && Math.hypot(dx, dy) > hub && !(minis && dy > 0 && dy < wheel.R * 0.5 && Math.abs(dx) < wheel.R * 0.55)) { const a = Math.atan2(dx, -dy); pick = ((Math.round(a / (Math.PI * 2 / nOpt)) % nOpt) + nOpt) % nOpt; }
   wheel.pick = pick;
   [...wheelEl.querySelectorAll('.opt')].forEach((o, i) => o.classList.toggle('on', i === pick));
   [...wheelEl.querySelectorAll('.mini')].forEach((o) => o.classList.toggle('on', o.dataset.kind === pick));
@@ -424,10 +425,14 @@ function pressEnd(how) {
   clearTimeout(press.timer); press = null;
   if (!wheel) return kind === 'sign' ? sign(lastSign) : taunt('insult', INSULTS[Math.floor(Math.random() * (INSULTS.length - 1))]); // a tap: his last sign, or one of his seven lines
   if (wheel.mode !== 'hold') return;
-  // his call of 03:28, "if u let go while its in menu mode nothing happens": the mouse rests on whoever he points at, so a
-  // lean pick on release would send toward that person by accident. Letting go keeps the wheel open for a number or a click.
+  // the mouse and the keys both pick (his 17:12): moved onto an option (or leaned toward it) and let go, it is sent; the
+  // mouse never moved since the wheel opened (it rests on whoever he points at), letting go sends nothing and the wheel stays
+  // open for a number or a click (his 03:28, "if u let go while its in menu mode nothing happens")
+  leanWheel(mouse.x, mouse.y);
+  if (wheel.pick !== -1) return closeWheel(true);
   wheel.mode = 'click';
 }
+const WHEEL_STILL = 14; // px the mouse must move after a wheel opens before a lean counts
 // the key or plate is no longer being held for a wheel (a pick, a close, Esc, the window losing focus): its release must not send a tap
 const cancelPress = () => { if (press) { clearTimeout(press.timer); press = null; } };
 // a digit 1-8 (d = 0..7): with a wheel open, that option is sent at once at whoever he points at, and the wheel closes; with
