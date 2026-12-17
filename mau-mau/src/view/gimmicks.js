@@ -32,10 +32,10 @@ export const PROP_OF = { shotA: 'swig', shotB: 'swig', bowl: 'seed', chipBlue: '
 // how long each takes of his hand (seconds), and how long before another may start (a card click ends it at once)
 export const DUR = { swig: 1.5, seed: 1.05, spin: 1.25, toke: 1.5, phone: 1.5, puff: 1.5, light: 1.1, fidget: 0.45 };
 // what the phone says (the owner's tone: stupid, a little rude)
-export const MESSAGES = [
-  ['VULE (7)', 'gde si sine', '#2f9a45'], ['LERDI', 'jesi ziv bre', '#2a56c8'], ['BANKA', 'stanje: 12 din', '#c0281e'], ['MAMA (8)', 'JEL JEDES', '#2f9a45'],
-  ['KUM', 'ajde na pivo', '#d9a52a'], ['TIKET', 'fali ti 1 meč', '#c0281e'], ['NEPOZNAT', 'osvojili ste bubreg', '#555'], ['KOMŠIJA', 'pomeri auto', '#2a56c8'],
-  ['OPERATER', '0 MB ostalo', '#c0281e'], ['BAJA', 'ja sam pobedio!!', '#2f9a45'], ['CIKA', 'nemoj opet', '#5a2a9a'], ['PICERIJA', 'vaša pica je kod komšije', '#d9a52a'],
+export const MESSAGES = [ // (his 22:00: Lerdi and Mama reworded, Kum, Tiket, Baja, Cika and Picerija out, Ortak and Murija in)
+  ['VULE (7)', 'gde si sine', '#2f9a45'], ['LERDI', 'kakva je dzeja? :)', '#2a56c8'], ['BANKA', 'stanje: 12 din', '#c0281e'], ['MAMA (8)', 'GDE SI UMIREM OD BRIGE', '#2f9a45'],
+  ['NEPOZNAT', 'osvojili ste bubreg', '#555'], ['KOMŠIJA', 'pomeri auto', '#2a56c8'], ['OPERATER', '0 MB ostalo', '#c0281e'],
+  ['ORTAK', 'jel imas 10 soma do utorka?? gori mi', '#d9a52a'], ['MURIJA', 'znamo de si', '#1d2a6b'],
 ];
 
 const _a = new V(), _b = new V(), _c = new V(), _d = new V(), _m = new THREE.Matrix4(), _q = new Q(), _q2 = new Q(), _e = new THREE.Euler();

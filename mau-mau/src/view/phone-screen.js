@@ -39,14 +39,21 @@ export function paintPhone(x, W, H, msg, t = 0, kind = 'lerdi') {
     // a big popup: a coloured header with the sender, the text in black on white, wrapped
     const pop = 1 + 0.06 * Math.max(0, Math.sin(Math.min(1, t * 3) * Math.PI));
     x.save(); x.translate(31, 74); x.scale(pop, pop); x.translate(-31, -74);
-    x.fillStyle = 'rgba(0,0,0,0.35)'; x.beginPath(); x.roundRect(3, 50, 58, 52, 5); x.fill();
-    x.fillStyle = '#ffffff'; x.beginPath(); x.roundRect(2, 48, 58, 52, 5); x.fill();
+    // the text's lines first (a long one, like his 22:00 ORTAK, gets a smaller font and a taller box, never cut)
+    let fs = 7.6, lines = [];
+    for (; fs >= 5.8; fs -= 0.6) {
+      x.font = `700 ${fs}px Arial, sans-serif`; lines = []; let line = '';
+      for (const w of String(msg.text || '').split(' ')) { const tryL = line ? line + ' ' + w : w; if (x.measureText(tryL).width > 50 && line) { lines.push(line); line = w; } else line = tryL; }
+      if (line) lines.push(line);
+      if (lines.length <= 4) break;
+    }
+    const lh = fs * 1.18, bh = Math.max(52, 23 + (lines.length - 1) * lh + 6);
+    x.fillStyle = 'rgba(0,0,0,0.35)'; x.beginPath(); x.roundRect(3, 50, 58, bh, 5); x.fill();
+    x.fillStyle = '#ffffff'; x.beginPath(); x.roundRect(2, 48, 58, bh, 5); x.fill();
     x.fillStyle = msg.color || '#2f9a45'; x.beginPath(); x.roundRect(2, 48, 58, 13, 5); x.rect(2, 55, 58, 6); x.fill();
     x.fillStyle = '#ffffff'; x.textAlign = 'left'; x.font = '800 7px Arial, sans-serif'; x.fillText(String(msg.who || '').slice(0, 14), 6, 57.5);
-    x.fillStyle = '#16161c'; x.font = '700 7.6px Arial, sans-serif';
-    const words = String(msg.text || '').split(' '); let line = '', y = 71;
-    for (const w of words) { const tryL = line ? line + ' ' + w : w; if (x.measureText(tryL).width > 50 && line) { x.fillText(line, 6, y); y += 9; line = w; } else line = tryL; }
-    if (line) x.fillText(line, 6, y);
+    x.fillStyle = '#16161c'; x.font = `700 ${fs}px Arial, sans-serif`;
+    lines.forEach((l, k) => x.fillText(l, 6, 71 + k * lh));
     x.restore();
   }
   x.fillStyle = 'rgba(255,255,255,0.13)'; x.beginPath(); x.moveTo(0, 0); x.lineTo(40, 0); x.lineTo(0, 70); x.closePath(); x.fill();   // a glint
