@@ -96,7 +96,8 @@ export function buildSpotlight(view, scene) {
     const seat = p.seat, you = seat === view.you;
     p.m.visible = true;
     p.mat.uniforms.uT.value = st.T;
-    if (you) {
+    if (you) { p.m.visible = false; return; } // his own turn has no light of its own (his 19:20: "i dont like how the light looks when its my turn"); TVOJ RED and the yellow glow at his edge say it
+    if (false) {
       const cy = view.camYaw || 0;
       p.m.position.set(0, CLOTH_TOP, 0); p.m.scale.set(S.self.r, S.self.h, S.self.r);
       p.mat.uniforms.uH.value = S.self.h; p.mat.uniforms.uArc.value = S.self.arc; p.mat.uniforms.uDir.value = cy; p.mat.uniforms.uK.value = S.self.strength;
