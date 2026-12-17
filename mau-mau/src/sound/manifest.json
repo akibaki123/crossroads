@@ -1,0 +1,230 @@
+{
+"card_place": [
+"card_place_1",
+"card_place_2",
+"card_place_3",
+"card_place_4"
+],
+"card_flick": [
+"card_flick_1",
+"card_flick_2",
+"card_flick_3",
+"card_flick_4"
+],
+"deal": [
+"deal_1",
+"deal_2",
+"deal_3",
+"deal_4"
+],
+"card_draw": [
+"card_draw_1",
+"card_draw_2",
+"card_draw_3",
+"card_draw_4"
+],
+"card_flip": [
+"card_flip_1",
+"card_flip_2",
+"card_flip_3",
+"card_flip_4"
+],
+"card_slap": [
+"card_slap_1",
+"card_slap_2",
+"card_slap_3",
+"card_slap_4"
+],
+"card_bang": [
+"card_bang_1",
+"card_bang_2",
+"card_bang_3",
+"card_bang_4"
+],
+"cut": [
+"cut_1"
+],
+"shuffle": [
+"shuffle_1"
+],
+"table_slap": [
+"table_slap_1",
+"table_slap_2",
+"table_slap_3",
+"table_slap_4"
+],
+"table_bang": [
+"table_bang_1",
+"table_bang_2",
+"table_bang_3",
+"table_bang_4"
+],
+"clap": [
+"clap_1",
+"clap_2",
+"clap_3",
+"clap_4"
+],
+"clap_lively": [
+"clap_lively_1",
+"clap_lively_2"
+],
+"crowd_clap": [
+"crowd_clap_1",
+"crowd_clap_2",
+"crowd_clap_3",
+"crowd_clap_4"
+],
+"laugh_zoki": [
+"laugh_zoki_1",
+"laugh_zoki_2"
+],
+"laugh_gaga": [
+"laugh_gaga_1",
+"laugh_gaga_2"
+],
+"laugh_baja": [
+"laugh_baja_1",
+"laugh_baja_2",
+"laugh_baja_3"
+],
+"laugh_laki": [
+"laugh_laki_1",
+"laugh_laki_2"
+],
+"laugh_profa": [
+"laugh_profa_1",
+"laugh_profa_2",
+"laugh_profa_3"
+],
+"laugh_kum": [
+"laugh_kum_1",
+"laugh_kum_2",
+"laugh_kum_3"
+],
+"laugh_deda": [
+"laugh_deda_1",
+"laugh_deda_2",
+"laugh_deda_3"
+],
+"laugh_zile": [
+"laugh_zile_1",
+"laugh_zile_2"
+],
+"laugh_sef": [
+"laugh_sef_1",
+"laugh_sef_2",
+"laugh_sef_3"
+],
+"laugh_mica": [
+"laugh_mica_1",
+"laugh_mica_2",
+"laugh_mica_3"
+],
+"laugh_cica": [
+"laugh_cica_1",
+"laugh_cica_2",
+"laugh_cica_3",
+"laugh_cica_4"
+],
+"laugh_seka": [
+"laugh_seka_1",
+"laugh_seka_2",
+"laugh_seka_3"
+],
+"laugh_group": [
+"laugh_group_1",
+"laugh_group_2",
+"laugh_group_3",
+"laugh_group_4"
+],
+"groan": [
+"groan_1",
+"groan_2",
+"groan_3"
+],
+"sigh_m": [
+"sigh_m_1",
+"sigh_m_2"
+],
+"sigh_f": [
+"sigh_f_1",
+"sigh_f_2",
+"sigh_f_3"
+],
+"gasp_m": [
+"gasp_m_1",
+"gasp_m_2"
+],
+"gasp_f": [
+"gasp_f_1",
+"gasp_f_2"
+],
+"tsk": [
+"tsk_1"
+],
+"gasp": [
+"gasp_1"
+],
+"table_ooh": [
+"table_ooh_1"
+],
+"table_groan": [
+"table_groan_1"
+],
+"whistle": [
+"whistle_1",
+"whistle_2"
+],
+"final_whistle": [
+"final_whistle_1"
+],
+"airhorn": [
+"airhorn_1"
+],
+"firework": [
+"firework_1",
+"firework_2",
+"firework_3"
+],
+"flare": [
+"flare_1"
+],
+"crowd_roar": [
+"crowd_roar_1",
+"crowd_roar_2",
+"crowd_roar_3"
+],
+"crowd_ooh": [
+"crowd_ooh_1",
+"crowd_ooh_2",
+"crowd_ooh_3",
+"crowd_ooh_4",
+"crowd_ooh_5"
+],
+"crowd_groan": [
+"crowd_groan_1",
+"crowd_groan_2",
+"crowd_groan_3",
+"crowd_groan_4",
+"crowd_groan_5"
+],
+"bed_murmur": {
+"loop": [
+0.25,
+30.75
+]
+},
+"bed_match": {
+"loop": [
+0.25,
+18.95
+]
+},
+"bed_hot": {
+"loop": [
+0.25,
+18.35
+]
+}
+}

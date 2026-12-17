@@ -1,0 +1,329 @@
+// The twelve as bots (SPEC.md section 8). A bot only sends intents through the same path as a person
+// (engine.act), and only ones the engine's own check() passes, so it never plays a wrong card and
+// never accuses wrongly. It reads its own hand and what the whole table saw or heard (who forgot
+// POSLEDNJA KARTA is heard by everyone); never another hand's faces.
+//
+//   const bots = createBots(game, { seats: [1, 2, 3], seed })
+//   bots.tick(now) -> [{ seat, intent }]   what the bots do now (the caller hands each to engine.act)
+//   bots.nextTime() -> host seconds of the next thing a bot will do (null: nothing planned)
+//   bots.setSeats([..])                    which seats the bots play (a friend joins, a friend leaves)
+//
+// Where a bot puts a card on the pile comes from its own fixed sloppiness (seeded, the same every time
+// for the same card and moment), never from a fresh random roll.
+import { check, catchable, topCard, identical, cardName, cardValue, mulberry, lockedIds, TIMES, SUITS } from './engine.js';
+
+// THE BOTS' TIMING, all in this one table (the director, 17 Dec: "bots play too fast to follow").
+// His calls of 17 Dec: every one about a third longer (01:09), then 2 s slower still (02:40: "add 2
+// seconds to all bot actions"; SPEC.md section 8).
+// think: a normal turn, counted from the moment the turn became his (the last card landed): 4.0 to
+// 6.2 s, Laki fastest, Baja and Deda slowest, never under 4.0; afterDraw: after drawing his 1 card on a
+// normal turn, before he plays or passes (3.1 to 4.0 s); jump: seconds after it could (2.9 to 4.7);
+// prehold: how often it takes a card out of its fan early when a jump-in or an answer is coming (shown to
+// everyone after 2 s; Gary, Kevin and Chad more, Doris and Karen never); carry: seconds from deciding to the card touching the pile (the swipe: 0.45 to 0.7; the engine judges
+// the play only when it lands); draw: seconds before each next grab of a penalty (1.7 to 3.0; the first grab waits FIRST_GRAB_EXTRA
+// more: 2.7 to 4.0);
+// accuse: how late after a missed POSLEDNJA KARTA (3.1 to 5.3); half: waits until the one drawing has
+// taken about half before jumping in; aggro: how willing to throw a 7 or joker at someone (0..1);
+// taunty: how often it mocks; slop: how far from the heap's middle its cards land (m); spin: how
+// crooked (rad); sloppyAce: puts an ace down alone and adds its partner 4 to 6 s later; staller:
+// draws penalties at the last moment.
+export const BOT_NUMBERS = {
+  zoki:  { prehold: 0.55, carry: 0.50, jump: [2.9, 3.41], draw: [1.7, 2.09], think: [4.12, 4.86], afterDraw: [3.23, 3.61], accuse: [3.1, 3.62], half: false, aggro: 0.9,  taunty: 0.6,  slop: 0.050, spin: 0.50 },
+  mica:  { prehold: 0.00, carry: 0.60, jump: [3.41, 4.19], draw: [1.96, 2.48], think: [4.61, 5.47], afterDraw: [3.36, 3.74], accuse: [3.1, 3.75], half: true,  aggro: 1.0,  taunty: 0.8,  slop: 0.020, spin: 0.15 },
+  gaga:  { prehold: 0.55, carry: 0.50, jump: [2.9, 3.54], draw: [1.83, 2.35], think: [4.12, 4.73], afterDraw: [3.1, 3.49], accuse: [3.36, 4.14], half: false, aggro: 0.85, taunty: 0.9,  slop: 0.060, spin: 0.90 },
+  baja:  { prehold: 0.33, carry: 0.70, jump: [3.93, 4.7], draw: [2.35, 3.0], think: [5.47, 6.2], afterDraw: [3.61, 4.0], accuse: [4.39, 5.3], half: true,  aggro: 0.5,  taunty: 0.3,  slop: 0.040, spin: 0.30, staller: true },
+  cica:  { prehold: 0.00, carry: 0.65, jump: [3.29, 3.93], draw: [2.09, 2.61], think: [4.86, 5.71], afterDraw: [3.36, 3.74], accuse: [3.23, 3.88], half: true,  aggro: 0.6,  taunty: 0.5,  slop: 0.008, spin: 0.03 },
+  laki:  { prehold: 0.60, carry: 0.45, jump: [2.9, 3.16], draw: [1.7, 1.96], think: [4.0, 4.49], afterDraw: [3.1, 3.36], accuse: [3.1, 3.36], half: false, aggro: 0.8,  taunty: 0.7,  slop: 0.070, spin: 0.80, sloppyAce: true },
+  profa: { prehold: 0.33, carry: 0.65, jump: [3.41, 4.06], draw: [2.22, 2.74], think: [5.1, 5.96], afterDraw: [3.49, 3.87], accuse: [3.1, 3.49], half: true,  aggro: 0.55, taunty: 0.5,  slop: 0.015, spin: 0.08 },
+  kum:   { prehold: 0.33, carry: 0.55, jump: [3.03, 3.67], draw: [1.83, 2.35], think: [4.49, 5.34], afterDraw: [3.23, 3.61], accuse: [3.36, 4.39], half: false, aggro: 0.75, taunty: 0.85, slop: 0.050, spin: 0.40 },
+  seka:  { prehold: 0.33, carry: 0.60, jump: [3.54, 4.44], draw: [2.35, 3.0], think: [4.98, 5.83], afterDraw: [3.36, 3.87], accuse: [3.62, 4.65], half: true,  aggro: 0.65, taunty: 0.4,  slop: 0.030, spin: 0.20 },
+  deda:  { prehold: 0.33, carry: 0.70, jump: [4.06, 4.7], draw: [2.48, 3.0], think: [5.47, 6.2], afterDraw: [3.61, 4.0], accuse: [4.65, 5.3], half: false, aggro: 0.5,  taunty: 0.5,  slop: 0.060, spin: 0.50, sloppyAce: true },
+  zile:  { prehold: 0.33, carry: 0.50, jump: [2.9, 3.41], draw: [1.83, 2.22], think: [4.24, 4.98], afterDraw: [3.23, 3.61], accuse: [3.36, 4.01], half: false, aggro: 0.95, taunty: 0.75, slop: 0.050, spin: 0.60 },
+  sef:   { prehold: 0.33, carry: 0.55, jump: [3.16, 3.8], draw: [1.96, 2.48], think: [4.73, 5.59], afterDraw: [3.36, 3.74], accuse: [3.23, 4.01], half: true,  aggro: 0.7,  taunty: 0.8,  slop: 0.035, spin: 0.35 },
+};
+export const CAST_IDS = Object.keys(BOT_NUMBERS);
+const FORGET = 1 / 6;
+const SLOPPY_BARE_ACE = 0.25; // how often a sloppy bot, on a turn where it could, commits to an ace with no cover
+// the moments every bot shares
+export const BOT_TIMES = {
+  MIN_THINK: 4.0,          // a normal bot turn is never quicker than this
+  FIRST_GRAB_EXTRA: 1,     // the first grab of a penalty waits this much more than each next one
+  ACE_PARTNER_SLOPPY: [4, 6], // the sloppy ones: an open ace waits this long for its partner
+  ACE_PARTNER: [2.4, 2.8], // the rest, when they do leave one open
+  PICK: [2.7, 3.5],        // picking the symbol (of the time allowed)
+  STALL: [0.45, 0.6],       // the staller: this share of the time allowed before each grab
+  TAUNT_BACK: [2.8, 3.9],  // answering a taunt
+  TAUNT: [2.5, 4.0],       // mocking someone who just ate cards
+  POINT_FOR: 2.2,          // how long a bot keeps pointing at whoever it taunted or accused
+};
+const MIN_THINK = BOT_TIMES.MIN_THINK; // every bot forgets POSLEDNJA KARTA 1 time in 6
+
+const hash = (a, b, c = 0) => { let h = (a * 374761393 + b * 668265263 + c * 2246822519) >>> 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+const strHash = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
+
+export function createBots(g, { seats = [], seed = 1 } = {}) {
+  const brains = new Map();
+  let logAt = g.log.length;
+  function brain(s) {
+    let B = brains.get(s);
+    const cast = g.seats[s].cast && BOT_NUMBERS[g.seats[s].cast] ? g.seats[s].cast : CAST_IDS[s % CAST_IDS.length];
+    if (!B || B.cast !== cast) {
+      const key = (seed ^ strHash(cast) ^ (s * 7919)) >>> 0;
+      B = { seat: s, cast, N: BOT_NUMBERS[cast], key, rnd: mulberry(key), main: null, acc: null, side: [], busyUntil: -1 };
+      brains.set(s, B);
+    }
+    return B;
+  }
+  const api = { seats: [] };
+  api.setSeats = (list) => { api.seats = list.slice(); for (const s of [...brains.keys()]) if (!list.includes(s)) brains.delete(s); };
+  api.setSeats(seats);
+  const between = (B, [lo, hi]) => lo + (hi - lo) * B.rnd();
+  const turnWait = (B) => (g.turnDrawn ? between(B, B.N.afterDraw) : Math.max(MIN_THINK, between(B, B.N.think)));
+
+  // ---- what the table did since last time: the taunts
+  function observe(now) {
+    for (; logAt < g.log.length; logAt++) {
+      const e = g.log[logAt];
+      let victim = -1, size = 0;
+      if (e.type === 'paid' && e.eaten >= 3) { victim = e.seat; size = e.eaten; }
+      else if (e.type === 'accuse') { victim = e.right ? e.target : e.by; size = e.right ? 4 : 2; }
+      else if (e.type === 'bounce') { victim = e.seat; size = 1; }
+      else if (e.type === 'acesteal' && e.wins) { victim = e.from; size = 12; }
+      else if (e.type === 'win') { // now and then a genuine clap for the winner
+        for (const s of api.seats) { if (s === e.seat) continue; const B = brain(s); if (B.rnd() < 0.3 * B.N.taunty) B.side.push({ at: now + between(B, BOT_TIMES.TAUNT) * 0.5, intent: { type: 'taunt', kind: 'clap', target: e.seat } }); }
+        continue;
+      }
+      else if (e.type === 'taunt' && api.seats.includes(e.target) && e.by !== e.target) {
+        const B = brain(e.target);
+        if (B.rnd() < 0.6) B.side.push({ at: now + between(B, BOT_TIMES.TAUNT_BACK), intent: { type: 'taunt', kind: B.rnd() < 0.5 ? 'insult' : 'point', target: e.by } });
+        continue;
+      }
+      if (victim < 0) continue;
+      for (const s of api.seats) {
+        if (s === victim) continue;
+        const B = brain(s);
+        const p = B.N.taunty * Math.min(1, 0.15 + size / 12);
+        if (B.rnd() < p && B.side.length < 2) {
+          const kinds = size >= 9 ? ['laugh', 'clap', 'clap', 'laugh'] : size >= 4 ? ['laugh', 'clap', 'insult'] : ['laugh', 'clap']; // a clap at a fresh victim is the ironic one
+          B.side.push({ at: now + between(B, BOT_TIMES.TAUNT), intent: { type: 'taunt', kind: kinds[Math.floor(B.rnd() * kinds.length)], target: victim } });
+        }
+      }
+    }
+  }
+
+  // ---- where this bot's card lands: its habit, plus a fixed wobble for that card at that moment
+  function dropFor(B, id) {
+    const a = (B.seat * 2 * Math.PI) / g.n, h1 = hash(B.key, id, g.landings), h2 = hash(B.key ^ 0x5bd1e995, id, g.landings), h3 = hash(B.key ^ 0x27d4eb2f, id, g.landings);
+    const habit = 0.02 + 0.5 * B.N.slop; // it leans its cards toward its own side
+    const r = B.N.slop * Math.sqrt(h1), th = h2 * 2 * Math.PI;
+    return { x: Math.sin(a) * habit + r * Math.cos(th), z: Math.cos(a) * habit + r * Math.sin(th), rot: -a + (h3 - 0.5) * 2 * B.N.spin };
+  }
+
+  // ---- the moves a bot could make: every identical group (all copies, or one), and ace chains
+  const hand = (s) => g.seats[s].hand.map((id) => g.cards[id]);
+  function groups(s) {
+    const locked = lockedIds(g, s), m = new Map();
+    for (const c of hand(s)) { if (locked.includes(c.id)) continue; const k = cardName(c); if (!m.has(k)) m.set(k, []); m.get(k).push(c); }
+    return m;
+  }
+  function aceChains(s) {
+    const H = hand(s), locked = lockedIds(g, s);
+    const aces = H.filter((c) => c.rank === 'A' && !locked.includes(c.id)), others = H.filter((c) => c.rank !== 'A' && !locked.includes(c.id));
+    const out = [];
+    for (const start of aces) {
+      const R = aces.filter((a) => a !== start);
+      let built = null;
+      // the closer: a card of the last ace's symbol (every ace laid in between), else a jack, else a joker
+      for (const L of [...R, start]) {
+        const cl = others.filter((c) => c.suit === L.suit && c.rank !== 'J').sort((a, b) => cardValue(b) - cardValue(a));
+        if (cl.length) { const chain = L === start ? [start] : [start, ...R.filter((a) => a !== L), L]; built = { chain, closer: cl[0] }; break; }
+      }
+      if (!built) { const jj = others.filter((c) => c.rank === 'J').concat(others.filter((c) => c.rank === 'JK')); if (jj.length) built = { chain: [start, ...R], closer: jj[0] }; }
+      if (built) { built.all = [...built.chain, built.closer]; out.push(built); }
+    }
+    return out;
+  }
+  const can = (s, ids) => check(g, s, { type: 'play', cards: ids }).ok;
+  // how much a bot likes a play (bigger is better); null: it would rather not
+  function score(B, s, cards, { jump = false } = {}) {
+    const H = hand(s), left = H.length - cards.length, c = cards[cards.length - 1];
+    if (left === 0) return 1000;
+    let v = cards.length * 4;
+    const special = c.rank === '7' || c.rank === 'JK';
+    if (special) v += left <= 2 ? 25 : B.N.aggro > 0.8 && jump ? 10 : -30 * (1.2 - B.N.aggro); // kept for defence
+    if (c.rank === 'J') v += left <= 2 ? 15 : -18;
+    if ((c.rank === '2' && (c.suit === 'C' || c.suit === 'D')) || (c.rank === '10' && c.suit === 'D')) v += 12 * B.N.aggro + 4;
+    if (c.rank === '8') v += 6;
+    if (c.rank === 'Q') v += 2;
+    if (g.mode.scoring === 'points') v += cards.reduce((a, x) => a + cardValue(x), 0) * 0.8;
+    // keep a hand that can follow: cards left of the symbol it leaves on top
+    v += H.filter((x) => !cards.includes(x) && x.suit === c.suit).length * 1.5;
+    if (left === 1) v += 6;
+    return v;
+  }
+  function bestPlay(B, s, onlyIdentical) {
+    const top = topCard(g), opts = [];
+    for (const [, cs] of groups(s)) {
+      if (cs[0].rank === 'A') continue;
+      if (onlyIdentical && !identical(cs[0], top)) continue;
+      for (const k of new Set([cs.length, 1])) { const pick = cs.slice(0, k); if (can(s, pick.map((c) => c.id))) opts.push({ cards: pick, v: score(B, s, pick, { jump: onlyIdentical }) }); }
+    }
+    for (const ch of aceChains(s)) {
+      if (onlyIdentical && !identical(ch.chain[0], top)) continue;
+      if (can(s, ch.all.map((c) => c.id))) opts.push({ cards: ch.all, v: score(B, s, ch.all) + 8, chain: ch });
+    }
+    // an open ace jumped as the last card wins
+    if (g.openAce && g.openAce.seat !== s) { const H = hand(s); if (H.length === 1 && identical(H[0], top) && can(s, [H[0].id])) opts.push({ cards: [H[0]], v: 2000 }); }
+    opts.sort((a, b) => b.v - a.v);
+    return opts[0] || null;
+  }
+  // the intents for putting these cards down: POSLEDNJA KARTA first when it leaves one card (5 times in 6)
+  function playIntents(B, s, cards) {
+    const out = [];
+    if (hand(s).length - cards.length === 1 && hand(s).length > 1 && B.rnd() >= FORGET) out.push({ type: 'lastcard' });
+    out.push({ type: 'play', cards: cards.map((c) => c.id), drop: dropFor(B, cards[0].id) });
+    return out;
+  }
+  const mostHeld = (s) => { const n = { S: 0, H: 0, D: 0, C: 0 }; for (const c of hand(s)) if (n[c.suit] !== undefined && c.rank !== 'J') n[c.suit]++; let b = 'S'; for (const x of SUITS) if (n[x] > n[b]) b = x; return b; };
+
+  // ---- what this bot wants to do now: { key, at, run } (the same key keeps its moment)
+  function decide(B, s, now) {
+    const S = g.seats[s];
+    if (g.phase === 'cut' && g.cutter === s) return { key: 'cut' + g.round, delay: between(B, B.N.think) + 0.6, run: () => [{ type: 'cut', at: 0.3 + 0.4 * B.rnd() }] };
+    if (g.phase !== 'play' || g.final || g.winner >= 0) return null;
+    const L = g.landings;
+    if (g.pick && g.pick.seat === s) return { key: 'pick' + L, delay: between(B, BOT_TIMES.PICK), run: () => [{ type: 'suit', suit: mostHeld(s) }] };
+    const d = S.debts[0];
+    if (d && d.active) {
+      // an answer (a 7, a joker, a 2 of diamonds; the identical 2 of clubs or 10 of diamonds)
+      if (g.chain && (g.chain.kind === 'ten' ? d.chain === g.chain : g.chain.debt === d)) {
+        const top = topCard(g);
+        const cands = [];
+        for (const [, cs] of groups(s)) {
+          if (cs[0].rank === 'A') continue;
+          const all = cs.map((c) => c.id);
+          if (can(s, all)) cands.push(cs); else if (can(s, [all[0]])) cands.push([cs[0]]);
+        }
+        // prefer a 7 over a joker on a 7; jokers last
+        cands.sort((a, b) => (a[0].rank === 'JK') - (b[0].rank === 'JK') || b.length - a.length);
+        const worth = d.kind !== 'seven' || d.left >= 2 || hand(s).length > 8;
+        if (cands.length && worth) {
+          const cs = cands[0];
+          return { hold: cs, key: `ans${d.n}:${L}`, delay: identical(cs[0], top) && g.turn !== s ? between(B, B.N.jump) : between(B, B.N.jump) * 0.8, run: () => playIntents(B, s, cs) };
+        }
+      }
+      // draw it: the staller at the last moment, the rest at their pace
+      const allowed = d.drawn === 0 ? (d.kind === 'ten' ? TIMES.TEN_GRAB : TIMES.FIRST_GRAB) : TIMES.NEXT_GRAB;
+      const at = B.N.staller ? d.setAt + allowed * between(B, BOT_TIMES.STALL) : now + between(B, B.N.draw) + (d.drawn === 0 ? BOT_TIMES.FIRST_GRAB_EXTRA : 0);
+      return { key: `pen${d.n}:${d.drawn}:${d.left}`, at: Math.max(at, d.nextGrabAt), run: () => [{ type: 'draw' }] };
+    }
+    if (S.debts.length) return null;
+    // its own open ace: add the next card (the sloppy ones take their time)
+    if (g.openAce && g.openAce.seat === s) {
+      // no cover in hand: draw for it, card after card, at the bot's penalty pace
+      if (g.openAce.mustDraw) return { key: `acedraw${L}:${S.hand.length}`, delay: between(B, B.N.draw) + (g.openAce.drawn === 0 ? BOT_TIMES.FIRST_GRAB_EXTRA : 0), run: () => [{ type: 'draw' }] };
+      return { key: `ace${L}:${S.hand.length}`, delay: between(B, B.N.sloppyAce ? BOT_TIMES.ACE_PARTNER_SLOPPY : BOT_TIMES.ACE_PARTNER), run: () => {
+        const top = topCard(g), H = hand(s);
+        const cl = H.filter((c) => c.rank !== 'A' && (c.suit === top.suit || c.rank === 'J' || c.rank === 'JK')).sort((a, b) => (a.rank === 'JK') - (b.rank === 'JK') || (a.rank === 'J') - (b.rank === 'J'));
+        for (const c of cl) if (can(s, [c.id])) return playIntents(B, s, [c]);
+        for (const c of H.filter((x) => x.rank === 'A')) if (can(s, [c.id])) return playIntents(B, s, [c]);
+        return [];
+      } };
+    }
+    const ul = g.mode.uletanje;
+    if (g.turn === s && !g.pick && !g.openAce) {
+      const best = bestPlay(B, s, false);
+      if (best) {
+        // the sloppy ones put an ace down alone first
+        if (best.chain && B.N.sloppyAce && hash(B.key, L, 31) < 0.7 && can(s, [best.chain.chain[0].id])) return { key: `turn${L}:${g.turnDrawn}:${S.hand.length}`, delay: turnWait(B), run: () => playIntents(B, s, [best.chain.chain[0]]) };
+        // the sloppy ones now and then commit to an ace with nothing to put on it (and have to draw)
+        if (B.N.sloppyAce && hash(B.key, L, 47) < SLOPPY_BARE_ACE) { const bare = hand(s).find((c) => c.rank === 'A' && can(s, [c.id]) && !aceChains(s).some((ch) => ch.chain[0] === c)); if (bare) return { key: `turn${L}:${g.turnDrawn}:${S.hand.length}`, delay: turnWait(B), run: () => playIntents(B, s, [bare]) }; }
+        return { key: `turn${L}:${g.turnDrawn}:${S.hand.length}`, delay: turnWait(B), run: () => playIntents(B, s, best.cards) };
+      }
+      return { key: `turn${L}:${g.turnDrawn}:${S.hand.length}`, delay: turnWait(B), run: () => [{ type: g.turnDrawn ? 'pass' : 'draw' }] };
+    }
+    // a jump-in: the identical card, any moment (ULETANJE)
+    if (ul) {
+      const best = bestPlay(B, s, true);
+      if (best && best.v > -5) {
+        const C = g.chain;
+        // some choose their moment: until the one drawing has taken about half
+        if (B.N.half && C && C.kind !== 'ten' && C.debt && C.debt.active && g.seats[C.debt.seat].debts.includes(C.debt) && C.debt.kind !== 'diamonds' && C.debt.drawn < C.amount / 2 && C.amount >= 4) {
+          return { hold: best.cards, key: `wait${L}:${C.debt.drawn}`, at: Infinity, run: () => [] };
+        }
+        if (hash(B.key, L, 57) > B.N.aggro + 0.25 && best.v < 1000) return { key: 'skip' + L, at: Infinity, run: () => [] }; // lets this one go
+        return { hold: best.cards, key: 'jump' + L, delay: between(B, B.N.jump), run: () => playIntents(B, s, best.cards) };
+      }
+    }
+    return null;
+  }
+
+  // a bot points at whoever it taunts or accuses, and lowers its hand about 2 s later
+  function pointAt(B, s, target, now, out) {
+    if (g.seats[s].pointing !== target) out.push({ seat: s, intent: { type: 'point', target } });
+    B.side = B.side.filter((x) => x.lower === undefined);
+    B.side.push({ at: now + BOT_TIMES.POINT_FOR, lower: target, intent: null });
+  }
+  // the main move goes out; a play carries the bot's swipe time (the runner lands it then)
+  function emitMain(B, s, now, out) {
+    const ints = B.main.run();
+    B.main.at = now + 0.8; // if it did not change the table (lost a race), think again in a moment
+    for (const it of ints) {
+      if (it.type === 'play') { it.carry = B.N.carry; B.busyUntil = now + B.N.carry + 0.02; }
+      out.push({ seat: s, intent: it });
+    }
+  }
+  api.tick = (now) => {
+    observe(now);
+    const out = [];
+    for (const s of api.seats) {
+      if (s < 0 || s >= g.n) continue;
+      const B = brain(s);
+      // the side: accusations (never wrong, never missed) and taunts
+      if (g.phase === 'play' && !g.final && g.winner < 0) {
+        let target = -1;
+        for (let t = 0; t < g.n; t++) if (t !== s && catchable(g, t)) { target = t; break; }
+        if (target >= 0) {
+          const key = `acc${target}:${g.round}:${g.seats[target].hand[0]}`;
+          if (!B.acc || B.acc.key !== key) B.acc = { key, at: now + between(B, B.N.accuse) };
+          if (now >= B.acc.at && catchable(g, target) && check(g, s, { type: 'accuse', target }).ok) { pointAt(B, s, target, now, out); out.push({ seat: s, intent: { type: 'accuse', target } }); B.acc.at = Infinity; }
+        } else B.acc = null;
+      } else B.acc = null;
+      for (let i = 0; i < B.side.length; i++) {
+        const x = B.side[i];
+        if (now < x.at) continue;
+        B.side.splice(i--, 1);
+        if (x.lower !== undefined) { if (g.seats[s].pointing === x.lower) out.push({ seat: s, intent: { type: 'point', target: -1 } }); continue; }
+        if (check(g, s, x.intent).ok) { if (x.intent.type === 'taunt' && x.intent.target >= 0) pointAt(B, s, x.intent.target, now, out); out.push({ seat: s, intent: x.intent }); }
+      }
+      // the main move (thought over again only when something happened at the table)
+      if (now < B.busyUntil) continue; // its card is in the air
+      if (B.main && B.seen === g.log.length && B.seenPhase === g.phase) { if (now >= B.main.at) emitMain(B, s, now, out); continue; }
+      B.seen = g.log.length; B.seenPhase = g.phase;
+      const w = decide(B, s, now);
+      // a card taken out early is put back when that chance is gone (a play ends a hold by itself)
+      if (B.holdKey && !(w && w.hold && w.hold[0] && w.hold[0].id === B.holdId)) { if (g.seats[s].hold) out.push({ seat: s, intent: { type: 'unhold' } }); B.holdKey = null; B.holdId = -1; }
+      if (B.holdKey && !g.seats[s].hold) { B.holdKey = null; B.holdId = -1; } // played (a play ends a hold)
+      if (!w) { B.main = null; continue; }
+      if (!B.main || B.main.key !== w.key) {
+        B.main = { key: w.key, at: w.at != null ? w.at : now + w.delay, run: w.run };
+        // now and then it takes the card out of its fan already (everyone sees it after 2 s)
+        if (w.hold && w.hold.length && !B.holdKey && hash(B.key, g.landings, 71) < B.N.prehold) { out.push({ seat: s, intent: { type: 'hold', cards: w.hold.map((c) => c.id) } }); B.holdKey = w.key; B.holdId = w.hold[0].id; }
+      }
+      if (now >= B.main.at) emitMain(B, s, now, out);
+    }
+    return out;
+  };
+  api.nextTime = () => {
+    let t = null;
+    const m = (x) => { if (x != null && Number.isFinite(x) && (t === null || x < t)) t = x; };
+    for (const s of api.seats) {
+      const B = brains.get(s); if (!B) { m(g.now); continue; }
+      if (B.main) m(Math.max(B.main.at, B.busyUntil));
+      if (B.acc) m(B.acc.at);
+      for (const x of B.side) m(x.at);
+    }
+    return t;
+  };
+  return api;
+}

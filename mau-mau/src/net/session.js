@@ -1,0 +1,210 @@
+// Online play for Mau Mau. Akiman's browser is the host: it runs the engine and the bots; each
+// friend's browser sends only its intents and draws what the host sends back. Pure code, no window,
+// no document: the check runs it in Node over the loopback transport.
+//
+// A link (transports.js): sendCtl(obj) reliable and in order (everything here goes on it), onCtl,
+// onClose, close(). The unordered channel is not used by this game.
+//
+// What goes over the wire (all JSON):
+//   host -> friend  welcome { host, v, table, phase, mode }    the table as it is (names, characters, who is human) and its rules
+//                   seat { you, table }                   the friend's seat (or full {})
+//                   state { snap, events }                snapshotFor(his seat) and the events he may see
+//                   table { table }                       names/characters changed (someone joined or left)
+//                   sync { c, h }                         answer to his clock sync: h = host seconds
+//                   closed {}                             the host left: the room is over
+//   friend -> host  hello { name, cast, v }, intent { i, at }, sync { c }, bye {}
+//
+// Races for the pile: every intent carries the moment it was made on its own screen, on the host's
+// clock (the friend's clock offset comes from sync pings). The host never takes a time earlier than
+// arrival minus that friend's measured one-way delay, nor later than arrival; it runs the engine
+// `wait` seconds behind its real clock (at most 150 ms, only while a friend is connected), so every
+// intent is judged in the order it was made: the host has no head start.
+import * as E from '../engine.js';
+
+export const PROTO = 1;
+// a right hand (CONTRACT.md "Everyone's right hand, online"): cleaned on the way in, never a card's face
+const WHERE = new Set(['fan', 'table', 'deck', 'air']), SHAPE = new Set(['open', 'pinch', 'point']);
+const fin = (v, lo, hi) => (Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : 0);
+export function cleanHand(h, seat) {
+  if (!h || typeof h !== 'object') return null;
+  return { t: 'hand', seat, where: WHERE.has(h.where) ? h.where : 'air', x: fin(h.x, -3, 3), z: fin(h.z, -3, 3), y: fin(h.y, -1, 3), shape: SHAPE.has(h.shape) ? h.shape : 'open', holding: Math.round(fin(h.holding, 0, 8)) };
+}
+const sendHandOn = (link, m) => { const str = JSON.stringify(m); if (link.sendRt) link.sendRt(str); else link.sendCtl(m); };
+const readHand = (d) => { try { const m = typeof d === 'string' ? JSON.parse(d) : d; return m && m.t === 'hand' ? m : null; } catch { return null; } };
+export const MAX_WAIT = 0.15;
+const cleanName = (s, d) => { const t = String(s ?? '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 16); return t || d; };
+const INTENTS = new Set(['play', 'draw', 'pass', 'suit', 'lastcard', 'accuse', 'taunt', 'cut', 'point', 'hold', 'unhold']);
+
+// ---------------------------------------------------------------------------------------------
+// The table runner (solo and host): an ordered queue of intents in front of the engine, and the bots.
+// tick(realNow) judges every intent made up to realNow - wait() in the order it was made, lets the
+// clocks and the bots run, and returns every event (unfiltered: the host's own and its friends' copies
+// are cut from it by eventFor).
+export function createRunner({ game, bots = null, wait = () => 0 }) {
+  const R = { g: game, bots, q: [], n: 0, engineNow: game.now };
+  R.push = (seat, intent, at) => { R.q.push({ seat, intent, at: Number.isFinite(at) ? at : R.engineNow, n: R.n++ }); };
+  // a bot's play is two steps: its swipe starts now (event reach), the card is judged when it lands
+  function runBots(t, out) {
+    if (!R.bots) return;
+    for (let k = 0; k < 40; k++) {
+      const ints = R.bots.tick(t); if (!ints.length) break;
+      for (const x of ints) {
+        if (x.intent.type === 'play' && x.intent.carry > 0) {
+          const lands = t + x.intent.carry, { carry, ...intent } = x.intent; void carry;
+          intent.carried = true;
+          const ev = { type: 'reach', t, seat: x.seat, n: intent.cards.length, drop: intent.drop || { x: 0, z: 0, rot: 0 }, lands };
+          R.g.log.push(ev); out.push(ev);
+          R.push(x.seat, intent, lands);
+        } else out.push(...E.act(R.g, x.seat, x.intent, t).events);
+      }
+    }
+  }
+  R.nextTime = () => (R.q.length ? Math.min(...R.q.map((x) => x.at)) : null);
+  R.tick = (realNow) => {
+    const out = [];
+    const target = Math.max(R.engineNow, realNow - wait());
+    R.q.sort((a, b) => a.at - b.at || a.n - b.n);
+    while (R.q.length && R.q[0].at <= target) {
+      const x = R.q.shift(), t = Math.max(R.engineNow, x.at);
+      out.push(...E.step(R.g, t)); R.engineNow = t;
+      const r = E.act(R.g, x.seat, x.intent, t);
+      out.push(...r.events);
+    }
+    out.push(...E.step(R.g, target)); R.engineNow = target;
+    runBots(target, out);
+    out.push(...E.step(R.g, target));
+    return out;
+  };
+  return R;
+}
+
+// the table as the menu and the view see it
+export const tableOf = (g) => g.seats.map((S) => ({ seat: S.seat, name: S.name, cast: S.cast, human: S.human, connected: S.connected }));
+
+// ---------------------------------------------------------------------------------------------
+// The host. hostSeat: Akiman's own seat. castName(id): a character's name (for a bot taking a seat).
+// now(): the host's real clock in seconds (the runner's realNow).
+export function createHost({ runner, hostSeat = 0, now, castName = (c) => c, onChange = null, onEvents = null }) {
+  const g = runner.g;
+  const H = { friends: [], closed: false, notes: [], onChange, onEvents, onHand: null };
+  let ids = 0;
+  const seated = () => H.friends.filter((f) => f.seat >= 0);
+  // how far behind its real clock the host judges: the slowest friend's one-way delay, at most 150 ms
+  H.wait = () => { const fs = seated(); if (!fs.length) return 0; let d = 0; for (const f of fs) d = Math.max(d, f.oneWay >= 0 ? f.oneWay : MAX_WAIT); return Math.min(MAX_WAIT, d + 0.02); };
+  const sendTable = () => { const table = tableOf(g); for (const f of H.friends) f.link.sendCtl({ t: 'table', table }); };
+  H.addLink = (link) => {
+    const f = { id: ++ids, link, name: null, seat: -1, cast: null, oneWay: -1, seen: now() };
+    H.friends.push(f);
+    link.onCtl = (m) => { f.seen = now(); onCtl(f, m); };
+    // his right hand: the seat is the one this link sits in, the values cleaned; relayed to everyone else
+    link.onRt = (d) => { f.seen = now(); const m = readHand(d); if (!m || f.seat < 0) return; const h = cleanHand(m, f.seat); if (H.onHand) H.onHand(f.seat, h); for (const o of seated()) if (o !== f) sendHandOn(o.link, h); };
+    link.onClose = () => drop(f);
+    link.sendCtl({ t: 'welcome', host: g.seats[hostSeat].name, v: PROTO, table: tableOf(g), phase: g.phase, mode: { ...g.mode } });
+    return f;
+  };
+  function botSeats() { const used = new Set([hostSeat, ...seated().map((f) => f.seat)]); return g.seats.map((S) => S.seat).filter((s) => !used.has(s)); }
+  function onCtl(f, m) {
+    if (!m || typeof m !== 'object' || H.closed) return;
+    if (m.t === 'hello' && f.seat < 0) {
+      f.name = cleanName(m.name, 'Friend');
+      const free = botSeats();
+      if (!free.length) { f.link.sendCtl({ t: 'full' }); return; }
+      // the character he picked: its seat if a bot plays it, else the first bot seat becomes it
+      const humanCasts = new Set(g.seats.filter((S) => S.human).map((S) => S.cast));
+      let cast = typeof m.cast === 'string' && !humanCasts.has(m.cast) ? m.cast : null;
+      let seat = cast ? free.find((s) => g.seats[s].cast === cast) : undefined;
+      if (seat === undefined) seat = free[0];
+      if (!cast) cast = g.seats[seat].cast;
+      const swap = g.seats.find((S) => S.seat !== seat && S.cast === cast); // a bot elsewhere wore it: it takes the old one
+      if (swap) E.setSeat(g, swap.seat, { cast: g.seats[seat].cast, name: castName(g.seats[seat].cast) });
+      f.seat = seat; f.cast = cast;
+      E.setSeat(g, seat, { name: f.name, cast, human: true, connected: true }); // he takes the bot's seat and its hand at once
+      if (runner.bots) runner.bots.setSeats(botSeats());
+      f.link.sendCtl({ t: 'seat', you: seat, table: tableOf(g) });
+      const ev = { type: 'join', t: g.now, seat, name: f.name, cast };
+      g.log.push(ev);
+      announce([ev]); sendTable();
+      f.link.sendCtl({ t: 'state', snap: snapFor(seat), events: [] });
+      H.notes.push(`${f.name} took ${castName(cast)}'s seat`);
+      if (H.onChange) H.onChange();
+    } else if (m.t === 'intent' && f.seat >= 0 && m.i && INTENTS.has(m.i.type)) {
+      // the moment it was made on his screen, kept between arrival minus his one-way delay and arrival
+      const arr = now(), d = f.oneWay >= 0 ? f.oneWay : 0;
+      const at = Math.min(arr, Math.max(arr - d, Number(m.at) || arr));
+      const i = m.i, intent = { type: i.type };
+      if (Array.isArray(i.cards)) intent.cards = i.cards.slice(0, 8).map(Number);
+      if (i.drop && typeof i.drop === 'object') intent.drop = { x: Number(i.drop.x) || 0, z: Number(i.drop.z) || 0, rot: Number(i.drop.rot) || 0 };
+      for (const k of ['suit', 'kind']) if (typeof i[k] === 'string') intent[k] = i[k].slice(0, 12);
+      if (typeof i.text === 'string') intent.text = E.cleanText(i.text.slice(0, 400)); // plain text, capped
+      for (const k of ['target', 'at']) if (Number.isFinite(i[k])) intent[k] = i[k];
+      runner.push(f.seat, intent, at);
+    } else if (m.t === 'sync' && Number.isFinite(m.c)) {
+      f.link.sendCtl({ t: 'sync', c: m.c, h: now() });
+      if (Number.isFinite(m.rtt) && m.rtt >= 0) f.oneWay = Math.min(1, m.rtt / 2);
+    } else if (m.t === 'bye') { drop(f); f.link.close(); }
+  }
+  function drop(f) {
+    const i = H.friends.indexOf(f); if (i < 0) return;
+    H.friends.splice(i, 1);
+    if (f.seat >= 0) {
+      const seat = f.seat; f.seat = -1;
+      E.setSeat(g, seat, { human: false, name: castName(g.seats[seat].cast), connected: true }); // a bot plays on with his hand
+      if (runner.bots) runner.bots.setSeats(botSeats());
+      const ev = { type: 'leave', t: g.now, seat, name: f.name };
+      g.log.push(ev);
+      announce([ev]); sendTable();
+      H.notes.push(`${f.name} left · a bot plays the seat`);
+      if (H.onChange) H.onChange();
+    }
+  }
+  // while the host waits in his lobby the table shows as 'lobby' (its clocks have not started)
+  H.lobby = false;
+  const snapFor = (seat) => { const s = E.snapshotFor(g, seat); if (H.lobby) s.phase = 'lobby'; return s; };
+  H.snapFor = snapFor;
+  function announce(evs) { if (H.onEvents) H.onEvents(evs); for (const f of seated()) f.link.sendCtl({ t: 'state', snap: snapFor(f.seat), events: evs.map((e) => E.eventFor(e, f.seat)) }); }
+  // after every tick: each friend gets his snapshot and the events he may see (only when something happened)
+  H.send = (events, force = false) => {
+    if (!events.length && !force) return;
+    for (const f of seated()) f.link.sendCtl({ t: 'state', snap: snapFor(f.seat), events: events.map((e) => E.eventFor(e, f.seat)) });
+  };
+  H.seats = () => g.seats.map((S) => ({ seat: S.seat, name: S.name, cast: S.cast, human: S.human, friend: H.friends.some((f) => f.seat === S.seat), you: S.seat === hostSeat }));
+  H.close = () => { H.closed = true; for (const f of [...H.friends]) { f.link.sendCtl({ t: 'closed' }); f.link.close(); } H.friends.length = 0; };
+  H.botSeats = botSeats;
+  // the host's own right hand, to every friend
+  H.sendHand = (hand) => { const h = cleanHand(hand, hostSeat); if (!h) return; for (const f of seated()) sendHandOn(f.link, h); };
+  return H;
+}
+
+// ---------------------------------------------------------------------------------------------
+// A friend. nowLocal(): his own clock in seconds. Everything he sees comes in state messages.
+export function createGuest({ link, name, cast, nowLocal }) {
+  const S = { link, name: cleanName(name, 'Friend'), cast, me: -1, table: null, welcome: null, snap: null, snapAt: 0, closed: false, full: false,
+    offset: null, rtt: -1, samples: [], onWelcome: null, onSeat: null, onState: null, onTable: null, onClosed: null, onHand: null, received: [] };
+  link.onRt = (d) => { const m = readHand(d); if (m && Number.isInteger(m.seat) && m.seat !== S.me && S.onHand) S.onHand(m.seat, m); };
+  link.onCtl = (m) => {
+    if (!m || typeof m !== 'object') return;
+    if (m.t === 'welcome') { S.welcome = m; S.table = m.table; if (S.onWelcome) S.onWelcome(m); }
+    else if (m.t === 'seat') { S.me = m.you; S.table = m.table; if (S.onSeat) S.onSeat(m); }
+    else if (m.t === 'full') { S.full = true; if (S.onSeat) S.onSeat(m); }
+    else if (m.t === 'table') { S.table = m.table; if (S.onTable) S.onTable(m.table); }
+    else if (m.t === 'state') { S.snap = m.snap; S.snapAt = nowLocal(); S.received.push(m); if (S.received.length > 50) S.received.shift(); if (S.onState) S.onState(m.snap, m.events || []); }
+    else if (m.t === 'sync' && Number.isFinite(m.c) && Number.isFinite(m.h)) {
+      const t = nowLocal(), rtt = t - m.c;
+      S.samples.push({ rtt, off: m.h + rtt / 2 - t });
+      if (S.samples.length > 8) S.samples.shift();
+      const best = S.samples.reduce((a, b) => (b.rtt < a.rtt ? b : a)); // the quickest round trip says the most
+      S.offset = best.off; S.rtt = best.rtt;
+    } else if (m.t === 'closed') { S.closed = true; if (S.onClosed) S.onClosed('closed'); }
+  };
+  link.onClose = () => { if (!S.closed) { S.closed = true; if (S.onClosed) S.onClosed('gone'); } };
+  S.join = () => link.sendCtl({ t: 'hello', name: S.name, cast: S.cast, v: PROTO });
+  S.sync = () => link.sendCtl({ t: 'sync', c: nowLocal(), rtt: S.rtt });
+  // the host's real clock, as well as he can know it
+  S.hostNow = () => nowLocal() + (S.offset ?? 0);
+  // the engine's clock on the host (the snapshot's `now`), carried forward
+  S.engineNow = () => (S.snap ? S.snap.now + (nowLocal() - S.snapAt) + (S.rtt > 0 ? S.rtt / 2 : 0) : 0);
+  S.send = (intent) => { if (S.me >= 0 && !S.closed) link.sendCtl({ t: 'intent', i: intent, at: S.hostNow() }); };
+  S.sendHand = (hand) => { if (S.me >= 0 && !S.closed) { const h = cleanHand(hand, S.me); if (h) sendHandOn(link, h); } };
+  S.leave = () => { try { link.sendCtl({ t: 'bye' }); } catch { /* gone */ } link.close(); };
+  return S;
+}

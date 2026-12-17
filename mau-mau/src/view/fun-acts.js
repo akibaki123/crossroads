@@ -1,0 +1,285 @@
+// The fun round's acts (media/review/FUN-PLAN.md): the people at the table answer each other and him.
+// Same rules as acts.js (pure math, the face plays to the viewer's seat, a laugh is a rhythm); registered
+// into ACTS when this file loads, so rig-check and acts-check run them like the others.
+//   noticed      a finger is on him: the eyes flick to it, brows up (0.75 s)
+//   pointAnswer  the full answer by temper: whoMe, squint, pointBack (the POINT DUEL), swat
+//   glare        a grudge (or the last one at the first): eyes narrowed on him, mouth pressed
+//   watching     "I'm watching you": two fingers to his own eyes, then at him
+//   killer       the killer card: the slam with a look at the victim, then the signature
+//   gasp         the race for the pile, the 0.3 s before the card lands
+//   lunge        a racer's body going for the pile (the hand is the card task's)
+//   burned       beaten to the pile: shakes his burned hand, slaps the cloth, points at the winner
+//   gloat        the winner of the race
+//   flinch       a seed hits him
+//   swig, seed, pat   hands with things to do (each only when its arm move exists in acts-moves.js)
+
+// (acts.js calls funActs() with its own base class and helpers at the end of its load, so whoever
+// imports acts.js gets these too: the rig check runs them like every other act)
+import { MOVES } from './moves.js';
+
+const mv = (name, fb) => (MOVES[name] ? name : fb); // a move the looks partner has not built yet falls back
+
+export function funActs(K) {
+const { Act, laugh, win, env, ease, clamp, TAU } = K;
+
+// ------------------------------------------------------------------------------------------------
+class Noticed extends Act {
+  constructor(a, o) { super(a, o, 0.8); this.tag = 'noticed'; this.peak = [0.15, 0.6]; this.pt = o.pt || null; }
+  run(t, add) {
+    const a = this.a, v = this.target, e = env(t, 0.1, this.main, 0.3);
+    if (this.pt && v !== (a.W && a.W.you)) this.eyesAt(this.pt, 0.3); else this.eyes(v);
+    this.aim(add, v, { k: ease(t / 0.18) * (1 - ease((t - 0.5) / 0.3)), kb: 0, open: 0.5, pitch: -0.04 });
+    if (this.once('j')) { this.kick('bounce', 0.006); this.kick('shrugL', 0.012); this.kick('shrugR', 0.012); }
+    add.lean -= 0.04 * e; a.pop = 1 + 0.12 * e;
+    this.face('o', { open: 0.35, lift: 0.75 * e, low: 0 });
+  }
+}
+
+// eyes that follow a finger: first to whoever points (o.from: a seat, -2 him), then to whoever it points at
+// (o.target, -2 him), the head turning with them. Short, so it can break into a stall or the idle
+class Follow extends Act {
+  constructor(a, o) { super(a, o, o.dur || 1.7); this.tag = 'follow'; this.peak = null; this.from = o.from ?? -2; this.f0 = o.f0 ?? 0.32; }
+  run(t, add) {
+    const a = this.a, to = t < this.f0 ? this.from : this.target, e = env(t, 0.12, this.main, 0.4);
+    this.eyes(to);
+    this.aim(add, to, { k: e, kb: e * 0.35, open: 0.5, body: 0.4, pitch: 0 });
+    add.lean += 0.04 * e;
+    if (t > this.f0) this.face(this.o.smirk ? 'smirk' : 'line', { lift: 0.55, side: this.sideOf(to), asym: 0.3 });
+  }
+}
+
+// the answer to a finger, by temper; never the same twice running (social.js picks the mode)
+const ANSWER_T = { whoMe: 1.9, squint: 2.0, pointBack: 3.0, swat: 1.6 };
+class PointAnswer extends Act {
+  constructor(a, o) { super(a, o, o.dur || ANSWER_T[o.mode] || 1.8); this.tag = 'pointAnswer'; this.mode = o.mode || 'whoMe'; this.peak = [0.3, Math.min(1.6, this.main - 0.2)]; this.pt = o.pt || null; }
+  run(t, add) {
+    const a = this.a, v = this.target, T = this.main, e = env(t, 0.15, T, 0.4), m = this.mode, at = this.at(v), sd = this.sideOf(v);
+    if (m === 'whoMe') { // ME? the hand flat on his chest, pulled back, brows to the hairline; a look round the table: him?
+      const round = win(t, 0.95, 1.35, 0.06, 0.1);
+      if (round > 0.5) this.eyes((a.seat + (sd > 0 ? a.n - 1 : 1)) % a.n); else this.eyes(v);
+      this.aim(add, v, { k: e, kb: e * 0.4, open: 0.45, body: 0.4, pitch: -0.08 * e, yaw: -0.15 * sd * round });
+      add.lean -= 0.14 * win(t, 0.05, T, 0.15, 0.4); add.shrugL += 0.045 * e; add.shrugR += 0.045 * e; add.hRoll += 0.12 * sd * e;
+      a.pop = 1 + 0.15 * e;
+      if (t > 0.1 && t < 1.0) this.arm(-1, mv('whoMe', 'chest'), 'wm', { taps: 2 }); else if (t < T - 0.35) this.arm(-1, 'shrug', 'sg'); // then the palm turned up: a shape that reads across the table
+      add.shrugL += 0.04 * win(t, 1.0, T, 0.15, 0.35); add.shrugR += 0.04 * win(t, 1.0, T, 0.15, 0.35);
+      this.face(t < 0.9 ? 'o' : 'aw', { open: 0.55, lift: 1, low: 0, asym: 0.2 });
+    } else if (m === 'squint') { // narrowed eyes, leaning in slow, the head cocked: what are YOU pointing at
+      const lean = win(t, 0.1, T, 0.6, 0.4);
+      this.eyes(v);
+      this.aim(add, v, { k: e, kb: e * 0.7, open: 0.5, body: 0.7, pitch: 0.12 * lean });
+      add.lean += 0.16 * lean; add.hRoll -= 0.12 * sd * lean; add.hYaw += 0.04 * Math.sin(TAU * 0.7 * t) * lean;
+      a.nextBlink = Math.max(a.nextBlink, a.T + 0.4);
+      this.face('sneer', { lid: 0.55, low: 0.55, brow: 0.85, lift: -0.25, side: -sd, open: 0.2 });
+      if (t > 0.9 && t < T - 0.35) this.arm(-1, mv('watchingYou', 'point'), 'wy', { at, lazy: true });
+    } else if (m === 'pointBack') { // NO, YOU: a finger back at him, leaning in harder and harder, talking
+      const push = clamp((t - 0.2) / 2.2, 0, 1);
+      this.eyes(v);
+      this.aim(add, v, { k: e, kb: e, open: 0.55, body: 0.9, pitch: 0.03 });
+      add.lean += (0.08 + 0.18 * ease(push)) * e - 0.05 * win(t, 0, 0.2, 0.06, 0.1);
+      a.pop = 1 + 0.12 * push * e; a.fanLower = 0.5 * e;
+      if (t > 0.12 && t < T - 0.3) this.arm(-1, mv('pointBack', 'point'), 'pb', { at, push, jab: 1 });
+      this.face('open', { open: 0.25 + 0.65 * Math.abs(Math.sin(TAU * 3.1 * t)), brow: 0.95, lift: 0.1 });
+      if (a.spec.temper === 'fuse') { a.fx.steam = Math.max(a.fx.steam, 0.4 * push); a.red = push; }
+    } else { // swat: the finger is batted away, the head turned off him, chin up
+      const hit = win(t, 0.12, 0.6, 0.06, 0.2), away = win(t, 0.55, T, 0.2, 0.4);
+      if (away > 0.5) this.eyes(-1); else this.eyes(v);
+      this.aim(add, v, { k: e, kb: e * 0.6, open: 0.45, body: 0.6, pitch: -0.12 * away, yaw: 0.35 * sd * away });
+      add.lean += 0.1 * hit - 0.08 * away; add.twist += 0.08 * sd * hit;
+      if (t > 0.08 && t < 0.95) this.arm(-1, mv('swat', 'dismiss'), 'sw', { at });
+      this.face(away > 0.4 ? 'pressed' : 'grit', { brow: 0.7, lid: 0.35 * away, lift: 0.1, side: -sd });
+    }
+  }
+  release() { this.a.fanLower = 0; super.release(); }
+}
+
+// a grudge in looks only: the eyes narrowed on him, the head turned to him, the mouth pressed
+class Glare extends Act {
+  constructor(a, o) { super(a, o, o.dur || 1.4); this.tag = 'glare'; this.peak = [0.3, this.main - 0.3]; }
+  run(t, add) {
+    const a = this.a, v = this.target, e = env(t, 0.2, this.main, 0.35);
+    this.eyes(v);
+    this.aim(add, v, { k: e, kb: e * 0.4, open: 0.5, body: 0.5, pitch: 0.1 * e });
+    add.lean += 0.05 * e; add.hRoll -= 0.05 * this.sideOf(v) * e;
+    a.nextBlink = Math.max(a.nextBlink, a.T + 0.3);
+    this.face(a.spec.temper === 'fuse' ? 'grit' : 'pressed', { brow: 0.9, lid: 0.42, low: 0.35, lift: -0.2 });
+  }
+}
+
+// I'm watching you: two fingers to his own eyes, then at him; the face a sneer
+class Watching extends Act {
+  constructor(a, o) { super(a, o, 1.9); this.tag = 'watching'; this.peak = [0.3, 1.5]; }
+  run(t, add) {
+    const a = this.a, v = this.target, e = env(t, 0.2, this.main, 0.4), at = this.at(v);
+    this.eyes(v);
+    this.aim(add, v, { k: e, kb: e * 0.6, open: 0.5, body: 0.7, pitch: 0.06 });
+    add.lean += 0.08 * e;
+    if (MOVES.watchingYou) { if (t > 0.05 && t < this.main - 0.3) this.arm(-1, 'watchingYou', 'wy', { at }); }
+    else if (t > 0.05 && t < 0.55) this.arm(-1, 'forehead', 'fh'); else if (t < this.main - 0.3) this.arm(-1, 'point', 'pt', { at, jab: 1 });
+    this.face('sneer', { lid: 0.5, low: 0.45, brow: 0.8, lift: -0.15, side: -this.sideOf(v), open: 0.2 });
+  }
+}
+
+// the killer card (a 7 onto someone, the 2 or the 10 of diamonds): the hand comes up and slams the table
+// by the pile, the head locked on the victim; then their own signature (Chef kisses his fingers, Chad
+// blows the smoke off his finger gun, Damien throws the horns, the rest their flourish)
+const SIG = { sef: 'kissFlick', gaga: 'blowSmoke', zile: 'hornsUp', zoki: 'windupFist', kum: 'throw', laki: 'cheer', mica: 'coy', cica: 'wag', profa: 'count', baja: 'point', seka: 'dismiss', deda: 'shrug' };
+const SIG_FB = { kissFlick: 'kiss', blowSmoke: 'gun', windupFist: 'fist', coy: 'forehead', wag: 'count' };
+class Killer extends Act {
+  constructor(a, o) { super(a, o, 2.4); this.tag = 'killer'; this.peak = [0.3, 1.8]; this.slamAt = -1; }
+  run(t, add) {
+    const a = this.a, v = this.target, T = this.main, e = env(t, 0.1, T, 0.45), at = this.at(v), id = a.spec.id;
+    this.eyes(v);
+    if (this.slamAt < 0 && this.free() && t < 0.7) this.slamAt = t; // the hand comes free from the card
+    const ts = this.slamAt < 0 ? -1 : t - this.slamAt, up = ts >= 0 ? win(ts, 0, 0.42, 0.18, 0.06) : 0, hit = ts >= 0 ? win(ts, 0.36, 0.8, 0.03, 0.3) : 0;
+    this.aim(add, v, { k: e, kb: e, open: 0.55, body: 0.9, pitch: 0.06 * hit - 0.1 * win(t, 0.9, T, 0.2, 0.4) });
+    add.lean += -0.06 * up + 0.2 * hit - 0.12 * win(t, 0.95, T, 0.25, 0.4); add.rise += 0.12 * up; add.shrugR += 0.04 * up;
+    if (ts >= 0.36 && this.once('slam')) { a.impact = Math.max(a.impact, 0.8); this.kick('bounce', -0.01); }
+    if (ts >= 0 && ts < 0.85) this.arm(-1, MOVES.windup ? 'windup' : 'slap', 'wu', { at, n: 1, per: 0.4 });
+    else if (t > 0.9 && t < T - 0.35) {
+      const sig = SIG[id] || 'point', m = SIG_FB[sig] ? mv(sig, SIG_FB[sig]) : sig;
+      this.arm(-1, m, 'sig', { at, beat: t * 1.6, shape: 'fist', f: 9, high: 0.5, lazy: true });
+    }
+    if (t < 0.9) this.face('grit', { brow: 0.8, lift: 0.1, open: 0.4 });
+    else if (id === 'sef') this.face(t < 1.5 ? 'kiss' : 'grin', { lift: 0.7, lid: 0.25 });
+    else if (id === 'gaga') this.face(t < 1.7 ? 'kiss' : 'smirk', { lift: 0.5, lid: 0.35, side: this.sideOf(v) });
+    else this.face(id === 'seka' ? 'chew' : 'grin', { lift: 0.5 + 0.3 * Math.sin(TAU * 2.4 * t), lid: 0.3, side: this.sideOf(v), open: 0.45 });
+  }
+}
+
+// the race for the pile: a gasp from the table in the 0.3 s before the card lands
+class Gasp extends Act {
+  constructor(a, o) { super(a, o, 0.9); this.tag = 'gasp'; this.peak = [0.1, 0.6]; }
+  run(t, add) {
+    const a = this.a, e = win(t, 0, this.main, 0.08, 0.4);
+    a.look('pile', -1, 0.3, 0);
+    this.aim(add, -1, { k: e, kb: e * 0.5, open: 0.5, pitch: 0.15 });
+    if (this.once('j')) { this.kick('shrugL', 0.03); this.kick('shrugR', 0.03); this.kick('bounce', 0.008); }
+    add.lean += 0.12 * e; add.shrugL += 0.03 * e; add.shrugR += 0.03 * e; a.pop = 1 + 0.22 * e;
+    this.face('aw', { open: 0.9, lift: 1, low: 0 });
+  }
+}
+// a racer: the body goes for the pile with the hand (the hand is the card's task)
+class Lunge extends Act {
+  constructor(a, o) { super(a, o, o.dur || 0.9); this.tag = 'lunge'; this.peak = null; }
+  run(t, add) {
+    const a = this.a, e = win(t, 0, this.main, 0.12, 0.3);
+    a.look('pile', -1, 0.3, 0);
+    this.aim(add, -1, { k: e, kb: 0, open: 0.5, pitch: 0.2 });
+    add.lean += 0.22 * e; add.rise += 0.12 * e; add.shrugL += 0.02 * e;
+    this.face('grit', { brow: 0.6, lift: 0.3, open: 0.3 });
+  }
+}
+// beaten to the pile: the burned hand shaken, a slap on the cloth, then the finger at whoever beat him
+class Burned extends Act {
+  constructor(a, o) { super(a, o, 2.5); this.tag = 'burned'; this.peak = [0.3, 2.1]; }
+  run(t, add) {
+    const a = this.a, v = this.target, T = this.main, e = env(t, 0.1, T, 0.4), at = this.at(v), shake = win(t, 0, 0.85, 0.05, 0.1), blame = win(t, 1.2, T, 0.15, 0.4);
+    if (t < 0.85) a.look('pile', -1, 0.3, 0); else this.eyes(v);
+    this.aim(add, t < 0.85 ? -1 : v, { k: e, kb: e * 0.7, open: 0.5, body: 0.8, pitch: 0.12 * shake });
+    add.lean += -0.1 * shake + 0.16 * blame; add.shrugL += 0.03 * shake; add.shrugR += 0.05 * shake; add.hRoll += 0.08 * Math.sin(TAU * 7 * t) * shake;
+    if (t < 0.85) this.arm(-1, mv('burnedShake', 'throw'), 'bs');
+    else if (t < 1.2) this.arm(-1, 'slap', 'sl', { n: 1, per: 0.35 });
+    else if (t < T - 0.3) this.arm(-1, 'point', 'pt', { at, jab: 1 });
+    this.face(t < 0.85 ? 'grit' : t < 1.2 ? 'open' : 'pressed', { brow: 0.9, lid: t < 0.85 ? 0.5 : 0.2, lift: 0.1, open: 0.7 });
+    if (a.spec.temper === 'fuse') a.fx.steam = Math.max(a.fx.steam, 0.5 * blame);
+  }
+}
+// the race's winner: sits back, chin up, brows going, the finger gun (or the arm over the chair) at the loser
+class Gloat extends Act {
+  constructor(a, o) { super(a, o, 2.2); this.tag = 'gloat'; this.peak = [0.4, 1.8]; }
+  run(t, add) {
+    const a = this.a, v = this.target, T = this.main, e = env(t, 0.25, T, 0.45), at = this.at(v);
+    this.eyes(t < 1.4 ? v : -2);
+    this.aim(add, t < 1.4 ? v : -2, { k: e, kb: e * 0.6, open: 0.45, body: 0.5, pitch: -0.14 * e });
+    add.lean -= 0.14 * e; add.tilt += 0.03 * e;
+    if (t > 0.3 && t < T - 0.4) this.arm(-1, a.spec.temper === 'cocky' ? 'gun' : t < 1.3 ? 'point' : 'chairback', t < 1.3 ? 'g' : 'cb', { at, lazy: true });
+    this.face('grin', { lift: 0.5 + 0.4 * Math.max(0, Math.sin(TAU * 2.4 * t)), lid: 0.35, side: this.sideOf(v), open: 0.3 });
+  }
+}
+// thumbs down at whoever just messed up (a wrong card, a wrong accusation): the smug ones
+class Thumbs extends Act {
+  constructor(a, o) { super(a, o, 1.6); this.tag = 'thumbs'; this.peak = [0.3, 1.2]; }
+  run(t, add) {
+    const v = this.target, e = env(t, 0.15, this.main, 0.35);
+    this.eyes(v); this.aim(add, v, { k: e, kb: e * 0.5, open: 0.5, body: 0.6, pitch: -0.06 * e });
+    add.lean += 0.06 * e;
+    if (t > 0.1 && t < this.main - 0.2) this.arm(-1, mv('thumbsDown', 'fist'), 'td', { at: this.at(v) });
+    this.face('sneer', { lift: 0.4, lid: 0.3, side: this.sideOf(v), open: 0.2 });
+  }
+}
+// a seed hit him: a flinch, eyes shut, then a look at whoever threw it
+class Flinch extends Act {
+  constructor(a, o) { super(a, o, 1.3); this.tag = 'flinch'; this.peak = [0.2, 1.0]; }
+  run(t, add) {
+    const a = this.a, v = this.target, e = env(t, 0.06, this.main, 0.4), f = win(t, 0, 0.4, 0.04, 0.2);
+    if (this.once('j')) { this.kick('lean', -0.06); this.kick('shrugL', 0.04); this.kick('shrugR', 0.04); }
+    if (t > 0.4) this.eyes(v);
+    this.aim(add, t > 0.4 ? v : -2, { k: e, kb: 0, open: 0.45, pitch: -0.06 * f, yaw: 0.25 * this.sideOf(v) * f });
+    a.squeeze = f > 0.4 ? 1 : 0;
+    this.face(t < 0.4 ? 'grit' : 'pressed', { brow: t < 0.4 ? -0.3 : 0.8, lid: 0.3 });
+  }
+}
+
+// a swig from his beer after a laugh (the bottle is put in his hand by table-set.js while the move runs)
+class Swig extends Act {
+  constructor(a, o) { super(a, o, 2.3); this.tag = 'swig'; this.peak = null; this.bottle = o.bottle || null; }
+  run(t, add) {
+    const a = this.a, tip = win(t, 0.85, 1.65, 0.2, 0.2);
+    this.aim(add, -1, { k: 0.6 * env(t, 0.3, this.main, 0.4), kb: 0, open: 0.4, pitch: -0.45 * tip });
+    a.look('pile', -1, 0.3, 0.2); a.squeeze = tip > 0.5 ? 1 : 0;
+    add.lean -= 0.06 * tip;
+    if (this.bottle && t < 2.2) this.arm(-1, 'swig', 'sw', { at: this.bottle });
+    this.face(tip > 0.3 ? 'kiss' : 'smile', { lift: 0.3, open: 0.3 });
+  }
+}
+// a seed from the bowl, flicked at the one who is eating (social.js flies the seed)
+class Seed extends Act {
+  constructor(a, o) { super(a, o, 1.7); this.tag = 'seed'; this.peak = [0.8, 1.5]; this.bowl = o.bowl || null; }
+  run(t, add) {
+    const a = this.a, v = this.target, e = env(t, 0.2, this.main, 0.3), at = this.at(v);
+    if (t < 0.75) a.look('point', -1, 0.3, 0, this.bowl); else this.eyes(v);
+    this.aim(add, t < 0.75 ? -1 : v, { k: e, kb: e * 0.5, open: 0.5, body: 0.6, pitch: t < 0.75 ? 0.2 : 0 });
+    if (t < 0.8) this.arm(-1, 'seedPinch', 'sp', { at: this.bowl }); else if (t < 1.5) this.arm(-1, 'seedFlick', 'sf', { at });
+    this.face(t < 0.8 ? 'smirk' : 'grin', { lift: 0.5, lid: 0.3, side: this.sideOf(v), open: 0.3 });
+    this.flickAt = 0.8 + 0.25; // the seed leaves the hand (social.js reads it)
+  }
+}
+// the side neighbour's mock-sympathy pat on the victim's shoulder, then the snicker he cannot hold
+class Pat extends Act {
+  constructor(a, o) { super(a, o, 2.2); this.tag = 'pat'; this.peak = [0.4, 1.8]; this.spot = o.spot || null; }
+  run(t, add) {
+    const a = this.a, v = this.target, e = env(t, 0.25, this.main, 0.4), sn = win(t, 1.5, this.main, 0.1, 0.3);
+    this.eyes(t < 1.5 ? v : -2);
+    this.aim(add, t < 1.5 ? v : -2, { k: e, kb: e * 0.6, open: 0.45, body: 0.6, pitch: 0.06 });
+    if (t > 0.1 && t < 1.6) { if (this.spot) this.arm(-1, 'shoulderPat', 'pat', { at: this.spot, n: 3 }); else this.arm(-1, mv('patAir', 'dismiss'), 'pa', { at: this.at(v) }); } // (out of reach: there, there, patted in the air)
+    if (t < 1.5) this.face('pout', { brow: -0.8, lift: 0.4, lid: 0.25 }); else { laugh(this, t, 0.6 * sn, add); }
+  }
+}
+
+const NEW = {
+  noticed: { sizes: [1], make: (a, o) => new Noticed(a, o) },
+  follow: { sizes: [1], make: (a, o) => new Follow(a, o) },
+  pointAnswer: { sizes: [1], make: (a, o) => new PointAnswer(a, o) },
+  answerWhoMe: { sizes: [1], make: (a, o) => new PointAnswer(a, { ...o, mode: 'whoMe' }) },
+  answerSquint: { sizes: [1], make: (a, o) => new PointAnswer(a, { ...o, mode: 'squint' }) },
+  answerPointBack: { sizes: [1], make: (a, o) => new PointAnswer(a, { ...o, mode: 'pointBack' }) },
+  answerSwat: { sizes: [1], make: (a, o) => new PointAnswer(a, { ...o, mode: 'swat' }) },
+  glare: { sizes: [1], make: (a, o) => new Glare(a, o) },
+  watching: { sizes: [1], make: (a, o) => new Watching(a, o) },
+  killer: { sizes: [1], make: (a, o) => new Killer(a, o) },
+  gasp: { sizes: [1], make: (a, o) => new Gasp(a, o) },
+  lunge: { sizes: [1], make: (a, o) => new Lunge(a, o) },
+  burned: { sizes: [1], make: (a, o) => new Burned(a, o) },
+  gloat: { sizes: [1], make: (a, o) => new Gloat(a, o) },
+  flinch: { sizes: [1], make: (a, o) => new Flinch(a, o) },
+  thumbs: { sizes: [1], make: (a, o) => new Thumbs(a, o) },
+  patAir: { sizes: [1], make: (a, o) => new Pat(a, { ...o, spot: null }) },
+};
+// the ones that need a prop or a spot only run where they are given one (the checks give none: skipped)
+const PROPS = {
+  swig: { sizes: [1], needs: 'swig', make: (a, o) => new Swig(a, o) },
+  seed: { sizes: [1], needs: 'seedFlick', make: (a, o) => new Seed(a, o) },
+  pat: { sizes: [1], needs: 'shoulderPat', make: (a, o) => new Pat(a, o) },
+};
+return { NEW, PROPS };
+}

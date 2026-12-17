@@ -1,0 +1,619 @@
+// Where every one of the 160 cards is, and how it gets from one place to the next. Places: the deck
+// (a squared stack, face down), the pile (where each hand put it, the messy heap growing in height),
+// a person's fan (in their left hand), your hand (handui.js), a person's hand (carried), the air (a
+// flick, a deal), laid open on the cloth (round end). A card never pops: every change of place starts
+// from where the card is now.
+
+import * as THREE from 'three';
+import { TABLE_Y, TABLE_R, DECK, CARD_T, CARD_W, CARD_H, seatAngle, CLOTH_TOP } from './rig.js';
+import { faceIndex, flatMatrix, FAN_C } from './cards.js';
+import { clamp } from './gfx.js';
+import { Task } from './tasks.js';
+import { TABLE_SCALE, suitPath } from './cards.js';
+// Cards lying on the cloth (the pile, the deck, cards laid open) are drawn thin (40% of a card in the hand)
+// and stacked by order only: card k of a stack at its base + k * STEP, STEP 1.3x their thickness. They
+// lie perfectly flat, so no two can ever cut through each other whatever their turn or offset (the
+// owner: 'cards are clipping sometimes'). A card landing on a stack is held above the one under it.
+export const LIE_T = CARD_T * 0.4, STEP = LIE_T * 1.3;
+// The picked symbol, on the jack or joker that picked it (the owner: 'the card that made the change should
+// show on itself the change'): a big round sticker in the middle of that card, 60% of its width, slapped
+// on with a small bounce, there for as long as the card lies on the pile.
+const STICK_TEX = {};
+function stickerTex(suit, label = '') {
+  const key = suit + label; if (STICK_TEX[key]) return STICK_TEX[key];
+  const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d');
+  x.fillStyle = 'rgba(0,0,0,0.28)'; x.beginPath(); x.arc(128, 134, 118, 0, Math.PI * 2); x.fill();
+  x.fillStyle = '#fffaf0'; x.beginPath(); x.arc(128, 128, 116, 0, Math.PI * 2); x.fill();
+  x.lineWidth = 10; x.strokeStyle = '#ffb627'; x.beginPath(); x.arc(128, 128, 108, 0, Math.PI * 2); x.stroke();
+  x.lineWidth = 3; x.strokeStyle = '#1a1a1a'; x.beginPath(); x.arc(128, 128, 116, 0, Math.PI * 2); x.stroke();
+  const col = suit === 'H' || suit === 'D' ? '#c8141e' : '#141418';
+  if (label) { // a joker: it became the 7 of the symbol under it ('7' and that symbol)
+    x.fillStyle = col; x.font = '900 120px "Arial Black", Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(label, 92, 132);
+    suitPath(x, suit, 178, 132, 92); x.fill();
+  } else { suitPath(x, suit, 128, 132, 150); x.fillStyle = col; x.fill(); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return (STICK_TEX[key] = t);
+}
+const STICK_GEO = new THREE.CircleGeometry(CARD_W * 0.3, 40).rotateX(-Math.PI / 2);
+const _lieS = new THREE.Vector3(TABLE_SCALE, 0.4, TABLE_SCALE), _deckS = new THREE.Vector3(1.45, 0.4, 1.45); // the deck: one card's footprint (a smaller card, tall stack)
+const _c4 = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+// raise a card's matrix so its lowest corner is at least `floor` (only when it is over the stack: within r of x, z)
+export function liftAbove(M, floor, x = 0, z = 0, r = 0.6) {
+  const e = M.elements, px = e[12], pz = e[14];
+  if ((px - x) ** 2 + (pz - z) ** 2 > r * r) return 0;
+  let lo = Infinity, i = 0;
+  for (const sx of [-1, 1]) for (const sy of [-1, 1]) for (const sz of [-1, 1]) {
+    const v = _c4[i++].set(sx * CARD_W / 2, sy * CARD_T / 2, sz * CARD_H / 2).applyMatrix4(M); if (v.y < lo) lo = v.y;
+  }
+  const up = floor - lo; if (up > 0) { e[13] += up; return up; }
+  return 0;
+}
+
+// (fix round, 17 Dec) A card in flight never reads as a needle: a card seen edge-on (its face plane through
+// the eye) is a thin white splinter. While it flies, it is tilted toward the eye just enough that at least
+// `thr` of its face shows (|normal . view| >= thr); w (0..1) fades the tilt in and out so nothing pops at the
+// ends of a flight. A card that must turn over (face down to face up) crosses edge-on in one frame. The turn
+// is about `pivot` (its centre, or the fingers holding it).
+const _an = new THREE.Vector3(), _ap = new THREE.Vector3(), _avd = new THREE.Vector3(), _aax = new THREE.Vector3(), _aq = new THREE.Quaternion(), _am = new THREE.Matrix4(), _am2 = new THREE.Matrix4();
+export function antiNeedle(M, eye, thr, pivot = null) {
+  if (!(thr > 0.001) || !eye) return 0;
+  const e = M.elements;
+  _an.set(e[4], e[5], e[6]); const nl = _an.length(); if (nl < 1e-9) return 0; _an.divideScalar(nl);
+  _ap.set(e[12], e[13], e[14]); _avd.subVectors(_ap, eye); const dl = _avd.length(); if (dl < 1e-6) return 0; _avd.divideScalar(dl);
+  const d = _an.dot(_avd); if (Math.abs(d) >= thr) return 0;
+  const want = d >= 0 ? thr : -thr, th = Math.acos(Math.max(-1, Math.min(1, d))) - Math.acos(want);
+  _aax.crossVectors(_an, _avd); if (_aax.lengthSq() < 1e-12) return 0; _aax.normalize();
+  _aq.setFromAxisAngle(_aax, th); const P = pivot || _ap;
+  _am.makeTranslation(-P.x, -P.y, -P.z).premultiply(_am2.makeRotationFromQuaternion(_aq)).premultiply(_am2.makeTranslation(P.x, P.y, P.z));
+  M.premultiply(_am);
+  return th;
+}
+const NEEDLE = 0.32, _fanP = new THREE.Vector3(); // the least of its face a flying card shows
+
+const PI = Math.PI;
+const _p3 = new THREE.Vector3(), _p4 = new THREE.Vector3(), _p5 = new THREE.Vector3(), _p6 = new THREE.Vector3(), _p7 = new THREE.Vector3(), _v4 = new THREE.Vector3(), _v5 = new THREE.Vector3(), _v6 = new THREE.Vector3(), _v7 = new THREE.Vector3(), _v8 = new THREE.Vector3(), _q3 = new THREE.Quaternion(), _q4 = new THREE.Quaternion(), _q5 = new THREE.Quaternion(), _s3 = new THREE.Vector3();
+const DECK_HOME = { x: DECK.x, z: DECK.z };
+const ease = (u) => u * u * (3 - 2 * u);
+const _m = new THREE.Matrix4(), _m2 = new THREE.Matrix4(), _p = new THREE.Vector3(), _p2 = new THREE.Vector3(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _s = new THREE.Vector3(1, 1, 1), _e = new THREE.Euler();
+
+export class Flow {
+  constructor(view, cs, hand) {
+    this.v = view; this.cs = cs; this.hand = hand;
+    this.C = Array.from({ length: 160 }, (_, id) => ({ id, kind: 'deck', seat: -1, i: 0, mv: null, task: null, card: null, pos: new THREE.Vector3(DECK.x, TABLE_Y, DECK.z), quat: new THREE.Quaternion(), held: null, open: false }));
+    this.deck = []; for (let i = 0; i < 160; i++) this.deck.push(i);
+    this.pile = []; this.pileH = []; this.pileM = new Map();
+    this.stickers = new Map(); // card id -> { mesh, t } (the picked symbol on the jack or joker that picked it)
+    this.fans = []; // per seat: ids in fan order (the snapshot's)
+    this.snap = null; this.tasks = [];
+    this.deckCut = null; this.cutHover = -1;
+    this.pending = new Map(); // your cards let go over the table, waiting for the engine's word
+    this.flyIn = new Map(); // cards coming into your hand from the deck: their world matrix to start from
+    this.queue = []; // per seat: tasks waiting for the hand
+    this.reaching = {}; // per seat: a swipe under way (reach event), waiting for its play
+    this.holding = {}; // per seat: cards held ready out of the fan (ULETANJE pre-hold), a task with o.hold
+    this.cut = null; // the cut, while it is shown: { t, ids (the lifted block, bottom card = the start card), seat, ... }
+    this.dealQ = []; // dealt cards waiting for the dealer's hand (they fly one at a time once the cut is shown)
+    this.dealT = 0; this.splitAt = -1;
+  }
+
+  // ------------------------------------------------------------------------------------------------
+  apply(s) {
+    this.snap = s;
+    const C = this.C, want = new Map(); // id -> { kind, seat, i }
+    (s.pile || []).forEach((c, i) => { want.set(c.id, { kind: 'pile', i, x: c.x, z: c.z, rot: c.rot }); C[c.id].card = c; });
+    for (const st of s.seats || []) {
+      if (st.seat === this.v.you) continue;
+      (st.ids || []).forEach((id, i) => want.set(id, { kind: 'fan', seat: st.seat, i }));
+      const ids = (st.ids || []).slice();
+      // a card a hand is about to take out of this fan stays in it (at its old spot) until pinched
+      for (const c of C) if (c.task && !c.task.attached && c.kind === 'fan' && c.seat === st.seat && !ids.includes(c.id)) ids.splice(Math.min(c.fanAt ?? ids.length, ids.length), 0, c.id);
+      this.fans[st.seat] = ids;
+    }
+    if (s.you && s.you.hand) {
+      for (const c of s.you.hand) { want.set(c.id, { kind: 'you' }); C[c.id].card = c; }
+      // cards you let go stay on the cloth until the engine answers (a play lands them, a bounce returns them)
+      for (const [id, p] of this.pending) if (!s.you.hand.some((c) => c.id === id) || this.v.T - p.t > 4) this.pending.delete(id);
+      this.hand.set(s.you.hand.filter((c) => !this.pending.has(c.id)), this.flyIn);
+      this.flyIn.clear();
+    }
+    if (s.reveal) for (const r of s.reveal) r.hand.forEach((c, i) => { C[c.id].card = c; });
+    // faces we know
+    for (const c of s.pile || []) this.cs.setFace(c.id, faceIndex(c));
+    if (s.you) for (const c of s.you.hand || []) this.cs.setFace(c.id, faceIndex(c));
+    // the pile's heights: a card lies on whatever it overlaps
+    this.pile = (s.pile || []).map((c) => c.id);
+    this.layPile(s.pile || []);
+    // everything else is in the deck (kept in a stable order; new arrivals go under)
+    const inDeck = new Set();
+    for (let id = 0; id < 160; id++) if (!want.has(id)) inDeck.add(id);
+    this.deck = this.deck.filter((id) => inDeck.has(id));
+    for (const id of inDeck) if (!this.deck.includes(id)) this.deck.unshift(id);
+    // a card a hand is about to draw stays on top of the deck until the fingers have it
+    for (const c of C) if (c.task && !c.task.attached && c.kind === 'deck') { const i = this.deck.indexOf(c.id); if (i >= 0) this.deck.splice(i, 1); this.deck.push(c.id); inDeck.add(c.id); }
+    this.deck.forEach((id, i) => want.set(id, { kind: 'deck', i }));
+    // move every card whose place changed (unless a hand is carrying it: the task lands it)
+    for (let id = 0; id < 160; id++) {
+      const c = C[id], w = want.get(id);
+      if (c.task) { c.after = w; continue; }
+      if (this.pending.has(id)) continue;
+      if (this.cut && this.cut.ids.includes(id) && w.kind === 'deck') { c.kind = 'deck'; continue; } // the cut moves it
+      if (this.cut && id === this.cut.start) { c.kind = w.kind; c.seat = -1; continue; } // laid down by the cut
+      // the deal: a card leaving the deck for a fan waits for the dealer's hand (one at a time, rhythmic)
+      if ((c.kind === 'deck' || c.kind === 'dealwait') && w.kind === 'fan' && (this.cut || this.dealQ.length || (s.phase === 'deal'))) { if (c.kind !== 'dealwait') { c.kind = 'dealwait'; c.dealTo = w; this.dealQ.push(id); } else c.dealTo = w; continue; }
+      if (c.kind === 'dealwait') { if (w.kind === 'fan') { c.dealTo = w; continue; } const q = this.dealQ.indexOf(id); if (q >= 0) this.dealQ.splice(q, 1); }
+      if (c.kind !== w.kind || c.seat !== (w.seat ?? -1)) this.moveTo(c, w, c.kind === 'deck' || w.kind === 'deck' ? 0.45 : 0.35);
+      else { c.i = w.i; }
+    }
+    if (s.deckSeen) for (const c of s.deckSeen) this.cs.setFace(c.id, faceIndex(c));
+  }
+  moveTo(c, w, dur = 0.35, arc = 0.06) {
+    c.pv = null;
+    const fromM = this.cs.M[c.id];
+    const had = c.kind !== 'init';
+    c.mv = { fp: new THREE.Vector3(), fq: new THREE.Quaternion(), fs: new THREE.Vector3(), t: 0, dur, arc, layer0: this.cs.layer[c.id] };
+    fromM.decompose(c.mv.fp, c.mv.fq, c.mv.fs);
+    if (fromM.elements[0] === 0 && fromM.elements[5] === 0) c.mv = null; // never drawn yet: no move
+    c.kind = w.kind; c.seat = w.seat ?? -1; c.i = w.i ?? 0;
+  }
+  layPile(pile) {
+    this.pileH.length = 0;
+    for (let k = 0; k < pile.length; k++) this.pileH.push(CLOTH_TOP + LIE_T / 2 + 0.0004 + k * STEP);
+  }
+  stick(id, suit, label = '') {
+    const old = this.stickers.get(id); if (old) { this.v.scene.remove(old.mesh); old.mesh.material.dispose(); }
+    const m = new THREE.Mesh(STICK_GEO, new THREE.MeshLambertMaterial({ map: stickerTex(suit, label), transparent: true, alphaTest: 0.02 }));
+    m.matrixAutoUpdate = false; m.frustumCulled = false; this.v.scene.add(m);
+    this.stickers.set(id, { mesh: m, t: 0, suit });
+  }
+  updateStickers(dt) {
+    if (this.jokerWait != null && this.snap && this.snap.wantSuit) { this.stick(this.jokerWait, this.snap.wantSuit, '7'); this.jokerWait = null; }
+    for (const [id, st] of this.stickers) {
+      const c = this.C[id];
+      if (!c || c.kind !== 'pile') { this.v.scene.remove(st.mesh); st.mesh.material.dispose(); this.stickers.delete(id); continue; }
+      st.t += dt;
+      // slapped on: it comes in big and a hair high, lands, bounces once and settles
+      const u = Math.min(1, st.t / 0.6), k = 1 + 0.5 * Math.exp(-6 * u) * Math.cos(7 * u), lift = 0.03 * Math.max(0, 1 - u / 0.2);
+      // on the card's face, between it and the card above (card-local units: the card's own matrix scales them)
+      // on the card's face (between it and the card above), always turned to read from your seat
+      const e = this.cs.M[id].elements, sc = TABLE_SCALE * k;
+      _e.set(0, this.v.camYaw, 0, 'YXZ'); _q.setFromEuler(_e);
+      st.mesh.matrix.compose(_p.set(e[12], e[13] + LIE_T / 2 + 0.00004 + lift * 0.4, e[14]), _q, _s.set(sc, 1, sc)); _s.set(1, 1, 1);
+      st.mesh.matrixWorldNeedsUpdate = true;
+      st.mesh.visible = this.cs.layer[id] !== 2;
+    }
+  }
+  // the top face of the whole pile (a card arriving must stay above it)
+  pileTop() { const n = this.pile.length; return n ? this.pileH[n - 1] + LIE_T / 2 : CLOTH_TOP; }
+
+  // ------------------------------------------------------------------------------------------------
+  // events: hands move the cards
+  event(ev) {
+    const v = this.v, C = this.C;
+    if (ev.type === 'reach') { this.reachStart(ev); return; }
+    if (ev.type === 'cut') { this.cutStart(ev); return; }
+    if (ev.type === 'hold') { this.holdStart(ev.seat, ev.n || 1); return; }
+    if (ev.type === 'revealed') { this.holdReveal(ev.seat, ev.cards || []); return; }
+    if (ev.type === 'unhold') { this.holdEnd(ev.seat); return; }
+    if (ev.type === 'bounce' && ev.why === 'beaten' && this.reaching[ev.seat]) { const t = this.reaching[ev.seat]; t.o.cancel = true; delete this.reaching[ev.seat]; return; }
+    if (ev.type === 'play' && ev.seat !== v.you && !this.reaching[ev.seat] && this.holding[ev.seat]) { this.reachStart({ seat: ev.seat, n: ev.cards.length, drop: ev.drop, t: 0, lands: 0.25 }); }
+    if (ev.type === 'play' && ev.seat !== v.you && this.reaching[ev.seat]) { this.reachPlay(ev); }
+    else if (ev.type === 'play') {
+      // a joker becomes the 7 of the symbol under it: its sticker says so (from the event, or the snapshot's wantSuit)
+      for (const c of ev.cards || []) if (c.rank === 'JK') { const su = ev.jokerSuit || ev.suit || (this.snap && this.snap.wantSuit); if (su) this.stick(c.id, su, '7'); else this.jokerWait = c.id; }
+      if (ev.seat === v.you) { for (const c of ev.cards) { this.pending.delete(c.id); this.cs.setFace(c.id, faceIndex(c)); } return; }
+      const a = v.actors[ev.seat]; if (!a) return;
+      for (const c of ev.cards) this.cs.setFace(c.id, faceIndex(c));
+      const ids = ev.cards.map((c) => c.id).filter((id) => C[id].kind === 'fan' || C[id].kind === 'deck');
+      if (!ids.length) return;
+      // another human's play (his hand is streamed with setHand): it goes down at once, from where it is
+      if (a.human) { for (const id of ids) this.moveTo(C[id], { kind: 'pile' }, 0.15, 0.03); return; }
+      for (const id of ids) C[id].fanAt = (this.fans[ev.seat] || []).indexOf(id);
+      this.startTask(a, 'play', ids, { drop: ev.drop || { x: 0, z: 0, rot: 0 }, style: a.spec.place, jump: ev.jump, speed: ev.jump ? 1.6 : 1 });
+    } else if (ev.type === 'draw') {
+      const ids = ev.cards.map((c) => c.id);
+      for (const c of ev.cards) if (c.rank && (ev.shown || ev.seat === v.you)) this.cs.setFace(c.id, faceIndex(c));
+      if (ev.seat === v.you) { // into your hand: from the top of the deck
+        for (const id of ids) { const m = new THREE.Matrix4(); this.placeMatrix({ id, kind: 'deck' }, m); m.setPosition(DECK.x, this.deckTopY() + 0.01, DECK.z); this.flyIn.set(id, m); }
+        return;
+      }
+      const a = v.actors[ev.seat]; if (!a) return;
+      // a big grab is taken a few at a time by one hand; a hunt shows each card
+      const per = ev.shown ? 1 : Math.max(1, Math.ceil(ids.length / 3));
+      for (let k = 0; k < ids.length; k += per) {
+        const part = ids.slice(k, k + per);
+        this.startTask(a, 'draw', part, { shown: !!ev.shown, speed: 1 / (1 + 0.03 * (ev.eaten || 0)) });
+      }
+    } else if (ev.type === 'suit' && ev.suit) {
+      const id = this.pile.length ? this.pile[this.pile.length - 1] : -1;
+      if (id >= 0) this.stick(id, ev.suit);
+    } else if (ev.type === 'bounce') {
+      if (ev.seat === v.you) { for (const c of ev.cards) { this.pending.delete(c.id); const m = this.cs.M[c.id].clone(); this.flyIn.set(c.id, m); } }
+    }
+    if (this.onEvent) this.onEvent(ev);
+  }
+  // ------------------------------------------------------------------------------------------------
+  // THE CUT (the owner: 'improve cutting animation and how it works'). The deck stands in front of the
+  // cutter. On the cut event: the top block (at of the deck) lifts clear, turns so its bottom card faces
+  // you, held up about a second (big), that card goes down face up in the middle as the start card, the
+  // rest of the block goes back on the deck and the deck slides to the dealer, who then flicks the
+  // dealt cards round one at a time. About 2.5 s. The cutter's character does it with its own hand.
+  seatDir(seat, out) {
+    const a = this.v.actors[seat], ang = seat === this.v.you || !a ? this.v.camYaw : a.angle;
+    return out.set(Math.sin(ang), 0, Math.cos(ang));
+  }
+  deckHome(dt) {
+    const s = this.snap, ph = s && s.phase, g = _p3;
+    if (this.cut && this.cut.t < 2.0) this.seatDir(this.cut.seat, g).multiplyScalar(0.42);
+    else if (ph === 'cut' && s.cutter >= 0) this.seatDir(s.cutter, g).multiplyScalar(0.42);
+    else if (s && s.dealer >= 0 && s.seats) {
+      // between the dealer and the pile (during the deal and the play); if he is the dealer, off to the side of his own hand
+      this.seatDir(s.dealer, g).multiplyScalar(0.38);
+      if (s.dealer === this.v.you) { const a = this.v.camYaw + 0.95; g.set(Math.sin(a) * 0.4, 0, Math.cos(a) * 0.4); }
+    } else g.set(DECK_HOME.x, 0, DECK_HOME.z);
+    const k = Math.min(1, dt * 4); DECK.x += (g.x - DECK.x) * k; DECK.z += (g.z - DECK.z) * k;
+  }
+  cutStart(ev) {
+    const L = this.deck.length; if (!L) return;
+    const at = Math.min(0.9, Math.max(0.1, +ev.at || 0.5)), k = Math.min(L - 1, Math.max(2, Math.round(at * L)));
+    const start = ev.card && ev.card.id != null ? ev.card.id : this.deck[L - k];
+    // the start card is the block's bottom card (the deck's cards are all alike from outside: swap it there)
+    const si = this.deck.indexOf(start), bi = L - k;
+    if (si >= 0 && si !== bi) { [this.deck[si], this.deck[bi]] = [this.deck[bi], this.deck[si]]; }
+    if (ev.card) this.cs.setFace(start, faceIndex(ev.card));
+    const ids = this.deck.slice(L - k);
+    this.cut = { t: 0, ids, start, seat: ev.seat, base: CLOTH_TOP + LIE_T / 2 + 0.0004 + (L - k) * STEP, q0: new THREE.Quaternion(), done: false };
+    this.splitAt = -1;
+    const a = this.v.actors[ev.seat]; if (a) { a.cutP = { at: new THREE.Vector3(), shape: 'pinch' }; }
+  }
+  cutOwns(id) { return this.cut.ids.includes(id) && this.cut.t < 1.6; }
+  updateCut(dt) {
+    this.deckHome(dt);
+    // the split under your fingers while you are the cutter (handui sets cutHover)
+    const s = this.snap;
+    this.splitAt = s && s.phase === 'cut' && s.cutter === this.v.you && this.cutHover > 0 && !this.cut ? this.cutHover : -1;
+    const cut = this.cut;
+    // a bot (or a friend) about to cut: its hand at the side of the stack, feeling up and down for the spot
+    if (!cut && s && s.phase === 'cut' && s.cutter !== this.v.you) {
+      const a = this.v.actors[s.cutter];
+      if (a && !(a.task && !a.task.done)) { a.cutP = a.cutP || { at: new THREE.Vector3(), shape: 'open' }; const h = this.deckTopY() - TABLE_Y; a.cutP.at.set(DECK.x, TABLE_Y + h * (0.45 + 0.3 * Math.sin(this.v.T * 2.2)) + 0.02, DECK.z); a.setMove(-1, 'handAt', a.cutP, 0.1); a.cutWait = true; }
+    }
+    if (cut) {
+      cut.t += dt; const t = cut.t, cs = this.cs, n = cut.ids.length;
+      const cam = this.v.camera.position, base = _p3.set(DECK.x, cut.base, DECK.z);
+      const toYou = _v4.set(cam.x - DECK.x, 0, cam.z - DECK.z).normalize();
+      // the block's pose: flat face down on the deck -> lifted -> turned to face your eyes, held up -> back
+      const lift = ease(Math.min(1, t / 0.35)), turn = ease(clamp((t - 0.3) / 0.45, 0, 1)), back = ease(clamp((t - 1.65) / 0.4, 0, 1));
+      // shown low, between the deck and the pile, under the cutter's chin, never over a face
+      // shown low on the cloth between the deck and the pile, face up and tilted 40 degrees toward your seat
+      // (it reads like a card on a stand; it never stands up in front of anybody's face)
+      const show = _p4.copy(base).lerp(_p5.set(0, 0, 0), 0.4); show.y = TABLE_Y + 0.02 + CARD_H * TABLE_SCALE * 1.15 * 0.5 * Math.sin(0.7);
+      const up = base.clone(); up.y += 0.09 * lift;
+      const P = _p6.copy(up).lerp(show, turn * (1 - back)); if (back > 0) P.lerp(_p5.copy(base).setY(base.y + 0.004), back);
+      // facing you: the bottom card's face toward the camera, its top edge up
+      const hz = _v4.set(cam.x - show.x, 0, cam.z - show.z).normalize(), ct = Math.cos(0.7), stt = Math.sin(0.7);
+      const nrm = _v5.set(hz.x * stt, ct, hz.z * stt), zc = _v6.set(-hz.x * ct, stt, -hz.z * ct), xc = _v7.crossVectors(nrm, zc);
+      _m.makeBasis(xc, nrm, zc); const qShow = _q3.setFromRotationMatrix(_m);
+      _e.set(0, PI / 2, PI, 'YXZ'); const qFlat = _q4.setFromEuler(_e);
+      const Q = _q5.copy(qFlat).slerp(qShow, turn * (1 - back));
+      const big = 1 + 0.15 * turn * (1 - back); // at most 1.15x a pile card
+      const scl = _s3.set(TABLE_SCALE * big, 0.4, TABLE_SCALE * big);
+      // the stack's own 'down' (from its bottom card into the block): along -normal when shown, up when flat
+      const into = _v8.set(0, 1, 0).applyQuaternion(Q).multiplyScalar(-1); // the face of a face-down card looks down: the block sits on its back
+      for (let j = 0; j < n; j++) {
+        const id = cut.ids[j]; if (t >= 1.6) continue; // the rest of the block is back in the deck the moment the start card leaves
+        const pos = _p7.copy(P).addScaledVector(into, j * STEP * big);
+        cs.M[id].compose(pos, Q, scl); cs.layer[id] = 0;
+      }
+      // the start card goes down in the middle, face up (the snapshot has it on the pile)
+      if (t >= 1.6 && !cut.laid) { cut.laid = true; const c = this.C[cut.start]; c.kind = 'pile'; this.moveTo(c, { kind: 'pile' }, 0.32, 0.05); c.kind = 'pile'; }
+      // the cutter's hand rides with the block
+      const a = this.v.actors[cut.seat];
+      if (a && a.cutP && !(a.task && !a.task.done)) { a.cutP.at.copy(P); a.cutP.at.y = Math.max(P.y, TABLE_Y + 0.06); a.setMove(-1, 'handAt', a.cutP, 0.1); }
+      if (t >= 1.9) { this.cut = null; if (a && a.cutP) { a.cutP = null; a.setMove(-1, 'rest', {}, 0.2); } this.dealT = 0.25; }
+    }
+    // the deal: the dealer flicks them round one at a time once the cut is shown
+    if (!this.cut && this.dealQ.length) {
+      this.dealT -= dt;
+      if (this.dealT <= 0) {
+        const id = this.dealQ.shift(), c = this.C[id];
+        if (c && c.kind === 'dealwait') { const w = c.dealTo || { kind: 'deck' }; c.kind = 'deck'; this.moveTo(c, w, 0.26, 0.07); c.dealTo = null; if (c.mv) c.mv.spin = (id % 2 ? 1 : -1) * (0.7 + 0.5 * ((id * 37) % 11) / 11); } // (fix round) a dealt card tumbles a little on its way (a spin about the upright), so it never flies as a flat needle
+        this.dealT = 0.1; // the engine's DEAL_GAP
+        const d = s && this.v.actors[s.dealer];
+        if (d && !(d.task && !d.task.done)) { d.dealP = d.dealP || { at: new THREE.Vector3(), shape: 'pinch' }; d.dealP.at.set(DECK.x, TABLE_Y + 0.08 + 0.03 * (this.dealQ.length % 2), DECK.z); d.setMove(-1, 'handAt', d.dealP, 0.3); d.dealing = true; }
+      }
+    } else if (!this.cut && s && this.v.actors[s.dealer] && this.v.actors[s.dealer].dealing) { const d = this.v.actors[s.dealer]; d.dealing = false; d.setMove(-1, 'rest', {}, 0.2); }
+  }
+  // ------------------------------------------------------------------------------------------------
+  // HOLDING (the owner: "if you hold card for more then 2 sec others can see it"): a player holding cards
+  // ready out of his fan; after 2 s the faces are known to everyone and the card turns to your seat
+  holdStart(seat, n) {
+    if (seat === this.v.you || this.holding[seat] || this.reaching[seat]) return;
+    const a = this.v.actors[seat]; if (!a) return;
+    const fan = (this.fans[seat] || []).filter((id) => this.inFan(id) && !this.C[id].task);
+    const ids = fan.slice(-Math.max(1, n)); if (!ids.length) return;
+    if (a.task && !a.task.done) a.task.finish();
+    for (const id of ids) { this.C[id].fanAt = fan.indexOf(id); }
+    const t = new Task(this, a, 'play', ids, { drop: { x: 0, z: 0, rot: 0 }, style: a.spec.place, hold: true });
+    for (const id of ids) this.C[id].task = t;
+    (this.queue[a.seat] || (this.queue[a.seat] = [])).unshift(t);
+    this.holding[seat] = t;
+  }
+  holdReveal(seat, cards) {
+    let t = this.holding[seat];
+    if (!t) { this.holdStart(seat, cards.length || 1); t = this.holding[seat]; if (!t) return; }
+    if (t.o.revealed) return;
+    // the cards in his hand become the real ones (their faces are public now)
+    cards.forEach((c, k) => {
+      const ph = t.ids[k], rid = c.id; if (rid == null) return;
+      this.cs.setFace(rid, faceIndex(c));
+      if (ph == null || ph === rid) return;
+      const P = this.C[ph], R = this.C[rid];
+      if (R.task && R.task !== t) return;
+      this.cs.M[rid].copy(this.cs.M[ph]); this.cs.layer[rid] = this.cs.layer[ph];
+      R.task = t; R.mv = null; R.pv = null; R.after = null; R.fanAt = P.fanAt; P.task = null; P.mv = null; P.pv = null; P.after = null;
+      t.ids[k] = rid;
+      const fan = this.fans[seat]; if (fan) { const i = fan.indexOf(rid), j = fan.indexOf(ph); if (i >= 0 && j >= 0) { fan[i] = ph; fan[j] = rid; } }
+    });
+    t.o.revealed = true; t.o.revT = t.t;
+    this.flashAt(seat);
+  }
+  holdEnd(seat) { const t = this.holding[seat]; if (!t) return; delete this.holding[seat]; t.o.cancel = true; }
+  // a quick small flash at the moment a held card becomes visible
+  flashAt(seat) {
+    if (!this.flash) {
+      const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'); const g = x.createRadialGradient(32, 32, 2, 32, 32, 31); g.addColorStop(0, 'rgba(255,255,230,1)'); g.addColorStop(1, 'rgba(255,240,180,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64);
+      this.flash = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false })); this.flash.renderOrder = 30; this.v.scene.add(this.flash);
+    }
+    this.flash.userData = { seat, t: 0 };
+  }
+  updateHolds(dt) {
+    // the snapshot's holding is the truth when it is there
+    const s = this.snap;
+    if (s && s.seats) for (const st of s.seats) {
+      if (st.seat === this.v.you || st.holding === undefined) continue;
+      const h = st.holding;
+      if (h && h.n > 0 && !this.holding[st.seat] && !this.reaching[st.seat]) this.holdStart(st.seat, h.n);
+      if (h && h.faces && h.faces.length && this.holding[st.seat] && !this.holding[st.seat].o.revealed) this.holdReveal(st.seat, h.faces);
+      if (!h && this.holding[st.seat] && !this.holding[st.seat].o.go) this.holdEnd(st.seat);
+    }
+    for (const k in this.holding) { const t = this.holding[k]; if (t.done) delete this.holding[k]; }
+    const f = this.flash;
+    if (f && f.userData.seat != null) {
+      const d = f.userData; d.t += dt; const t = this.holding[d.seat];
+      if (!t || d.t > 0.45) { f.visible = false; d.seat = null; }
+      else { f.visible = true; f.position.setFromMatrixPosition(this.cs.M[t.ids[0]]); const k = Math.sin(Math.PI * Math.min(1, d.t / 0.45)); f.scale.setScalar(0.5 * k + 0.05); f.material.opacity = k; }
+    }
+  }
+  // a bot starts its swipe: the hand takes n cards from the fan now and is timed to touch the pile at
+  // ev.lands (host seconds); the play (with the faces) arrives then and the card is already down
+  reachStart(ev) {
+    const a = this.v.actors[ev.seat]; if (!a) return;
+    const h = this.holding[ev.seat];
+    if (h && !h.o.cancel && !h.done) { // the card he was holding ready goes now, timed to land at 'lands'
+      delete this.holding[ev.seat];
+      h.o.go = true; h.o.hold = false; h.o.reach = true; h.o.drop = ev.drop || h.o.drop;
+      h.pinchAt.setFromMatrixPosition(this.cs.M[h.ids[0]]); // the carry starts where he holds it
+      const T = h.T, dur = Math.max(0.2, (ev.lands ?? ev.t + 0.6) - (ev.t ?? 0));
+      h.t = (T.reach + 0.01) / h.speed; h.speed = (T.carry + T.place * 0.97) / dur; h.t = (T.reach + 0.01) / h.speed;
+      this.reaching[ev.seat] = h; return;
+    }
+    const fan = (this.fans[ev.seat] || []).filter((id) => this.inFan(id) && !this.C[id].task);
+    const ids = fan.slice(-Math.max(1, ev.n || 1)); if (!ids.length) return;
+    if (a.task && !a.task.done) a.task.finish();
+    for (const id of ids) this.C[id].fanAt = fan.indexOf(id);
+    const t = new Task(this, a, 'play', ids, { drop: ev.drop || { x: 0, z: 0, rot: 0 }, style: a.spec.place, reach: true });
+    const T = t.T, dur = Math.max(0.3, (ev.lands ?? ev.t + 0.9) - (ev.t ?? 0));
+    t.speed = (T.reach + T.carry + T.place * 0.97) / dur;
+    for (const id of ids) this.C[id].task = t;
+    (this.queue[a.seat] || (this.queue[a.seat] = [])).unshift(t);
+    this.reaching[ev.seat] = t;
+  }
+  // the play of a swipe: the cards in the hand become the real ones (faces) and go down now
+  reachPlay(ev) {
+    const t = this.reaching[ev.seat]; delete this.reaching[ev.seat];
+    const real = ev.cards.map((c) => c.id);
+    real.forEach((rid, k) => {
+      const ph = t.ids[k]; this.cs.setFace(rid, faceIndex(ev.cards[k]));
+      if (ph == null) { this.moveTo(this.C[rid], { kind: 'pile' }, 0.15, 0.02); return; }
+      if (ph === rid) return;
+      const P = this.C[ph], R = this.C[rid];
+      this.cs.M[rid].copy(this.cs.M[ph]); this.cs.layer[rid] = this.cs.layer[ph];
+      R.task = P.task; R.mv = P.mv; R.pv = null; R.after = null; P.task = null; P.mv = null; P.pv = null; P.after = null;
+      t.ids[k] = rid; t.offs[k] && (t.offs[k].from.copy(t.offs[k].from));
+    });
+    t.o.played = true;
+    // touching already (or late): down now; early: it finishes its last few centimetres
+    const T = t.T, touch = T.reach + T.carry + T.place * 0.97;
+    if (t.t * t.speed >= touch - 0.02 || !t.attached) t.release(); else t.speed *= 1.5;
+  }
+  startTask(a, kind, ids, o) {
+    const t = new Task(this, a, kind, ids, o);
+    for (const id of ids) this.C[id].task = t;
+    // (fix round) a drawn card waits on top of the deck for the hand: if the snapshot already sent it off
+    // toward the fan (it came before the event), it goes back on the deck, so it never flies on its own
+    // (it used to fly to the fan alone, then back to the hand at the deck, then to the fan again)
+    if (kind === 'draw') for (const id of ids) {
+      const c = this.C[id]; if (c.kind === 'deck' && !c.mv) continue;
+      if (c.kind !== 'deck' && c.kind !== 'fan') continue; // (only a card just leaving the deck)
+      if (c.kind === 'fan' && !(c.mv && c.mv.t < 0.2)) continue;
+      c.after = c.after || { kind: c.kind, seat: c.seat, i: c.i }; c.mv = null; c.kind = 'deck'; c.seat = -1;
+      const k = this.deck.indexOf(id); if (k >= 0) this.deck.splice(k, 1); this.deck.push(id);
+      this.placeMatrix(c, this.cs.M[id]);
+    }
+    (this.queue[a.seat] || (this.queue[a.seat] = [])).push(t);
+  }
+  // the next task for each free hand; a long queue makes the hand faster
+  runQueues() {
+    for (const a of this.v.actors) {
+      if (!a) continue;
+      const q = this.queue[a.seat]; if (!q || !q.length) continue;
+      if (a.task && !a.task.done) continue;
+      const t = q.shift();
+      t.speed *= 1 + 1.3 * Math.min(5, q.length);
+      a.task = t; a.lookOwn = t.kind === 'play' ? 0.6 : 0.2;
+      a.setMove(-1, 'task', {}, 0.15);
+      if (t.kind === 'play') a.look('point', -1, 1.0, 0.7, new THREE.Vector3(t.o.drop.x, TABLE_Y, t.o.drop.z));
+      else a.look('deck', -1, 0.9, 0.6);
+    }
+  }
+  // the height of the pile's top at a spot (the heap a landing card rests on)
+  pileTopY(x, z) {
+    return this.pileTop() + 0.001;
+  }
+  // a card let go over the pile: it drops onto its spot with a small bounce
+  landOnPile(c, style) {
+    this.moveTo(c, { kind: 'pile', seat: -1, i: 0 }, style && style.release ? 0.22 : 0.16, style && style.release ? 0.05 : 0.025);
+    if (c.mv) c.mv.bounce = 1;
+  }
+  threat() { const s = this.snap; if (!s || !s.debt || s.turn < 0) return false; return (s.debt.targets || []).includes(s.turn); }
+
+  // ------------------------------------------------------------------------------------------------
+  pre(dt, W) {
+    this.runQueues();
+    // fans: how many cards each person holds right now (the ones physically in the fan)
+    for (const a of this.v.actors) {
+      if (!a) continue;
+      const ids = this.fans[a.seat] || [];
+      let n = 0; for (const id of ids) if (this.inFan(id)) n++;
+      a.setCount(n);
+    }
+    // where the pile's top is (everyone looks at it)
+    const top = this.pile.length ? this.pile[this.pile.length - 1] : -1;
+    if (top >= 0) { const c = this.snap.pile[this.snap.pile.length - 1]; W.pile.set(c.x, TABLE_Y + 0.01, c.z); } else W.pile.set(0, TABLE_Y, 0);
+    W.deck.set(DECK.x, this.deckTopY(), DECK.z);
+  }
+  // a card on the pile is turned so it reads the right way up from your seat, keeping a little of
+  // the angle it was thrown at (the mess stays, the top card's corner reads)
+  readRot(rot) { const up = this.v.camYaw + PI; let d = rot - up; d = ((d + PI) % (2 * PI) + 2 * PI) % (2 * PI) - PI; return up + d * 0.28; }
+  inFan(id) { const c = this.C[id]; return c.kind === 'fan' && !(c.task && c.task.attached); }
+  deckTopY() { return CLOTH_TOP + 0.0004 + this.deck.length * STEP + LIE_T; }
+  // the place's matrix for a card right now
+  placeMatrix(c, out) {
+    const id = c.id;
+    switch (c.kind) {
+      case 'pile': {
+        const k = this.pile.indexOf(id), pc = this.snap.pile[k];
+        if (!pc) return flatMatrix(out, 0, CLOTH_TOP + 0.002, 0, 0);
+        let x = pc.x, z = pc.z, rot = this.readRot(pc.rot || 0), y = this.pileH[k];
+        // a stack of 7s standing: its cards fanned out across the top of the pile so each one counts
+        const d = this.snap.debt, L = this.pile.length;
+        if (d && (d.kind === 'seven') && d.stack >= 2 && k >= L - d.stack) {
+          const j = k - (L - d.stack), s = d.stack, ya = this.v.camYaw, rx = Math.cos(ya), rz = -Math.sin(ya), tx = Math.sin(ya), tz = Math.cos(ya);
+          const top = this.snap.pile[L - s] || pc, off = (j - (s - 1) / 2) * 0.085;
+          x = top.x * 0.5 + rx * off + tx * (0.02 * j - 0.03); z = top.z * 0.5 + rz * off + tz * (0.02 * j - 0.03);
+          rot = this.v.camYaw + PI + (j - (s - 1) / 2) * -0.16;
+        }
+        // eased: a card moving on the pile slides there
+        if (!c.pv) { c.pv = new THREE.Vector3(x, y, z); c.pr = rot; }
+        const kk = Math.min(1, (this.dtNow || 0.016) * 10);
+        c.pv.x += (x - c.pv.x) * kk; c.pv.y += (y - c.pv.y) * kk; c.pv.z += (z - c.pv.z) * kk;
+        let dr = rot - c.pr; dr = ((dr + PI) % (2 * PI) + 2 * PI) % (2 * PI) - PI; c.pr += dr * kk;
+        if (c.mv) { c.pv.set(x, y, z); c.pr = rot; }
+        c.pv.y = y; // the height is never eased: a card is always above every card under it
+        return flatMatrix(out, c.pv.x, c.pv.y, c.pv.z, c.pr, false, 0, 0, _lieS);
+      }
+      case 'fan': {
+        const a = this.v.actors[c.seat];
+        if (!a) return flatMatrix(out, DECK.x, TABLE_Y, DECK.z, 0, true);
+        const ids = this.fans[c.seat] || [];
+        let j = 0, n = 0; for (const x of ids) { if (this.inFan(x)) { if (x === id) j = n; n++; } }
+        const sl = a.slots[Math.min(j, a.slots.length - 1)];
+        if (!sl) return out.copy(a.fan);
+        _e.set(0, 0, sl.ang); _q.setFromEuler(_e);
+        _m.compose(_p.set(sl.x, sl.y, sl.z), _q, _s).multiply(FAN_C);
+        out.multiplyMatrices(a.fan, _m);
+        // (fix round) a fan seen edge-on (a near neighbour's, side on) was a dark blade: it turns a little about
+        // the hand that holds it, so some of its backs show
+        if (this.v.camera) antiNeedle(out, this.v.camera.position, 0.3, _fanP.setFromMatrixPosition(a.fan));
+        return out;
+      }
+      case 'you': return out; // the hand UI writes it
+      case 'open': return flatMatrix(out, c.ox, this.pileTop() + LIE_T / 2 + 0.0004 + (c.oi || 0) * STEP, c.oz, c.orot, false, 0, 0, _lieS);
+      case 'dealwait': { // dealt but not yet flicked: on top of the deck
+        const q = this.dealQ.indexOf(id);
+        return flatMatrix(out, DECK.x, CLOTH_TOP + LIE_T / 2 + 0.0004 + (this.deck.length + (this.dealQ.length - q)) * STEP, DECK.z, PI / 2, true, 0, 0, _deckS);
+      }
+      default: { // the deck: a squared stack, face down, with a hair of mess
+        const i = this.deck.indexOf(id);
+        // the cutter's fingers on the side of the stack: it opens there (the top block rides up a little)
+        if (this.splitAt >= 0 && i >= this.deck.length * this.splitAt) {
+          const j = ((id * 7919) % 97) / 97 - 0.5;
+          return flatMatrix(out, DECK.x + j * 0.002, CLOTH_TOP + LIE_T / 2 + 0.0004 + i * STEP + 0.016, DECK.z + j * 0.0015, PI / 2 + j * 0.03 + 0.05, true, 0, 0.04, _deckS);
+        }
+        const j = ((id * 7919) % 97) / 97 - 0.5;
+        return flatMatrix(out, DECK.x + j * 0.002, CLOTH_TOP + LIE_T / 2 + 0.0004 + i * STEP, DECK.z + j * 0.0015, PI / 2 + j * 0.03, true, 0, 0, _deckS);
+      }
+    }
+  }
+  update(dt, W) {
+    const cs = this.cs; this.dtNow = dt;
+    for (const a of this.v.actors) if (a && a.task) a.task.update(dt);
+    for (const c of this.C) {
+      if (this.pending.has(c.id)) continue; // your card on the cloth: the hand UI's landing put it there
+      if (this.cut && this.cutOwns(c.id)) continue; // the cut places it
+      if (c.kind === 'you' && !c.mv && !c.task) continue; // the hand UI places it
+      if (c.task && c.task.attached && !c.task.released) continue; // in a hand
+      const M = cs.M[c.id];
+      this.placeMatrix(c, M);
+      if (c.mv) {
+        const m = c.mv; m.t += dt;
+        const u = clamp(m.t / m.dur, 0, 1), e = u * u * (3 - 2 * u);
+        M.decompose(_p, _q, _s);
+        _p2.lerpVectors(m.fp, _p, e); _p2.y += Math.sin(PI * u) * m.arc;
+        if (m.bounce) { const b = Math.max(0, (u - 0.7) / 0.3); _p2.y += Math.sin(PI * b) * 0.012 * (1 - b); }
+        _q2.slerpQuaternions(m.fq, _q, e); _s.lerpVectors(m.fs, _s, e);
+        if (m.spin) { _q3.setFromAxisAngle(_v4.set(0, 1, 0), m.spin * Math.sin(PI * u)); _q2.premultiply(_q3); }
+        const eye = this.v.camera && this.v.camera.position;
+        if (c.kind === 'you') { // into your hand: through the world, then the hand takes it
+          M.compose(_p2, _q2, _s); cs.layer[c.id] = 1; antiNeedle(M, eye, NEEDLE * Math.sin(PI * u));
+          if (u >= 1) c.mv = null;
+          continue;
+        }
+        M.compose(_p2, _q2, _s); _s.set(1, 1, 1);
+        antiNeedle(M, eye, NEEDLE * Math.sin(PI * u));
+        // landing on a stack: never below the card under it, tilted or not, bounce or not
+        if (c.kind === 'pile') { const k = this.pile.indexOf(c.id); if (k > 0) liftAbove(M, this.pileH[k - 1] + LIE_T / 2 + 0.0002, this.snap.pile[k].x, this.snap.pile[k].z); }
+        else if (c.kind === 'deck') { const i = this.deck.indexOf(c.id); if (i > 0) liftAbove(M, CLOTH_TOP + 0.0004 + i * STEP, DECK.x, DECK.z); }
+        if (u >= 1) c.mv = null;
+      }
+      cs.layer[c.id] = 0;
+    }
+    this.updateStickers(dt);
+    this.updateCut(dt);
+    this.updateHolds(dt);
+  }
+
+  // ------------------------------------------------------------------------------------------------
+  // the deck under the mouse (click to draw; during the cut, where to cut)
+  deckRay(ndc) {
+    const r = new THREE.Raycaster(); r.setFromCamera(ndc, this.v.camera);
+    const top = this.deckTopY();
+    const box = new THREE.Box3(new THREE.Vector3(DECK.x - CARD_H * 0.65 - 0.01, TABLE_Y, DECK.z - CARD_W * 0.65 - 0.01), new THREE.Vector3(DECK.x + CARD_H * 0.65 + 0.01, top + 0.01, DECK.z + CARD_W * 0.65 + 0.01));
+    return r.ray.intersectBox(box, new THREE.Vector3());
+  }
+  deckHit(ndc) { return !!this.deckRay(ndc); }
+  hoverDeck(ndc) { const p = this.deckRay(ndc); this.cutHover = p ? clamp((p.y - TABLE_Y) / Math.max(0.005, this.deckTopY() - TABLE_Y), 0.05, 0.95) : -1; }
+  cutAt(ndc) {
+    const s = this.snap; if (!s || s.phase !== 'cut' || s.cutter !== this.v.you) return null;
+    const p = this.deckRay(ndc); if (!p) return null;
+    return clamp(1 - (p.y - TABLE_Y) / Math.max(0.005, this.deckTopY() - TABLE_Y), 0.05, 0.95);
+  }
+  // you let go of card(s) over the table: they lie where you let go (pulled in to the heap)
+  dropYours(ids, p) {
+    const r = Math.hypot(p.x, p.z), lim = 0.22;
+    if (r > lim) { p.x *= lim / r; p.z *= lim / r; }
+    const rot = this.v.camYaw + (Math.random() - 0.5) * 0.5;
+    const hand = this.hand, cs = this.cs;
+    const targets = [], from = [];
+    ids.forEach((id, k) => {
+      const q = new THREE.Quaternion(), fp = new THREE.Vector3(), fq = new THREE.Quaternion();
+      cs.M[id].decompose(fp, fq, _s); _s.set(1, 1, 1);
+      _e.set(0, rot + k * 0.18, 0, 'YXZ'); q.setFromEuler(_e);
+      const x = p.x + Math.cos(rot) * k * 0.02, z = p.z - Math.sin(rot) * k * 0.02;
+      targets.push({ p: new THREE.Vector3(x, Math.max(TABLE_Y + 0.03, this.pileTop() + 0.012) + k * STEP * 2, z), q }); from.push({ p: fp, q: fq });
+      this.pending.set(id, { x, z, rot: rot + k * 0.18, t: this.v.T });
+    });
+    hand.landing.push({ ids, targets, from, t: 0 });
+    this.v.onIntent({ type: 'play', cards: ids.slice(), drop: { x: +p.x.toFixed(3), z: +p.z.toFixed(3), rot: +rot.toFixed(3) } });
+  }
+}

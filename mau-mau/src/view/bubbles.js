@@ -1,0 +1,100 @@
+// Speech bubbles: what people say (lines.js, or the text a player typed), over their heads for a couple
+// of seconds. Plain text only, drawn on a canvas. Reactions read with the bubbles off; these are extra.
+import * as THREE from 'three';
+
+function wrap(x, text, max) {
+  const words = String(text).split(/\s+/), lines = []; let cur = '';
+  for (const w of words) { const t = cur ? cur + ' ' + w : w; if (x.measureText(t).width > max && cur) { lines.push(cur); cur = w; } else cur = t; }
+  if (cur) lines.push(cur);
+  return lines.slice(0, 3);
+}
+function bubbleTex(text) {
+  const c = document.createElement('canvas'), x = c.getContext('2d');
+  const font = '800 30px "Trebuchet MS", system-ui, sans-serif';
+  x.font = font;
+  const lines = wrap(x, text, 330);
+  const w = Math.min(400, Math.max(120, ...lines.map((l) => (x.measureText(l).width || l.length * 15) + 40))), h = 30 + lines.length * 36 + 26;
+  c.width = Math.ceil(w); c.height = Math.ceil(h);
+  x.font = font; x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.strokeStyle = '#1a1a1a'; x.lineWidth = 5;
+  const bw = w - 8, bh = h - 30;
+  // (polish round) a soft drop shadow, a faintly cool paper white, the tail leaning a little
+  const body = () => { x.beginPath(); x.roundRect ? x.roundRect(4, 4, bw, bh, 22) : x.rect(4, 4, bw, bh); };
+  const tail = () => { x.beginPath(); x.moveTo(w / 2 - 17, bh + 2); x.quadraticCurveTo(w / 2 - 6, h - 12, w / 2 + 8, h - 3); x.quadraticCurveTo(w / 2 + 8, bh + 12, w / 2 + 15, bh + 2); x.closePath(); };
+  x.save(); x.shadowColor = 'rgba(0,0,0,0.35)'; x.shadowBlur = 7; x.shadowOffsetX = 2; x.shadowOffsetY = 4; x.fillStyle = '#fff'; body(); x.fill(); tail(); x.fill(); x.restore();
+  const gr = x.createLinearGradient(0, 4, 0, bh); gr.addColorStop(0, '#ffffff'); gr.addColorStop(1, '#eceef8');
+  x.fillStyle = gr; body(); x.fill(); tail(); x.fillStyle = '#eceef8'; x.fill();
+  body(); x.stroke(); tail(); x.stroke();
+  x.fillStyle = '#eceef8'; x.fillRect(w / 2 - 14, bh - 3, 28, 7);
+  x.fillStyle = '#1a1a1a';
+  lines.forEach((l, i) => x.fillText(l, w / 2, 4 + 20 + 15 + i * 36));
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.userData.aspect = w / h; return t;
+}
+
+// the big one (POSLEDNJA KARTA!): the HUD's plate (dark navy panel, amber rim), bold capitals in amber
+function plateTex(text) {
+  const c = document.createElement('canvas'), x = c.getContext('2d');
+  const font = '900 54px "Trebuchet MS", "Arial Black", system-ui, sans-serif';
+  x.font = font;
+  const tw = x.measureText(text).width || text.length * 32, w = Math.ceil(Math.min(760, tw + 70)), h = 122;
+  c.width = w; c.height = h;
+  const bh = h - 28;
+  x.fillStyle = '#ffb627'; x.beginPath(); x.roundRect ? x.roundRect(3, 3, w - 6, bh, 20) : x.rect(3, 3, w - 6, bh); x.fill();
+  x.beginPath(); x.moveTo(w / 2 - 20, bh); x.lineTo(w / 2, h - 2); x.lineTo(w / 2 + 20, bh); x.closePath(); x.fill();
+  x.fillStyle = '#14213d'; x.beginPath(); x.roundRect ? x.roundRect(10, 10, w - 20, bh - 14, 14) : x.rect(10, 10, w - 20, bh - 14); x.fill();
+  x.beginPath(); x.moveTo(w / 2 - 12, bh - 5); x.lineTo(w / 2, h - 14); x.lineTo(w / 2 + 12, bh - 5); x.closePath(); x.fill();
+  x.font = font; x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.lineWidth = 6; x.strokeStyle = '#070d1c'; x.strokeText(text, w / 2, 10 + (bh - 14) / 2 + 2);
+  x.fillStyle = '#ffb627'; x.fillText(text, w / 2, 10 + (bh - 14) / 2 + 2);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.userData.aspect = w / h; return t;
+}
+
+const _r = new THREE.Vector3();
+export class Bubbles {
+  constructor(scene) { this.scene = scene; this.list = []; this.last = new Map(); }
+  // POSLEDNJA KARTA: a cloud over the head for as long as on is true (snapshot seats[i].saidLast); pops in, pops away
+  setLast(actor, on) {
+    let c = this.last.get(actor.seat);
+    if (on && !c) {
+      const tex = plateTex('POSLEDNJA KARTA!'), s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false }));
+      s.renderOrder = 22; this.scene.add(s); const h = 0.15;
+      c = { a: actor, s, t: 0, on: true, k: 0, w: h * tex.userData.aspect, h }; this.last.set(actor.seat, c);
+    }
+    if (c) c.on = on;
+  }
+  // o.plate: the big plate bubble (POSLEDNJA KARTA!), o.life: seconds up
+  show(actor, text, o = {}) {
+    if (!text) return;
+    for (const b of this.list) if (b.a === actor) b.t = Math.max(b.t, b.life - 0.15); // one at a time
+    const tex = o.plate ? plateTex(text) : bubbleTex(text);
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false }));
+    s.renderOrder = o.plate ? 22 : 20; this.scene.add(s);
+    const h = o.plate ? 0.15 : 0.085 + 0.03 * Math.max(0, Math.round((tex.image.height - 92) / 36));
+    this.list.push({ a: actor, s, t: 0, life: o.life || 2.2 + Math.min(2, text.length * 0.035), w: h * tex.userData.aspect, h, up: 0, plate: !!o.plate });
+  }
+  update(dt, persons) {
+    this.updateLast(dt, persons);
+    for (let i = this.list.length - 1; i >= 0; i--) {
+      const b = this.list[i]; b.t += dt;
+      if (b.t > b.life) { this.scene.remove(b.s); b.s.material.map.dispose(); b.s.material.dispose(); this.list.splice(i, 1); continue; }
+      const pop = Math.min(1, b.t / 0.12), out = b.t > b.life - 0.2 ? (b.life - b.t) / 0.2 : 1;
+      const k = b.plate ? Math.min(1, b.t / 0.09) * (1 + 0.32 * Math.exp(-7 * b.t) * Math.sin(b.t * 26)) * out : pop * (1 + 0.15 * Math.sin(Math.min(1, b.t / 0.25) * Math.PI)) * out;
+      const p = persons[b.a.seat], L = this.last.get(b.a.seat);
+      b.s.position.copy(b.a.k.hc); b.s.position.y += (p ? p.tagUp : 0.25) + b.h * 0.6 + 0.04;
+      // beside the POSLEDNJA KARTA cloud, never over it
+      if (L && L.k > 0.05) { const cam = this.cam; if (cam) { _r.setFromMatrixColumn(cam.matrixWorld, 0); b.s.position.addScaledVector(_r, (L.w + b.w) / 2 + 0.02); } }
+      b.s.scale.set(b.w * k, b.h * k, 1);
+    }
+  }
+  updateLast(dt, persons) {
+    for (const [seat, c] of this.last) {
+      c.t += dt;
+      c.k += ((c.on ? 1 : 0) - c.k) * Math.min(1, dt * (c.on ? 14 : 10));
+      if (!c.on && c.k < 0.02) { this.scene.remove(c.s); c.s.material.map.dispose(); c.s.material.dispose(); this.last.delete(seat); continue; }
+      const pop = c.on ? 1 + 0.3 * Math.exp(-7 * c.t) * Math.sin(c.t * 26) : 1, p = persons[seat];
+      c.s.position.copy(c.a.k.hc); c.s.position.y += (p ? p.tagUp : 0.25) + c.h * 0.6 + 0.05; // above the name tag, clear of the face
+      c.s.scale.set(c.w * c.k * pop, c.h * c.k * pop, 1);
+    }
+  }
+  clear() { for (const b of this.list) this.scene.remove(b.s); this.list.length = 0; for (const c of this.last.values()) this.scene.remove(c.s); this.last.clear(); }
+}

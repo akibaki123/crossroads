@@ -1,0 +1,795 @@
+// Mau Mau, the Serbian way one friend group plays it: the rules engine (games/mau-mau/SPEC.md).
+// Pure and deterministic from a seed: no DOM, no timers of its own, no Math.random. Runs in Node.
+//
+//   createGame(opts)            a new match, at its first cut
+//   step(game, now)             advances every clock up to `now` (turn, stall, symbol pick, open ace,
+//                               the deal, the final draws, the pause between rounds); returns events
+//   act(game, seat, intent, now) one player's intent: validated, then applied; returns { ok, why, events }
+//   check(game, seat, intent)   the validation alone (what the bots use: they never play a wrong card)
+//   snapshotFor(game, seat)     what that seat may see (never the face of a card in another hand)
+//   eventFor(ev, seat)          one event as that seat may see it
+//   nextTime(game)              the earliest time step() has something to do (null: nothing pending)
+//
+// Every card is one object { id, rank, suit } that moves between the deck, the hands and the pile.
+// The deck is an ordered list of ids, bottom first, top last: cutting, dealing and drawing are
+// operations on it. Which face an id carries is re-dealt at every shuffle (only face-down cards are
+// shuffled), so an id seen once tells nothing after the next shuffle. Every intent goes through one
+// validate-then-apply path; every event goes on an append-only log (game.log).
+//
+// Seats: dir 1 means "seat index increasing" (the rules' clockwise); next = seat + dir, behind = seat - dir.
+
+// EVERY TIME ALLOWANCE OF THE RULES, in this one table (seconds). His call of 17 Dec 01:09: every
+// allowance about a third longer ("everything is too quick dont have time to even process").
+export const TIMES = {
+  TURN: 45,          // a normal turn (an open ace uses the turn's time)
+  PICK: 10,          // picking the symbol after a jack or a joker
+  FIRST_GRAB: 12,    // stalling before the first grab of a penalty
+  NEXT_GRAB: 4,      // stalling before each next grab
+  TEN_GRAB: 7,       // the 10 of diamonds: one click takes everything
+  GRAB_MIN: 1 / 3,   // a grab needs this long to reach the hand
+  CUT: 10,           // the cutter's time to cut (then the game cuts)
+  DEAL_PAUSE: 2.2,   // from the cut to the first dealt card (the view lifts and shows the start card first)
+  DEAL_GAP: 0.1,     // between dealt cards (the view flicks them round one by one)
+  FINAL_GAP: 0.35,   // between the game's grabs after a winner's penalty card
+  FINAL_PAUSE: 0.6,  // from the winning card to the first of those grabs
+  ROUND_END: 12,     // the celebration, then the next deal
+  TAUNT: 1.5,
+  HOLD_SHOW: 2,      // a card held out of the fan longer than this is seen by everyone (his rule of 03:41)
+  HIT_GRACE: 1,      // a penalty's first grab waits this much longer (his "YOU ARE HIT" banner is up)
+};
+export const SUITS = ['S', 'H', 'D', 'C'];
+export const RANKS = ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A'];
+const RANK_ORDER = Object.fromEntries([...RANKS, 'JK'].map((r, i) => [r, i]));
+const FAN_SUIT = { S: 0, H: 1, C: 2, D: 3, X: 4 }; // black, red, black, red, jokers
+export const TAUNTS = ['laugh', 'point', 'insult', 'clap'];
+export const TAUNT_TEXT_MAX = 60;
+// a typed taunt line: plain text, no control characters, trimmed, at most 60 characters
+export const cleanText = (t) => (typeof t === 'string' ? t.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, TAUNT_TEXT_MAX) : '');
+const PILE_R = 0.16; // a card let go further out is pulled in to the heap (metres from the centre)
+
+// ---------------------------------------------------------------------------------------------
+// randomness: mulberry32, its state kept in the game (so a game is a plain object, copyable)
+export function mulberry(seed) {
+  let a = seed >>> 0;
+  return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+function rnd(g) { g.rs = (g.rs + 0x6d2b79f5) >>> 0; let t = g.rs; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }
+const rint = (g, n) => Math.floor(rnd(g) * n);
+function shuffleArr(g, a) { for (let i = a.length - 1; i > 0; i--) { const j = rint(g, i + 1); const t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+
+// ---------------------------------------------------------------------------------------------
+// cards
+export const isJoker = (c) => c.rank === 'JK';
+export const identical = (a, b) => !!a && !!b && a.rank === b.rank && a.suit === b.suit; // jokers: rank JK, suit X
+export const cardName = (c) => (c.rank === 'JK' ? 'JK' : c.rank + c.suit);
+export function cardValue(c) { const r = c.rank; if (r === 'A' || r === '10' || r === 'J' || r === 'Q' || r === 'K' || r === 'JK') return 10; return Number(r); }
+export const fanOrder = (a, b) => FAN_SUIT[a.suit] - FAN_SUIT[b.suit] || RANK_ORDER[a.rank] - RANK_ORDER[b.rank] || a.id - b.id;
+const penaltyKind = (c) => (c.rank === '7' || c.rank === 'JK' ? 'seven' : c.rank === '2' && c.suit === 'D' ? 'diamonds' : c.rank === '2' && c.suit === 'C' ? 'clubs' : c.rank === '10' && c.suit === 'D' ? 'ten' : null);
+export const grabFor = (left) => Math.max(1, Math.ceil(left / 8));
+const huntGrab = (drawn) => (drawn < 6 ? 1 : drawn < 12 ? 2 : 3);
+
+// an ace chain can be finished from this hand, starting after `ace`: a non-ace of that ace's
+// symbol (or of any other ace's symbol in the hand), a jack or a joker
+// (a joker closes a chain only if it would not be his last card: "you cant end the game with joker as last card")
+export function chainCompletes(hand, ace) {
+  const suits = new Set([ace.suit]);
+  for (const c of hand) if (c.rank === 'A') suits.add(c.suit);
+  for (const c of hand) if (c.rank !== 'A' && (c.rank === 'J' || suits.has(c.suit))) return true;
+  return hand.some((c) => c.rank === 'JK') && hand.length >= 2; // the joker closes with the chain's aces only, so anything else left keeps it from being the last card
+}
+const closerFitsAce = (c, ace) => c.rank !== 'A' && (c.rank === 'J' || c.rank === 'JK' || c.suit === ace.suit);
+
+// ---------------------------------------------------------------------------------------------
+// a new match
+// opts: { seats: n | [{ name, cast, human }], uletanje = true, scoring = 'wins' | 'points', target = 300, seed, now = 0 }
+export function createGame(opts = {}) {
+  const list = Array.isArray(opts.seats) ? opts.seats : Array.from({ length: opts.seats || 4 }, (_, i) => ({ name: 'Seat ' + (i + 1) }));
+  const n = list.length;
+  if (n < 2 || n > 6) throw new Error('2 to 6 seats');
+  const seed = (opts.seed ?? 1) >>> 0;
+  const now = opts.now || 0;
+  const g = {
+    seed, rs: seed || 0x9e3779b9, n,
+    mode: { uletanje: opts.uletanje !== false, scoring: opts.scoring === 'points' ? 'points' : 'wins', target: opts.target > 0 ? Math.round(opts.target) : 300 },
+    cards: [], deck: [], seenTop: 0, pile: [],
+    seats: list.map((s, i) => ({
+      seat: i, name: String(s.name ?? 'Seat ' + (i + 1)), cast: s.cast || null, human: !!s.human, connected: s.connected !== false,
+      hand: [], debts: [], wins: 0, points: 0, place: 1, streak: 0, said: false, missed: false, accusedAt: -1, tauntUntil: -1, pointing: -1, hold: null,
+    })),
+    phase: 'cut', dir: 1, turn: -1, dealer: 0, cutter: 0, first: 0,
+    wantSuit: null, pick: null, turnDeadline: null, turnSetAt: 0, turnWarn: 0, turnDrawn: false,
+    chain: null, ten: null, openAce: null, blocked: -1, landings: 0,
+    round: 1, winner: -1, winHow: null, reveal: null, final: null, nextAt: null, cutDeadline: null, deal: null,
+    now, log: [], out: null, debtSeq: 0, maxOwed: 0,
+  };
+  // 3 decks of 52 and 4 jokers; which id carries which face is shuffled too
+  const faces = [];
+  for (let d = 0; d < 3; d++) for (const s of SUITS) for (const r of RANKS) faces.push({ rank: r, suit: s });
+  for (let j = 0; j < 4; j++) faces.push({ rank: 'JK', suit: 'X' });
+  shuffleArr(g, faces);
+  g.cards = faces.map((f, id) => ({ id, rank: f.rank, suit: f.suit }));
+  g.deck = shuffleArr(g, g.cards.map((c) => c.id));
+  setRoles(g, rint(g, n)); // round 1: the dealer is picked by the shuffle's seed
+  g.cutDeadline = now + TIMES.CUT;
+  return g;
+}
+function setRoles(g, dealer) { g.dealer = dealer; g.cutter = (dealer - 1 + g.n) % g.n; g.first = (dealer + 1) % g.n; }
+export const nextOf = (g, s) => (s + g.dir + g.n) % g.n;
+export const behindOf = (g, s) => (s - g.dir + g.n) % g.n;
+export const topCard = (g) => (g.pile.length ? g.cards[g.pile[g.pile.length - 1].id] : null);
+export const lockedIds = (g, seat) => { const d = g.seats[seat].debts[0]; return d && d.active ? d.ids : []; };
+export const catchable = (g, seat) => g.seats[seat].missed && g.seats[seat].hand.length === 1;
+
+// the given ids, face-down and unseen, become the deck in a new order with their faces re-dealt
+function shuffleInto(g, ids) {
+  const faces = ids.map((id) => ({ rank: g.cards[id].rank, suit: g.cards[id].suit }));
+  shuffleArr(g, faces);
+  ids.forEach((id, k) => { g.cards[id].rank = faces[k].rank; g.cards[id].suit = faces[k].suit; });
+  g.deck = shuffleArr(g, ids.slice());
+  g.seenTop = 0;
+}
+
+// ---------------------------------------------------------------------------------------------
+// events
+function emit(g, type, fields) { const ev = { type, t: g.now, ...fields }; g.log.push(ev); if (g.out) g.out.push(ev); return ev; }
+const pub = (c) => ({ id: c.id, rank: c.rank, suit: c.suit });
+
+// ---------------------------------------------------------------------------------------------
+// the deck
+// the top card off the deck (the pile under its top is shuffled in when it runs out); -1: nothing left
+function drawTop(g) {
+  if (!g.deck.length) reshuffle(g);
+  if (!g.deck.length) return -1;
+  const id = g.deck.pop();
+  if (g.seenTop > 0) g.seenTop--;
+  return id;
+}
+function reshuffle(g) {
+  // keep the top card, and an open ace chain with the card under it (it may go back to a hand)
+  let keepFrom = g.pile.length - 1;
+  if (g.openAce) keepFrom = Math.min(keepFrom, Math.max(0, g.openAce.pileAt - 1));
+  if (keepFrom <= 0) return;
+  const moved = g.pile.slice(0, keepFrom).map((p) => p.id);
+  g.pile = g.pile.slice(keepFrom);
+  if (g.openAce) g.openAce.pileAt -= keepFrom;
+  shuffleInto(g, g.deck.concat(moved));
+  emit(g, 'reshuffle', { ids: moved, deckCount: g.deck.length });
+}
+function giveCards(g, seat, ids) { const S = g.seats[seat]; for (const id of ids) S.hand.push(id); if (S.hand.length !== 1) { S.missed = false; S.saidLast = false; } }
+
+// ---------------------------------------------------------------------------------------------
+// clocks: what step() does next
+function dueList(g) {
+  const L = [];
+  if (g.phase === 'cut' && g.cutDeadline != null) L.push({ t: g.cutDeadline, run: () => doCut(g, 0.3 + 0.4 * rnd(g)) });
+  if (g.phase === 'deal' && g.deal) L.push({ t: g.deal.at, run: () => dealOne(g) });
+  if (g.phase === 'roundEnd' && g.nextAt != null) L.push({ t: g.nextAt, run: () => newRound(g) });
+  for (const S of g.seats) { const h = S.hold; if (h && !h.shown) L.push({ t: h.since + TIMES.HOLD_SHOW, run: () => { h.shown = true; emit(g, 'revealed', { seat: S.seat, cards: h.ids.map((id) => pub(g.cards[id])) }); } }); }
+  if (g.phase !== 'play') return L;
+  if (g.final) { L.push({ t: g.final.at, run: () => finalGrab(g) }); return L; }
+  if (g.pick) L.push({ t: g.pick.deadline, run: () => resolvePick(g, g.pick.seat, mostHeld(g, g.pick.seat), true) });
+  if (g.openAce && g.openAce.mustDraw && g.openAce.drawDeadline != null) {
+    const A = g.openAce, d = A.drawDeadline;
+    if (!(A.warn & 1) && d - 3 > A.setAt) L.push({ t: d - 3, run: () => { A.warn |= 1; emit(g, 'stall', { seat: A.seat, left: 3, what: 'ace' }); } });
+    else if (!(A.warn & 2) && d - 1 > A.setAt) L.push({ t: d - 1, run: () => { A.warn |= 3; emit(g, 'stall', { seat: A.seat, left: 1, what: 'ace' }); } });
+    L.push({ t: Math.max(d, g.now), run: () => aceDraw(g, true) });
+  }
+  if (g.turn >= 0 && g.turnDeadline != null) {
+    const d = g.turnDeadline;
+    if (!(g.turnWarn & 1) && d - 3 > g.turnSetAt) L.push({ t: d - 3, run: () => { g.turnWarn |= 1; emit(g, 'stall', { seat: g.turn, left: 3, what: 'turn' }); } });
+    else if (!(g.turnWarn & 2) && d - 1 > g.turnSetAt) L.push({ t: d - 1, run: () => { g.turnWarn |= 3; emit(g, 'stall', { seat: g.turn, left: 1, what: 'turn' }); } });
+    L.push({ t: d, run: () => turnTimeout(g) });
+  }
+  for (const S of g.seats) {
+    const d = S.debts[0];
+    if (!d || !d.active) continue;
+    if (d.clicks > 0) L.push({ t: Math.max(d.nextGrabAt, g.now), run: () => { d.clicks--; grab(g, S.seat, false); } });
+    if (!(d.warn & 1) && d.deadline - 3 > d.setAt) L.push({ t: d.deadline - 3, run: () => { d.warn |= 1; emit(g, 'stall', { seat: S.seat, left: 3, what: d.kind }); } });
+    else if (!(d.warn & 2) && d.deadline - 1 > d.setAt) L.push({ t: d.deadline - 1, run: () => { d.warn |= 3; emit(g, 'stall', { seat: S.seat, left: 1, what: d.kind }); } });
+    L.push({ t: Math.max(d.deadline, d.nextGrabAt), run: () => grab(g, S.seat, true) });
+  }
+  return L;
+}
+export function nextTime(g) { let t = null; for (const x of dueList(g)) if (t === null || x.t < t) t = x.t; return t; }
+
+export function step(g, now) {
+  const out = []; const prev = g.out; g.out = out;
+  try {
+    for (let guard = 0; guard < 100000; guard++) {
+      let best = null;
+      for (const x of dueList(g)) if (x.t <= now && (!best || x.t < best.t)) best = x;
+      if (!best) break;
+      g.now = Math.max(g.now, best.t);
+      best.run();
+    }
+    g.now = Math.max(g.now, now);
+  } finally { g.out = prev; }
+  return out;
+}
+
+// ---------------------------------------------------------------------------------------------
+// the cut and the deal
+function doCut(g, at) {
+  const L = g.deck.length;
+  at = Math.min(0.9, Math.max(0.1, Number.isFinite(at) ? at : 0.5));
+  const k = Math.min(L - 1, Math.max(1, Math.round(at * L))); // how many cards are lifted off the top
+  const lifted = g.deck.slice(L - k), rest = g.deck.slice(0, L - k);
+  const startId = lifted.shift(); // the bottom card of the lifted part
+  g.deck = lifted.concat(rest); // the lifted part goes under: the cut is complete
+  g.seenTop = 0;
+  const c = g.cards[startId];
+  g.pile = [{ id: startId, x: 0, z: 0, rot: (rnd(g) - 0.5) * 0.6, by: g.cutter }];
+  g.cutDeadline = null;
+  emit(g, 'cut', { seat: g.cutter, card: pub(c), at });
+  g.phase = 'deal';
+  g.deal = { k: 0, total: 6 * g.n, at: g.now + TIMES.DEAL_PAUSE };
+}
+function dealOne(g) {
+  const D = g.deal;
+  const seat = (g.first + (D.k % g.n)) % g.n; // one at a time, going round from the first player (dir 1)
+  const id = drawTop(g);
+  if (id >= 0) { g.seats[seat].hand.push(id); emit(g, 'dealt', { seat, id, card: pub(g.cards[id]) }); }
+  D.k++;
+  if (D.k >= D.total) { g.deal = null; startPlay(g); } else D.at = g.now + TIMES.DEAL_GAP;
+}
+// the start card acts (his table, 16 Dec 23:13)
+function startPlay(g) {
+  g.phase = 'play';
+  g.landings = 1; // the start card landed
+  const c = topCard(g), first = g.first;
+  let turn = first;
+  if (c.rank === '7') singleDebt(g, 'seven', 3, 1, g.cutter, first);
+  else if (c.rank === 'JK') { g.pick = { seat: g.cutter, deadline: g.now + TIMES.PICK }; singleDebt(g, 'seven', 3, 1, g.cutter, first); }
+  else if (c.rank === 'J') g.pick = { seat: g.cutter, deadline: g.now + TIMES.PICK };
+  else if (c.rank === '8') { g.blocked = first; turn = nextOf(g, first); emit(g, 'block', { seat: first, by: g.cutter }); }
+  else if (c.rank === 'Q') { if (g.n > 2) { g.dir = -g.dir; emit(g, 'reverse', { dir: g.dir, by: g.cutter }); turn = g.cutter; } }
+  else if (c.rank === '2' && c.suit === 'D') singleDebt(g, 'diamonds', 1, 1, g.cutter, first);
+  else if (c.rank === '2' && c.suit === 'C') singleDebt(g, 'clubs', 4, 1, g.cutter, g.dealer);
+  else if (c.rank === '10' && c.suit === 'D') tenStack(g, g.cutter, 1);
+  setTurn(g, turn);
+  emit(g, 'start', { card: pub(c), turn: g.turn, dir: g.dir });
+}
+
+// ---------------------------------------------------------------------------------------------
+// turns
+function setTurn(g, seat) {
+  g.turn = seat; g.turnDrawn = false; g.turnWarn = 0; g.turnSetAt = g.now;
+  g.turnDeadline = g.seats[seat].debts.length || g.pick ? null : g.now + TIMES.TURN;
+  emit(g, 'turn', { seat });
+}
+function startTurnClock(g) {
+  if (g.turn < 0 || g.final || g.pick || g.seats[g.turn].debts.length) return;
+  if (g.openAce && g.openAce.seat === g.turn) return aceClock(g);
+  g.turnDeadline = g.now + TIMES.TURN; g.turnSetAt = g.now; g.turnWarn = 0;
+}
+function turnTimeout(g) {
+  const s = g.turn;
+  g.turnDeadline = null;
+  if (g.openAce && g.openAce.seat === s) return aceAutoCover(g);
+  if (!g.turnDrawn) { const id = drawTop(g); if (id >= 0) { giveCards(g, s, [id]); emit(g, 'draw', { seat: s, cards: [pub(g.cards[id])], shown: false, why: 'timeout', forced: true, eaten: 1 }); } }
+  emit(g, 'pass', { seat: s, forced: true });
+  setTurn(g, nextOf(g, s));
+}
+// ---------------------------------------------------------------------------------------------
+// the open ace (his call of 17 Dec 02:45): putting an ace down commits him. He covers it with a card
+// that fits it; holding none, he draws card after card (each draw with a penalty grab's allowance)
+// until he holds one. The ace never goes back to the hand.
+// what he could put on the open ace now, one card at a time (a joker or an ace is no cover as his last card)
+export function aceCovers(g, seat) {
+  const top = topCard(g), H = g.seats[seat].hand;
+  return H.filter((id) => { const c = g.cards[id]; if (c.rank === 'A') return H.length >= 2; if (!closerFitsAce(c, top)) return false; return !(c.rank === 'JK' && H.length === 1); });
+}
+// which clock runs for the open ace: his turn's while he holds a cover, a draw's while he must draw
+function aceClock(g) {
+  const A = g.openAce; if (!A || g.final) return;
+  const has = aceCovers(g, A.seat).length > 0;
+  if (has) {
+    if (A.mustDraw || g.turnDeadline == null) { g.turnDeadline = g.now + Math.max(A.mustDraw ? A.turnLeft : TIMES.TURN, TIMES.NEXT_GRAB); g.turnSetAt = g.now; g.turnWarn = 0; }
+    A.mustDraw = false; A.drawDeadline = null;
+  } else if (!A.mustDraw) {
+    A.turnLeft = g.turnDeadline != null ? Math.max(0, g.turnDeadline - g.now) : TIMES.TURN;
+    g.turnDeadline = null;
+    A.mustDraw = true; A.drawDeadline = g.now + (A.drawn ? TIMES.NEXT_GRAB : TIMES.FIRST_GRAB); A.setAt = g.now; A.warn = 0;
+  }
+}
+// one card off the deck for the open ace (his click, or the game's when the allowance runs out)
+function aceDraw(g, forced) {
+  const A = g.openAce, s = A.seat;
+  const id = drawTop(g);
+  if (id < 0) { // deck and pile both empty: the ace stays on the table with no owner; the turn passes
+    g.openAce = null; g.turnDeadline = null;
+    emit(g, 'pass', { seat: s, forced: true, why: 'nocards' });
+    return setTurn(g, nextOf(g, s));
+  }
+  giveCards(g, s, [id]); A.drawn++;
+  emit(g, 'draw', { seat: s, cards: [pub(g.cards[id])], shown: false, why: 'ace', forced: !!forced, eaten: A.drawn });
+  // a cover now: his turn's clock goes on (with what was left of it); none: the next draw's allowance
+  if (aceCovers(g, s).length) aceClock(g);
+  else { A.mustDraw = true; A.drawDeadline = g.now + TIMES.NEXT_GRAB; A.setAt = g.now; A.warn = 0; }
+}
+// his turn's time ran out while he holds a cover: the game puts the first one on the ace for him
+function aceAutoCover(g) {
+  const A = g.openAce, s = A.seat, H = g.seats[s].hand;
+  const ids = aceCovers(g, s).sort((a, b) => (g.cards[a].rank === 'A') - (g.cards[b].rank === 'A') || fanOrder(g.cards[a], g.cards[b]));
+  if (!ids.length) return aceClock(g);
+  const r = validatePlay(g, s, [ids[0]]);
+  if (!r.ok) { emit(g, 'pass', { seat: s, forced: true }); g.openAce = null; return setTurn(g, nextOf(g, s)); }
+  void H;
+  applyPlay(g, s, r, { x: 0, z: 0, rot: 0 }, true);
+  if (g.openAce && g.openAce.seat === s && g.turnDeadline != null) { g.turnDeadline = g.now + TIMES.NEXT_GRAB; g.turnSetAt = g.now; g.turnWarn = 0; } // another ace: a short clock for it
+}
+function mostHeld(g, seat) {
+  const n = { S: 0, H: 0, D: 0, C: 0 };
+  for (const id of g.seats[seat].hand) { const c = g.cards[id]; if (n[c.suit] !== undefined && c.rank !== 'J') n[c.suit]++; }
+  let best = 'S'; for (const s of SUITS) if (n[s] > n[best]) best = s;
+  return best;
+}
+function resolvePick(g, seat, suit, forced) {
+  g.pick = null; g.wantSuit = suit;
+  emit(g, 'suit', { seat, suit, forced: !!forced });
+  startTurnClock(g);
+}
+
+// ---------------------------------------------------------------------------------------------
+// penalties
+function newDebt(g, seat, kind, left, chain) {
+  return { n: ++g.debtSeq, seat, kind, left, drawn: 0, grab: kind === 'ten' ? left : kind === 'diamonds' ? 1 : grabFor(left), active: false, deadline: null, setAt: 0, warn: 0, ids: [], born: g.landings, chain, clicks: 0, nextGrabAt: 0 };
+}
+function addDebt(g, seat, d) {
+  const S = g.seats[seat];
+  S.debts.push(d);
+  if (d.kind !== 'diamonds') g.maxOwed = Math.max(g.maxOwed, d.left);
+  if (S.debts[0] === d) activate(g, seat);
+  if (g.turn === seat) g.turnDeadline = null; // his turn waits until he has paid
+}
+function activate(g, seat) {
+  const d = g.seats[seat].debts[0]; if (!d || d.active) return;
+  d.active = true; d.deadline = g.now + TIMES.HIT_GRACE + (d.kind === 'ten' ? TIMES.TEN_GRAB : TIMES.FIRST_GRAB); d.setAt = g.now; d.warn = 0; d.clicks = 0;
+  d.nextGrabAt = g.now;
+}
+function removeDebt(g, d) {
+  const S = g.seats[d.seat], i = S.debts.indexOf(d);
+  if (i < 0) return false;
+  S.debts.splice(i, 1);
+  if (d.chain && d.chain.kind === 'ten') { if (d.chain.debts[d.seat] === d) d.chain.debts[d.seat] = null; }
+  if (i === 0) { if (S.debts.length) activate(g, d.seat); else startTurnClock(g); }
+  return true;
+}
+const inQueue = (g, d) => !!d && g.seats[d.seat].debts.includes(d);
+// one target (7/joker, 2 of diamonds, 2 of clubs): `rest` is what was not yet paid and moves on
+function singleDebt(g, kind, amount, cards, from, target) {
+  const prev = g.chain && g.chain.kind === kind ? g.chain : null;
+  const chain = { kind, stack: (prev ? prev.stack : 0) + cards, amount, from, target, debt: null };
+  const d = newDebt(g, target, kind, amount, chain);
+  chain.debt = d;
+  g.chain = chain;
+  addDebt(g, target, d);
+  emit(g, 'debt', { kind, stack: chain.stack, total: amount, from, targets: [target], left: { [target]: amount } });
+}
+function moveSingle(g, kind, perCard, cards, from, target) {
+  let rest = 0;
+  if (g.chain && g.chain.kind === kind && inQueue(g, g.chain.debt)) { rest = g.chain.debt.left; removeDebt(g, g.chain.debt); }
+  singleDebt(g, kind, rest + perCard * cards, cards, from, target);
+}
+// the 10 of diamonds: a stack; the latest player owes nothing, everyone else the total minus what he drew for it
+function tenStack(g, from, cards) {
+  let T = g.ten && g.ten.debts.some((d) => inQueue(g, d)) ? g.ten : null;
+  if (!T) T = { kind: 'ten', stack: 0, total: 0, from, drawn: new Array(g.n).fill(0), debts: new Array(g.n).fill(null) };
+  T.stack += cards; T.total += 2 * cards; T.from = from;
+  g.ten = T; g.chain = T;
+  const left = {};
+  for (let i = 0; i < g.n; i++) {
+    const d = T.debts[i];
+    if (i === from) { if (inQueue(g, d)) removeDebt(g, d); T.debts[i] = null; continue; }
+    const owe = T.total - T.drawn[i];
+    if (owe <= 0) continue;
+    left[i] = owe;
+    if (inQueue(g, d)) { d.left = owe; d.grab = owe; d.born = g.landings; g.maxOwed = Math.max(g.maxOwed, owe); }
+    else { const nd = newDebt(g, i, 'ten', owe, T); T.debts[i] = nd; addDebt(g, i, nd); }
+  }
+  emit(g, 'debt', { kind: 'ten', stack: T.stack, total: T.total, from, targets: Object.keys(left).map(Number), left });
+}
+// one grab off the deck for the seat's first penalty (forced: the game takes it for him)
+function grab(g, seat, forced) {
+  const S = g.seats[seat], d = S.debts[0];
+  if (!d || !d.active) return;
+  const why = forced && !g.final ? 'timeout' : g.final ? 'final' : d.kind;
+  if (d.kind === 'diamonds') {
+    const k = huntGrab(d.drawn), took = [], back = [];
+    for (let j = 0; j < k; j++) {
+      const id = drawTop(g); if (id < 0) break;
+      if (d.left > 0) { took.push(id); if (g.cards[id].suit === 'D') d.left--; } else back.push(id);
+    }
+    // the cards after the diamond that completed it go back on top of the deck, in the same order, seen
+    for (let j = back.length - 1; j >= 0; j--) g.deck.push(back[j]);
+    g.seenTop = Math.min(g.deck.length, g.seenTop + back.length);
+    giveCards(g, seat, took); d.ids.push(...took); d.drawn += took.length;
+    if (took.length) emit(g, 'draw', { seat, cards: took.map((id) => pub(g.cards[id])), shown: true, why, forced: !!forced || !!g.final, eaten: d.drawn, kind: d.kind });
+    if (back.length) emit(g, 'putback', { seat, cards: back.map((id) => pub(g.cards[id])) });
+    if (!took.length && d.left > 0) return dropDebt(g, d);
+  } else {
+    const k = d.kind === 'ten' ? d.left : Math.min(d.grab, d.left), took = [];
+    for (let j = 0; j < k; j++) { const id = drawTop(g); if (id < 0) break; took.push(id); }
+    giveCards(g, seat, took); d.ids.push(...took); d.drawn += took.length; d.left -= took.length;
+    if (d.kind === 'ten') d.chain.drawn[seat] += took.length;
+    if (took.length) emit(g, 'draw', { seat, cards: took.map((id) => pub(g.cards[id])), shown: false, why, forced: !!forced || !!g.final, eaten: d.drawn, kind: d.kind });
+    if (took.length < k) return dropDebt(g, d);
+  }
+  if (d.left <= 0) {
+    emit(g, 'paid', { seat, kind: d.kind, eaten: d.drawn });
+    removeDebt(g, d);
+  } else {
+    d.deadline = g.now + TIMES.NEXT_GRAB; d.setAt = g.now; d.warn = 0; d.nextGrabAt = g.now + TIMES.GRAB_MIN;
+  }
+}
+// deck and pile both empty: whatever is still owed is dropped
+function dropDebt(g, d) { emit(g, 'paid', { seat: d.seat, kind: d.kind, eaten: d.drawn, dropped: d.left }); d.left = 0; removeDebt(g, d); }
+
+// ---------------------------------------------------------------------------------------------
+// intents
+export function act(g, seat, intent, now) {
+  const out = step(g, now);
+  const prev = g.out; g.out = out;
+  let r;
+  try {
+    g.now = Math.max(g.now, now);
+    r = validate(g, seat, intent);
+    if (r.ok) apply(g, seat, intent, r);
+    else if (r.bounce) emit(g, 'bounce', { seat, cards: r.cards.map(pub), why: intent.carried ? 'beaten' : r.why }); // a bot's card that was in the air when the table changed
+  } finally { g.out = prev; }
+  return { ok: r.ok, why: r.ok ? null : r.why, events: out };
+}
+export function check(g, seat, intent) { return validate(g, seat, intent); }
+
+function validate(g, seat, intent) {
+  const no = (why) => ({ ok: false, why });
+  if (!intent || typeof intent !== 'object' || !(seat >= 0 && seat < g.n)) return no('bad');
+  const S = g.seats[seat];
+  switch (intent.type) {
+    case 'cut': return g.phase === 'cut' && seat === g.cutter ? { ok: true } : no('turn');
+    case 'taunt': return TAUNTS.includes(intent.kind) && (intent.target === -1 || (intent.target >= 0 && intent.target < g.n && intent.target !== seat)) && g.now >= S.tauntUntil ? { ok: true } : no('taunt');
+    case 'point': return intent.target === -1 || (Number.isInteger(intent.target) && intent.target >= 0 && intent.target < g.n && intent.target !== seat) ? { ok: true } : no('bad');
+    case 'lastcard': return g.phase === 'play' && !g.final ? { ok: true } : no('phase');
+    case 'accuse':
+      if (g.phase !== 'play' || g.final) return no('phase');
+      if (!(intent.target >= 0 && intent.target < g.n) || intent.target === seat) return no('bad');
+      if (S.accusedAt === g.landings) return no('used'); // one accusation per card landed
+      return { ok: true };
+    case 'suit': return g.phase === 'play' && g.pick && g.pick.seat === seat && SUITS.includes(intent.suit) ? { ok: true } : no('turn');
+    case 'pass':
+      if (g.phase !== 'play' || g.final || g.turn !== seat || g.pick || S.debts.length || g.openAce) return no('turn');
+      return g.turnDrawn ? { ok: true } : no('draw first');
+    case 'draw': {
+      if (g.phase !== 'play' || g.final) return no('phase');
+      const d = S.debts[0];
+      if (d && d.active) return { ok: true, penalty: true };
+      if (g.openAce && g.openAce.seat === seat) return aceCovers(g, seat).length ? no('cover') : { ok: true, aceDraw: true }; // he draws for his ace only while he holds no cover
+      if (g.turn !== seat || g.pick || g.openAce || g.turnDrawn) return no('turn');
+      return { ok: true };
+    }
+    case 'hold': {
+      if (g.phase !== 'play' || g.final) return no('phase');
+      const ids = intent.cards;
+      if (!Array.isArray(ids) || !ids.length || ids.length > 8 || new Set(ids).size !== ids.length || !ids.every((id) => S.hand.includes(id))) return no('bad');
+      return { ok: true };
+    }
+    case 'unhold': return S.hold ? { ok: true } : no('none');
+    case 'play': return validatePlay(g, seat, intent.cards);
+    default: return no('bad');
+  }
+}
+
+// one validation for every play: who may put these cards down now, and as what
+function validatePlay(g, seat, ids) {
+  const S = g.seats[seat];
+  if (!Array.isArray(ids) || !ids.length || ids.length > 8) return { ok: false, why: 'bad' };
+  const set = new Set(ids);
+  if (set.size !== ids.length || !ids.every((id) => S.hand.includes(id))) return { ok: false, why: 'bad' };
+  const cards = ids.map((id) => g.cards[id]);
+  const bounce = (why) => ({ ok: false, why, bounce: true, cards });
+  if (g.phase !== 'play' || g.final) return bounce('turn');
+  const locked = lockedIds(g, seat);
+  if (cards.some((c) => locked.includes(c.id))) return bounce('locked');
+  // shape: aces first (an ace chain), then one group of identical cards (the closer, or the whole play)
+  let na = 0; while (na < cards.length && cards[na].rank === 'A') na++;
+  const group = cards.slice(na);
+  if (group.some((c) => c.rank === 'A')) return bounce('fit');
+  if (group.length && !group.every((c) => identical(c, group[0]))) return bounce('fit');
+  if (group.length > (isJoker(group[0] || {}) ? 4 : 3)) return bounce('fit');
+  const top = topCard(g), first = cards[0], ul = g.mode.uletanje;
+  const ident = identical(first, top);
+  const myTurn = g.turn === seat;
+  let kind;
+  if (S.debts.length) {
+    // the one who owes plays nothing but an answer to the penalty he has reached
+    const d = S.debts[0];
+    if (na || !d.active || !g.chain || !(d.chain === g.chain && (g.chain.kind === 'ten' || g.chain.debt === d))) return bounce('locked');
+    let ans = false;
+    if (d.kind === 'seven') ans = (myTurn || (ul && ident)) && (first.rank === '7' || first.rank === 'JK'); // any 7 or a joker, on a 7 or a joker (his correction, 03:00)
+    else if (d.kind === 'diamonds') ans = (myTurn || (ul && ident)) && first.rank === '2' && first.suit === 'D';
+    else ans = ul && ident; // clubs and ten: only the identical card, jumped in
+    if (!ans) return bounce('locked');
+    kind = 'answer';
+  } else if (g.openAce) {
+    if (g.openAce.seat === seat) {
+      if (!na && !closerFitsAce(first, top)) return bounce('fit');
+      kind = 'acecont';
+    } else {
+      if (!(ul && ident)) return bounce('turn');
+      kind = 'steal';
+    }
+  } else if (g.pick) {
+    if (!(ul && ident)) return bounce('turn');
+    kind = 'jump';
+  } else if (ul && ident) kind = 'jump'; // identical to the top: anyone, any moment (ULETANJE)
+  else if (myTurn) {
+    if (!fits(g, first, top)) return bounce('fit');
+    kind = 'turn';
+  } else return bounce('turn');
+  // the ace: never alone; started only with a complete chain in hand
+  const after = S.hand.filter((id) => !set.has(id)).map((id) => g.cards[id]);
+  // a joker is never the last card (his rule of 17 Dec): alone, several, an ace chain's closer or a jump-in
+  if (!after.length && cards[cards.length - 1].rank === 'JK') return bounce('joker');
+  let win = after.length === 0, steal = false;
+  if (na) {
+    const lastAce = cards[na - 1];
+    if (group.length) { if (!closerFitsAce(group[0], lastAce)) return bounce('ace'); }
+    else if (kind === 'steal' && after.length === 0 && cards.every((c) => identical(c, top))) steal = true; // the only place an ace finishes
+    else if (!after.length) return bounce('ace'); // an ace is never a last card otherwise; with anything else left he may commit to it
+  }
+  return { ok: true, kind, na, group, cards, jump: kind === 'steal' || (kind === 'jump' || kind === 'answer') && !myTurn, win, steal };
+}
+// a clap at someone is ironic when the most recent thing that happened to him in the last 12 s was bad
+// (he drew, a card of his bounced, he was blocked), genuine when it was good (he hit someone with a
+// penalty card or an 8, jumped in, said POSLEDNJA KARTA, won) or nothing happened
+export const CLAP_WINDOW = 12;
+function clapIsIronic(g, target) {
+  for (let i = g.log.length - 1; i >= 0; i--) {
+    const e = g.log[i];
+    if (e.t < g.now - CLAP_WINDOW) break;
+    if ((e.type === 'draw' || e.type === 'bounce' || e.type === 'block') && e.seat === target) return true;
+    if (e.type === 'play' && e.seat === target && (e.jump || ['7', 'JK', '8'].includes(e.cards.at(-1).rank) || (e.cards.at(-1).rank === '2' && 'CD'.includes(e.cards.at(-1).suit)) || (e.cards.at(-1).rank === '10' && e.cards.at(-1).suit === 'D'))) return false;
+    if ((e.type === 'lastcard' || e.type === 'win') && e.seat === target) return false;
+  }
+  return false;
+}
+// a card fits the top (the jack and the joker are their own rule)
+export function fits(g, c, top) {
+  if (!top) return true;
+  if (c.rank === 'JK') return top.rank !== 'J';
+  if (c.rank === 'J') return top.rank !== 'J' && top.rank !== 'JK';
+  if (top.rank === 'JK') return c.rank === '7' || (!!g.wantSuit && c.suit === g.wantSuit); // a joker is the 7 of the symbol it took
+  if (top.rank === 'J') return !!g.wantSuit && c.suit === g.wantSuit;
+  return c.suit === top.suit || c.rank === top.rank;
+}
+
+function apply(g, seat, intent, r) {
+  const S = g.seats[seat];
+  switch (intent.type) {
+    case 'cut': return doCut(g, Number(intent.at));
+    case 'taunt': { S.tauntUntil = g.now + TIMES.TAUNT; const text = intent.kind === 'insult' ? cleanText(intent.text) : ''; emit(g, 'taunt', { by: seat, target: intent.target, kind: intent.kind, text: text || null, ...(intent.kind === 'clap' && intent.target >= 0 ? { ironic: clapIsIronic(g, intent.target) } : {}) }); return; }
+    case 'point': S.pointing = intent.target; emit(g, 'point', { by: seat, target: intent.target }); return;
+    case 'lastcard': S.said = true; emit(g, 'lastcard', { seat }); return;
+    case 'accuse': {
+      S.accusedAt = g.landings;
+      const right = catchable(g, intent.target);
+      emit(g, 'accuse', { by: seat, target: intent.target, right });
+      if (right) {
+        const T = g.seats[intent.target]; T.missed = false;
+        const took = []; for (let k = 0; k < 2; k++) { const id = drawTop(g); if (id >= 0) took.push(id); }
+        giveCards(g, intent.target, took);
+        if (g.openAce && g.openAce.seat === intent.target) aceClock(g);
+        if (took.length) emit(g, 'draw', { seat: intent.target, cards: took.map((id) => pub(g.cards[id])), shown: false, why: 'caught', forced: true, eaten: took.length });
+      }
+      return;
+    }
+    case 'suit': return resolvePick(g, seat, intent.suit, false);
+    case 'pass': emit(g, 'pass', { seat, forced: false }); setTurn(g, nextOf(g, seat)); return;
+    case 'draw': {
+      if (r.aceDraw) return aceDraw(g, false);
+      if (r.penalty) {
+        const d = S.debts[0];
+        if (g.now >= d.nextGrabAt && d.clicks === 0) grab(g, seat, false);
+        else d.clicks = Math.min(d.clicks + 1, 8); // too fast: taken as soon as the last grab has reached the hand
+        return;
+      }
+      g.turnDrawn = true;
+      const id = drawTop(g);
+      if (id >= 0) { giveCards(g, seat, [id]); emit(g, 'draw', { seat, cards: [pub(g.cards[id])], shown: false, why: 'turn', forced: false, eaten: 1 }); }
+      return;
+    }
+    case 'hold': S.hold = { ids: intent.cards.slice(), since: g.now, shown: false }; emit(g, 'hold', { seat, n: S.hold.ids.length }); return;
+    case 'unhold': S.hold = null; emit(g, 'unhold', { seat }); return;
+    case 'play': return applyPlay(g, seat, r, intent.drop);
+  }
+}
+
+function applyPlay(g, seat, r, drop, auto = false) {
+  const S = g.seats[seat], ids = r.cards.map((c) => c.id), before = S.hand.length;
+  S.hold = null; // a play ends any hold
+  S.hand = S.hand.filter((id) => !ids.includes(id));
+  // where it lies: where the hand let it go, pulled in to the heap
+  let x = Number(drop && drop.x) || 0, z = Number(drop && drop.z) || 0, rot = Number(drop && drop.rot) || 0;
+  const d0 = Math.hypot(x, z); if (d0 > PILE_R) { x *= PILE_R / d0; z *= PILE_R / d0; }
+  const pileAt = g.pile.length;
+  // a joker takes the symbol in force under it (his correction of 17 Dec 03:00): the last ace laid in
+  // the same bundle, the symbol picked on a jack or taken by a joker, else the card's own symbol
+  const under = topCard(g);
+  const jokerSuit = r.na ? r.cards[r.na - 1].suit : !under ? null : (under.rank === 'J' || under.rank === 'JK') ? (g.wantSuit || null) : under.suit;
+  ids.forEach((id, k) => g.pile.push({ id, x: x + k * 0.014 * Math.cos(rot), z: z - k * 0.014 * Math.sin(rot), rot: rot + k * 0.09, by: seat }));
+  g.landings++;
+  g.blocked = -1;
+  // POSLEDNJA KARTA: a play that leaves exactly one card needs the call first
+  S.missed = S.hand.length === 1 && !S.said && before > 1;
+  S.saidLast = S.hand.length === 1 && (S.said || (S.saidLast && before === 1)); // the cloud over his head (public)
+  S.said = false;
+  g.pick = null;
+  const wasOpen = g.openAce;
+  const closes = !!(r.na && r.group.length) || (r.kind === 'acecont' && r.group.length > 0);
+  emit(g, 'play', { seat, cards: r.cards.map(pub), drop: { x, z, rot }, jump: r.jump, left: S.hand.length, closes, kind: r.kind, ...(auto ? { forced: true } : {}), ...(r.group.length && r.group[0].rank === 'JK' ? { jokerSuit } : {}) });
+  if (r.kind === 'steal') emit(g, 'acesteal', { by: seat, from: wasOpen.seat, wins: r.steal });
+  if (r.steal) { g.openAce = null; g.chain = null; g.wantSuit = null; return win(g, seat, 'acesteal'); }
+  // ends on an ace: the chain lies open, the turn stays with its owner
+  if (r.na && !r.group.length) {
+    const pa = r.kind === 'acecont' || r.kind === 'steal' ? wasOpen.pileAt : pileAt;
+    // a steal: the first owner stops (what he drew for it stays his); the jumper is committed now
+    g.openAce = { seat, pileAt: pa, mustDraw: false, drawDeadline: null, drawn: r.kind === 'acecont' ? wasOpen.drawn : 0, turnLeft: TIMES.TURN, setAt: g.now, warn: 0 };
+    g.chain = null; g.wantSuit = null;
+    if (g.turn !== seat || r.kind === 'steal') setTurn(g, seat);
+    aceClock(g);
+    emit(g, 'openace', { seat, mustDraw: g.openAce.mustDraw });
+    return;
+  }
+  g.openAce = null;
+  const eff = r.group, c = eff[0], k = eff.length;
+  g.wantSuit = null;
+  const pk = penaltyKind(c);
+  // a card that does not carry the live penalty on closes it (an ace landing on it closes it too)
+  if (r.na || !g.chain || g.chain.kind !== pk) g.chain = null;
+  if (pk === 'seven') moveSingle(g, 'seven', 3, k, seat, nextOf(g, seat));
+  else if (pk === 'diamonds') moveSingle(g, 'diamonds', 1, k, seat, nextOf(g, seat));
+  else if (pk === 'clubs') moveSingle(g, 'clubs', 4, k, seat, behindOf(g, seat));
+  else if (pk === 'ten') tenStack(g, seat, k);
+  if (c.rank === 'J') g.pick = { seat, deadline: g.now + TIMES.PICK };
+  if (c.rank === 'JK') g.wantSuit = jokerSuit; // nobody picks: it is the 7 of that symbol
+  if (c.rank === 'Q' && g.n > 2 && k % 2 === 1) { g.dir = -g.dir; emit(g, 'reverse', { dir: g.dir, by: seat }); }
+  if (S.hand.length === 0) { g.pick = null; return win(g, seat, 'normal'); }
+  let t = nextOf(g, seat);
+  if (c.rank === '8') { g.blocked = t; emit(g, 'block', { seat: t, by: seat }); t = nextOf(g, t); }
+  setTurn(g, t);
+}
+
+// ---------------------------------------------------------------------------------------------
+// the end of a round
+function win(g, seat, how) {
+  g.winner = seat; g.winHow = how;
+  emit(g, 'win', { seat, how });
+  // only the winning card's penalty is drawn (the game hands it over); everything else owed is dropped
+  for (const S of g.seats) S.debts = S.debts.filter((d) => d.born === g.landings);
+  for (const S of g.seats) { const d = S.debts[0]; if (d) { d.active = true; d.deadline = Infinity; } }
+  g.pick = null; g.openAce = null; g.turn = -1; g.turnDeadline = null;
+  g.final = { at: g.now + TIMES.FINAL_PAUSE };
+}
+function finalGrab(g) {
+  for (let k = 1; k <= g.n; k++) {
+    const s = (g.winner + k * g.dir + g.n * 8) % g.n, S = g.seats[s];
+    if (!S.debts.length) continue;
+    const d = S.debts[0]; d.active = true; d.deadline = Infinity; d.nextGrabAt = 0;
+    grab(g, s, true);
+    g.final.at = g.now + TIMES.FINAL_GAP;
+    return;
+  }
+  finishRound(g);
+}
+function finishRound(g) {
+  g.final = null;
+  for (const S of g.seats) S.hold = null;
+  const w = g.winner;
+  const reveal = g.seats.map((S) => ({ seat: S.seat, hand: S.hand.map((id) => pub(g.cards[id])), points: S.seat === w ? -20 : S.hand.reduce((a, id) => a + cardValue(g.cards[id]), 0) }));
+  g.reveal = reveal;
+  emit(g, 'reveal', { hands: reveal });
+  for (const S of g.seats) {
+    S.debts = [];
+    if (S.seat === w) { S.wins++; S.streak++; } else S.streak = 0;
+    S.points += reveal[S.seat].points;
+  }
+  placeSeats(g);
+  emit(g, 'score', { seats: g.seats.map((S) => ({ seat: S.seat, wins: S.wins, points: S.points, place: S.place, round: reveal[S.seat].points })) });
+  g.phase = 'roundEnd';
+  g.nextAt = g.now + TIMES.ROUND_END;
+  if (g.mode.scoring === 'points' && g.seats.some((S) => S.points >= g.mode.target)) {
+    g.phase = 'matchEnd'; g.nextAt = null;
+    emit(g, 'matchend', { order: g.seats.slice().sort((a, b) => a.place - b.place || a.seat - b.seat).map((S) => S.seat) });
+  }
+}
+function placeSeats(g) {
+  const key = (S) => (g.mode.scoring === 'points' ? S.points : -S.wins);
+  const sorted = g.seats.slice().sort((a, b) => key(a) - key(b));
+  sorted.forEach((S, i) => { S.place = i > 0 && key(sorted[i - 1]) === key(S) ? sorted[i - 1].place : i + 1; });
+}
+function newRound(g) {
+  const all = [];
+  for (const S of g.seats) { all.push(...S.hand); S.hand = []; S.debts = []; S.said = false; S.missed = false; S.saidLast = false; S.accusedAt = -1; S.hold = null; }
+  for (const p of g.pile) all.push(p.id);
+  all.push(...g.deck);
+  g.pile = []; g.deck = [];
+  shuffleInto(g, all);
+  setRoles(g, (g.dealer + 1) % g.n); // the old first player deals, the old dealer cuts
+  g.dir = 1; g.turn = -1; g.turnDeadline = null; g.wantSuit = null; g.pick = null; g.chain = null; g.ten = null; g.openAce = null;
+  g.blocked = -1; g.winner = -1; g.winHow = null; g.reveal = null; g.final = null; g.nextAt = null; g.landings = 0;
+  g.round++;
+  g.phase = 'cut'; g.cutDeadline = g.now + TIMES.CUT;
+  emit(g, 'newround', { dealer: g.dealer, cutter: g.cutter, first: g.first, round: g.round });
+}
+// a fresh match at the same table (the page's "play again")
+export function newMatch(g, now) {
+  const out = []; const prev = g.out; g.out = out;
+  g.now = Math.max(g.now, now);
+  for (const S of g.seats) { S.wins = 0; S.points = 0; S.place = 1; S.streak = 0; }
+  g.round = 0; newRound(g);
+  g.out = prev; return out;
+}
+// seats change hands (online: a friend takes a bot's seat, a bot takes a leaver's): name, cast, human
+export function setSeat(g, seat, { name, cast, human, connected } = {}) {
+  const S = g.seats[seat];
+  if (name != null) S.name = String(name); if (cast != null) S.cast = cast; if (human != null) S.human = !!human; if (connected != null) S.connected = !!connected;
+}
+
+// ---------------------------------------------------------------------------------------------
+// what one seat may see
+export function snapshotFor(g, seat = -1) {
+  const me = seat >= 0 && seat < g.n ? g.seats[seat] : null;
+  const top = topCard(g);
+  const chainInfo = () => {
+    const C = g.chain; if (!C) return null;
+    if (C.kind === 'ten') return { kind: 'ten', stack: C.stack, total: C.total, from: C.from, targets: C.debts.map((d, i) => (inQueue(g, d) ? i : -1)).filter((i) => i >= 0) };
+    return { kind: C.kind, stack: C.stack, total: C.amount, from: C.from, targets: inQueue(g, C.debt) ? [C.target] : [] };
+  };
+  const locked = me ? lockedIds(g, seat) : [];
+  return {
+    phase: g.phase,
+    mode: { ...g.mode },
+    now: g.now,
+    dir: g.dir, turn: g.turn, dealer: g.dealer, cutter: g.cutter, first: g.first,
+    top: top ? pub(top) : null, wantSuit: g.wantSuit, pickingSuit: g.pick ? g.pick.seat : -1, pickDeadline: g.pick ? g.pick.deadline : null,
+    pile: g.pile.map((p) => ({ ...pub(g.cards[p.id]), x: p.x, z: p.z, rot: p.rot, by: p.by })),
+    deckCount: g.deck.length,
+    deckSeen: g.deck.slice(g.deck.length - g.seenTop).reverse().map((id) => pub(g.cards[id])),
+    seats: g.seats.map((S) => {
+      const d = S.debts[0];
+      return {
+        seat: S.seat, name: S.name, cast: S.cast, human: S.human, connected: S.connected,
+        count: S.hand.length, ids: S === me ? S.hand.slice().sort((a, b) => fanOrder(g.cards[a], g.cards[b])) : S.hand.slice(),
+        owes: d ? { kind: d.kind, left: d.left, grab: d.kind === 'diamonds' ? huntGrab(d.drawn) : d.kind === 'ten' ? d.left : d.grab, deadline: d.active && Number.isFinite(d.deadline) ? d.deadline : null, drawn: d.drawn, active: d.active, queued: S.debts.length - 1 } : null,
+        blocked: g.blocked === S.seat, wins: S.wins, points: S.points, place: S.place, streak: S.streak, pointing: S.pointing,
+        saidLast: !!S.saidLast && S.hand.length === 1,
+        holding: S.hold ? { n: S.hold.ids.length, since: S.hold.since, ...(g.now - S.hold.since > TIMES.HOLD_SHOW - 1e-9 && S.hold.shown ? { faces: S.hold.ids.map((id) => pub(g.cards[id])) } : {}) } : null,
+      };
+    }),
+    debt: chainInfo(),
+    openAce: g.openAce ? { seat: g.openAce.seat, deadline: g.openAce.mustDraw ? g.openAce.drawDeadline : g.turnDeadline, mustDraw: !!g.openAce.mustDraw, drawn: g.openAce.drawn } : null,
+    turnDeadline: g.turnDeadline, cutDeadline: g.phase === 'cut' ? g.cutDeadline : null, nextRoundAt: g.phase === 'roundEnd' ? g.nextAt : null,
+    you: me ? { seat, hand: me.hand.slice().sort((a, b) => fanOrder(g.cards[a], g.cards[b])).map((id) => ({ ...pub(g.cards[id]), locked: locked.includes(id) })), said: me.said, drawn: g.turn === seat && g.turnDrawn } : null,
+    round: g.round, winner: g.winner, winHow: g.winHow, reveal: g.reveal ? g.reveal.map((r) => ({ seat: r.seat, hand: r.hand.slice(), points: r.points })) : null,
+    landings: g.landings,
+  };
+}
+// an event as one seat may see it: the faces of cards drawn into another hand are stripped
+export function eventFor(ev, seat) {
+  if (ev.type === 'draw' && ev.seat !== seat && !ev.shown) return { ...ev, cards: ev.cards.map((c) => ({ id: c.id })) };
+  if (ev.type === 'dealt' && ev.seat !== seat) { const { card, ...rest } = ev; void card; return rest; }
+  return ev;
+}
+// every card accounted for (the check's invariant): deck + hands + pile hold each of the 160 ids once
+export function census(g) {
+  const seen = new Array(g.cards.length).fill(0);
+  for (const id of g.deck) seen[id]++;
+  for (const p of g.pile) seen[p.id]++;
+  for (const S of g.seats) for (const id of S.hand) seen[id]++;
+  return seen.every((x) => x === 1) && g.cards.length === 160;
+}
+// a table that waited in the lobby starts its clocks now (only the cut's clock runs before the deal)
+export function startClock(g, now) {
+  g.now = now;
+  if (g.phase === 'cut') g.cutDeadline = now + TIMES.CUT;
+}
