@@ -44,7 +44,8 @@ export class HandUI {
   // camera-space slot of card i
   layout(i, n, out) {
     const cam = this.v.camera, h = 2 * D * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)), w = h * cam.aspect;
-    const usable = w * (1 - HUD_FREE.w) - CARD_W * 0.3, cx = -w / 2 + CARD_W * 0.15 + usable / 2;
+    const L = this.v.hudLeftFrac || 0; // the left stack's corner (main.js measures it): the fan starts right of it
+    const usable = w * (1 - HUD_FREE.w - L) - CARD_W * 0.3, cx = -w / 2 + w * L + CARD_W * 0.15 + usable / 2;
     const maxW = usable;
     const rows = (maxW - CARD_W) / Math.max(1, n - 1) >= CARD_W * 0.29 ? 1 : 2;
     const per = Math.ceil(n / rows), row = rows === 2 ? (i < per ? 1 : 0) : 0, j = rows === 2 ? (i < per ? i : i - per) : i, m = rows === 2 ? (row ? per : n - per) : n;

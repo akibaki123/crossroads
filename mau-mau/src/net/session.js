@@ -33,7 +33,7 @@ const sendHandOn = (link, m) => { const str = JSON.stringify(m); if (link.sendRt
 const readHand = (d) => { try { const m = typeof d === 'string' ? JSON.parse(d) : d; return m && m.t === 'hand' ? m : null; } catch { return null; } };
 export const MAX_WAIT = 0.15;
 const cleanName = (s, d) => { const t = String(s ?? '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 16); return t || d; };
-const INTENTS = new Set(['play', 'draw', 'pass', 'suit', 'lastcard', 'accuse', 'taunt', 'cut', 'point', 'hold', 'unhold']);
+const INTENTS = new Set(['play', 'draw', 'pass', 'suit', 'lastcard', 'accuse', 'taunt', 'cut', 'point', 'hold', 'unhold', 'pause', 'resume']);
 
 // ---------------------------------------------------------------------------------------------
 // The table runner (solo and host): an ordered queue of intents in front of the engine, and the bots.
@@ -50,12 +50,16 @@ export function createRunner({ game, bots = null, wait = () => 0 }) {
       const ints = R.bots.tick(t); if (!ints.length) break;
       for (const x of ints) {
         if (x.intent.type === 'play' && x.intent.carry > 0) {
-          const lands = t + x.intent.carry, { carry, ...intent } = x.intent; void carry;
+          const lands = t + x.intent.carry, { carry, sayAfter, ...intent } = x.intent; void carry;
           intent.carried = true;
-          const ev = { type: 'reach', t, seat: x.seat, n: intent.cards.length, drop: intent.drop || { x: 0, z: 0, rot: 0 }, lands };
-          R.g.log.push(ev); out.push(ev);
+          out.push(E.reach(R.g, x.seat, { type: 'reach', t, seat: x.seat, n: intent.cards.length, drop: intent.drop || { x: 0, z: 0, rot: 0 }, lands }));
           R.push(x.seat, intent, lands);
-        } else out.push(...E.act(R.g, x.seat, x.intent, t).events);
+          if (sayAfter > 0) R.push(x.seat, { type: 'lastcard' }, lands + sayAfter); // POSLEDNJA KARTA just after it lands (inside the 2 s grace)
+        } else {
+          const { sayAfter, ...intent } = x.intent;
+          out.push(...E.act(R.g, x.seat, intent, t).events);
+          if (sayAfter > 0) R.push(x.seat, { type: 'lastcard' }, t + sayAfter);
+        }
       }
     }
   }
@@ -97,7 +101,7 @@ export function createHost({ runner, hostSeat = 0, now, castName = (c) => c, onC
     H.friends.push(f);
     link.onCtl = (m) => { f.seen = now(); onCtl(f, m); };
     // his right hand: the seat is the one this link sits in, the values cleaned; relayed to everyone else
-    link.onRt = (d) => { f.seen = now(); const m = readHand(d); if (!m || f.seat < 0) return; const h = cleanHand(m, f.seat); if (H.onHand) H.onHand(f.seat, h); for (const o of seated()) if (o !== f) sendHandOn(o.link, h); };
+    link.onRt = (d) => { f.seen = now(); const m = readHand(d); if (!m || f.seat < 0) return; const h = cleanHand(m, f.seat); E.setCarry(g, f.seat, h.holding); if (H.onHand) H.onHand(f.seat, h); for (const o of seated()) if (o !== f) sendHandOn(o.link, h); };
     link.onClose = () => drop(f);
     link.sendCtl({ t: 'welcome', host: g.seats[hostSeat].name, v: PROTO, table: tableOf(g), phase: g.phase, mode: { ...g.mode } });
     return f;
@@ -171,7 +175,7 @@ export function createHost({ runner, hostSeat = 0, now, castName = (c) => c, onC
   H.close = () => { H.closed = true; for (const f of [...H.friends]) { f.link.sendCtl({ t: 'closed' }); f.link.close(); } H.friends.length = 0; };
   H.botSeats = botSeats;
   // the host's own right hand, to every friend
-  H.sendHand = (hand) => { const h = cleanHand(hand, hostSeat); if (!h) return; for (const f of seated()) sendHandOn(f.link, h); };
+  H.sendHand = (hand) => { const h = cleanHand(hand, hostSeat); if (!h) return; E.setCarry(g, hostSeat, h.holding); for (const f of seated()) sendHandOn(f.link, h); };
   return H;
 }
 

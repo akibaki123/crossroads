@@ -20,11 +20,21 @@ import { SPOTS } from './table-set.js';
 
 const _v = new THREE.Vector3(), _u = new THREE.Vector3(), _w = new THREE.Vector3(), _q = new THREE.Quaternion(), _m = new THREE.Matrix4(), _s = new THREE.Vector3(1, 1, 1);
 let BOTTLE_GEO = null, SEED_GEO = null;
-function bottleGeo() { // a brown long-neck: base at y 0, 0.235 tall
+function bottleGeo() { // a brown long-neck: base at y 0, 0.235 tall; a cream label with a red band and a gold trim, gold foil, a crown cap (colours by height, 17 Dec props round)
   if (BOTTLE_GEO) return BOTTLE_GEO;
-  const P = [[0, 0], [0.03, 0], [0.033, 0.006], [0.033, 0.13], [0.03, 0.15], [0.016, 0.18], [0.0125, 0.21], [0.0135, 0.226], [0.012, 0.235], [0, 0.235]].map(([x, y]) => new THREE.Vector2(x, y));
-  BOTTLE_GEO = new THREE.LatheGeometry(P, 12);
-  const c = [], pos = BOTTLE_GEO.attributes.position; for (let i = 0; i < pos.count; i++) { const y = pos.getY(i), lab = y > 0.04 && y < 0.11, foil = y > 0.2; const col = lab ? [0.93, 0.86, 0.62] : foil ? [0.85, 0.7, 0.25] : [0.36, 0.2, 0.06]; c.push(...col); }
+  const P = [[0, 0], [0.03, 0], [0.033, 0.006], [0.033, 0.044], [0.033, 0.048], [0.033, 0.06], [0.033, 0.108], [0.033, 0.114], [0.033, 0.13], [0.03, 0.15], [0.016, 0.18], [0.0125, 0.21], [0.0135, 0.226], [0.012, 0.235], [0, 0.235]].map(([x, y]) => new THREE.Vector2(x, y));
+  BOTTLE_GEO = new THREE.LatheGeometry(P, 14);
+  const c = [], pos = BOTTLE_GEO.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const y = pos.getY(i); let col;
+    if (y > 0.2275) col = [0.78, 0.56, 0.12];                                  // the crown cap
+    else if (y > 0.195) col = [0.92, 0.76, 0.28];                              // the foil neck
+    else if (y > 0.1135 && y < 0.1145) col = [0.86, 0.66, 0.2];                // the gold trim over the label
+    else if (y >= 0.0595 && y <= 0.1085) col = [0.96, 0.9, 0.68];             // the label
+    else if (y >= 0.0475 && y < 0.0595) col = [0.74, 0.14, 0.1];               // its red band
+    else { const k = Math.min(1, y / 0.19); col = [0.3 + 0.2 * k, 0.15 + 0.1 * k, 0.04 + 0.05 * k]; } // the glass, a little lighter up the shoulders
+    c.push(...col);
+  }
   BOTTLE_GEO.setAttribute('color', new THREE.Float32BufferAttribute(c, 3));
   return BOTTLE_GEO;
 }

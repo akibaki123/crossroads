@@ -8,6 +8,7 @@ import { createRunner, createHost, createGuest, tableOf } from './net/session.js
 import { peerTransport, bcTransport } from './net/transports.js';
 import { createSoundDirector } from './sound-director.js';
 import { createMenu } from './menu.js';
+import * as K from './keys.js'; // the keymap (what sits on which key, the chip text)
 
 export const PUBLIC_URL = 'https://akibaki123.github.io/crossroads/mau-mau/';
 const KEY = 'game-review/mau-mau/settings';
@@ -34,6 +35,7 @@ async function loadView() {
   try { lines = await import('./lines.js'); } catch { /* not there */ }
   try { const a = await import('./audio.js'); audio = a.createAudio(); } catch { /* not there */ }
   view = viewMod.createView(canvas, { onIntent: (i) => sendIntent(i), lines, audio, film: FILM });
+  view.hudLeftFrac = hudLeftFrac;
   view.audio = audio;
   window.addEventListener('resize', () => view.resize && view.resize());
   // the sound: the events played through audio.js (sound-director.js), unlocked by every click or key
@@ -194,7 +196,6 @@ const ICON = {
   laugh: '<svg viewBox="0 0 30 24"><text x="22.5" y="5.6" font-size="5.6" font-weight="900" fill="#e9a531" font-family="Arial, sans-serif">HA</text><circle cx="14" cy="13" r="10" fill="#f6c443"/><path d="M8.2 10.6l2.8-1.5-2.8-1.4M19.8 10.6l-2.8-1.5 2.8-1.4" stroke="#3a1a12" stroke-width="1.7" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M7.6 13h12.8a6.4 6.4 0 0 1-12.8 0z" fill="#3a1a12"/><path d="M10.4 17.6a4 3 0 0 0 7.2 0z" fill="#e2483f"/><path d="M4.6 9.2c-2.2 1.6-2.4 3.4-1.4 4.4 1.2.6 2.4-.6 1.4-4.4z" fill="#5ec2ff"/><path d="M23.4 9.2c2.2 1.6 2.4 3.4 1.4 4.4-1.2.6-2.4-.6-1.4-4.4z" fill="#5ec2ff"/></svg>',
   point: '<svg viewBox="0 0 24 24"><g transform="translate(24 0) scale(-1 1)"><path d="M2.5 10.5h10" stroke="#f2c9a0" stroke-width="3.4" stroke-linecap="round"/><rect x="9" y="8.5" width="11" height="10" rx="3.2" fill="#f2c9a0"/><path d="M11 18.5c0 2 1.5 3 3.5 3" stroke="#f2c9a0" stroke-width="2.6" fill="none" stroke-linecap="round"/></g></svg>',
   insult: '<svg viewBox="0 0 24 24"><path d="M2.5 4.5h19v12H11l-5.5 4.5v-4.5h-3z" fill="#e2483f"/><text x="12" y="13.8" font-size="8.2" font-weight="900" text-anchor="middle" fill="#fff" font-family="Arial, sans-serif">#@!</text></svg>',
-  mouseRight: '<svg viewBox="0 0 24 24"><rect x="5.5" y="2.5" width="13" height="19" rx="6.5" fill="none" stroke="#f4f1ea" stroke-width="1.8"/><path d="M12 2.8v7.6h6.2V9a6.2 6.2 0 0 0-6.2-6.2z" fill="#e9a531"/><path d="M12 3v7.4M5.8 10.4h12.4" stroke="#f4f1ea" stroke-width="1.4"/></svg>',
   // the sign plate and the sign wheel (17 Dec, the gestures round): drawn hands, the same on every machine
   bird: '<svg viewBox="0 0 24 24"><rect x="6" y="11" width="12" height="9.5" rx="3" fill="#f2c9a0"/><rect x="10" y="1.5" width="4.2" height="12" rx="2.1" fill="#f2c9a0"/><path d="M7.3 12.6h9.6" stroke="#c98d63" stroke-width="1.1" stroke-linecap="round"/><path d="M9.6 11.2v2.6M14.6 11.2v2.6" stroke="#c98d63" stroke-width="1" stroke-linecap="round"/><rect x="8.5" y="20" width="7" height="3.5" rx="1" fill="#3d4452"/></svg>',
   slit: '<svg viewBox="0 0 24 24"><circle cx="12" cy="7" r="5.2" fill="#f2c9a0"/><path d="M8.8 7.6h1.6M13.6 7.6h1.6" stroke="#3a1a12" stroke-width="1.4" stroke-linecap="round"/><path d="M9.5 9.2l1.4 1.2 1.1-1.1 1.1 1.1 1.4-1.2" stroke="#3a1a12" stroke-width="1" fill="none"/><rect x="9.7" y="12" width="4.6" height="4" fill="#f2c9a0"/><path d="M2 14.2h20" stroke="#e2483f" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="0.1 3.2"/><path d="M3 14.2c4 0 14 0 19 0" stroke="#e2483f" stroke-width="1.6"/><path d="M21.5 14.2l-4.5-2.2v4.4z" fill="#e2483f"/></svg>',
@@ -204,12 +205,16 @@ const ICON = {
 };
 // the three plates: an icon each, labels in Serbian; they never change their look in any state
 // DALJE (shown only when he may pass) and the POSLEDNJA KARTA bubble (always there, always the same)
-$('dalje').innerHTML = ICON.dalje + '<span>DALJE</span><kbd>SPACE</kbd>';
-$('last').innerHTML = '<span>POSLEDNJA KARTA!</span><kbd>Q</kbd>';
+// a key's chip: a <kbd> that always says the letter its action sits on now (the keymap, keys.js); a rebind repaints them all
+const chip = (action) => { const k = el('kbd', null, K.labelOf(action)); k.dataset.act = action; return k; };
+function refreshChips() { for (const k of document.querySelectorAll('kbd[data-act]')) { const t = K.labelOf(k.dataset.act); if (k.textContent !== t) k.textContent = t; } }
+$('dalje').innerHTML = ICON.dalje + '<span>DALJE</span>'; $('dalje').append(chip('dalje'));
+$('last').innerHTML = '<span>POSLEDNJA KARTA!</span>'; $('last').append(chip('last'));
+$('menuBtn').append(' ', el('kbd', 'fixed', 'ESC')); // Esc is always MENI
 // NISI REKAO (17 Dec 12:2x, the owner: "on a similar button if poslednja karta is on Q ... similar to the POSLEDNJA KARTA
 // word cloud"; "seperate to other 3 ... because its a gameplay part"): a second bubble just above the first, key E.
 // Always the same look, whatever is going on: it never hints when it would be right
-$('nisi').innerHTML = '<span>NISI REKAO!</span><kbd>E</kbd>';
+$('nisi').innerHTML = '<span>NISI REKAO!</span>'; $('nisi').append(chip('nisi'));
 // where his hand's own HUD sits: the view's handBox() if it has one ({ left, right, top, bottom } in px), else
 // the hand's usual place; the bubble at its right end, level with the cards' tops; DALJE above its middle.
 // --hud-right / --hud-bottom: the corner the bubble needs, which his hand keeps clear of (CONTRACT.md)
@@ -246,9 +251,17 @@ function layout() {
   const pad = Math.round(0.012 * window.innerWidth + 4);
   root.setProperty('--hud-right', Math.round(w + 2 * pad) + 'px');
   root.setProperty('--hud-bottom', Math.round(h + 0.16 * window.innerHeight) + 'px');
+  // the left stack's corner, which his fan keeps clear of (his 17:03: "cant see some of the cards cause of menu")
+  { if (hidden) { hud.style.visibility = 'hidden'; hud.classList.remove('off'); }
+    const st = $('taunts').getBoundingClientRect();
+    if (hidden) { hud.classList.add('off'); hud.style.visibility = ''; }
+    hudLeftFrac = st.width > 0 ? Math.min(0.3, (st.right + pad * 0.5) / window.innerWidth) : 0;
+    if (view) view.hudLeftFrac = hudLeftFrac; }
 }
+let hudLeftFrac = 0;
 layout();
 window.addEventListener('resize', layout);
+K.onChange(() => { refreshChips(); layout(); }); // a longer chip (SPACE) can widen the bubbles
 if (document.fonts && document.fonts.ready) document.fonts.ready.then(layout);
 function showHud() {
   hud.classList.remove('off');
@@ -293,19 +306,18 @@ function showAim() {
 const personAt = (x, y) => { const s = view ? view.seatAt(x, y) : -1; return s >= 0 && s !== ses.me ? s : -1; };
 const hudLive = (e) => !hud.classList.contains('off') && menu.classList.contains('off') && !(e && e.target && e.target.closest && e.target.closest('#menu, #menuPanel, #sayBox, input'));
 window.addEventListener('contextmenu', (e) => { if (hudLive(e)) e.preventDefault(); });
-{ // the left stack (his calls of 17 Dec 03:2x and 12:10: the insult first, laugh and clap, then the signs; one plate
-  // under another at the left edge, under TVOJ RED; the name he points at under them)
+{ // the left stack (his calls of 17 Dec 03:2x and 12:10, and 14:53: "it should go znak uvreda smeh aplauz", znak the main
+  // plate; one plate under another at the left edge, under TVOJ RED; the name he points at under them). Each plate's chip
+  // is its key's letter now (keys.js)
   const t = $('taunts');
-  const ins = el('div', 'tp big ins'), ic = el('span', 'ic'); ic.innerHTML = ICON.insult;
-  const ms = el('span', 'ic ms'); ms.innerHTML = ICON.mouseRight;
-  ins.append(el('kbd', null, '1'), ic, el('span', 'lab', 'UVREDA'), ms);
-  ins.addEventListener('pointerdown', (e) => { if (e.button !== 0) return; e.preventDefault(); e.stopPropagation(); pressStart('plate'); });
-  const lg = el('div', 'tp small'), li = el('span', 'ic'); li.innerHTML = ICON.laugh; lg.append(el('kbd', null, '2'), li, el('span', 'w', 'SMEH'));
-  const cl = el('div', 'tp small'), ci = el('span', 'ic'); ci.innerHTML = ICON.clap; cl.append(el('kbd', null, '3'), ci, el('span', 'w', 'APLAUZ'));
-  const zn = el('div', 'tp small zn'), zi = el('span', 'ic'); zi.innerHTML = ICON.bird; zn.append(el('kbd', null, '4'), zi, el('span', 'w', 'ZNAK'));
+  const plate = (cls, act, icon, label, labCls) => { const p = el('div', cls), ic = el('span', 'ic'); ic.innerHTML = icon; p.append(chip(act), ic, el('span', labCls, label)); return p; };
+  const zn = plate('tp big zn', 'znak', ICON.bird, 'ZNAK', 'lab');
+  const ins = plate('tp small ins', 'uvreda', ICON.insult, 'UVREDA', 'w');
+  const lg = plate('tp small', 'smeh', ICON.laugh, 'SMEH', 'w'), cl = plate('tp small', 'aplauz', ICON.clap, 'APLAUZ', 'w');
   for (const [node, kind] of [[lg, 'laugh'], [cl, 'clap']]) node.addEventListener('pointerdown', (e) => { if (e.button !== 0) return; e.preventDefault(); e.stopPropagation(); taunt(kind); });
-  zn.addEventListener('pointerdown', (e) => { if (e.button !== 0) return; e.preventDefault(); e.stopPropagation(); pressStart('plate4'); });
-  t.append(ins, lg, cl, zn, el('div', 'aim'));
+  zn.addEventListener('pointerdown', (e) => { if (e.button !== 0) return; e.preventDefault(); e.stopPropagation(); pressStart('plate:znak'); });
+  ins.addEventListener('pointerdown', (e) => { if (e.button !== 0) return; e.preventDefault(); e.stopPropagation(); pressStart('plate:uvreda'); });
+  t.append(zn, ins, lg, cl, el('div', 'aim'));
   showAim();
 }
 const taunt = (kind, text) => sendIntent({ type: 'taunt', kind, target: ses.pointing, ...(text ? { text } : {}) });
@@ -315,8 +327,9 @@ const sign = (g) => { lastSign = g; sendIntent({ type: 'taunt', kind: 'gesture',
 // the sign wheel's four (his order: the finger, the throat slit, OK, no no no), clockwise from the top
 export const SIGNS = [['bird', 'SREDNJI PRST'], ['slit', 'MRTAV SI'], ['ok', 'OK'], ['wag', 'NE NE NE']];
 
-// ---- the insult wheel: hold the RIGHT mouse button (or key 1), lean toward a line, let go; the centre
-// cancels. Laugh and clap sit as two small plates under the centre.
+// ---- the insult wheel: hold the UVREDA key (or its plate), lean toward a line, let go; the centre
+// cancels. Laugh and clap sit as two small plates under the centre. While it is open, the keys 1-8 pick a line at once
+// (his call of 17 Dec 14:53: the mouse stays on the person), each option carrying its number.
 export const INSULTS = ['trpaj kera', 'jebi u usta botinu', 'dobra prednja vuca', 'ajde sada vuci dok se ne raspadnes', 'vidi ga ovaj', 'odracu vas kao retarde', 'nema dalje', 'napiši svoje…'];
 const wheelEl = $('wheel');
 let wheel = null; // { x, y, mode: 'hold' | 'mouse' | 'click', kind: 'insult' | 'sign', pick: -1 | 0..7 | 'laugh' | 'clap' }
@@ -331,12 +344,14 @@ function openWheel(x, y, mode, kind = 'insult') {
   { const back = el('div', 'back'); back.style.width = Math.round(R * 2.5 + 300) + 'px'; back.style.height = Math.round(R * 1.6 + 150) + 'px'; wheelEl.appendChild(back); } // one dark disc behind the ring, so it reads as one menu, not scattered chips (JUDGE-2 item 4)
   wheelEl.appendChild(el('div', 'hub', 'pusti u sredini = ništa'));
   INSULTS.forEach((text, i) => {
-    const a = (i / INSULTS.length) * Math.PI * 2, o = el('div', 'opt', text);
+    const a = (i / INSULTS.length) * Math.PI * 2, o = el('div', 'opt');
+    o.append(el('kbd', 'n', String(i + 1)), el('span', 't', text)); // the number is the key that picks it
     o.style.left = Math.sin(a) * R * 1.25 + 'px'; o.style.top = -Math.cos(a) * R * 0.8 + 'px';
     wheelEl.appendChild(o);
   });
   const sec = el('div', 'sec');
-  for (const [kind, label, icon] of [['laugh', 'SMEH', ICON.laugh], ['clap', 'APLAUZ', ICON.clap]]) { const p = el('div', 'mini'); p.dataset.kind = kind; const i = el('span', 'ic'); i.innerHTML = icon; p.append(i, el('span', null, label)); sec.appendChild(p); }
+  // the two small plates wear their own keys' letters (SMEH, APLAUZ: pressing it with the wheel open sends it)
+  for (const [kind, label, icon, act] of [['laugh', 'SMEH', ICON.laugh, 'smeh'], ['clap', 'APLAUZ', ICON.clap, 'aplauz']]) { const p = el('div', 'mini'); p.dataset.kind = kind; const i = el('span', 'ic'); i.innerHTML = icon; p.append(chip(act), i, el('span', null, label)); sec.appendChild(p); }
   sec.style.top = R * 0.34 + 'px';
   wheelEl.appendChild(sec);
   wheelEl.classList.remove('off');
@@ -352,7 +367,7 @@ function openSignWheel(x, y, mode) {
   wheelEl.appendChild(el('div', 'hub', 'pusti u sredini = ništa'));
   SIGNS.forEach(([g, label], i) => {
     const a = (i / SIGNS.length) * Math.PI * 2, o = el('div', 'opt sg'), ic = el('span', 'ic'); ic.innerHTML = ICON[g];
-    o.dataset.g = g; o.append(ic, el('span', null, label));
+    o.dataset.g = g; o.append(el('kbd', 'n', String(i + 1)), ic, el('span', 't', label));
     o.style.left = Math.sin(a) * R * 1.3 + 'px'; o.style.top = -Math.cos(a) * R * 0.95 + 'px';
     wheelEl.appendChild(o);
   });
@@ -378,25 +393,30 @@ function closeWheel(send) {
   const pick = wheel.pick, kind = wheel.kind; wheel = null;
   wheelEl.classList.add('off'); wheelEl.innerHTML = '';
   if (!send || pick === -1) return;
+  sendOption(kind, pick);
+}
+// what a wheel's option does: a sign, a small plate's laugh or clap, one of his lines, or (the last line) the say box
+function sendOption(kind, pick) {
   if (kind === 'sign') return sign(SIGNS[pick][0]);
   if (pick === 'laugh' || pick === 'clap') return taunt(pick);
   if (pick === INSULTS.length - 1) openSayBox(); else taunt('insult', INSULTS[pick]);
 }
 // his call of 03:28: "when you just click insult it throws a random one, if u hold the thing shows up where
-// you choose. if u let go while its in menu mode nothing happens". A tap (right button, key 1 or the plate,
-// under 0.25 s) sends a random one of his seven lines; a hold opens the wheel (at the cursor for the mouse,
-// in the middle for key 1 and the plate); letting go on an option sends it; letting go in the centre keeps
-// the wheel open: a left click on an option sends it, a click anywhere else, the right button or Esc closes it.
+// you choose. if u let go while its in menu mode nothing happens". A tap (the key or the plate, under 0.25 s) sends
+// a random one of his seven lines; a hold opens the wheel (in the middle of the free screen); letting go on an option
+// sends it; letting go in the centre keeps the wheel open: a left click on an option sends it, a click anywhere else,
+// the right button or Esc closes it. His call of 14:53: no right-button wheel any more, and while a wheel is open (or
+// the key is held but the wheel is not up yet) the keys 1-8 pick an option at once (digitPick), so the mouse can stay
+// on the person.
 const TAP = 0.25;
-let press = null;
+let press = null; // { how: 'key:znak' | 'key:uvreda' | 'plate:znak' | 'plate:uvreda', code, kind, timer }
 const freeCentre = () => [Math.round((window.innerWidth - (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--hud-right')) || 0)) / 2), Math.round(window.innerHeight * 0.45)];
-// The sign wheel works the same way on key 4 (or its plate): a tap repeats his last sign, a hold opens the wheel.
-const SIGN_PRESS = new Set(['key4', 'plate4']);
-function pressStart(how) {
+// The sign wheel (ZNAK key or plate): a tap repeats his last sign, a hold opens the wheel. UVREDA the same with his lines.
+function pressStart(how, code) {
   if (press || wheel || !ses.snap) return;
-  const kind = SIGN_PRESS.has(how) ? 'sign' : 'insult';
-  const [cx, cy] = how === 'mouse' ? [mouse.x, mouse.y] : freeCentre();
-  press = { how, kind, t: realNow(), timer: setTimeout(() => { if (press && press.how === how && !wheel) openWheel(cx, cy, 'hold', kind); }, TAP * 1000) };
+  const kind = how.endsWith(':znak') ? 'sign' : 'insult';
+  const [cx, cy] = freeCentre();
+  press = { how, code, kind, t: realNow(), timer: setTimeout(() => { if (press && press.how === how && !wheel) openWheel(cx, cy, 'hold', kind); }, TAP * 1000) };
 }
 function pressEnd(how) {
   if (!press || press.how !== how) return;
@@ -404,21 +424,29 @@ function pressEnd(how) {
   clearTimeout(press.timer); press = null;
   if (!wheel) return kind === 'sign' ? sign(lastSign) : taunt('insult', INSULTS[Math.floor(Math.random() * (INSULTS.length - 1))]); // a tap: his last sign, or one of his seven lines
   if (wheel.mode !== 'hold') return;
-  leanWheel(mouse.x, mouse.y);
-  if (wheel.pick === -1) { wheel.mode = 'click'; return; } // let go in the centre: it stays open for a click
-  closeWheel(true);
+  // his call of 03:28, "if u let go while its in menu mode nothing happens": the mouse rests on whoever he points at, so a
+  // lean pick on release would send toward that person by accident. Letting go keeps the wheel open for a number or a click.
+  wheel.mode = 'click';
+}
+// the key or plate is no longer being held for a wheel (a pick, a close, Esc, the window losing focus): its release must not send a tap
+const cancelPress = () => { if (press) { clearTimeout(press.timer); press = null; } };
+// a digit 1-8 (d = 0..7): with a wheel open, that option is sent at once at whoever he points at, and the wheel closes; with
+// ZNAK or UVREDA held but the wheel not up yet, the same without the wheel ever showing; otherwise nothing
+function digitPick(d) {
+  const kind = wheel ? wheel.kind : press ? press.kind : null;
+  if (!kind || d >= (kind === 'sign' ? SIGNS.length : INSULTS.length)) return;
+  cancelPress(); // (the held key's release must not also send a tap)
+  if (wheel) { wheel.pick = d; closeWheel(true); } else sendOption(kind, d);
 }
 window.addEventListener('pointerdown', (e) => {
   if (e.button !== 2 || !hudLive(e)) return;
-  e.preventDefault(); e.stopPropagation();
-  mouse = { x: e.clientX, y: e.clientY };
-  if (wheel) { if (wheel.mode === 'click') closeWheel(false); return; } // the right button closes an open wheel
-  pressStart('mouse');
+  e.preventDefault(); e.stopPropagation(); // the right button does nothing of its own now (his call: it was UVREDA); it still closes an open wheel
+  if (wheel) { cancelPress(); closeWheel(false); }
 }, true);
 window.addEventListener('pointerup', (e) => {
-  if (e.button === 2) { if (press && press.how === 'mouse') { e.preventDefault(); mouse = { x: e.clientX, y: e.clientY }; pressEnd('mouse'); } }
-  else if (e.button === 0 && press && (press.how === 'plate' || press.how === 'plate4')) pressEnd(press.how);
+  if (e.button === 0 && press && press.how.startsWith('plate:')) pressEnd(press.how);
 }, true);
+window.addEventListener('blur', () => { if (press) { cancelPress(); if (wheel && wheel.mode === 'hold') closeWheel(false); } }); // the key's release would never come
 function openSayBox() {
   const box = $('sayBox'); box.innerHTML = '';
   const inp = el('input'); inp.type = 'text'; inp.maxLength = E.TAUNT_TEXT_MAX; inp.placeholder = 'napiši svoje…';
@@ -448,44 +476,149 @@ function hoverPoint() {
   if (hover.seat >= 0 && hover.seat !== ses.pointing && hover.seat !== hover.block && realNow() - hover.since >= HOVER_POINT && ses.snap) setPointing(hover.seat);
 }
 window.addEventListener('pointerdown', (e) => { if (e.button === 0 && wheel && wheel.mode === 'click') { e.preventDefault(); e.stopPropagation(); leanWheel(e.clientX, e.clientY, true); closeWheel(true); } }, true);
+// ---- the keys (keys.js: by e.code; the defaults are ZNAK G, UVREDA Y, SMEH H, APLAUZ U, POSLEDNJA KARTA Q, NISI REKAO E,
+// DALJE Space, PAUZA P). Esc (lowers the hand, then MENI) and the digits 1-8 (wheel picks) are fixed.
+// typing in the say box or the link box is not the game's; the volume slider is (it keeps focus after a drag)
+const typing = (e) => e.target && e.target.tagName === 'INPUT' && e.target.type !== 'range';
 window.addEventListener('keydown', (e) => {
-  if (e.target && e.target.tagName === 'INPUT') return;
-  if (e.key === 'Escape') { if (press) { clearTimeout(press.timer); press = null; } if (wheel) closeWheel(false); else setPointing(-1); return; }
-  if (!ses.snap || !menu.classList.contains('off') || e.repeat) return;
-  if (e.key === '1') pressStart('key'); // the insult (tap: a random line; hold: the wheel), for the left hand
-  else if (e.key === '2') taunt('laugh');
-  else if (e.key === '3') taunt('clap');
-  else if (e.key === '4') pressStart('key4'); // a hand sign (tap: the last one again; hold: the sign wheel)
-  else if (e.code === 'KeyE') accusePointed(); // NISI REKAO (by the key's place, so his Serbian layout does not matter)
-  else if (e.key === 'q' || e.key === 'Q') sendIntent({ type: 'lastcard' });
-  else if (e.key === ' ') { e.preventDefault(); if (mayPass()) sendIntent({ type: 'pass' }); }
+  if (typing(e)) return;
+  if (e.target && e.target.tagName === 'BUTTON') e.target.blur(); // a button that kept focus would take Space (DALJE) as a click
+  if (e.code === 'Escape') { // (a KONTROLE row waiting for its key took it before this) MENI open: closes it; a wheel or the say box: closes it;
+    // pointing at someone: stops (his call of 15:05, "Esc twice": the first Esc lowers the hand, the next opens MENI); otherwise opens MENI
+    if (hud.classList.contains('off') || !menu.classList.contains('off')) return;
+    if (!$('menuPanel').classList.contains('off')) { setMenuPanel(false); return; }
+    if (press || wheel) { cancelPress(); if (wheel) closeWheel(false); return; }
+    const box = $('sayBox'); if (!box.classList.contains('off')) { box.classList.add('off'); return; }
+    if (ses.pointing >= 0) { setPointing(-1); return; }
+    setMenuPanel(true); return;
+  }
+  if (!ses.snap || !menu.classList.contains('off') || e.ctrlKey || e.metaKey || e.altKey) return; // (Ctrl+P, Ctrl+R and the like stay the browser's)
+  const d = K.digitOf(e.code);
+  if (d >= 0) { e.preventDefault(); if (!e.repeat) digitPick(d); return; } // (not typed into the say box that a pick on 8 opens)
+  const act = K.actionOf(e.code);
+  if (!act) return;
+  if (act === 'dalje') e.preventDefault();
+  if (e.repeat) return;
+  if (act === 'znak') pressStart('key:znak', e.code); // a hand sign (tap: the last one again; hold: the sign wheel)
+  else if (act === 'uvreda') pressStart('key:uvreda', e.code); // the insult (tap: a random line; hold: the wheel)
+  else if (act === 'smeh' || act === 'aplauz') { if (wheel || press) { const w = wheel; cancelPress(); if (w) closeWheel(false); } taunt(act === 'smeh' ? 'laugh' : 'clap'); }
+  else if (act === 'nisi') accusePointed(); // NISI REKAO
+  else if (act === 'last') sendIntent({ type: 'lastcard' });
+  else if (act === 'dalje') { if (mayPass()) sendIntent({ type: 'pass' }); }
+  else if (act === 'pauza') { typeof pauseToggle === 'function' && pauseToggle(); }
 });
-window.addEventListener('keyup', (e) => { if (e.key === '1') pressEnd('key'); else if (e.key === '4') pressEnd('key4'); });
+window.addEventListener('keyup', (e) => { if (press && press.code === e.code && press.how.startsWith('key:')) pressEnd(press.how); });
 
-// ---- MENI: sound on or off, its volume (saved), leaving the table
+// ---- MENI (the button, or Esc): sound on or off, its volume (saved), PAUZA (when the pause exists), KONTROLE (his keys), leaving
+// the table. In solo, opening it pauses the game (pauseMenu, the pause's own code); the keys view lists every action with its key.
+let panelView = 'main'; // 'main' | 'keys'
+let binding = null, bindNote = '', pauseBtn = null; // binding: the action waiting for its next key press
 function setSound({ muted, volume }) {
   if (muted != null) settings.muted = !!muted;
   if (volume != null) settings.volume = Math.max(0, Math.min(1, volume));
   save(settings);
   if (sound) { sound.muted = settings.muted; sound.setVolume(settings.volume); }
   $('soundBtn').textContent = settings.muted ? '🔇' : '🔊';
-  const p = $('menuPanel'); if (!p.classList.contains('off')) fillMenuPanel();
+  const p = $('menuPanel'); if (muted != null && !p.classList.contains('off')) fillMenuPanel(); // (not on every volume step: that would rebuild the slider under his hand)
 }
+// PAUZA's label from the pause's own state: PAUZA (online: PAUZA (još 2)), NASTAVI, NASTAVI (za 31 s)
+function refreshPauseBtn() {
+  if (!pauseBtn) return;
+  let i = null; try { i = typeof pauseInfo === 'function' ? pauseInfo() : null; } catch { i = null; }
+  pauseBtn.classList.toggle('off', !i);
+  if (!i) return;
+  const t = i.paused ? (i.canResume ? 'NASTAVI' : `NASTAVI (za ${Math.max(1, Math.ceil(i.resumeIn || 0))} s)`) : 'PAUZA' + (i.left != null ? ` (još ${i.left})` : '');
+  if (pauseBtn.textContent !== t) pauseBtn.textContent = t;
+  pauseBtn.disabled = i.paused ? !i.canResume : !i.canPause;
+}
+setInterval(() => { if (pauseBtn && !$('menuPanel').classList.contains('off')) refreshPauseBtn(); }, 250);
 function fillMenuPanel() {
-  const p = $('menuPanel'); p.innerHTML = '';
+  const p = $('menuPanel'); p.innerHTML = ''; pauseBtn = null;
+  if (panelView === 'keys') return fillKeysPanel(p);
   const r1 = el('div', 'row'), mute = el('button', null, settings.muted ? 'ZVUK: ISKLJUČEN' : 'ZVUK: UKLJUČEN');
   mute.addEventListener('click', () => setSound({ muted: !settings.muted }));
   r1.appendChild(mute);
   const r2 = el('div', 'row'), vol = el('input'); vol.type = 'range'; vol.min = 0; vol.max = 1; vol.step = 0.05; vol.value = settings.volume;
   vol.addEventListener('input', () => setSound({ volume: Number(vol.value) }));
   r2.append(el('span', null, 'JAČINA'), vol);
+  const r4 = el('div', 'row'), kb = el('button', 'kbtn', 'KONTROLE');
+  kb.addEventListener('click', () => { panelView = 'keys'; binding = null; bindNote = ''; fillMenuPanel(); });
+  r4.appendChild(kb);
+  if (typeof pauseInfo === 'function') {
+    pauseBtn = el('button', 'pbtn'); pauseBtn.addEventListener('click', () => { // NASTAVI also leaves MENI (the game runs again), PAUZA stays on it
+      const was = typeof pauseInfo === 'function' && pauseInfo().paused;
+      typeof pauseToggle === 'function' && pauseToggle();
+      if (was) setMenuPanel(false); else refreshPauseBtn();
+    });
+    r4.appendChild(pauseBtn); refreshPauseBtn();
+  }
   const r3 = el('div', 'row'), leave = el('button', 'warn', 'NAPUSTI STO'), back = el('button', null, 'NAZAD');
   leave.addEventListener('click', () => { location.href = location.pathname + (PLAIN ? '?plain' : ''); });
-  back.addEventListener('click', () => p.classList.add('off'));
+  back.addEventListener('click', () => setMenuPanel(false));
   r3.append(back, leave);
-  p.append(r1, r2, r3);
+  p.append(r1, r2, r4, r3);
 }
-function toggleMenuPanel() { const p = $('menuPanel'); if (p.classList.contains('off')) { fillMenuPanel(); p.classList.remove('off'); } else p.classList.add('off'); }
+// KONTROLE: every action with its key; click a row, then press the new key (Esc cancels; a key another action holds swaps)
+const actName = (id) => { const a = K.ACTIONS.find((x) => x.id === id); return a ? a.name : id; };
+function fillKeysPanel(p) {
+  p.append(el('div', 'ktitle', 'KONTROLE'));
+  const list = el('div', 'klist');
+  for (const a of K.ACTIONS) {
+    const row = el('button', 'krow' + (binding === a.id ? ' wait' : '')); row.dataset.action = a.id;
+    row.append(el('span', 'kn', a.name), binding === a.id ? el('span', 'kw', 'pritisni taster…') : chip(a.id));
+    row.addEventListener('click', () => { binding = binding === a.id ? null : a.id; bindNote = ''; fillMenuPanel(); });
+    list.appendChild(row);
+  }
+  const back = el('button', null, 'NAZAD'), reset = el('button', null, 'VRATI PODRAZUMEVANE'), r = el('div', 'row');
+  reset.addEventListener('click', () => { binding = null; bindNote = ''; K.reset(); fillMenuPanel(); });
+  back.addEventListener('click', () => { panelView = 'main'; binding = null; bindNote = ''; fillMenuPanel(); });
+  r.append(back, reset);
+  p.append(list, el('div', 'knote', bindNote || (binding ? 'Esc odustaje' : 'klikni red, pa pritisni taster')), r);
+}
+// the key a waiting row gets: the next key press (before the game sees it)
+window.addEventListener('keydown', (e) => {
+  if (!binding || e.ctrlKey || e.metaKey || e.altKey) return;
+  e.preventDefault(); e.stopPropagation();
+  if (e.repeat || /^(Shift|Control|Alt|Meta|OS)/.test(e.code)) return; // (a modifier alone: wait for the key itself)
+  if (e.code === 'Escape') { binding = null; bindNote = ''; fillMenuPanel(); return; }
+  if (!K.canBind(e.code)) { bindNote = 'taj taster ne može (Esc, 1–8, Tab, F1–F12)'; fillMenuPanel(); return; }
+  const a = binding, was = K.actionOf(e.code), old = K.keyOf(a);
+  binding = null; K.set(a, e.code);
+  bindNote = was && was !== a ? `${actName(was)} sada na ${K.labelOfCode(old)} (zamena)` : '';
+  fillMenuPanel();
+}, true);
+K.onChange(() => { if (panelView === 'keys' && !$('menuPanel').classList.contains('off')) fillMenuPanel(); });
+function setMenuPanel(open) {
+  const p = $('menuPanel');
+  if (open === !p.classList.contains('off')) return;
+  if (open) { panelView = 'main'; binding = null; bindNote = ''; fillMenuPanel(); p.classList.remove('off'); }
+  else { p.classList.add('off'); binding = null; bindNote = ''; }
+  typeof pauseMenu === 'function' && pauseMenu(open); // solo: an open MENI pauses the game
+}
+function toggleMenuPanel() { setMenuPanel($('menuPanel').classList.contains('off')); }
+// ---- the PAUZA button at the top edge, in the row with MENI and the sound button (his call of 17 Dec 15:51: "put pause button
+// somewhere in the edge of screen. P button to Pause"). Always there during a round, with the key's chip (it follows a rebind);
+// online it shows the pauses left (PAUZA 2); greyed when he may not pause; while paused it reads NASTAVI (greyed until he may resume)
+const pauseHud = el('button'); pauseHud.id = 'pauseBtn';
+const pauseHudText = el('span', 't', 'PAUZA'); pauseHud.append(pauseHudText, chip('pauza')); hud.appendChild(pauseHud);
+pauseHud.addEventListener('pointerdown', (e) => {
+  e.preventDefault(); e.stopPropagation();
+  if (pauseHud.disabled) return;
+  const was = pauseInfo().paused;
+  pauseToggle();
+  if (was && !$('menuPanel').classList.contains('off')) setMenuPanel(false); // (solo: an open MENI had paused it; NASTAVI leaves it)
+  refreshPauseHud();
+});
+function refreshPauseHud() {
+  let i = null; try { i = pauseInfo(); } catch { i = null; }
+  if (!i) return;
+  const t = i.paused ? 'NASTAVI' : 'PAUZA' + (i.left != null ? ' ' + i.left : '');
+  if (pauseHudText.textContent !== t) pauseHudText.textContent = t;
+  const dis = i.paused ? !i.canResume : !i.canPause;
+  if (pauseHud.disabled !== dis) pauseHud.disabled = dis;
+  pauseHud.classList.toggle('on', !!i.paused);
+}
+setInterval(refreshPauseHud, 120);
 setSound({});
 
 // ---- the hit: a penalty lands on him; for about 2 s he sees what hit him and how much, and that he can answer
@@ -557,6 +690,8 @@ function feedEvent(ev) {
     case 'acesteal': push(who(ev.by), am(' krade keca')); break;
     case 'win': push(who(ev.seat), am(' pobeđuje!')); break;
     case 'newround': push(dim(`Nova ruka (${ev.round}.)`)); break;
+    case 'pause': push(who(ev.by), am(' pauzira igru')); break;
+    case 'resume': push(who(ev.by), ' nastavlja igru'); break;
     case 'join': push(who(ev.seat), ' ulazi'); break;
     case 'leave': push(dim(`${ev.name} izlazi, igra bot`)); break;
     case 'taunt':
@@ -581,9 +716,59 @@ function mayPass() {
   const me = s.seats[ses.me];
   return !(me && me.owes) && !(s.openAce && s.openAce.seat === ses.me) && s.pickingSuit < 0;
 }
-function engineNow() { return ses.mode === 'friend' ? (ses.guest ? ses.guest.engineNow() : 0) : ses.runner ? ses.runner.engineNow : 0; } // (a friend still connecting has no guest yet)
+// the engine's clock as this screen knows it, carried forward (the PAUZA board's 45 s count on it)
+function liveNow() { return ses.mode === 'friend' ? (ses.guest ? ses.guest.engineNow() : 0) : ses.runner ? ses.runner.engineNow : 0; } // (a friend still connecting has no guest yet)
+// the round's clocks: in a pause they stand still at the snapshot's time (its deadlines are given as at that moment; CONTRACT.md "Pausing")
+function engineNow() { return ses.snap && ses.snap.pause ? ses.snap.now : liveNow(); }
+
+// ---- the pause (SPEC.md 10; his call of 17 Dec 14:53). The P key and MENI's PAUZA button (the keys' code) call these.
+const PAUSE_PHASES = new Set(['cut', 'deal', 'play', 'roundEnd']);
+const pausing = () => (ses.mode === 'solo' || ses.mode === 'host' || ses.mode === 'friend') && !(ses.host && ses.host.lobby) && ses.me >= 0;
+function pauseInfo() {
+  const s = ses.snap;
+  if (!s || !pausing()) return { paused: false, canPause: false, canResume: false, left: null, resumeIn: 0, by: -1 };
+  const P = s.pause, me = s.seats[ses.me];
+  const left = me ? me.pauses : null;
+  if (!P) return { paused: false, canPause: PAUSE_PHASES.has(s.phase) && (left == null || left > 0), canResume: false, left, resumeIn: 0, by: -1 };
+  const pauser = s.seats[P.by], wait = Math.max(0, P.othersAt - liveNow());
+  const free = P.by === ses.me || s.pauseLimit == null || !(pauser && pauser.human);
+  return { paused: true, canPause: false, canResume: free || wait <= 0, left, resumeIn: free ? 0 : wait, by: P.by };
+}
+function pauseToggle() {
+  const i = pauseInfo();
+  if (i.paused) { if (i.canResume) { ses.menuPaused = false; sendIntent({ type: 'resume' }); } return; }
+  if (i.canPause) { ses.menuPaused = false; sendIntent({ type: 'pause' }); }
+}
+// alone with bots, opening MENI pauses and closing it resumes (unless he had paused himself); online nothing
+function pauseMenu(open) {
+  if (ses.mode !== 'solo') return;
+  const i = pauseInfo();
+  if (open) { if (!i.paused && i.canPause) { sendIntent({ type: 'pause' }); ses.menuPaused = true; } }
+  else if (ses.menuPaused) { ses.menuPaused = false; sendIntent({ type: 'resume' }); } // (queued after the pause if that has not landed yet)
+}
+// the PAUZA board: who paused, his pauses left, NASTAVI (for the others a count until they may)
+const pauseBoard = el('div', 'off'); pauseBoard.id = 'pauseBoard'; hud.appendChild(pauseBoard);
+const pbTitle = el('div', 'pt', 'PAUZA'), pbWho = el('div', 'pw'), pbLeft = el('div', 'pl'), pbBtn = el('button', null, 'NASTAVI');
+pauseBoard.append(pbTitle, pbWho, pbLeft, pbBtn);
+pbBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); if (pauseInfo().canResume) pauseToggle(); });
+function updatePauseBoard() {
+  const s = ses.snap, i = pauseInfo();
+  pauseBoard.classList.toggle('off', !i.paused);
+  if (!i.paused) return;
+  const mine = i.by === ses.me, pauser = s.seats[i.by];
+  const who = mine ? 'Pauzirao si ti' : `Pauzirao: ${nameOf(i.by)}`;
+  if (pbWho.textContent !== who) { pbWho.textContent = who; pbWho.style.setProperty('--tc', textColorOf(i.by)); }
+  const n = pauser ? pauser.pauses : null;
+  const left = n == null ? '' : n > 0 ? `${mine ? 'Imaš' : 'Ima'} još ${n} ${n === 1 ? 'pauzu' : 'pauze'} u ovoj ruci` : `${mine ? 'Nemaš' : 'Nema'} više pauza u ovoj ruci`;
+  if (pbLeft.textContent !== left) pbLeft.textContent = left;
+  const key = typeof K !== 'undefined' && K.labelOf ? K.labelOf('pauza') : '';
+  const btn = i.canResume ? 'NASTAVI' : `NASTAVI ZA ${Math.ceil(i.resumeIn)} s`;
+  if (pbBtn.dataset.t !== btn + key) { pbBtn.dataset.t = btn + key; pbBtn.textContent = btn; if (key && i.canResume) pbBtn.appendChild(el('kbd', null, key)); }
+  pbBtn.disabled = !i.canResume;
+}
 function updateHud() {
   updateFeed();
+  updatePauseBoard();
   const s = ses.snap; if (!s || hud.classList.contains('off')) return;
   $('dalje').classList.toggle('off', !mayPass());
   placeHandUi();
@@ -682,7 +867,7 @@ function setupFilm() {
 
 // ---------------------------------------------------------------------------------------------
 await loadView();
-window.__mm = { ses, E, view: () => view, snap: () => ses.snap, sendIntent, deliver, sound: () => sound, setPointing, openWheel, closeWheel, leanWheel, INSULTS, SIGNS };
+window.__mm = { ses, E, view: () => view, snap: () => ses.snap, sendIntent, deliver, sound: () => sound, setPointing, openWheel, closeWheel, leanWheel, INSULTS, SIGNS, pauseToggle, pauseInfo, pauseMenu };
 if (FILM) setupFilm();
 else if (params.has('join')) startFriend(params.get('join'));
 else if (params.has('host') && !onlineBlockedHere()) { showMenu(); startHost(); }

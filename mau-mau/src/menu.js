@@ -10,6 +10,7 @@
 // loaded at all), freed the moment the menu closes (the #menu element getting `off` is what this watches).
 // Without 3D (?plain, no WebGL) the stage shows the character as a colour badge and everything else works.
 
+import * as K from './keys.js'; // the keys as they are now, for the footer
 import { CAST } from './view/cast.js';
 import { createMenuSound } from './menu-sound.js';
 
@@ -28,10 +29,6 @@ const WHO = {
   zile: ['METAL', 'Headbangs as the sevens stack. Devil horns for a win.'],
   sef: ['DRAMATIC', "Chef's kiss for a good play, hands on head for a bad one."],
 };
-const KEYS = [
-  ['1', 'UVREDA', 'drži za izbor'], ['2', 'SMEH', ''], ['3', 'APLAUZ', ''],
-  ['4', 'NISI REKAO', 'onome na koga pokazuješ'], ['Q', 'POSLEDNJA KARTA', ''], ['SPACE', 'DALJE', 'posle vučenja'],
-];
 const ERRORS = {
   network: ['NEMA VEZE', 'Ne mogu da stignem do servera za povezivanje. Proveri internet i probaj ponovo.'],
   gone: ['STO VIŠE NIJE OTVOREN', 'Domaćin je zatvorio sto ili je link istekao. Traži od njega novi link.'],
@@ -229,11 +226,13 @@ export function createMenu(ctx) {
     const box = el('footer', 'mm-keys');
     box.append(el('div', 'mm-ktitle', 'KONTROLE'));
     const row = el('div', 'mm-krow');
-    for (const [k, name, note] of KEYS) {
-      const it = el('span', 'mm-k'); it.append(el('kbd', null, k), el('b', null, name)); if (note) it.append(el('i', null, note)); row.append(it);
+    // the keys as they are now (keys.js: his own, saved); in the game MENI > KONTROLE changes them
+    for (const id of ['znak', 'uvreda', 'smeh', 'aplauz', 'nisi', 'last', 'dalje']) {
+      const a = K.ACTIONS.find((x) => x.id === id);
+      const it = el('span', 'mm-k'); it.append(el('kbd', null, K.labelOf(id)), el('b', null, a.name)); if (a.note) it.append(el('i', null, a.note)); row.append(it);
     }
     const mouse = el('div', 'mm-krow mouse');
-    for (const t of ['MIŠ', 'prevuci kartu iz ruke na gomilu', 'klik na špil = vučeš', 'zadrži miš na igraču = pokazuješ na njega (Esc skida)', 'desni klik = uvreda']) {
+    for (const t of ['MIŠ', 'prevuci kartu iz ruke na gomilu', 'klik na špil = vučeš', 'zadrži miš na igraču = pokazuješ na njega (Esc skida)', 'u izboru brojevi 1–8 biraju', 'Esc = MENI (tu menjaš tastere)']) {
       mouse.append(el(t === 'MIŠ' ? 'b' : 'span', t === 'MIŠ' ? 'mm-mlab' : 'mm-m', t));
     }
     box.append(row, mouse);

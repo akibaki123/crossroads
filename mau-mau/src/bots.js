@@ -10,7 +10,7 @@
 //
 // Where a bot puts a card on the pile comes from its own fixed sloppiness (seeded, the same every time
 // for the same card and moment), never from a fresh random roll.
-import { check, catchable, topCard, identical, cardName, cardValue, mulberry, lockedIds, TIMES, SUITS } from './engine.js';
+import { check, catchable, forgotLast, topCard, identical, cardName, cardValue, mulberry, lockedIds, TIMES, SUITS } from './engine.js';
 
 // THE BOTS' TIMING, all in this one table (the director, 17 Dec: "bots play too fast to follow").
 // His calls of 17 Dec: every one about a third longer (01:09), then 2 s slower still (02:40: "add 2
@@ -43,6 +43,8 @@ export const BOT_NUMBERS = {
 };
 export const CAST_IDS = Object.keys(BOT_NUMBERS);
 const FORGET = 1 / 6;
+const SAY_AFTER = 1 / 3;            // of the times it remembers, how often it says it just after its card lands (the 2 s grace)
+const SAY_AFTER_T = [0.35, 1.4];    // how long after the landing
 const SLOPPY_BARE_ACE = 0.25; // how often a sloppy bot, on a turn where it could, commits to an ace with no cover
 // the moments every bot shares
 export const BOT_TIMES = {
@@ -196,8 +198,9 @@ export function createBots(g, { seats = [], seed = 1 } = {}) {
   // the intents for putting these cards down: POSLEDNJA KARTA first when it leaves one card (5 times in 6)
   function playIntents(B, s, cards) {
     const out = [];
-    if (hand(s).length - cards.length === 1 && hand(s).length > 1 && B.rnd() >= FORGET) out.push({ type: 'lastcard' });
-    out.push({ type: 'play', cards: cards.map((c) => c.id), drop: dropFor(B, cards[0].id) });
+    let after = 0;
+    if (hand(s).length - cards.length === 1 && hand(s).length > 1 && B.rnd() >= FORGET) { if (B.rnd() < SAY_AFTER) after = between(B, SAY_AFTER_T); else out.push({ type: 'lastcard' }); }
+    out.push({ type: 'play', cards: cards.map((c) => c.id), drop: dropFor(B, cards[0].id), ...(after ? { sayAfter: after } : {}) }); // sayAfter: the runner sends POSLEDNJA KARTA that long after the landing
     return out;
   }
   const mostHeld = (s) => { const n = { S: 0, H: 0, D: 0, C: 0 }; for (const c of hand(s)) if (n[c.suit] !== undefined && c.rank !== 'J') n[c.suit]++; let b = 'S'; for (const x of SUITS) if (n[x] > n[b]) b = x; return b; };
@@ -289,7 +292,19 @@ export function createBots(g, { seats = [], seed = 1 } = {}) {
       out.push({ seat: s, intent: it });
     }
   }
+  // a pause: the bots do nothing; when it ends every moment a bot had planned moves on by its length
+  let resumeAt = g.log.length;
+  function shiftAll(dt) {
+    for (const B of brains.values()) {
+      if (B.main && Number.isFinite(B.main.at)) B.main.at += dt;
+      if (B.acc && Number.isFinite(B.acc.at)) B.acc.at += dt;
+      for (const x of B.side) x.at += dt;
+      if (B.busyUntil > 0) B.busyUntil += dt;
+    }
+  }
   api.tick = (now) => {
+    if (g.pause) return [];
+    for (; resumeAt < g.log.length; resumeAt++) { const e = g.log[resumeAt]; if (e.type === 'resume' && e.dur > 0) shiftAll(e.dur); }
     observe(now);
     const out = [];
     for (const s of api.seats) {
@@ -298,7 +313,7 @@ export function createBots(g, { seats = [], seed = 1 } = {}) {
       // the side: accusations (never wrong, never missed) and taunts
       if (g.phase === 'play' && !g.final && g.winner < 0) {
         let target = -1;
-        for (let t = 0; t < g.n; t++) if (t !== s && catchable(g, t)) { target = t; break; }
+        for (let t = 0; t < g.n; t++) if (t !== s && forgotLast(g, t)) { target = t; break; } // heard at once; its 3.1-5.3 s run from the miss, so past the 2 s grace
         if (target >= 0) {
           const key = `acc${target}:${g.round}:${g.seats[target].hand[0]}`;
           if (!B.acc || B.acc.key !== key) B.acc = { key, at: now + between(B, B.N.accuse) };
@@ -331,6 +346,7 @@ export function createBots(g, { seats = [], seed = 1 } = {}) {
     return out;
   };
   api.nextTime = () => {
+    if (g.pause) return null;
     let t = null;
     const m = (x) => { if (x != null && Number.isFinite(x) && (t === null || x < t)) t = x; };
     for (const s of api.seats) {

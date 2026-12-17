@@ -36,11 +36,25 @@ function clothTex() {
   CLOTH_TEX.wrapS = CLOTH_TEX.wrapT = THREE.RepeatWrapping; CLOTH_TEX.anisotropy = 8;
   return CLOTH_TEX;
 }
-// four 128-square tiles: a beer mat, another beer mat, a phone screen, a pack of cigarettes
+// eight 128-square tiles: a beer mat, another beer mat, a phone screen, a pack of cigarettes, two bottle labels, a cannabis leaf
+// (white on clear, tinted by the vertex colour), a pack of rolling papers. Wide things are drawn in their own aspect and squeezed
+// into the square (tile()), the plane they sit on stretches them back.
+function leafPath(x, cx, cy, S) { // the seven-fingered leaf, serrated, pointing up from (cx, cy); S = the middle finger's length
+  for (const [ang, len, wid] of [[0, 1, 0.13], [-0.52, 0.86, 0.11], [0.52, 0.86, 0.11], [-1.02, 0.66, 0.09], [1.02, 0.66, 0.09], [-1.5, 0.42, 0.075], [1.5, 0.42, 0.075]]) {
+    x.save(); x.translate(cx, cy); x.rotate(ang); x.beginPath(); x.moveTo(0, 0);
+    for (let i = 1; i <= 12; i++) { const t = i / 12, ww = Math.sin(Math.PI * Math.pow(t, 0.75)) * wid * S * (1 + (i % 2 ? 0.22 : -0.1)); x.lineTo(-ww, -t * len * S); }
+    x.lineTo(0, -len * S * 1.04);
+    for (let i = 12; i >= 1; i--) { const t = i / 12, ww = Math.sin(Math.PI * Math.pow(t, 0.75)) * wid * S * (1 + (i % 2 ? 0.22 : -0.1)); x.lineTo(ww, -t * len * S); }
+    x.closePath(); x.fill(); x.restore();
+  }
+  x.beginPath(); x.rect(cx - S * 0.035, cy - S * 0.02, S * 0.07, S * 0.3); x.fill(); // the stem
+}
 function atlas() {
   if (ATLAS) return ATLAS;
-  ATLAS = canvasTex(512, 128, (x, w, h) => {
-    x.fillStyle = '#e6dcc0'; x.fillRect(0, 0, 512, 128);
+  ATLAS = canvasTex(1024, 128, (x, w, h) => {
+    x.fillStyle = '#e6dcc0'; x.fillRect(0, 0, 1024, 128);
+    // draw one tile in its own aspect: fn(x) draws in a lw x lh box, which is squeezed into the 128 square
+    const tile = (i, lw, lh, fn) => { x.save(); x.beginPath(); x.rect(i * 128, 0, 128, 128); x.clip(); x.translate(i * 128, 0); x.scale(128 / lw, 128 / lh); fn(); x.restore(); };
     // 0: a beer mat: cream card, a red ring, a gold star, a word
     x.save(); x.translate(64, 64); x.fillStyle = '#f3e8c8'; x.beginPath(); x.arc(0, 0, 62, 0, TAU); x.fill();
     x.strokeStyle = '#b8261c'; x.lineWidth = 9; x.beginPath(); x.arc(0, 0, 52, 0, TAU); x.stroke();
@@ -51,16 +65,49 @@ function atlas() {
     x.save(); x.translate(192, 64); x.fillStyle = '#e8f0e0'; x.beginPath(); x.arc(0, 0, 62, 0, TAU); x.fill();
     x.fillStyle = '#1f6a2c'; x.beginPath(); x.arc(0, 0, 54, 0, TAU); x.arc(0, 0, 40, 0, TAU, true); x.fill();
     x.fillStyle = '#1f6a2c'; x.font = '900 22px "Arial Black", Arial, sans-serif'; x.textAlign = 'center'; x.fillText('LAV', 0, 8); x.restore();
-    // 2: a phone screen: a dark blue wallpaper, a clock, a notification
-    const g = x.createLinearGradient(256, 0, 384, 128); g.addColorStop(0, '#1d3f8f'); g.addColorStop(1, '#0a1230');
-    x.fillStyle = g; x.fillRect(260, 2, 124, 124);
-    x.fillStyle = '#ffffff'; x.font = '700 34px Arial, sans-serif'; x.textAlign = 'center'; x.fillText('21:47', 322, 46);
-    x.fillStyle = 'rgba(255,255,255,0.88)'; x.fillRect(274, 68, 96, 20); x.fillRect(274, 94, 96, 20);
-    x.fillStyle = '#3a8a4a'; x.fillRect(278, 72, 12, 12); x.fillStyle = '#d04a4a'; x.fillRect(278, 98, 12, 12);
+    // 2: a phone screen (portrait, drawn at its own proportions): a dusk wallpaper, the clock, a missed call from mama, a message
+    x.fillStyle = '#e6dcc0'; x.fillRect(256, 0, 128, 128);
+    tile(2, 62, 128, () => {
+      const g = x.createLinearGradient(0, 0, 62, 128); g.addColorStop(0, '#2a56c8'); g.addColorStop(0.55, '#5a2a9a'); g.addColorStop(1, '#14082e');
+      x.fillStyle = g; x.fillRect(0, 0, 62, 128);
+      x.fillStyle = 'rgba(255,140,60,0.5)'; x.beginPath(); x.arc(46, 120, 30, 0, TAU); x.fill();
+      x.fillStyle = '#ffffff'; x.textAlign = 'center'; x.font = '800 22px Arial, sans-serif'; x.fillText('21:47', 31, 30);
+      x.font = '600 7px Arial, sans-serif'; x.fillStyle = 'rgba(255,255,255,0.85)'; x.fillText('cet 17. dec', 31, 41);
+      x.fillStyle = 'rgba(255,255,255,0.94)'; x.beginPath(); x.roundRect(4, 56, 54, 17, 4); x.fill(); x.beginPath(); x.roundRect(4, 78, 54, 17, 4); x.fill();
+      x.fillStyle = '#d03030'; x.beginPath(); x.arc(13, 64.5, 5.5, 0, TAU); x.fill(); x.fillStyle = '#2f9a45'; x.beginPath(); x.arc(13, 86.5, 5.5, 0, TAU); x.fill();
+      x.fillStyle = '#20202a'; x.textAlign = 'left'; x.font = '700 7px Arial, sans-serif'; x.fillText('MAMA (7)', 23, 66); x.fillText('ZORAN: gde si', 23, 88);
+      x.fillStyle = 'rgba(255,255,255,0.13)'; x.beginPath(); x.moveTo(0, 0); x.lineTo(40, 0); x.lineTo(0, 70); x.closePath(); x.fill();   // a glint
+    });
     // 3: a cigarette pack: red and white
     x.fillStyle = '#d8d4c8'; x.fillRect(388, 2, 124, 124); x.fillStyle = '#c0281e'; x.fillRect(388, 2, 124, 70);
     x.fillStyle = '#f4f0e0'; x.beginPath(); x.arc(450, 38, 20, 0, TAU); x.fill(); x.fillStyle = '#c0281e'; x.beginPath(); x.arc(450, 38, 11, 0, TAU); x.fill();
     x.fillStyle = '#2a2a2a'; x.fillRect(396, 88, 108, 6); x.fillRect(396, 102, 70, 6);
+    // 4: a lager label (amber bottle): cream, a red shield with a gold star, PIVO, a red foot (drawn 224 x 128)
+    tile(4, 224, 128, () => {
+      x.fillStyle = '#f4e8c4'; x.fillRect(0, 0, 224, 128); x.fillStyle = '#b8261c'; x.fillRect(0, 0, 224, 14); x.fillRect(0, 108, 224, 20);
+      x.fillStyle = '#d9a52a'; x.fillRect(0, 14, 224, 4); x.fillRect(0, 104, 224, 4);
+      x.fillStyle = '#b8261c'; x.beginPath(); x.moveTo(82, 22); x.lineTo(142, 22); x.lineTo(142, 52); x.quadraticCurveTo(112, 74, 82, 52); x.closePath(); x.fill();
+      x.fillStyle = '#f6c640'; x.beginPath(); for (let i = 0; i < 10; i++) { const a = i * PI / 5 - PI / 2, rr = i % 2 ? 6 : 15; x.lineTo(112 + Math.cos(a) * rr, 42 + Math.sin(a) * rr); } x.closePath(); x.fill();
+      x.fillStyle = '#7a1a12'; x.font = '900 40px "Arial Black", Arial, sans-serif'; x.textAlign = 'center'; x.fillText('PIVO', 112, 94);
+      x.fillStyle = '#f4e8c4'; x.font = '800 11px Arial, sans-serif'; x.fillText('SVETLO  0,5 L', 112, 122);
+    });
+    // 5: a green label (the green bottle): LAV
+    tile(5, 224, 128, () => {
+      x.fillStyle = '#1f6a2c'; x.fillRect(0, 0, 224, 128); x.strokeStyle = '#e8c040'; x.lineWidth = 4; x.strokeRect(8, 8, 208, 112);
+      x.fillStyle = '#f4efd0'; x.beginPath(); x.arc(112, 56, 34, 0, TAU); x.fill(); x.fillStyle = '#1f6a2c'; x.beginPath(); x.arc(112, 56, 28, 0, TAU); x.fill();
+      x.fillStyle = '#f4efd0'; x.font = '900 31px "Arial Black", Arial, sans-serif'; x.textAlign = 'center'; x.fillText('LAV', 112, 67);
+      x.fillStyle = '#e8c040'; x.font = '800 12px Arial, sans-serif'; x.fillText('PREMIUM LAGER', 112, 112);
+    });
+    // 6: the leaf, white, to be tinted
+    tile(6, 128, 128, () => { x.fillStyle = '#ffffff'; leafPath(x, 64, 100, 84); x.strokeStyle = 'rgba(150,170,140,0.9)'; x.lineWidth = 2; for (const [ang, len] of [[0, 1], [-0.52, 0.86], [0.52, 0.86], [-1.02, 0.66], [1.02, 0.66], [-1.5, 0.42], [1.5, 0.42]]) { x.save(); x.translate(64, 100); x.rotate(ang); x.beginPath(); x.moveTo(0, 0); x.lineTo(0, -len * 84 * 0.88); x.stroke(); x.restore(); } });
+    // 7: a pack of rolling papers: kraft brown, a white window, a green leaf, ROLL (drawn 224 x 128)
+    tile(7, 224, 128, () => {
+      x.fillStyle = '#c99a58'; x.fillRect(0, 0, 224, 128); x.fillStyle = '#e8c27c'; x.fillRect(0, 0, 224, 10);
+      x.fillStyle = '#f6f0dc'; x.beginPath(); x.roundRect(78, 14, 138, 100, 8); x.fill();
+      x.fillStyle = '#2a8a3a'; leafPath(x, 40, 100, 62);
+      x.fillStyle = '#1a1a1a'; x.font = '900 46px "Arial Black", Arial, sans-serif'; x.textAlign = 'center'; x.fillText('ROLL', 147, 70);
+      x.fillStyle = '#d02828'; x.fillRect(92, 84, 110, 7); x.fillStyle = '#2a8a3a'; x.fillRect(92, 96, 110, 7);
+    });
   });
   return ATLAS;
 }
@@ -73,7 +120,7 @@ export function softTex() {
   });
   return SOFT;
 }
-const remapUV = (geo, tile) => { const uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, (uv.getX(i) + tile) / 4); return geo; };
+const remapUV = (geo, tile) => { const uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, (uv.getX(i) + tile) / 8); return geo; };
 
 // ------------------------------------------------------------------------------------------------
 // where things stand, for the people who use them (social.js: a seed from the bowl), set by buildTableSet
@@ -194,123 +241,221 @@ export function buildTableSet(root, n, you) {
     };
   };
 
-  // ---- a beer bottle: a lathe body with a label, a gold foil neck, a crown cap, a glass highlight; stands on a beer mat
+  // ---- small helpers for the props (17 Dec props round)
+  const GREENS = [0x1c5a22, 0x2a7a2a, 0x3a9232, 0x4aa63a, 0x62b83c, 0x8cc84e, 0x4a7a1e];
+  const pick = (a) => a[Math.floor(rnd() * a.length)];
+  // a lumpy faceted nugget (an icosahedron, squashed and turned at random: flat-shaded, so it reads as a chunk)
+  const nugget = (f, Mz, x, y, z, r, col, o = {}) => f.add(Mz, new THREE.IcosahedronGeometry(r, 0), { x, y, z, sx: o.sx ?? 1 + rnd() * 0.35, sy: o.sy ?? 0.72 + rnd() * 0.3, sz: o.sz ?? 1 + rnd() * 0.35, rx: rnd() * 3, ry: rnd() * 6.3, rz: rnd() * 3, color: col, grad: 0.12 });
+  // a flat picture from the atlas lying on a surface (tile, size, and any Mesher options: x, z, y, ry, color tint)
+  const decal = (f, tile, w, d, o) => { const g = new THREE.PlaneGeometry(w, d); g.rotateX(-PI / 2); remapUV(g, tile); return f.add(F, g, { color: 0xffffff, grad: 0, ...o }); };
+  const faceCam = (x, z) => Math.atan2(tx * 1.25 - x, tz * 1.25 - z);       // the direction from a point to your eye, as the angle round y
+
+  // ---- a beer bottle: a lathe body, a printed label that faces you, a neck label, a gold foil neck, a crown cap, glints; on a beer mat
   function bottle(u, v, kind) {
-    const [x, z] = at(u, v), f = frame(x, z, rnd() * TAU), amber = kind === 0;
-    const body = amber ? 0x7a3a0c : 0x1f6a2c, body2 = amber ? 0xa85a18 : 0x3a8a44, mat = amber ? 0 : 1;
+    const [x, z] = at(u, v), f = frame(x, z, 0), amber = kind === 0;
+    const body = amber ? 0x5e2a08 : 0x1a6a2c, body2 = amber ? 0x93501a : 0x3a9a48, mat = amber ? 0 : 1;
     // the mat
     const mg = new THREE.CircleGeometry(0.056, 28); mg.rotateX(-PI / 2); remapUV(mg, mat);
     f.add(F, mg, { y: 0.0045, color: 0xffffff, grad: 0 });
     f.cyl(M, 0.056, 0.056, 0.0045, 28, { y: 0.00225, color: amber ? 0xe8dcc0 : 0xdce8d0, grad: 0 });
     const prof = [[0, 0.005], [0.031, 0.005], [0.039, 0.012], [0.0415, 0.03], [0.0415, 0.135], [0.039, 0.158], [0.031, 0.185], [0.022, 0.212], [0.0185, 0.232], [0.0178, 0.262], [0.0198, 0.27], [0.0198, 0.277], [0, 0.277]];
-    f.lathe(G, prof, { color: body, color2: body2, grad: 0.5 }, 18);
-    f.cyl(G, 0.0425, 0.0425, 0.078, 18, { y: 0.088, color: amber ? 0xf2e4bc : 0xe8f2dc, grad: 0.15 });                    // the label
-    f.cyl(G, 0.0432, 0.0432, 0.016, 18, { y: 0.066, color: amber ? 0xc0281c : 0x1f6a2c, grad: 0.1 });                     // a band on it
-    f.cyl(G, 0.0432, 0.0432, 0.006, 18, { y: 0.12, color: amber ? 0x2a2a2a : 0xd8b030, grad: 0 });
-    f.cyl(G, 0.0198, 0.0198, 0.032, 12, { y: 0.249, color: amber ? 0xd8b020 : 0xc8d0c8, grad: 0.1 });                     // the foil neck
-    f.cyl(G, 0.0225, 0.0225, 0.01, 12, { y: 0.279, color: amber ? 0xd8b020 : 0xc0c0c0, grad: 0 });                          // the crown cap
-    // the highlight: two thin pale strips on the side facing the key light (glass)
+    f.lathe(G, prof, { color: body, color2: body2, grad: 0.5 }, 16);
+    // the label: a curved strip of the atlas wrapped on the side that faces you (tile 4 or 5)
+    const phi = faceCam(x, z), arc = 3.5, lg = new THREE.CylinderGeometry(0.0427, 0.0427, 0.082, 14, 1, true, phi - arc / 2, arc); remapUV(lg, amber ? 4 : 5);
+    f.add(F, lg, { y: 0.09, color: 0xffffff, grad: 0 });
+    f.cyl(G, 0.0432, 0.0432, 0.006, 16, { y: 0.0475, color: amber ? 0x7a1a12 : 0xe8c040, grad: 0 });                               // a trim under the label
+    f.cyl(G, 0.0432, 0.0432, 0.006, 16, { y: 0.1325, color: amber ? 0xd9a52a : 0xe8c040, grad: 0 });                               // and over it
+    f.cyl(G, 0.0198, 0.0198, 0.034, 12, { y: 0.249, color: amber ? 0xe6bd28 : 0xd0d8d0, color2: amber ? 0xf8dc60 : 0xf0f4f0, grad: 0.1 });        // the foil neck
+    f.cyl(G, 0.0204, 0.0204, 0.012, 12, { y: 0.224, color: amber ? 0xb8261c : 0xf4efd0, grad: 0 });                                // the neck label
+    f.cyl(G, 0.0225, 0.0255, 0.011, 14, { y: 0.2795, color: amber ? 0xe6bd28 : 0xc8c8c8, color2: amber ? 0xfadc60 : 0xf0f0f0, grad: 0.1 });       // the crown cap, fluted skirt
+    f.cyl(G, 0.0215, 0.0215, 0.002, 14, { y: 0.2855, color: amber ? 0xb8261c : 0x1f6a2c, grad: 0 });
+    // the glints: thin pale strips on the glass above and below the label and a long one up the neck (the side the key light hits)
     const hx = -kx, hz = -kz, hl = Math.hypot(hx, hz), ux = hx / hl, uz = hz / hl;
     const hp = (rr, y) => [x + ux * rr, f.y0 + y, z + uz * rr];
-    G.rod(hp(0.0412, 0.02), hp(0.0412, 0.036), 0.0025, { color: 0xfff2d0, grad: 0, seg: 4 });
-    G.rod(hp(0.0392, 0.152), hp(0.0312, 0.18), 0.0026, { color: 0xfff2d0, grad: 0, seg: 4 });
-    G.rod(hp(0.0176, 0.216), hp(0.0172, 0.256), 0.0022, { color: 0xfff6dc, grad: 0, seg: 4 });
+    G.rod(hp(0.0412, 0.016), hp(0.0412, 0.042), 0.0028, { color: 0xfff6dc, grad: 0, seg: 4 });
+    G.rod(hp(0.0392, 0.142), hp(0.0318, 0.18), 0.0028, { color: 0xfff6dc, grad: 0, seg: 4 });
+    G.rod(hp(0.0176, 0.2), hp(0.0172, 0.268), 0.0024, { color: 0xffffff, grad: 0, seg: 4 });
+    G.sphere(0.0034, { x: hp(0.0415, 0.04)[0], y: f.y0 + 0.0455, z: hp(0.0415, 0.04)[2], color: 0xffffff, grad: 0 }, 5, 3);
     shadow(x, z, 0.2, 0.2, 0.5, 0.1);
   }
 
-  // ---- a bowl of sunflower seeds: a ceramic bowl heaped with seeds, shells round it, a saucer of shells
+  // ---- a bowl of sunflower seeds: a deep ceramic bowl heaped with seeds, shells all round it, a saucer of shells
   function seedBowl(u, v) {
-    const [x, z] = at(u, v), f = frame(x, z, 0.4);
-    const prof = [[0, 0.0], [0.048, 0.0], [0.062, 0.012], [0.095, 0.05], [0.102, 0.062], [0.098, 0.066], [0.09, 0.058], [0.06, 0.02], [0, 0.014]];
-    f.lathe(G, prof, { color: 0xf4f2ea, color2: 0xffffff, grad: 0.25 }, 24);
-    f.torus(G, 0.099, 0.0045, { y: 0.056, rx: PI / 2, color: 0x2a5ab8, grad: 0 }, 5, 24);
-    f.sphere(M, 0.088, { y: 0.026, sy: 0.55, color: 0x2e2a26, grad: 0.4 }, 16, 8);              // the heap, dark
-    for (let k = 0; k < 46; k++) {                                                                  // the seeds on it: grey, black, white stripes
-      const a = rnd() * TAU, r = Math.sqrt(rnd()) * 0.078, hh = 0.026 + Math.sqrt(Math.max(0, 1 - (r / 0.088) ** 2)) * 0.048;
-      f.sphere(M, 0.0075, { x: Math.cos(a) * r, y: hh, z: Math.sin(a) * r, sx: 0.55, sz: 1.3, sy: 0.6, ry: rnd() * PI, rx: (rnd() - 0.5) * 0.7, color: rnd() < 0.34 ? 0xe4e0d4 : rnd() < 0.5 ? 0x3a3a38 : 0x6a6a64, grad: 0 }, 6, 4);
+    const [x, z] = at(u, v), f = frame(x, z, ya + 0.4);
+    const prof = [[0, 0.0], [0.045, 0.0], [0.058, 0.012], [0.09, 0.056], [0.1, 0.075], [0.095, 0.079], [0.086, 0.065], [0.058, 0.026], [0, 0.02]];
+    f.lathe(G, prof, { color: 0xf4f2ea, color2: 0xffffff, grad: 0.25 }, 22);
+    f.torus(G, 0.098, 0.005, { y: 0.074, rx: PI / 2, color: 0x2a5ab8, grad: 0 }, 5, 22);
+    f.torus(G, 0.07, 0.004, { y: 0.034, rx: PI / 2, color: 0x2a5ab8, grad: 0 }, 4, 16);               // a second blue band lower down
+    f.sphere(M, 0.086, { y: 0.045, sy: 0.62, color: 0x3a362f, grad: 0.4 }, 12, 5);                    // the heap, dark
+    for (let k = 0; k < 72; k++) {                                                                  // the seeds on the dome: black, grey, striped white
+      const a = rnd() * TAU, r = Math.sqrt(rnd()) * 0.08, hh = 0.045 + Math.sqrt(Math.max(0, 1 - (r / 0.086) ** 2)) * 0.0533 + 0.002;
+      f.sphere(M, 0.0082, { x: Math.cos(a) * r, y: hh, z: Math.sin(a) * r, sx: 0.55, sz: 1.35, sy: 0.6, ry: rnd() * PI, rx: (rnd() - 0.5) * 0.7, color: rnd() < 0.38 ? 0xe8e4d6 : rnd() < 0.5 ? 0x34342f : 0x76766c, grad: 0 }, 5, 2);
     }
-    for (let k = 0; k < 24; k++) { const a = rnd() * TAU, r = 0.115 + Math.pow(rnd(), 0.8) * 0.14; f.sphere(M, 0.008, { x: Math.cos(a) * r, y: 0.0022, z: Math.sin(a) * r, sx: 0.55, sy: 0.22, sz: 1.3, ry: rnd() * PI, color: rnd() < 0.5 ? 0xcfc8b8 : 0x4a443c, grad: 0 }, 5, 3); }
+    // shells scattered all round on the cloth: split husks in two tones, and a few spilled whole seeds
+    const onCloth = (lx, lz) => { const p = f.P(lx, lz), q = Math.hypot(p[0], p[1]); return q < R0 - 0.035 && q > 0.52; };   // shells only where there is cloth (a small table ends sooner) and never in the ring round the pile
+    for (let k = 0; k < 34; k++) { const a = rnd() * TAU, r = 0.112 + Math.pow(rnd(), 0.8) * 0.17; if (!onCloth(Math.cos(a) * r, Math.sin(a) * r)) continue; f.sphere(M, 0.0085, { x: Math.cos(a) * r, y: 0.0024, z: Math.sin(a) * r, sx: 0.55, sy: 0.22, sz: 1.35, ry: rnd() * PI, color: rnd() < 0.5 ? 0xd8d0be : rnd() < 0.5 ? 0x4a443c : 0x9a9080, grad: 0 }, 4, 2); }
+    for (let k = 0; k < 6; k++) { const a = rnd() * TAU, r = 0.11 + rnd() * 0.08; if (!onCloth(Math.cos(a) * r, Math.sin(a) * r)) continue; f.sphere(M, 0.0078, { x: Math.cos(a) * r, y: 0.0034, z: Math.sin(a) * r, sx: 0.55, sy: 0.6, sz: 1.35, ry: rnd() * PI, color: 0x34342f, grad: 0 }, 5, 2); }
     // a saucer for the shells, heaped
-    f.cyl(G, 0.052, 0.04, 0.012, 16, { x: 0.0, z: 0.2, y: 0.006, color: 0xd8d4c8, grad: 0.2 });
-    for (let k = 0; k < 16; k++) { const a = rnd() * TAU, r = Math.sqrt(rnd()) * 0.04; f.sphere(M, 0.008, { x: Math.cos(a) * r, y: 0.014 + rnd() * 0.006, z: 0.2 + Math.sin(a) * r, sx: 0.6, sy: 0.3, sz: 1.3, ry: rnd() * PI, color: rnd() < 0.5 ? 0xcfc8b8 : 0x4a443c, grad: 0 }, 5, 3); }
-    shadow(x, z, 0.3, 0.3, 0.55, 0.06);
+    f.cyl(G, 0.054, 0.04, 0.013, 16, { x: 0.0, z: 0.2, y: 0.0065, color: 0xd8d4c8, color2: 0xf0ece0, grad: 0.2 });
+    f.torus(G, 0.053, 0.003, { x: 0, z: 0.2, y: 0.0125, rx: PI / 2, color: 0x2a5ab8, grad: 0 }, 4, 16);
+    for (let k = 0; k < 18; k++) { const a = rnd() * TAU, r = Math.sqrt(rnd()) * 0.041; f.sphere(M, 0.0082, { x: Math.cos(a) * r, y: 0.0155 + rnd() * 0.008, z: 0.2 + Math.sin(a) * r, sx: 0.6, sy: 0.3, sz: 1.35, ry: rnd() * PI, rx: (rnd() - 0.5) * 0.5, color: rnd() < 0.5 ? 0xd8d0be : 0x4a443c, grad: 0 }, 4, 2); }
+    shadow(x, z, 0.32, 0.32, 0.55, 0.06);
     const sp = f.P(0, 0.2); shadow(sp[0], sp[1], 0.14, 0.14, 0.4, 0.01);
   }
 
-  // ---- an ashtray with butts, a lit cigarette resting on it, and a pack and a lighter beside it
+  // ---- an ashtray with butts, and a lit BLUNT resting on its rim (the smoke starts at the lit end), a pack of cigarettes beside it
   function ashtray(u, v, sd) {
-    const [x, z] = at(u, v), f = frame(x, z, 0.8);
-    f.cyl(G, 0.068, 0.062, 0.03, 20, { y: 0.015, color: 0x7cc0c8, color2: 0xb8e0e4, grad: 0.3 });
-    f.cyl(G, 0.052, 0.052, 0.004, 20, { y: 0.03, color: 0x585b58, grad: 0 });                        // the ash
-    for (let k = 0; k < 3; k++) { const a = k * TAU / 3 + 0.5; f.box(G, 0.02, 0.012, 0.03, { x: Math.cos(a) * 0.066, z: Math.sin(a) * 0.066, y: 0.034, ry: -a, color: 0x7cc0c8, grad: 0 }); } // the rest notches
-    for (let k = 0; k < 5; k++) { const a = rnd() * TAU, r = 0.012 + rnd() * 0.03; const p = [Math.cos(a) * r, 0.034, Math.sin(a) * r], q = [p[0] + Math.cos(a + 1) * 0.026, 0.037, p[2] + Math.sin(a + 1) * 0.026];
+    const [x, z] = at(u, v), f = frame(x, z, ya + 0.8);
+    // the blunt lies outward from a notch (sd mirrors the layout); the notches are turned to it
+    const a0 = Math.atan2(0.28, sd * 0.96) + 0.8, nd = [Math.cos(a0), Math.sin(a0)], n0 = [nd[0] * 0.068, nd[1] * 0.068];
+    f.cyl(G, 0.07, 0.062, 0.032, 20, { y: 0.016, color: 0x7cc0c8, color2: 0xbce4e8, grad: 0.3 });
+    f.cyl(G, 0.054, 0.054, 0.004, 20, { y: 0.03, color: 0x585b58, grad: 0 });                        // the ash
+    for (let k = 0; k < 3; k++) { const a = k * TAU / 3 + a0; f.box(G, 0.02, 0.012, 0.03, { x: Math.cos(a) * 0.068, z: Math.sin(a) * 0.068, y: 0.036, ry: -a, color: 0x7cc0c8, color2: 0xbce4e8, grad: 0 }); } // the rest notches
+    for (let k = 0; k < 6; k++) { const a = rnd() * TAU, r = 0.012 + rnd() * 0.03; const p = [Math.cos(a) * r, 0.034, Math.sin(a) * r], q = [p[0] + Math.cos(a + 1) * 0.026, 0.037, p[2] + Math.sin(a + 1) * 0.026];
       f.rod(M, p, q, 0.0055, { color: 0xf0ece0, grad: 0, seg: 5 }); f.rod(M, p, [p[0] + (q[0] - p[0]) * 0.3, 0.035, p[2] + (q[2] - p[2]) * 0.3], 0.0058, { color: 0xd89a40, grad: 0, seg: 5 }); }
-    f.rod(M, [-0.05, 0.036, -0.035], [0.1, 0.052, -0.07], 0.0052, { color: 0xf2f0e6, grad: 0, seg: 5 });  // a lit one across the rim
-    f.sphere(G, 0.0055, { x: 0.1, y: 0.052, z: -0.07, color: 0xff7a20, grad: 0 }, 6, 4);
-    EMBER = f.pt(0.1, 0.056, -0.07); // (polish round) where the smoke starts
+    // the blunt: a fat tan roll lying across the middle and out over a notch, twisted tip inside, ash and a glowing end outside
+    const b0 = [n0[0] - nd[0] * 0.105, 0.0425, n0[1] - nd[1] * 0.105], b1 = [n0[0] + nd[0] * 0.05, 0.0535, n0[1] + nd[1] * 0.05];
+    f.rod(M, b0, b1, 0.0092, { color: 0xa87a42, color2: 0xc89a5a, grad: 0.1, seg: 8 });
+    const bl = Math.hypot(b1[0] - b0[0], b1[2] - b0[2]), bd = [(b1[0] - b0[0]) / bl, (b1[2] - b0[2]) / bl];
+    for (const t of [0.18, 0.4, 0.62]) { const c = [b0[0] + (b1[0] - b0[0]) * t, b0[1] + (b1[1] - b0[1]) * t, b0[2] + (b1[2] - b0[2]) * t]; f.rod(M, [c[0] - bd[0] * 0.0012, c[1], c[2] - bd[1] * 0.0012], [c[0] + bd[0] * 0.0012, c[1], c[2] + bd[1] * 0.0012], 0.0099, { color: 0x6e4a24, grad: 0, seg: 8 }); }   // the seam wraps
+    f.sphere(M, 0.0094, { x: b0[0] - bd[0] * 0.006, y: b0[1], z: b0[2] - bd[1] * 0.006, sx: 1.2, color: 0x8a5e2e, grad: 0 }, 8, 5);                 // the twisted tip
+    f.rod(M, [b1[0] - bd[0] * 0.012, b1[1], b1[2] - bd[1] * 0.012], [b1[0] + bd[0] * 0.004, b1[1] + 0.0001, b1[2] + bd[1] * 0.004], 0.0097, { color: 0x9a9a92, grad: 0, seg: 8 }); // the ash cap
+    f.sphere(G, 0.0105, { x: b1[0] + bd[0] * 0.011, y: b1[1], z: b1[2] + bd[1] * 0.011, color: 0xff5a10, color2: 0xffb03a, grad: 0 }, 8, 5);               // the glowing end
+    EMBER = f.pt(b1[0] + bd[0] * 0.012, b1[1] + 0.012, b1[2] + bd[1] * 0.012); // where the smoke starts
     shadow(x, z, 0.19, 0.19, 0.5, 0.025);
-    // the pack, flat on the cloth
-    const pk = at(u - sd * 0.12, v + 0.1), pf = frame(pk[0], pk[1], -0.5);
-    // only the top face carries the print: a plane on top of a plain box
+    // the pack of cigarettes, flat on the cloth
+    const pk = at(u + sd * 0.02, v - 0.16), pf = frame(pk[0], pk[1], ya - 0.5);
     pf.box(M, 0.058, 0.0145, 0.092, { y: 0.00725, color: 0xd8d4c8, grad: 0.1 });
-    const tg = new THREE.PlaneGeometry(0.056, 0.09); tg.rotateX(-PI / 2); remapUV(tg, 3); pf.add(F, tg, { y: 0.0148, color: 0xffffff, grad: 0 });
+    decal(pf, 3, 0.056, 0.09, { y: 0.0148 });
     shadow(pk[0], pk[1], 0.1, 0.13, 0.4, 0.014);
-    // the lighter
-    const lg = at(u + sd * 0.04, v + 0.13), lf = frame(lg[0], lg[1], 0.9);
-    lf.box(G, 0.027, 0.012, 0.075, { y: 0.006, color: 0xd8302a, color2: 0xf0584a, grad: 0.3 });
-    lf.box(G, 0.027, 0.013, 0.018, { y: 0.0068, z: 0.045, color: 0xc0c4c8, grad: 0.1 });
-    lf.cyl(G, 0.008, 0.008, 0.008, 8, { y: 0.015, z: 0.045, color: 0x98a0a8, grad: 0 });
-    shadow(lg[0], lg[1], 0.06, 0.1, 0.4, 0.012);
   }
 
-  // ---- keys on a ring with a plastic fob, a bottle opener
-  function keys(u, v) {
-    const [x, z] = at(u, v), f = frame(x, z, -0.7);
-    f.torus(G, 0.014, 0.0026, { y: 0.003, rx: PI / 2, color: 0xc4c8cc, grad: 0 }, 5, 16);
-    for (let k = 0; k < 3; k++) {
-      const a = -0.5 + k * 0.5, L = 0.052 - k * 0.006, cx = Math.sin(a) * (0.012 + L / 2), cz = -Math.cos(a) * (0.012 + L / 2);
-      f.box(G, 0.013, 0.0022, L, { x: cx, z: cz, y: 0.0022 + k * 0.0021, ry: a, color: k === 1 ? 0xd8b24a : 0xc8ccd0, grad: 0 });
-      f.cyl(G, 0.0075, 0.0075, 0.0022, 10, { x: Math.sin(a) * (0.012 + L), z: -Math.cos(a) * (0.012 + L), y: 0.0022 + k * 0.0021, color: k === 1 ? 0xd8b24a : 0xc8ccd0, grad: 0 });
+  // ---- the weed set (the owner, 17 Dec: "like someone was rolling a blunt"): a rolling tray with a half-rolled blunt (the wrap still open,
+  // the leaf showing), a drift of ground green bud, an open grinder, a pack of papers, a lighter on top, loose leaves
+  function weed(u, v, yawV) {
+    const [x, z] = at(u, v), yaw = ya + yawV, f = frame(x, z, yaw), TW = 0.35, TD = 0.2, LH = 0.013, B = 0.004;
+    // the tray: a dark bed with a big leaf printed on it, a gold lip, round corners
+    f.box(G, TW, B, TD, { y: B / 2, color: 0x1a1e24, color2: 0x2a3038, grad: 0.2 });
+    decal(f, 6, 0.15, 0.15, { x: 0.08, z: 0.0, y: B + 0.0006, ry: 0.3, color: 0x1c6a2e });
+    for (const sg of [-1, 1]) {
+      f.box(G, TW, LH, 0.009, { z: sg * (TD / 2 - 0.0045), y: LH / 2, color: 0xe2ac24, color2: 0xf8da6a, grad: 0.2 });
+      f.box(G, 0.009, LH, TD - 0.018, { x: sg * (TW / 2 - 0.0045), y: LH / 2, color: 0xe2ac24, color2: 0xf8da6a, grad: 0.2 });
+      for (const s2 of [-1, 1]) f.cyl(G, 0.0072, 0.0072, LH + 0.001, 8, { x: sg * (TW / 2 - 0.0045), z: s2 * (TD / 2 - 0.0045), y: (LH + 0.001) / 2, color: 0xe2ac24, color2: 0xf8da6a, grad: 0.2 });
     }
-    f.box(G, 0.02, 0.006, 0.034, { x: 0.026, z: 0.03, y: 0.003, ry: 0.4, color: 0xd02828, color2: 0xf05040, grad: 0.2 });   // the fob
-    shadow(x, z, 0.14, 0.14, 0.36, 0.008);
+    // the grinder, open: the body with its tooth plate and ground bud in it, and the lid beside it, teeth up
+    const gx = -0.128, gz = -0.048, lz = 0.05, gR = 0.038;
+    f.cyl(G, gR, gR, 0.036, 14, { x: gx, z: gz, y: B + 0.018, color: 0x6a2fb0, color2: 0xa266e8, grad: 0.3 });
+    f.cyl(G, gR + 0.0015, gR + 0.0015, 0.007, 14, { x: gx, z: gz, y: B + 0.0235, color: 0x8a52d0, grad: 0.1 });
+    f.cyl(G, gR - 0.006, gR - 0.006, 0.002, 14, { x: gx, z: gz, y: B + 0.0365, color: 0x34205a, grad: 0 });
+    f.sphere(M, 0.03, { x: gx, z: gz, y: B + 0.0365, sy: 0.3, color: 0x3c8a30, color2: 0x86c84e, grad: 0.1 }, 10, 5);
+    f.cyl(G, gR, gR, 0.012, 14, { x: gx, z: lz, y: B + 0.006, color: 0x6a2fb0, color2: 0xa266e8, grad: 0.3 });
+    f.cyl(G, gR - 0.006, gR - 0.006, 0.002, 14, { x: gx, z: lz, y: B + 0.0125, color: 0x34205a, grad: 0 });
+    for (const [cx, cz] of [[gx, gz], [gx, lz]]) for (let k = 0; k < 8; k++) { const a = k * TAU / 8; f.add(G, new THREE.ConeGeometry(0.0046, 0.0085, 3), { x: cx + Math.cos(a) * 0.022, z: cz + Math.sin(a) * 0.022, y: B + (cz === gz ? 0.041 : 0.0175), ry: a, color: 0xaeb4bc, grad: 0 }); }
+    f.add(G, new THREE.ConeGeometry(0.0055, 0.009, 3), { x: gx, z: lz, y: B + 0.018, color: 0xaeb4bc, grad: 0 });
+    for (let k = 0; k < 5; k++) nugget(f, M, gx + (rnd() - 0.5) * 0.05, B + 0.0145, lz + (rnd() - 0.5) * 0.05, 0.0028 + rnd() * 0.002, pick(GREENS)); // ground bud caught in the lid
+    // the pile of ground bud: a mound of chunky nuggets in four greens, orange hairs, a couple of purple ones
+    const px = -0.03, pz = 0.034, pr = 0.05;
+    f.sphere(M, pr, { x: px, z: pz, y: B + 0.001, sy: 0.6, color: 0x103a16, color2: 0x1c5a22, grad: 0.3 }, 10, 5);
+    for (let k = 0; k < 46; k++) {                                                                  // nuggets sampled over the whole dome, sides included
+      const a = rnd() * TAU, ph = Math.pow(rnd(), 0.7) * 1.32, r = Math.sin(ph) * (pr - 0.002), hh = B + 0.002 + Math.cos(ph) * pr * 0.62;
+      const col = rnd() < 0.09 ? 0x6a4a96 : pick(GREENS), nx = px + Math.cos(a) * r, nz = pz + Math.sin(a) * r;
+      nugget(f, M, nx, hh, nz, 0.0062 + rnd() * 0.0044, col);
+      if (rnd() < 0.55) f.rod(M, [nx, hh + 0.004, nz], [nx + (rnd() - 0.5) * 0.012, hh + 0.011, nz + (rnd() - 0.5) * 0.012], 0.0011, { color: 0xf08a24, grad: 0, seg: 3 });
+    }
+    for (let k = 0; k < 6; k++) { const a = rnd() * TAU, r = pr + 0.004 + rnd() * 0.02; nugget(f, M, px + Math.cos(a) * r, B + 0.003, pz + Math.sin(a) * r, 0.0042 + rnd() * 0.003, pick(GREENS)); }   // crumbs round it
+    // loose leaves on the tray and one on the cloth, big enough to read
+    decal(f, 6, 0.056, 0.056, { x: 0.075, z: 0.06, y: B + 0.0012, ry: 2.2, color: 0x62c050 });
+    decal(f, 6, 0.046, 0.046, { x: -0.095, z: 0.003, y: B + 0.0013, ry: -0.8, color: 0x3aa83c });
+    decal(f, 6, 0.06, 0.06, { x: 0.205, z: -0.07, y: 0.0014, ry: 1.2, color: 0x3aa83c });
+    // the papers: a kraft pack with a leaf and ROLL on it, one paper half out; a green lighter on top of it
+    const kx2 = 0.12, kz2 = 0.058, kf = frame(...f.P(kx2, kz2), yaw + 0.35, Y0 + B);
+    kf.box(M, 0.074, 0.009, 0.046, { y: 0.0045, color: 0xc99a58, grad: 0.1 });
+    decal(kf, 7, 0.072, 0.044, { y: 0.0092 });
+    kf.box(M, 0.05, 0.0012, 0.022, { x: -0.03, z: -0.026, y: 0.0066, rx: -0.12, color: 0xf6f2e4, grad: 0 });
+    const lf = frame(...f.P(0.02, 0.066), yaw + 1.9, Y0 + B);
+    lf.box(G, 0.027, 0.012, 0.072, { y: 0.006, color: 0x2fc060, color2: 0x62e08a, grad: 0.3 });
+    lf.box(G, 0.027, 0.013, 0.02, { y: 0.0066, z: 0.043, color: 0xc0c4c8, grad: 0.1 });
+    lf.cyl(G, 0.008, 0.008, 0.008, 8, { y: 0.0145, z: 0.043, color: 0x98a0a8, grad: 0 });
+    lf.cyl(G, 0.003, 0.003, 0.004, 6, { y: 0.0188, z: 0.043, color: 0xe03030, grad: 0 });   // the thumb wheel's flint, a red pip
+    // the half-rolled blunt: the wrap open as a trough with the leaf heaped in it, a flap of wrap still flat beside it, and the rolled end
+    const bf = frame(...f.P(0.072, -0.052), yaw - 0.1, Y0 + B), br = 0.0185;
+    const tg = new THREE.CylinderGeometry(br, br, 0.08, 14, 1, true, PI / 2 + 0.94, 4.4); bf.add(M, tg, { x: -0.04, y: br + 0.0008, rz: PI / 2, color: 0xb88a50, color2: 0xd0a468, grad: 0.1 });
+    bf.sphere(M, 0.0135, { x: -0.04, y: br + 0.0052, sx: 3.1, sy: 0.9, color: 0x3c9a32, color2: 0x74c046, grad: 0.1 }, 10, 5);
+    for (let k = 0; k < 6; k++) nugget(bf, M, -0.072 + k * 0.0125 + (rnd() - 0.5) * 0.004, br + 0.0125, (rnd() - 0.5) * 0.008, 0.0058 + rnd() * 0.002, pick(GREENS));
+    bf.box(M, 0.08, 0.0016, 0.05, { x: -0.04, z: 0.043, y: 0.0014, rx: 0.05, color: 0xcaa064, grad: 0 });             // the loose flap
+    bf.box(M, 0.08, 0.0014, 0.007, { x: -0.04, z: 0.0195, y: 0.0125, rx: 0.5, color: 0xe6d8a8, grad: 0 });            // its glued strip, curling up
+    bf.add(M, new THREE.CylinderGeometry(0.0192, 0.0192, 0.062, 14), { x: 0.031, y: 0.0192, rz: PI / 2, color: 0xa87a42, color2: 0xc09252, grad: 0.1 });
+    bf.add(M, new THREE.ConeGeometry(0.0192, 0.026, 14), { x: 0.075, y: 0.0192, rz: -PI / 2, color: 0x9a6c38, grad: 0.1 });
+    for (const rx of [0.012, 0.034]) bf.torus(M, 0.0196, 0.0013, { x: rx, y: 0.0192, ry: PI / 2, color: 0x6e4a24, grad: 0 }, 3, 12);
+    shadow(x, z, TW * 1.3, TD * 1.5, 0.5, 0.012, yaw);
+    const gp = f.P(gx, gz), pp = f.P(px, pz); shadow(gp[0], gp[1], 0.1, 0.1, 0.22, 0.03); shadow(pp[0], pp[1], 0.13, 0.13, 0.2, 0.025);
   }
-  function opener(u, v) {
-    const [x, z] = at(u, v), f = frame(x, z, 2.2);
-    f.box(G, 0.014, 0.0035, 0.092, { y: 0.00175, color: 0xc4c8cc, color2: 0xe8ecf0, grad: 0.1 });
-    f.torus(G, 0.012, 0.0038, { y: 0.004, z: -0.05, rx: PI / 2, color: 0xc4c8cc, grad: 0 }, 5, 14);
-    shadow(x, z, 0.06, 0.13, 0.34, 0.007);
+
+  // ---- keys on a ring with a plastic fob (chunky: a dark ring, three fat-bowed keys in gold, steel and brass, a red fob)
+  function keys(u, v) {
+    const [x, z] = at(u, v), f = frame(x, z, ya + 0.5);
+    f.torus(G, 0.016, 0.0032, { y: 0.0035, rx: PI / 2, color: 0x5c646e, grad: 0 }, 4, 12);
+    [[-0.5, 0xe0b030, 0.05], [0.45, 0x8a929c, 0.046], [1.3, 0xc08c30, 0.04]].forEach(([a, col, L], k) => {
+      const d = [Math.sin(a), -Math.cos(a)], y = 0.0035 + k * 0.0022, bx = d[0] * 0.026, bz = d[1] * 0.026;
+      f.torus(G, 0.0085, 0.0034, { x: bx, z: bz, y, rx: PI / 2, color: col, grad: 0 }, 3, 8);                                    // the bow
+      f.box(G, 0.0105, 0.0032, L, { x: d[0] * (0.036 + L / 2), z: d[1] * (0.036 + L / 2), y, ry: PI - a, color: col, grad: 0 });       // the blade
+      for (let j = 0; j < 2; j++) f.box(G, 0.0045, 0.0032, 0.007, { x: d[0] * (0.036 + L * (0.55 + j * 0.28)) + d[1] * 0.0072, z: d[1] * (0.036 + L * (0.55 + j * 0.28)) - d[0] * 0.0072, y, ry: PI - a, color: col, grad: 0 }); // two teeth
+    });
+    f.box(G, 0.022, 0.0075, 0.04, { x: 0.0, z: 0.042, y: 0.0045, ry: 0.15, color: 0xd02828, color2: 0xf05040, grad: 0.2 });          // the fob
+    f.cyl(G, 0.0045, 0.0045, 0.0085, 8, { x: 0.0, z: 0.054, y: 0.0045, color: 0xf6f0e0, grad: 0 });
+    shadow(x, z, 0.19, 0.19, 0.36, 0.008);
   }
-  function beerMat(u, v) {
-    const [x, z] = at(u, v), f = frame(x, z, 0);
-    const mg = new THREE.CircleGeometry(0.052, 28); mg.rotateX(-PI / 2); remapUV(mg, 0);
-    f.add(F, mg, { y: 0.0044, color: 0xffffff, grad: 0 }); f.cyl(M, 0.052, 0.052, 0.0044, 28, { y: 0.0022, color: 0xe8dcc0, grad: 0 });
-    shadow(x, z, 0.1, 0.1, 0.3, 0.004);
+  // ---- a stack of chips and a few loose coins
+  function chips(u, v) {
+    const [x, z] = at(u, v), f = frame(x, z, ya + 0.3), cols = [0xc92b2b, 0xf2efe6, 0x2a5ab8, 0xc92b2b, 0x2e9a50, 0xf2efe6];
+    for (let k = 0; k < 6; k++) f.cyl(G, 0.03, 0.03, 0.0075, 10, { x: (rnd() - 0.5) * 0.004, z: (rnd() - 0.5) * 0.004, y: 0.00375 + k * 0.0078, color: cols[k], color2: cols[k], grad: 0.1 });
+    f.cyl(G, 0.0305, 0.0305, 0.0016, 10, { y: 0.0066 + 5 * 0.0078 + 0.0014, color: 0xf6f0e0, grad: 0 });
+    f.cyl(G, 0.03, 0.03, 0.0075, 10, { x: 0.066, z: 0.03, y: 0.00375, color: 0x2a5ab8, grad: 0.1 });
+    f.cyl(G, 0.03, 0.03, 0.0075, 10, { x: 0.062, z: -0.05, y: 0.00375, rx: 0, color: 0xc92b2b, grad: 0.1 });
+    f.cyl(G, 0.0305, 0.0305, 0.0016, 10, { x: 0.062, z: -0.05, y: 0.0083, color: 0xf6f0e0, grad: 0 });
+    for (const [cx, cz, cc] of [[-0.05, 0.05, 0xe0b84a], [-0.036, 0.075, 0xd0d4d8], [-0.078, 0.07, 0xe0b84a]]) f.cyl(G, 0.0125, 0.0125, 0.0026, 8, { x: cx, z: cz, y: 0.0013, color: cc, color2: cc, grad: 0 });
+    shadow(x, z, 0.2, 0.2, 0.4, 0.02);
   }
-  // ---- the phone, face up, its screen lit (the screen is its own small glowing mesh)
+  // ---- crumbs: little chunks lying about (chips, bread), scattered near a spot, never nearer the middle than the ring
+  function crumbs(u, v, rad, count) {
+    const cols = [0xe8c860, 0xd8a840, 0xc98a3a, 0xf0e0a8, 0x8a5a2c];
+    for (let k = 0; k < count; k++) {
+      const a = rnd() * TAU, r = Math.sqrt(rnd()) * rad, [cx, cz] = at(u + Math.cos(a) * r, v + Math.sin(a) * r);
+      if (Math.hypot(cx, cz) < 0.52 || Math.hypot(cx, cz) > R0 - 0.05) continue;
+      const w = 0.004 + rnd() * 0.005; M.box(w, w * 0.6, w * (0.8 + rnd() * 0.6), { x: cx, y: Y0 + w * 0.3, z: cz, ry: rnd() * PI, color: cols[Math.floor(rnd() * cols.length)], grad: 0 });
+    }
+  }
+  // ---- the phone, face up in a yellow case, its screen lit (the screen is its own small glowing mesh)
   let EMBER = null;
   const screens = new Mesher();
-  function phone(u, v) {
-    const [x, z] = at(u, v), f = frame(x, z, 0.35);
-    f.box(G, 0.074, 0.0095, 0.15, { y: 0.00475, color: 0x20232e, color2: 0x30343e, grad: 0.1 });
-    f.box(G, 0.01, 0.0098, 0.012, { x: -0.026, z: -0.054, y: 0.0048, color: 0x15161c, grad: 0 });  // the camera bump
+  function phone(u, v, yawV = 0.35) {
+    const [x, z] = at(u, v), yaw = ya + yawV, f = frame(x, z, yaw);
+    f.box(G, 0.078, 0.0105, 0.154, { y: 0.00525, color: 0xf2c030, color2: 0xfbe070, grad: 0.1 });                 // the case
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) f.cyl(G, 0.0058, 0.0058, 0.0105, 8, { x: sx * 0.0362, z: sz * 0.0742, y: 0.00525, color: 0xf2c030, color2: 0xfbe070, grad: 0.1 });
+    f.box(G, 0.0705, 0.0102, 0.1445, { y: 0.0051, color: 0x16171e, grad: 0 });                                    // the black glass round the screen
     const sg = new THREE.PlaneGeometry(0.066, 0.138); sg.rotateX(-PI / 2); remapUV(sg, 2);
-    const p = f.P(0, 0); screens.add(sg, { x: p[0], y: Y0 + 0.0099, z: p[1], ry: 0.35, color: 0xffffff, grad: 0 });
-    shadow(x, z, 0.13, 0.21, 0.44, 0.01, 0.35);
+    const p = f.P(0, 0); screens.add(sg, { x: p[0], y: Y0 + 0.0106, z: p[1], ry: yaw, color: 0xffffff, grad: 0 });
+    shadow(x, z, 0.13, 0.21, 0.44, 0.01, yaw);
   }
 
   // ---- the layout: two clusters at your two sides, tall things at the outer edge. If the deck is at a cluster
   // (a seat that is not seat 0 sees the deck at another side), the clusters swap sides.
-  const blockedA = deckHit(...at(-0.5, 0.2), 0.12) || deckHit(...at(-0.62, -0.04), 0.05) || deckHit(...at(-0.5, 0.4), 0.06);
-  const blockedB = deckHit(...at(0.5, 0.22), 0.07) || deckHit(...at(0.62, -0.16), 0.05) || deckHit(...at(0.4, 0.4), 0.06);
+  const blockedA = deckHit(...at(-0.5, 0.2), 0.12) || deckHit(...at(-0.62, -0.04), 0.05) || deckHit(...at(-0.5, 0.4), 0.06) || deckHit(...at(-0.43, 0.43), 0.05);
+  const blockedB = deckHit(...at(0.5, 0.22), 0.07) || deckHit(...at(0.62, -0.16), 0.05) || deckHit(...at(0.4, 0.4), 0.06) || deckHit(...at(0.36, 0.5), 0.1) || deckHit(...at(0.58, 0.16), 0.0);
   const sA = blockedA || blockedB ? 1 : -1, sB = -sA;
-  // (positions moved out to the rim by the view coder, 17 Dec: a clear ring round the pile and the deck)
-  seedBowl(sA * 0.5, 0.39); SPOTS.seedBowl = at(sA * 0.5, 0.39); bottle(sA * 0.66, -0.06, 0); phone(sA * 0.34, 0.58);
-  ashtray(sB * 0.5, 0.4, sB); bottle(sB * 0.66, -0.18, 1); keys(sB * 0.36, 0.58); // (polish round: the opener and the second beer mat went, the table was busy)
+  // (positions moved out to the rim by the view coder, 17 Dec: a clear ring round the pile and the deck, nothing nearer the middle than 0.53)
+  // (props round, 17 Dec: the weed tray and the ashtray with the blunt are on your LEFT, near you: on the real page the right near side is under the
+  // NISI REKAO / POSLEDNJA KARTA bubbles, so the snacks (seeds, chips, keys) went there, the seed bowl up above the bubbles, the small things below them)
+  const S = Math.min(1, (R0 - 0.02) / 0.72);                         // a smaller table (two players) draws the layout closer in, so nothing hangs over the edge
+  seedBowl(sB * 0.56 * S, 0.14 * S); SPOTS.seedBowl = at(sB * 0.56 * S, 0.14 * S);
+  bottle(sA * 0.62 * S, -0.22 * S, 0); bottle(sB * 0.66 * S, -0.2 * S, 1);
+  const SW = S < 1 ? S * 0.94 : 1; weed(sA * 0.43 * SW, 0.43 * SW, sA * 0.7); ashtray(sA * 0.64 * S, 0.16 * S, -sA);
+  chips(sB * 0.5 * S, 0.61 * S); keys(sB * 0.36, 0.68 * S); phone(sB * 0.2, 0.66 * S, sB * -0.45);   // (the phone and keys in the strip under the bubbles, right of his fan)
+  crumbs(sB * 0.56 * S, 0.14 * S, 0.3, 14); crumbs(sA * 0.64 * S, 0.16 * S, 0.2, 6);
   // ---------------------------------------------------------------- the materials and meshes
   const glossy = keep(new THREE.MeshPhongMaterial({ vertexColors: true, specular: 0x9a9a9a, shininess: 70, side: THREE.DoubleSide }));
   const addMesh = (mz, mat) => { const g = keep(mz.build()); const mesh = new THREE.Mesh(g, mat); root.add(mesh); return mesh; };
-  addMesh(M, keep(lambert())); addMesh(G, glossy); addMesh(F, keep(lambert({ map: atlas() })));
+  addMesh(M, keep(lambert({ side: THREE.DoubleSide }))); addMesh(G, glossy); addMesh(F, keep(lambert({ map: atlas(), alphaTest: 0.45 })));
   const scr = addMesh(screens, keep(new THREE.MeshBasicMaterial({ map: atlas(), vertexColors: true, toneMapped: false })));
   scr.visible = true;
 
@@ -345,14 +490,16 @@ export function buildTableSet(root, n, you) {
   function update(dt) {
     sT += dt;
     if (!EMBER) return;
-    const sz = sGeo.attributes.size.array;
+    const sz = sGeo.attributes.size.array, il = Math.hypot(EMBER[0], EMBER[2]) || 1, sIn = [-EMBER[0] / il, -EMBER[2] / il];
     for (let i = 0; i < NP; i++) {
-      const r = sRnd[i], age = ((sT * 0.34 + r.ph) % 1);              // 0 at the ember .. 1 gone
-      const h = age * 0.17, w = Math.sin(sT * 1.3 + r.wob + age * 5) * 0.012 * age + r.dr * age;
-      sPos[i * 3] = EMBER[0] + w; sPos[i * 3 + 1] = EMBER[1] + h; sPos[i * 3 + 2] = EMBER[2] + Math.cos(sT * 0.9 + r.wob) * 0.008 * age;
-      sz[i] = 0.03 + age * 0.07;
-      const a = Math.min(1, age * 5) * (1 - age) * 0.9;
-      sCol[i * 4] = 0.9; sCol[i * 4 + 1] = 0.92; sCol[i * 4 + 2] = 0.97; sCol[i * 4 + 3] = a;
+      const r = sRnd[i], age = ((sT * 0.3 + r.ph) % 1);              // 0 at the ember .. 1 gone
+      // a thin wisp, kept low (the props round, after the lead's note: it must never cloud a face or a hand): it rises 0.13 m, drifts
+      // toward the middle of the table (away from whoever sits behind the ashtray), thins as it goes and is gone before it is big
+      const h = age * 0.13, w = Math.sin(sT * 1.3 + r.wob + age * 5) * 0.01 * age + r.dr * age, dr = age * age * 0.07;
+      sPos[i * 3] = EMBER[0] + w + sIn[0] * dr; sPos[i * 3 + 1] = EMBER[1] + h; sPos[i * 3 + 2] = EMBER[2] + Math.cos(sT * 0.9 + r.wob) * 0.006 * age + sIn[1] * dr;
+      sz[i] = 0.026 + age * 0.045;
+      const a = Math.min(1, age * 6) * Math.pow(1 - age, 1.4) * 0.7;
+      sCol[i * 4] = 0.88; sCol[i * 4 + 1] = 0.9; sCol[i * 4 + 2] = 0.95; sCol[i * 4 + 3] = a;
     }
     sGeo.attributes.position.needsUpdate = true; sGeo.attributes.aCol.needsUpdate = true; sGeo.attributes.size.needsUpdate = true;
   }

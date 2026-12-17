@@ -36,6 +36,10 @@ export const TIMES = {
   TAUNT: 1.5,
   HOLD_SHOW: 2,      // a card held out of the fan longer than this is seen by everyone (his rule of 03:41)
   HIT_GRACE: 1,      // a penalty's first grab waits this much longer (his "YOU ARE HIT" banner is up)
+  GRACE: 2,          // POSLEDNJA KARTA may still be said this long after the card that leaves him on 1 lands (his call of 17 Dec 14:53)
+  CARRY_TAIL: 0.4,   // a person's hand that carried a card counts as still putting it down this long after it lets go (online)
+  PAUSES: 2,         // pauses each person has a round, with friends (his call of 17 Dec 14:53; alone with bots: no limit)
+  RESUME_OTHERS: 45, // anyone but the one who paused may resume from this long after the pause began
 };
 export const SUITS = ['S', 'H', 'D', 'C'];
 export const RANKS = ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A'];
@@ -98,12 +102,14 @@ export function createGame(opts = {}) {
     seats: list.map((s, i) => ({
       seat: i, name: String(s.name ?? 'Seat ' + (i + 1)), cast: s.cast || null, human: !!s.human, connected: s.connected !== false,
       hand: [], debts: [], wins: 0, points: 0, place: 1, streak: 0, said: false, missed: false, accusedAt: -1, tauntUntil: -1, pointing: -1, hold: null,
+      graceUntil: -Infinity, reach: null, carry: null, pausesUsed: 0,
     })),
     phase: 'cut', dir: 1, turn: -1, dealer: 0, cutter: 0, first: 0,
     wantSuit: null, pick: null, turnDeadline: null, turnSetAt: 0, turnWarn: 0, turnDrawn: false,
     chain: null, ten: null, openAce: null, blocked: -1, landings: 0,
     round: 1, winner: -1, winHow: null, reveal: null, final: null, nextAt: null, cutDeadline: null, deal: null,
     now, log: [], out: null, debtSeq: 0, maxOwed: 0,
+    pause: null, held: [], // a pause ({ by, since }); accusations held through someone's putting a card down and his 2 s grace
   };
   // 3 decks of 52 and 4 jokers; which id carries which face is shuffled too
   const faces = [];
@@ -121,7 +127,11 @@ export const nextOf = (g, s) => (s + g.dir + g.n) % g.n;
 export const behindOf = (g, s) => (s - g.dir + g.n) % g.n;
 export const topCard = (g) => (g.pile.length ? g.cards[g.pile[g.pile.length - 1].id] : null);
 export const lockedIds = (g, seat) => { const d = g.seats[seat].debts[0]; return d && d.active ? d.ids : []; };
-export const catchable = (g, seat) => g.seats[seat].missed && g.seats[seat].hand.length === 1;
+// he went to 1 card without saying POSLEDNJA KARTA (what the whole table heard); catchable once his 2 s grace is over
+export const forgotLast = (g, seat) => g.seats[seat].missed && g.seats[seat].hand.length === 1;
+export const catchable = (g, seat) => forgotLast(g, seat) && !(g.seats[seat].graceUntil > g.now);
+// more than one person at the table: pauses are counted and others wait 45 s to resume (alone with bots: neither)
+export const pauseLimited = (g) => g.seats.filter((S) => S.human).length >= 2;
 
 // the given ids, face-down and unseen, become the deck in a new order with their faces re-dealt
 function shuffleInto(g, ids) {
@@ -164,12 +174,14 @@ function giveCards(g, seat, ids) { const S = g.seats[seat]; for (const id of ids
 // clocks: what step() does next
 function dueList(g) {
   const L = [];
+  if (g.pause) return L; // every clock of the round stands still
   if (g.phase === 'cut' && g.cutDeadline != null) L.push({ t: g.cutDeadline, run: () => doCut(g, 0.3 + 0.4 * rnd(g)) });
   if (g.phase === 'deal' && g.deal) L.push({ t: g.deal.at, run: () => dealOne(g) });
   if (g.phase === 'roundEnd' && g.nextAt != null) L.push({ t: g.nextAt, run: () => newRound(g) });
   for (const S of g.seats) { const h = S.hold; if (h && !h.shown) L.push({ t: h.since + TIMES.HOLD_SHOW, run: () => { h.shown = true; emit(g, 'revealed', { seat: S.seat, cards: h.ids.map((id) => pub(g.cards[id])) }); } }); }
   if (g.phase !== 'play') return L;
   if (g.final) { L.push({ t: g.final.at, run: () => finalGrab(g) }); return L; }
+  for (const h of g.held) { const t = heldDue(g, h); if (t != null) L.push({ t, run: () => resolveHeld(g, h) }); }
   if (g.pick) L.push({ t: g.pick.deadline, run: () => resolvePick(g, g.pick.seat, mostHeld(g, g.pick.seat), true) });
   if (g.openAce && g.openAce.mustDraw && g.openAce.drawDeadline != null) {
     const A = g.openAce, d = A.drawDeadline;
@@ -429,6 +441,68 @@ function grab(g, seat, forced) {
 function dropDebt(g, d) { emit(g, 'paid', { seat: d.seat, kind: d.kind, eaten: d.drawn, dropped: d.left }); d.left = 0; removeDebt(g, d); }
 
 // ---------------------------------------------------------------------------------------------
+// the pause (SPEC 10) and the 2-second grace with its held accusations (SPEC 6)
+// what a pause refuses (a play bounces): everything that moves the round on
+const FROZEN = new Set(['play', 'draw', 'pass', 'suit', 'cut', 'lastcard', 'accuse']);
+// every clock of the round moves on by dt (a pause has ended): each carries on from where it stopped
+function shiftClocks(g, dt) {
+  if (!(dt > 0)) return;
+  const sh = (o, k) => { if (o && Number.isFinite(o[k])) o[k] += dt; };
+  sh(g, 'cutDeadline'); sh(g.deal, 'at'); sh(g, 'nextAt'); sh(g.final, 'at'); sh(g.pick, 'deadline');
+  sh(g, 'turnDeadline'); sh(g, 'turnSetAt');
+  if (g.openAce) { sh(g.openAce, 'drawDeadline'); sh(g.openAce, 'setAt'); }
+  for (const S of g.seats) {
+    for (const d of S.debts) { sh(d, 'deadline'); sh(d, 'setAt'); sh(d, 'nextGrabAt'); }
+    sh(S.hold, 'since'); sh(S, 'graceUntil'); sh(S.reach, 'lands'); sh(S.carry, 'endAt');
+  }
+}
+// he is putting cards down that would leave him on exactly 1: a bot's card between its reach and its landing,
+// a person's card in his right hand (online) and for CARRY_TAIL after it lets go
+function puttingDown(g, seat) {
+  const S = g.seats[seat], n = S.hand.length, C = S.carry;
+  if (S.reach && n - S.reach.n === 1) return true;
+  if (C && C.n > 0) return n - C.n === 1;
+  return !!C && n === 2 && g.now < C.endAt; // it has just let go of one of two: the play is on its way
+}
+const graceOn = (g, seat) => g.seats[seat].hand.length === 1 && g.seats[seat].graceUntil > g.now;
+// when a held accusation is judged: once he is not putting a card down any more and his 2 s are over (null: not yet known)
+function heldDue(g, h) {
+  const S = g.seats[h.target], n = S.hand.length, C = S.carry;
+  if (S.reach && n - S.reach.n === 1) return null; // his card is in the air: judged after it lands (or comes back)
+  if (C && C.n > 0 && n - C.n === 1) return null; // in his hand still
+  let t = g.now;
+  if (C && C.n === 0 && n === 2 && C.endAt > g.now) t = Math.max(t, C.endAt);
+  if (n === 1 && S.graceUntil > g.now) t = Math.max(t, S.graceUntil);
+  return t;
+}
+function resolveHeld(g, h) {
+  const i = g.held.indexOf(h); if (i >= 0) g.held.splice(i, 1);
+  if (g.phase !== 'play' || g.final) return;
+  judge(g, h.by, h.target);
+}
+// NISI REKAO judged now: right when he is on 1 card without having said it and his 2 s are over
+function judge(g, by, target) {
+  const right = catchable(g, target);
+  emit(g, 'accuse', { by, target, right });
+  if (right) {
+    const T = g.seats[target]; T.missed = false;
+    const took = []; for (let k = 0; k < 2; k++) { const id = drawTop(g); if (id >= 0) took.push(id); }
+    giveCards(g, target, took);
+    if (g.openAce && g.openAce.seat === target) aceClock(g);
+    if (took.length) emit(g, 'draw', { seat: target, cards: took.map((id) => pub(g.cards[id])), shown: false, why: 'caught', forced: true, eaten: took.length });
+  }
+}
+// a bot has started putting n cards down; they land at `lands` (the runner judges the play then): the reach event
+export function reach(g, seat, ev) { g.seats[seat].reach = { n: ev.n, lands: ev.lands }; g.log.push(ev); return ev; }
+// a person's right hand carries n cards (online, from the hand he sends; 0: it let go)
+export function setCarry(g, seat, n) {
+  const S = g.seats[seat]; if (!S) return;
+  n = Math.max(0, Math.round(Number(n) || 0));
+  if (n > 0) S.carry = { n, endAt: Infinity };
+  else if (S.carry && S.carry.n > 0) S.carry = { n: 0, endAt: g.now + TIMES.CARRY_TAIL };
+}
+
+// ---------------------------------------------------------------------------------------------
 // intents
 export function act(g, seat, intent, now) {
   const out = step(g, now);
@@ -436,6 +510,7 @@ export function act(g, seat, intent, now) {
   let r;
   try {
     g.now = Math.max(g.now, now);
+    if (intent && intent.carried && g.seats[seat]) g.seats[seat].reach = null; // the bot's card has come down (or back)
     r = validate(g, seat, intent);
     if (r.ok) apply(g, seat, intent, r);
     else if (r.bounce) emit(g, 'bounce', { seat, cards: r.cards.map(pub), why: intent.carried ? 'beaten' : r.why }); // a bot's card that was in the air when the table changed
@@ -448,7 +523,19 @@ function validate(g, seat, intent) {
   const no = (why) => ({ ok: false, why });
   if (!intent || typeof intent !== 'object' || !(seat >= 0 && seat < g.n)) return no('bad');
   const S = g.seats[seat];
+  if (g.pause && FROZEN.has(intent.type)) return intent.type === 'play' ? validatePlay(g, seat, intent.cards) : no('paused');
   switch (intent.type) {
+    case 'pause':
+      if (!S.human) return no('bot');
+      if (g.pause) return no('paused');
+      if (!['cut', 'deal', 'play', 'roundEnd'].includes(g.phase)) return no('phase');
+      return pauseLimited(g) && S.pausesUsed >= TIMES.PAUSES ? no('none left') : { ok: true };
+    case 'resume': {
+      if (!g.pause) return no('none');
+      if (!S.human) return no('bot');
+      const P = g.pause;
+      return seat === P.by || !pauseLimited(g) || !g.seats[P.by].human || g.now >= P.since + TIMES.RESUME_OTHERS - 1e-9 ? { ok: true } : no('wait');
+    }
     case 'cut': return g.phase === 'cut' && seat === g.cutter ? { ok: true } : no('turn');
     case 'taunt': return TAUNTS.includes(intent.kind) && (intent.kind !== 'gesture' || GESTURES.includes(intent.g)) && (intent.target === -1 || (intent.target >= 0 && intent.target < g.n && intent.target !== seat)) && g.now >= S.tauntUntil ? { ok: true } : no('taunt');
     case 'point': return intent.target === -1 || (Number.isInteger(intent.target) && intent.target >= 0 && intent.target < g.n && intent.target !== seat) ? { ok: true } : no('bad');
@@ -456,7 +543,7 @@ function validate(g, seat, intent) {
     case 'accuse':
       if (g.phase !== 'play' || g.final) return no('phase');
       if (!(intent.target >= 0 && intent.target < g.n) || intent.target === seat) return no('bad');
-      if (S.accusedAt === g.landings) return no('used'); // one accusation per card landed
+      if (S.accusedAt === g.landings || g.held.some((h) => h.by === seat)) return no('used'); // one accusation per card landed (a held one counts)
       return { ok: true };
     case 'suit': return g.phase === 'play' && g.pick && g.pick.seat === seat && SUITS.includes(intent.suit) ? { ok: true } : no('turn');
     case 'pass':
@@ -490,6 +577,7 @@ function validatePlay(g, seat, ids) {
   if (set.size !== ids.length || !ids.every((id) => S.hand.includes(id))) return { ok: false, why: 'bad' };
   const cards = ids.map((id) => g.cards[id]);
   const bounce = (why) => ({ ok: false, why, bounce: true, cards });
+  if (g.pause) return bounce('paused');
   if (g.phase !== 'play' || g.final) return bounce('turn');
   const locked = lockedIds(g, seat);
   if (cards.some((c) => locked.includes(c.id))) return bounce('locked');
@@ -572,18 +660,28 @@ function apply(g, seat, intent, r) {
     case 'cut': return doCut(g, Number(intent.at));
     case 'taunt': { S.tauntUntil = g.now + TIMES.TAUNT; const text = intent.kind === 'insult' ? cleanText(intent.text) : ''; emit(g, 'taunt', { by: seat, target: intent.target, kind: intent.kind, text: text || null, ...(intent.kind === 'clap' && intent.target >= 0 ? { ironic: clapIsIronic(g, intent.target) } : {}), ...(intent.kind === 'gesture' ? { g: intent.g, dur: GESTURE_T[intent.g] } : {}) }); return; }
     case 'point': S.pointing = intent.target; emit(g, 'point', { by: seat, target: intent.target }); return;
-    case 'lastcard': S.said = true; emit(g, 'lastcard', { seat }); return;
+    case 'lastcard':
+      // inside his 2 s grace after the card that left him on 1: said in time (his cloud comes up)
+      if (forgotLast(g, seat) && S.graceUntil > g.now) { S.missed = false; S.saidLast = true; } else S.said = true;
+      emit(g, 'lastcard', { seat }); return;
     case 'accuse': {
       S.accusedAt = g.landings;
-      const right = catchable(g, intent.target);
-      emit(g, 'accuse', { by: seat, target: intent.target, right });
-      if (right) {
-        const T = g.seats[intent.target]; T.missed = false;
-        const took = []; for (let k = 0; k < 2; k++) { const id = drawTop(g); if (id >= 0) took.push(id); }
-        giveCards(g, intent.target, took);
-        if (g.openAce && g.openAce.seat === intent.target) aceClock(g);
-        if (took.length) emit(g, 'draw', { seat: intent.target, cards: took.map((id) => pub(g.cards[id])), shown: false, why: 'caught', forced: true, eaten: took.length });
-      }
+      // at someone putting a card down, or inside his 2 s grace: held, and judged when they are over (no event now)
+      if (puttingDown(g, intent.target) || graceOn(g, intent.target)) { g.held.push({ by: seat, target: intent.target, at: g.now }); return; }
+      return judge(g, seat, intent.target);
+    }
+    case 'pause': {
+      const lim = pauseLimited(g);
+      if (lim) S.pausesUsed++;
+      g.pause = { by: seat, since: g.now };
+      emit(g, 'pause', { by: seat, left: lim ? TIMES.PAUSES - S.pausesUsed : null });
+      return;
+    }
+    case 'resume': {
+      const dur = Math.max(0, g.now - g.pause.since);
+      g.pause = null;
+      shiftClocks(g, dur);
+      emit(g, 'resume', { by: seat, dur });
       return;
     }
     case 'suit': return resolvePick(g, seat, intent.suit, false);
@@ -601,7 +699,7 @@ function apply(g, seat, intent, r) {
       if (id >= 0) { giveCards(g, seat, [id]); emit(g, 'draw', { seat, cards: [pub(g.cards[id])], shown: false, why: 'turn', forced: false, eaten: 1 }); }
       return;
     }
-    case 'hold': S.hold = { ids: intent.cards.slice(), since: g.now, shown: false }; emit(g, 'hold', { seat, n: S.hold.ids.length }); return;
+    case 'hold': S.hold = { ids: intent.cards.slice(), since: g.pause ? g.pause.since : g.now, shown: false }; emit(g, 'hold', { seat, n: S.hold.ids.length }); return; // (in a pause its 2 s start when the pause ends)
     case 'unhold': S.hold = null; emit(g, 'unhold', { seat }); return;
     case 'play': return applyPlay(g, seat, r, intent.drop);
   }
@@ -624,6 +722,8 @@ function applyPlay(g, seat, r, drop, auto = false) {
   g.blocked = -1;
   // POSLEDNJA KARTA: a play that leaves exactly one card needs the call first
   S.missed = S.hand.length === 1 && !S.said && before > 1;
+  S.graceUntil = S.hand.length === 1 && before > 1 ? g.now + TIMES.GRACE : -Infinity; // 2 s to say it still (his call of 17 Dec 14:53)
+  S.carry = null; S.reach = null;
   S.saidLast = S.hand.length === 1 && (S.said || (S.saidLast && before === 1)); // the cloud over his head (public)
   S.said = false;
   g.pick = null;
@@ -671,6 +771,7 @@ function win(g, seat, how) {
   for (const S of g.seats) S.debts = S.debts.filter((d) => d.born === g.landings);
   for (const S of g.seats) { const d = S.debts[0]; if (d) { d.active = true; d.deadline = Infinity; } }
   g.pick = null; g.openAce = null; g.turn = -1; g.turnDeadline = null;
+  g.held = []; // no accusing once the round is won
   g.final = { at: g.now + TIMES.FINAL_PAUSE };
 }
 function finalGrab(g) {
@@ -712,7 +813,8 @@ function placeSeats(g) {
 }
 function newRound(g) {
   const all = [];
-  for (const S of g.seats) { all.push(...S.hand); S.hand = []; S.debts = []; S.said = false; S.missed = false; S.saidLast = false; S.accusedAt = -1; S.hold = null; }
+  for (const S of g.seats) { all.push(...S.hand); S.hand = []; S.debts = []; S.said = false; S.missed = false; S.saidLast = false; S.accusedAt = -1; S.hold = null; S.graceUntil = -Infinity; S.reach = null; S.carry = null; S.pausesUsed = 0; }
+  g.held = [];
   for (const p of g.pile) all.push(p.id);
   all.push(...g.deck);
   g.pile = []; g.deck = [];
@@ -749,12 +851,15 @@ export function snapshotFor(g, seat = -1) {
     return { kind: C.kind, stack: C.stack, total: C.amount, from: C.from, targets: inQueue(g, C.debt) ? [C.target] : [] };
   };
   const locked = me ? lockedIds(g, seat) : [];
+  // in a pause every deadline is given as it will be if the pause ended now, so deadline - now stays the same
+  const sh = g.pause ? g.now - g.pause.since : 0, at = (t) => (t == null ? t : t + sh);
+  const lim = pauseLimited(g);
   return {
     phase: g.phase,
     mode: { ...g.mode },
     now: g.now,
     dir: g.dir, turn: g.turn, dealer: g.dealer, cutter: g.cutter, first: g.first,
-    top: top ? pub(top) : null, wantSuit: g.wantSuit, pickingSuit: g.pick ? g.pick.seat : -1, pickDeadline: g.pick ? g.pick.deadline : null,
+    top: top ? pub(top) : null, wantSuit: g.wantSuit, pickingSuit: g.pick ? g.pick.seat : -1, pickDeadline: g.pick ? at(g.pick.deadline) : null,
     pile: g.pile.map((p) => ({ ...pub(g.cards[p.id]), x: p.x, z: p.z, rot: p.rot, by: p.by })),
     deckCount: g.deck.length,
     deckSeen: g.deck.slice(g.deck.length - g.seenTop).reverse().map((id) => pub(g.cards[id])),
@@ -763,15 +868,17 @@ export function snapshotFor(g, seat = -1) {
       return {
         seat: S.seat, name: S.name, cast: S.cast, human: S.human, connected: S.connected,
         count: S.hand.length, ids: S === me ? S.hand.slice().sort((a, b) => fanOrder(g.cards[a], g.cards[b])) : S.hand.slice(),
-        owes: d ? { kind: d.kind, left: d.left, grab: d.kind === 'diamonds' ? huntGrab(d.drawn) : d.kind === 'ten' ? d.left : d.grab, deadline: d.active && Number.isFinite(d.deadline) ? d.deadline : null, drawn: d.drawn, active: d.active, queued: S.debts.length - 1 } : null,
+        owes: d ? { kind: d.kind, left: d.left, grab: d.kind === 'diamonds' ? huntGrab(d.drawn) : d.kind === 'ten' ? d.left : d.grab, deadline: d.active && Number.isFinite(d.deadline) ? at(d.deadline) : null, drawn: d.drawn, active: d.active, queued: S.debts.length - 1 } : null,
         blocked: g.blocked === S.seat, wins: S.wins, points: S.points, place: S.place, streak: S.streak, pointing: S.pointing,
         saidLast: !!S.saidLast && S.hand.length === 1,
-        holding: S.hold ? { n: S.hold.ids.length, since: S.hold.since, ...(g.now - S.hold.since > TIMES.HOLD_SHOW - 1e-9 && S.hold.shown ? { faces: S.hold.ids.map((id) => pub(g.cards[id])) } : {}) } : null,
+        pauses: S.human && lim ? TIMES.PAUSES - S.pausesUsed : null,
+        holding: S.hold ? { n: S.hold.ids.length, since: at(S.hold.since), ...(g.now - S.hold.since > TIMES.HOLD_SHOW - 1e-9 && S.hold.shown ? { faces: S.hold.ids.map((id) => pub(g.cards[id])) } : {}) } : null,
       };
     }),
     debt: chainInfo(),
-    openAce: g.openAce ? { seat: g.openAce.seat, deadline: g.openAce.mustDraw ? g.openAce.drawDeadline : g.turnDeadline, mustDraw: !!g.openAce.mustDraw, drawn: g.openAce.drawn } : null,
-    turnDeadline: g.turnDeadline, cutDeadline: g.phase === 'cut' ? g.cutDeadline : null, nextRoundAt: g.phase === 'roundEnd' ? g.nextAt : null,
+    openAce: g.openAce ? { seat: g.openAce.seat, deadline: at(g.openAce.mustDraw ? g.openAce.drawDeadline : g.turnDeadline), mustDraw: !!g.openAce.mustDraw, drawn: g.openAce.drawn } : null,
+    turnDeadline: at(g.turnDeadline), cutDeadline: g.phase === 'cut' ? at(g.cutDeadline) : null, nextRoundAt: g.phase === 'roundEnd' ? at(g.nextAt) : null,
+    pause: g.pause ? { by: g.pause.by, since: g.pause.since, othersAt: g.pause.since + TIMES.RESUME_OTHERS } : null, pauseLimit: lim ? TIMES.PAUSES : null,
     you: me ? { seat, hand: me.hand.slice().sort((a, b) => fanOrder(g.cards[a], g.cards[b])).map((id) => ({ ...pub(g.cards[id]), locked: locked.includes(id) })), said: me.said, drawn: g.turn === seat && g.turnDrawn } : null,
     round: g.round, winner: g.winner, winHow: g.winHow, reveal: g.reveal ? g.reveal.map((r) => ({ seat: r.seat, hand: r.hand.slice(), points: r.points })) : null,
     landings: g.landings,

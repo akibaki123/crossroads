@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { Mesher, lambert, spring } from './gfx.js';
 import { buildTableSet } from './table-set.js';
+import { buildCloth, buildLegs, buildGroundShadow } from './table-cloth.js';
 import { TABLE_Y, TABLE_R, seatAngle, DECK } from './rig.js';
 export { gardenChair } from './table-chair.js';
 import { suitPath } from './cards.js';
@@ -16,6 +17,20 @@ const PI = Math.PI, TAU = PI * 2;
 export function buildTable(scene, n, you, angleOf = (i) => seatAngle(i, n)) {
   const root = new THREE.Group(); scene.add(root);
   const set = buildTableSet(root, n, you);
+  // the cloth, the legs and the shadow ring on the grass (table-cloth.js); the stains sit in your frame, clear of the pile and the deck
+  {
+    const ya0 = seatAngle(you, n), tx0 = Math.sin(ya0), tz0 = Math.cos(ya0), rx0 = Math.cos(ya0), rz0 = -Math.sin(ya0);
+    const at = (u, v) => [rx0 * u + tx0 * v, rz0 * u + tz0 * v];
+    const dh0 = (x, z, pad) => Math.abs(x - DECK.x) < 0.114 + pad && Math.abs(z - DECK.z) < 0.082 + pad;
+    const sA0 = dh0(...at(-0.5, 0.2), 0.12) || dh0(...at(-0.62, -0.04), 0.05) || dh0(...at(-0.5, 0.4), 0.06) || dh0(...at(0.5, 0.22), 0.07) || dh0(...at(0.62, -0.16), 0.05) || dh0(...at(0.4, 0.4), 0.06) ? 1 : -1;
+    const own = [], keep = (o) => { own.push(o); return o; };
+    // table-set.js still builds its old cloth, cord, skirt and legs first (its four first meshes): take them off, mine replace them
+    // (checked by shape, so if table-set.js is ever tidied to stop building them, nothing wrong is removed)
+    { const first = root.children.slice(0, 4), tops = first[0] && first[0].geometry && first[0].geometry.attributes.position.count > 2000 && first[0].material && first[0].material.map;
+      if (first.length === 4 && tops) for (const m of first) root.remove(m); }
+    buildCloth(root, { n, you, seatAng: (i) => angleOf(i), keep, at, sA0 }); buildLegs(root, keep); buildGroundShadow(root, keep);
+    set.freeMore = () => { for (const o of own) if (o && o.dispose) o.dispose(); };
+  }
 
   // ---------------------------------------------------------------- the turn marker and the direction chip
   const mk = new Mesher();
@@ -148,5 +163,5 @@ export function buildTable(scene, n, you, angleOf = (i) => seatAngle(i, n)) {
     } else ps.on = false;
   }
 
-  return { root, update: (dt, turn, dir, threatOn, s) => { updateSigns(dt, s); update(dt, turn, dir, threatOn); }, out, marker, chip, dispose: () => { scene.remove(root); set.dispose(); } };
+  return { root, update: (dt, turn, dir, threatOn, s) => { updateSigns(dt, s); update(dt, turn, dir, threatOn); }, out, marker, chip, dispose: () => { scene.remove(root); set.dispose(); if (set.freeMore) set.freeMore(); } };
 }

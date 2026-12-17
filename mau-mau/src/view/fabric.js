@@ -15,7 +15,7 @@ export const FAB = { none: 0, jersey: 1, denim: 2, rib: 3, wool: 4, hair: 5, glo
 export const FAB_OF = { polo: 1, blouse: 3, zip: 7, crew: 1, blazer: 4, suit: 4, hood: 1, vest: 4, denim: 2, cardigan: 3, band: 1, chef: 1 };
 
 const COMMON = /* glsl */`
-varying vec3 vFP; varying vec3 vFN; varying float vFC;
+varying vec3 vFP; varying vec3 vFN; varying float vFC; varying float vFS;
 `;
 const FRAG_FN = /* glsl */`
 float fabHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -46,6 +46,19 @@ const FRAG_COLOR = /* glsl */`
     if (w3.z > 0.12) fabS += w3.z * fabPlane(vec2(fp.x, fp.y), fwidth(vec2(fp.x, fp.y)), vFC);
   #endif
   diffuseColor.rgb *= 1.0 + fabS;
+  // code 8, the garden chair's white plastic (17 Dec, the table round): dirt at the feet, the seat worn greyer, a few scratches and
+  // scuffs, a trace of yellow that is a little different on every chair (vFS: a number from where the chair stands)
+  if (vFC > 7.5) {
+    vec3 fq = vFP;
+    float low = 1.0 - smoothstep(0.0, 0.2, fq.y);
+    float seatTop = step(0.6, normalize(vFN).y) * step(0.42, fq.y) * (1.0 - step(0.5, fq.y));
+    float gn = fabHash(floor(fq.xz * 38.0 + fq.y * 11.0));
+    float fl = fabHash(floor(vec2(fq.x * 160.0 + fq.z * 40.0, fq.z * 160.0 + fq.y * 70.0)));
+    float fadeS = 1.0 - smoothstep(0.003, 0.009, length(fwidth(fq)));
+    diffuseColor.rgb *= 1.0 - (low * (0.16 + 0.16 * gn) + seatTop * (0.05 + 0.05 * gn)) * (0.7 + 0.6 * vFS);
+    diffuseColor.rgb *= 1.0 - fadeS * (fl > 0.962 ? 0.15 : 0.0) + fadeS * (fl < 0.02 ? 0.05 : 0.0);
+    diffuseColor.rgb *= mix(vec3(1.0), vec3(1.0, 0.975, 0.89), 0.3 + 0.7 * vFS);
+  }
 }
 `;
 const FRAG_OUT = /* glsl */`
@@ -72,7 +85,7 @@ export function dress(mat, { arm = false, key = '', code = null } = {}) {
     if (code != null) sh.defines = { ...(sh.defines || {}), FAB_FIX: String(code) + '.0' };
     sh.vertexShader = (arm && code == null ? 'attribute vec3 aFab;\n' : '') + COMMON + sh.vertexShader
       .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n' + (arm ? 'vFN = objectNormal;' : 'vFN = objectNormal;'))
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + (code != null ? 'vFP = position; vFC = float(FAB_FIX);' : arm ? 'vFP = vec3(aFab.xy, 0.0); vFC = aFab.z;' : 'vFP = position; vFC = uv.x;'));
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFS = fract(sin(dot(modelMatrix[3].xz, vec2(12.9898, 78.233))) * 43758.5453);\n' + (code != null ? 'vFP = position; vFC = float(FAB_FIX);' : arm ? 'vFP = vec3(aFab.xy, 0.0); vFC = aFab.z;' : 'vFP = position; vFC = uv.x;'));
     sh.fragmentShader = COMMON + FRAG_FN + sh.fragmentShader
       .replace('#include <map_fragment>', '#include <map_fragment>\n' + FRAG_COLOR)
       .replace('#include <opaque_fragment>', FRAG_OUT + '\n#include <opaque_fragment>');

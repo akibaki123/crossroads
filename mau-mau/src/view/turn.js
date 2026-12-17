@@ -173,7 +173,7 @@ export function buildTurn(view, scene) {
     const tp = play && s.turn !== view.you ? tagPos(s.turn, _v) : null;
     barBg.visible = bar.visible = !!tp && s.turnDeadline != null;
     if (barBg.visible) {
-      const p = view.persons[s.turn], w = p.tag.scale.x * 0.9, h = p.tag.scale.y * 0.16, frac = Math.max(0, Math.min(1, (s.turnDeadline - (s.now ?? 0) - (view.T - (st.nowAt ?? view.T))) / st.total));
+      const p = view.persons[s.turn], w = p.tag.scale.x * 0.9, h = p.tag.scale.y * 0.16, frac = Math.max(0, Math.min(1, (s.turnDeadline - (s.now ?? 0) - (s.pause ? 0 : view.T - (st.nowAt ?? view.T))) / st.total));
       barBg.position.copy(tp); barBg.position.y -= p.tag.scale.y * 0.62; barBg.scale.set(w, h, 1);
       bar.position.copy(barBg.position); bar.scale.set(w * frac, h * 0.7, 1);
       // keep it left-anchored: shift by half the lost width along the camera's right
