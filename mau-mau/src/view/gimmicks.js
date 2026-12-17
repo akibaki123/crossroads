@@ -28,11 +28,11 @@ const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const lerp = (a, b, t) => a + (b - a) * t;
 const MINI = RH.mini;
-export const GIMMICKS = ['swig', 'seed', 'spin', 'toke', 'phone', 'puff', 'light', 'fidget'];
+export const GIMMICKS = ['swig', 'seed', 'spin', 'toke', 'phone', 'puff', 'light', 'fidget', 'dead'];
 // (the shared round) which gimmick a prop does comes from its id (shared-layout.js gimmickOf: 'shot2' swig, 'cc1' spin, 'cl0' light ...)
 export const PROP_OF = new Proxy({}, { get: (t, k) => (typeof k === 'string' ? gimmickOf(k) : undefined) });
 // how long each takes of his hand (seconds), and how long before another may start (a card click ends it at once)
-export const DUR = { swig: 1.5, seed: 1.05, spin: 1.25, toke: 1.5, phone: 1.5, puff: 1.5, light: 1.1, fidget: 0.45 };
+export const DUR = { swig: 1.5, seed: 1.05, spin: 1.25, toke: 1.5, phone: 1.5, puff: 1.5, light: 1.1, fidget: 0.45, dead: 0.45 };
 // what the phone says (the owner's tone: stupid, a little rude)
 export const MESSAGES = [ // (his 22:00: Lerdi and Mama reworded, Kum, Tiket, Baja, Cika and Picerija out, Ortak and Murija in)
   ['VULE (7)', 'gde si sine', '#2f9a45'], ['LERDI', 'kakva je dzeja? :)', '#2a56c8'], ['BANKA', 'stanje: 12 din', '#c0281e'], ['MAMA (8)', 'GDE SI UMIREM OD BRIGE', '#2f9a45'],
@@ -239,7 +239,7 @@ export class Gimmicks {
     if (!o.silent) v.onIntent({ type: 'prop', g, id: e.name, target, v: vv });
     return true;
   }
-  defaultProp(g) { const me = this.v.you, n = { swig: 'shot' + me, seed: 'bowl', spin: 'cc' + me, toke: 'joint', puff: 'blunt', phone: 'phone', light: 'cl' + me, fidget: 'spinner' }[g]; return n === 'bowl' ? this.bowl : this.gim && (this.gim[n] || this.gim[{ spin: 'chipBlue', light: 'lighter' }[g]]); }
+  defaultProp(g) { const me = this.v.you, n = { swig: 'shot' + me, seed: 'bowl', spin: 'cc' + me, toke: 'joint', puff: 'blunt', phone: 'phone', light: 'cl' + me, fidget: 'spinner', dead: 'phoneC' }[g]; return n === 'bowl' ? this.bowl : this.gim && (this.gim[n] || this.gim[{ spin: 'chipBlue', light: 'lighter' }[g]]); }
   randomOther(seed) {
     const list = this.v.actors.filter(Boolean).filter((a) => a.seat !== this.v.you);
     if (!list.length) return -1; const r = seed != null ? (Math.abs(Math.sin(seed * 12.9898)) % 1) : Math.random();
@@ -356,7 +356,7 @@ export class Gimmicks {
     const P = this.cur; if (!P) return;
     const E = ENDS[P.g]; if (E) E(this, P, cancelled);
     if (P.carried) this.carry(P, false);
-    this.cur = null; this.live = false; this.shape = null; this.cool = this.v.T + (cancelled ? 0.2 : P.g === 'fidget' ? 0.1 : 0.35);
+    this.cur = null; this.live = false; this.shape = null; this.cool = this.v.T + (cancelled ? 0.2 : P.g === 'fidget' || P.g === 'dead' ? 0.1 : 0.35);
   }
 
   // ---------------------------------------------------------------- things that live in the world on every screen
@@ -629,6 +629,12 @@ STEPS.fidget = (gm, P, dt) => {
   const t = P.t, F = P.fired;
   if (t > 0.2 && !F.go) { F.go = 1; gm.fidgetKick(P.e); }
 };
+// the switched-off phone: the same quick tap of the finger, and it wakes for a moment with its battery alert (his 18 Dec 00:02-00:03)
+SETUPS.dead = (gm, P, e) => SETUPS.fidget(gm, P, e);
+STEPS.dead = (gm, P, dt) => {
+  const t = P.t, F = P.fired;
+  if (t > 0.2 && !F.go) { F.go = 1; gm.deadPhone(P.e); }
+};
 const ENDS = {
   swig(gm, P, cancelled) { /* the bottle goes home in finish() */ },
   phone(gm, P, cancelled) { const sc = P.e.screen; if (sc && sc.canvas) gm.paintScreen(sc, null, 0); },
@@ -769,10 +775,10 @@ Gimmicks.prototype.remote = function (ev) {
       const q = a.at('seat', -0.2, TABLE_Y + 0.003, a.edge + 0.25, new V());
       e.hideWisp = true; this.slideTo(e, q.x, q.z, 0.5); this.later(0.55, go);
     } else go();
-  } else if (g === 'light' || g === 'fidget') { // (the table's own lighter or spinner: on every screen the same one goes, and the others look at it)
-    const e = this.entry(ev.id) || (this.gim && this.gim[g === 'light' ? 'lighter' : 'spinner']); if (!e || !e.group || e.other) return;
+  } else if (g === 'light' || g === 'fidget' || g === 'dead') { // (the table's own lighter, spinner or dead phone: on every screen the same one goes, and the others look at it)
+    const e = this.entry(ev.id) || (this.gim && this.gim[g === 'light' ? 'lighter' : g === 'dead' ? 'phoneC' : 'spinner']); if (!e || !e.group || e.other) return;
     const at = e.group.position.clone();
-    if (g === 'light') this.lightUp(e, 2.4); else this.fidgetKick(e);
+    if (g === 'light') this.lightUp(e, 2.4); else if (g === 'dead') this.deadPhone(e); else this.fidgetKick(e);
     for (const w of v.actors) if (w && !grudging(w) && w.seat !== ev.by && (!w.act || w.act.ended || (w.act.pri || 0) < 1) && r() < 0.6) w.look('point', -1, 1.5, 0.4, at);
     if (r() < 0.35) this.later(1.0, () => R.say(a, g === 'light' ? 'gim_toke_self' : 'gim_spin', 1, { name: R.nameOf(ev.by) }, r, 1));
   }
@@ -849,6 +855,15 @@ Gimmicks.prototype.blowMine = function () {
 // the phone's screen: a message (who, text, colour) or the resting one
 Gimmicks.prototype.paintScreen = function (sc, m, t) {
   sc.busy = !!m; paintPhone(sc.canvas.getContext('2d'), sc.canvas.width, sc.canvas.height, m ? { who: m[0], text: m[1], color: m[2] } : null, t, m ? undefined : (sc.kind || undefined)); sc.tex.needsUpdate = true; sc.flash = false;
+};
+
+// ---- the switched-off phone (his, or on every screen when somebody else taps it): it lights with an empty battery and 1%, blinks, and goes dark again
+Gimmicks.prototype.deadPhone = function (e) {
+  const sc = e && e.screen; if (!sc || !sc.canvas) return;
+  const paint = (on) => { paintPhone(sc.canvas.getContext('2d'), sc.canvas.width, sc.canvas.height, null, 0, on ? 'battery' : (sc.kind || 'off')); sc.tex.needsUpdate = true; sc.busy = on; };
+  const pan = e.group ? Math.max(-1, Math.min(1, e.group.position.x)) : 0;
+  paint(true); this.sfx('gl_tick', { gain: 0.5, pitch: 0.55, pan });
+  this.later(0.55, () => paint(false)); this.later(0.75, () => { paint(true); this.sfx('gl_tick', { gain: 0.4, pitch: 0.5, pan }); }); this.later(1.6, () => paint(false));
 };
 
 // ---- the lighter (his, or on every screen when somebody else clicks it): a spark, a flame with a flicker that holds a moment, a warm glow on the cloth round it

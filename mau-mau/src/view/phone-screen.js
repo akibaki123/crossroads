@@ -26,6 +26,15 @@ export function paintPhone(x, W, H, msg, t = 0, kind = 'lerdi') {
   const k = W / 62; x.save(); x.setTransform(k, 0, 0, k, 0, 0);
   if (kind === 'off') { x.fillStyle = '#07080c'; x.fillRect(0, 0, 62, 128); const g = x.createLinearGradient(0, 0, 62, 128); g.addColorStop(0, 'rgba(255,255,255,0.10)'); g.addColorStop(0.4, 'rgba(255,255,255,0.02)'); g.addColorStop(1, 'rgba(255,255,255,0.06)'); x.fillStyle = g; x.fillRect(0, 0, 62, 128); glint(x); x.restore(); return; }
   if (kind === 'alert') { paintAlert(x, t > 0); x.restore(); return; }
+  if (kind === 'battery') { // the switched-off phone woken by a click (his 18 Dec 00:03 "it can do battery low alert actually"): an empty battery, a red sliver, 1%
+    x.fillStyle = '#07080c'; x.fillRect(0, 0, 62, 128);
+    x.strokeStyle = '#e8e8ee'; x.lineWidth = 2.2; x.beginPath(); x.roundRect(13, 46, 32, 18, 3); x.stroke();
+    x.fillStyle = '#e8e8ee'; x.fillRect(45.5, 51.5, 3.5, 7);
+    x.fillStyle = '#e0261c'; x.fillRect(15.6, 48.6, 4.2, 12.8);
+    x.fillStyle = '#e0261c'; x.textAlign = 'center'; x.font = '800 11px Arial, sans-serif'; x.fillText('1%', 31, 80);
+    x.fillStyle = 'rgba(232,232,238,0.85)'; x.font = '700 5.6px Arial, sans-serif'; x.fillText('BATERIJA PRAZNA', 31, 90);
+    x.restore(); return;
+  }
   const g = x.createLinearGradient(0, 0, 62, 128); g.addColorStop(0, '#2a56c8'); g.addColorStop(0.55, '#5a2a9a'); g.addColorStop(1, '#14082e');
   x.fillStyle = g; x.fillRect(0, 0, 62, 128);
   x.fillStyle = 'rgba(255,140,60,0.5)'; x.beginPath(); x.arc(46, 120, 30, 0, TAU); x.fill();

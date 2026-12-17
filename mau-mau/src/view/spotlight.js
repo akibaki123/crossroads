@@ -25,7 +25,8 @@ export const SPOT = {
   col: [1.0, 0.76, 0.28],
 };
 
-// who the spot is on: the player on turn; a penalty being drawn: the drawer; the cut: the cutter; between: where it was
+// who the spot is on: the player on turn, always, even while someone else draws a penalty (his 17 Dec 23:59: "highlight should be on person
+// playing not on person drawing"); the cut: the cutter; between: where it was
 export function focusOf(s, prev = -1) {
   if (!s || !s.seats || !s.seats.length) return -1;
   const ph = s.phase;
@@ -33,10 +34,6 @@ export function focusOf(s, prev = -1) {
   if (ph === 'deal') return prev;
   if (ph !== 'play') return -1;
   const n = s.seats.length, dir = s.dir || 1, turn = s.turn;
-  const owing = (seat) => { const q = s.seats[seat], o = q && q.owes; return !!(o && o.active && o.left > 0); };
-  if (turn >= 0 && owing(turn)) return turn;
-  if (prev >= 0 && owing(prev)) return prev;
-  if (turn >= 0) for (let k = 1; k < n; k++) { const seat = (((turn + dir * k) % n) + n) % n; if (owing(seat)) return seat; }
   return turn >= 0 ? turn : prev;
 }
 

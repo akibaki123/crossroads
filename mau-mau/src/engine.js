@@ -55,7 +55,7 @@ export const GESTURE_T = { bird: 3, slit: 2.4, ok: 1.8, wag: 1.8 }; // how long 
 // the table's props that can be clicked (17 Dec, the owner: "funny things to click, do around the table"): which gimmick his hand does.
 // Nothing about the game: an intent { type: 'prop', g, target, v } is relayed as the event `prop` so every screen shows his hand do it.
 // target = who a seed is flicked at (-1 nobody), v = a small number the gimmick uses (the phone's message, which chip).
-export const PROPS = ['swig', 'seed', 'spin', 'toke', 'phone', 'puff', 'light', 'fidget'];   // (puff: the cigar; toke: the joint; light: the lighter; fidget: the spinner)
+export const PROPS = ['swig', 'seed', 'spin', 'toke', 'phone', 'puff', 'light', 'fidget', 'dead'];   // (puff: the cigar; toke: the joint; light: the lighter; fidget: the spinner)
 // (the shared round, 17 Dec) the intent also names WHICH prop (`id`, from shared-layout.js: 'shot2', 'bowl', 'coin', 'cc1' ...): every screen has the same props in the same
 // places, so the id is enough for any screen to play the click at that prop. A shot glass is drunk by its owner alone.
 const PROP_ID = /^[A-Za-z0-9]{1,12}$/;
