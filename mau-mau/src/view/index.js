@@ -344,13 +344,13 @@ export function createView(canvas, opts = {}) {
   view.helpPoints = function () {
     const out = [], w = canvas.clientWidth, h = canvas.clientHeight; if (!w || !h || !view.eye) return out;
     camera.updateMatrixWorld(true); camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
-    const add = (v, k, name) => {
+    const add = (v, k, name, key) => {
       _hp.copy(v).project(camera);
       const x = (_hp.x + 1) / 2 * w, y = (1 - _hp.y) / 2 * h;
-      out.push({ k, name, x, y, d: camera.position.distanceTo(v), vis: _hp.z > -1 && _hp.z < 1 && x > 6 && x < w - 6 && y > 6 && y < h - 6 });
+      out.push({ k, name, key: key || name || k, x, y, d: camera.position.distanceTo(v), vis: _hp.z > -1 && _hp.z < 1 && x > 6 && x < w - 6 && y > 6 && y < h - 6 });
     };
     add(W.deck, 'deck'); add(_hp.set(0, TABLE_Y + 0.02, 0).clone(), 'pile');
-    for (const a of view.actors) if (a && a.k && a.k.hc) add(_hp.copy(a.k.hc).add({ x: 0, y: -0.05, z: 0 }).clone(), 'person');
+    for (const a of view.actors) if (a && a.k && a.k.hc) add(_hp.copy(a.k.hc).add({ x: 0, y: -0.05, z: 0 }).clone(), 'person', undefined, 'p' + a.seat);
     for (const e of gimmicks.props()) {
       if (!e.name || e.other) continue;
       const p = e.group ? e.group.position : e.home; if (!p) continue;

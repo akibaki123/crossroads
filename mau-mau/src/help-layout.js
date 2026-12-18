@@ -14,6 +14,7 @@ export function overlap(a, b, m = 0) {
 export function placeTags(tags, obstacles, bounds, opts = {}) {
   const iters = opts.iters ?? 80, m = opts.margin ?? MARGIN;
   const P = tags.map((t) => {
+    if (t.start) return { x: t.start.x, y: t.start.y, w: t.w, h: t.h }; // (where it stood last frame: a tag that still fits stays put, so nothing flickers)
     const [dx, dy] = t.dir || [0, -1], g = t.gap ?? 10;
     // the rectangle's near edge (or corner) sits `g` away from the anchor, on the side of dir
     let x = t.ax + dx * g - (dx > 0.3 ? 0 : dx < -0.3 ? t.w : t.w / 2);

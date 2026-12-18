@@ -84,6 +84,7 @@ export const HUD = [
 
 export function createHelp({ layer, lines, getView, getHandBox, keys, settings, hudEl, onToggle }) {
   const svgNS = 'http://www.w3.org/2000/svg';
+  const prev = new Map(); // id -> where the tag stood last frame
   let open = false, built = null, tags = [], lastKey = '', lastSegs = [];
   const lang = () => (settings && settings.rulesLang === 'en' ? 1 : 0);
   const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -119,7 +120,7 @@ export function createHelp({ layer, lines, getView, getHandBox, keys, settings, 
     if (!open) return;
     if (hudEl.classList.contains('off')) { close(); return; }
     const W = window.innerWidth, H = window.innerHeight, g = lang();
-    if (!built || built.g !== g || built.keys !== JSON.stringify(keys.all()) || lastKey !== W + 'x' + H) { lastKey = W + 'x' + H; build(); }
+    if (!built || built.g !== g || built.keys !== JSON.stringify(keys.all()) || lastKey !== W + 'x' + H) { lastKey = W + 'x' + H; build(); prev.clear(); }
     const scale = Math.max(0.8, Math.min(1.25, H / 720)) ; void scale;
     const view = getView(), pts = view && view.helpPoints ? view.helpPoints() : [];
     // the table's things: anchors per tag (a kind with several members, a coin at every seat, gets one tag and a line to each)
@@ -144,17 +145,24 @@ export function createHelp({ layer, lines, getView, getHandBox, keys, settings, 
       let a = null, dir = [0, -1], gap = 10, lns = [];
       if (t.kind === 'thing') {
         const A = anchors[t.id]; if (!A || !A.length) { t.show = false; continue; }
-        a = A.reduce((m, p) => (p.d < m.d ? p : m)); lns = A.slice().sort((p, q) => p.d - q.d).slice(0, 4);
+        // the tag hangs on the nearest one, but keeps the one it hung on unless another is clearly nearer (people sway: no hopping between them)
+        a = A.reduce((m, p) => (p.d < m.d ? p : m));
+        { const keep = A.find((p) => p.key === t.anchorKey); a = keep && keep.d < a.d + 0.3 ? keep : a; t.anchorKey = a.key; }
+        lns = A.slice().sort((p, q) => p.d - q.d).slice(0, 4);
         if (t.id === 'fan') dir = [0, -1];
         else { const dx = (a.x - cx) / W * 2, dy = (a.y - cy) / H * 2, m = Math.hypot(dx, dy) || 1; dir = [dx / m, dy / m]; }
-        t.k = a.d > 1.9 ? 0.86 : 1;
+        t.k = t.k === 0.86 ? (a.d > 1.8 ? 0.86 : 1) : (a.d > 2.0 ? 0.86 : 1); // (with a margin, so a prop on the border does not flip its size)
       } else {
         const key = t.id.slice(4), b = btn[key]; if (!b) { t.show = false; continue; }
         const H0 = HUD.find((h) => h.el === key); dir = H0.dir;
         a = { x: b.x + b.w / 2 + dir[0] * b.w / 2, y: b.y + b.h / 2 + dir[1] * b.h / 2 }; gap = 6; lns = [{ x: b.x + b.w / 2, y: b.y + b.h / 2, box: b }]; t.k = 1;
       }
       t.show = true; t.a = a; t.lns = lns;
-      items.push({ kind: t.kind, t, ax: a.x, ay: a.y, w: t.w * t.k, h: t.h * t.k, dir, gap });
+      // last frame's place is kept while it still stands near its thing (a leader no longer than ~170 px) and on the screen
+      const w = t.w * t.k, hh = t.h * t.k, pv = prev.get(t.id);
+      let start = null;
+      if (pv) { const dx = Math.max(pv.x - a.x, 0, a.x - (pv.x + w)), dy = Math.max(pv.y - a.y, 0, a.y - (pv.y + hh)); if (Math.hypot(dx, dy) <= 170 && pv.x >= 4 && pv.y >= 4 && pv.x + w <= W - 4 && pv.y + hh <= H - 4) start = pv; }
+      items.push({ kind: t.kind, t, ax: a.x, ay: a.y, w, h: hh, dir, gap, start });
     }
     let pos = placeTags(items, obstacles, { x: 4, y: 4, w: W - 8, h: H - 8 });
     // notes stand in the order of their buttons whatever the pushing did (the same column, top to bottom as the buttons): swap the heights
@@ -164,6 +172,8 @@ export function createHelp({ layer, lines, getView, getHandBox, keys, settings, 
       const byAnchor = G.slice().sort((p, q) => p.it.ay - q.it.ay), ys = G.map((o) => pos[o.i].y).sort((p, q) => p - q);
       byAnchor.forEach((o, k) => { pos[o.i] = { x: pos[o.i].x, y: ys[k] }; });
     }
+    items.forEach((it, i) => prev.set(it.t.id, { x: pos[i].x, y: pos[i].y }));
+    for (const t of tags) if (!t.show) prev.delete(t.id);
     const segs = []; lastSegs = segs;
     while (svg.firstChild) svg.removeChild(svg.firstChild);
     svg.setAttribute('width', W); svg.setAttribute('height', H);
@@ -179,7 +189,7 @@ export function createHelp({ layer, lines, getView, getHandBox, keys, settings, 
     });
     for (const t of tags) if (!t.show) { t.el.style.display = 'none'; t.rect = null; }
   }
-  function show() { if (open) return; open = true; layer.classList.remove('off'); hudEl.classList.add('help-on'); build(); update(); onToggle && onToggle(true); }
+  function show() { if (open) return; open = true; prev.clear(); layer.classList.remove('off'); hudEl.classList.add('help-on'); build(); update(); onToggle && onToggle(true); }
   function close() { if (!open) return; open = false; layer.classList.add('off'); hudEl.classList.remove('help-on'); onToggle && onToggle(false); }
   return {
     toggle() { open ? close() : show(); }, close, update, isOpen: () => open,
