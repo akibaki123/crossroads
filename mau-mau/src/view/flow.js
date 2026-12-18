@@ -740,10 +740,19 @@ export class Flow {
   update(dt, W) {
     const cs = this.cs; this.dtNow = dt;
     this.topSix = new Set(this.pile.slice(-6)); // (the cards that may lift for one still coming in under them)
+    // (mpfix) his cards waiting for the engine's word lift a hair together while a card the engine counted before them still comes in
+    { const want = this.pending.size && this.belowInAir(this.pile.length) ? 0.008 : 0; this.pendLw = (this.pendLw || 0) + (want - (this.pendLw || 0)) * Math.min(1, dt * 22); if (this.pendLw < 1e-5 && !want) this.pendLw = 0; }
     for (const a of this.v.actors) if (a && a.task) a.task.update(dt);
     this.fx.update(dt);
     for (const c of this.C) {
-      if (this.pending.has(c.id)) { const pd = this.pending.get(c.id); if (pd.down) { this.pendingMatrix(pd, cs.M[c.id]); cs.layer[c.id] = 0; } continue; } // your card on the heap: the hand UI's landing puts it there, then it lies on top until the engine answers
+      if (this.pending.has(c.id)) { // your card on the heap: the hand UI's landing puts it there, then it lies on top until the engine answers
+        const pd = this.pending.get(c.id);
+        if (pd.down) {
+          this.pendingMatrix(pd, cs.M[c.id]); cs.layer[c.id] = 0;
+          cs.M[c.id].elements[13] += this.pendLw; // (lifted a hair, all of his together, while one the engine counted before them comes in)
+        }
+        continue;
+      }
       if (this.cut && this.cutOwns(c.id)) continue; // the cut places it
       if (c.kind === 'you' && !c.mv && !c.task) continue; // the hand UI places it
       if (c.task && c.task.attached && !c.task.released) continue; // in a hand
@@ -828,6 +837,9 @@ export class Flow {
       targets.push({ p: tp, q: tq, s: ts }); from.push({ p: fp, q: fq, s: fs });
     });
     hand.landing.push({ ids, targets, from, t: 0, done: () => { for (const id of ids) { const pd = this.pending.get(id); if (pd) pd.down = true; } } });
+    // (mpfix) they have left his fan now: it closes up at once. Left in it until the next snapshot, the fan drew them back in their old
+    // slots the moment the landing ended (a flash of the card back in his hand, then onto the pile; up to 0.3 s for a friend)
+    hand.cards = hand.cards.filter((e) => !ids.includes(e.id));
     this.v.onIntent({ type: 'play', cards: ids.slice(), drop: d });
   }
 }

@@ -20,7 +20,7 @@ const _m = new THREE.Matrix4(), _m2 = new THREE.Matrix4(), _q = new THREE.Quater
 // a card turned round to the table (the flip round, 17 Dec: "its turned the wrong way for you"): it spins half a turn
 // about its own long side where it sits, in FLIP_T seconds, rising a hair mid-spin; then he sees its back
 export const FLIP_T = 0.32;
-const _rz = new THREE.Matrix4();
+const _rz = new THREE.Matrix4(), _lm = new THREE.Matrix4();
 export const flipEase = (u) => u * u * (3 - 2 * u);
 export function stepFlip(e, want, dt) { if (e.fl == null) e.fl = want; e.fl += clamp(want - e.fl, -dt / FLIP_T, dt / FLIP_T); return e.fl; }
 const _ray = new THREE.Ray(), _plane = new THREE.Plane(), _inv = new THREE.Matrix4(), _q2 = new THREE.Quaternion(), _s3 = new THREE.Vector3(), _s4 = new THREE.Vector3();
@@ -139,9 +139,11 @@ export class HandUI {
       const u = Math.min(1, L.t / 0.16), ease = u * u;
       L.ids.forEach((id, k) => {
         const tgt = L.targets[k];
+        // (mpfix) the place it comes down to is the heap's as it is now (a card counted before it may have come in meanwhile)
+        { const f = this.v.flow, pd = f && f.pending.get(id); if (pd && tgt.s) f.pendingMatrix(pd, _lm).decompose(tgt.p, tgt.q, tgt.s); }
         _v.lerpVectors(L.from[k].p, tgt.p, ease); _q.slerpQuaternions(L.from[k].q, tgt.q, ease);
         if (tgt.s && L.from[k].s) _s3.lerpVectors(L.from[k].s, tgt.s, ease); else _s3.set(1, 1, 1); // (the pile's size as it lands: mpfix)
-        { const fc = this.v.flow && this.v.flow.C[id]; if (fc && fc.lw) _v.y += fc.lw * ease; } // (it lands lifted a hair while one that counted before it comes in under it: flow.update)
+        { const f = this.v.flow, lw = f ? (f.pending.has(id) ? f.pendLw || 0 : f.C[id].lw || 0) : 0; if (lw) _v.y += lw * ease; } // (it lands lifted a hair while one that counted before it comes in under it: flow.update)
         cs.M[id].compose(_v, _q, _s3); cs.layer[id] = u < 1 ? 1 : 0;
         // above the heap it comes down on; once the engine has placed it (mpfix), above the card under it only (the whole heap's top
         // held a bundle's lower cards up at the top for a frame as they landed)

@@ -105,7 +105,11 @@ export function createView(canvas, opts = {}) {
     view.look = new THREE.Vector3(Math.sin(a) * (CAM.back - (CAM.up - TABLE_Y) / Math.tan(CAM.down)), TABLE_Y, Math.cos(a) * (CAM.back - (CAM.up - TABLE_Y) / Math.tan(CAM.down)));
     stadium.orient(a);
     gimmicks.attach();
+    const oldFlow = flow;
     flow = new Flow(view, cs, hand);
+    // (mpfix) his cards lying on the heap waiting for the engine's word stay there when the table is rebuilt (a friend joining or
+    // leaving): the new picture lost them, they went back to his hand and then flew to the pile, hopping
+    if (oldFlow) { for (const [id, p] of oldFlow.pending) flow.pending.set(id, p); flow.touchSeq = oldFlow.touchSeq || 0; }
     reactions = new Reactions(view, flow);
     shown = new Shown(view);
     view.flow = flow; view.reactions = reactions; view.pileFx = flow.fx; view.shown = shown;
