@@ -9,7 +9,11 @@ import { CARD_W, CARD_H, CARD_T } from './rig.js';
 
 export const SUITS = ['S', 'H', 'D', 'C'], RANKS = ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A'];
 export const JOKER = 52, BACK = 53, EDGE = 54;
-const COLS = 11, ROWS = 5, TW = 160, TH = 224;
+// the face side of a card this screen may not know (the others' hands, a card in flight): blank card stock, not a second back
+// (his 18 Dec 02:54: "cards that persons around me hold thats facing towards them should be blank on their side and not have the
+// backside on both sides ... they read bad because they have 2 back sides")
+export const BLANK = 55;
+const COLS = 11, ROWS = 6, TW = 160, TH = 224;
 export const faceIndex = (c) => (!c || !c.rank ? -1 : c.rank === 'JK' || c.suit === 'X' ? JOKER : SUITS.indexOf(c.suit) * 13 + RANKS.indexOf(c.rank));
 const RED = '#c8141e', BLACK = '#141418';
 
@@ -165,6 +169,13 @@ function drawJoker(x) {
   'JOKER'.split('').forEach((ch, i) => { x.fillStyle = cols[i % 3]; x.fillText(ch, 24, 36 + i * 30); });
   x.save(); x.translate(W, H); x.rotate(Math.PI); 'JOKER'.split('').forEach((ch, i) => { x.fillStyle = cols[i % 3]; x.fillText(ch, 24, 36 + i * 30); }); x.restore();
 }
+// an unknown card's face: the face's own cream stock and its fine inner rule, nothing printed on it
+function drawBlank(x) {
+  const W = TW, H = TH;
+  const g = x.createRadialGradient(W / 2, H / 2, 10, W / 2, H / 2, H * 0.7); g.addColorStop(0, '#fbf8ef'); g.addColorStop(1, '#efe8d6');
+  x.fillStyle = g; x.fillRect(0, 0, W, H);
+  x.strokeStyle = 'rgba(150,135,105,0.35)'; x.lineWidth = 1.6; rr(x, 9, 9, W - 18, H - 18, 9); x.stroke();
+}
 function drawBack(x) {
   const W = TW, H = TH;
   // a cream edge, a blue field with a fine diamond lattice, a double rule, corner stars, a medallion with the M M
@@ -197,6 +208,7 @@ export function cardAtlas() {
   for (let si = 0; si < 4; si++) for (let ri = 0; ri < 13; ri++) at(si * 13 + ri, () => drawFace(x, RANKS[ri], SUITS[si]));
   at(JOKER, () => drawJoker(x)); at(BACK, () => drawBack(x));
   at(EDGE, () => { x.fillStyle = '#e8e0cc'; x.fillRect(0, 0, TW, TH); });
+  at(BLANK, () => drawBlank(x));
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter;
   ATLAS = markShared(t); ATLAS.userData.canvas = c;
   return ATLAS;
@@ -242,7 +254,7 @@ function cardMaterial(overlay) {
     sh.vertexShader = 'attribute float aSide;\nattribute float aFace;\nattribute float aTint;\nvarying float vTint;\nvarying float vSide;\nvarying float vInst;\nvarying vec2 vCardUv;\n' + sh.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>
       vCardUv = uv; vSide = aSide; vInst = float(gl_InstanceID);
       #ifdef USE_MAP
-        float tile = aSide < 0.5 ? (aFace < 0.0 ? ${BACK}.0 : aFace) : (aSide < 1.5 ? ${BACK}.0 : ${EDGE}.0);
+        float tile = aSide < 0.5 ? (aFace < 0.0 ? ${BLANK}.0 : aFace) : (aSide < 1.5 ? ${BACK}.0 : ${EDGE}.0);
         float col = mod(tile, ${COLS}.0), row = floor(tile / ${COLS}.0);
         vec2 q = aSide < 1.5 ? uv : vec2(0.5);
         vMapUv = vec2((col + 0.012 + q.x * 0.976) / ${COLS}.0, 1.0 - (row + 0.012 + (1.0 - q.y) * 0.976) / ${ROWS}.0);
