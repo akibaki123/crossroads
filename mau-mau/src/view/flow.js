@@ -739,6 +739,17 @@ export class Flow {
   }
   update(dt, W) {
     const cs = this.cs; this.dtNow = dt;
+    // (his 18 Dec 02:54 and 23:51: "can opponents sometimes flash they cards when they move their hands") a card in another's fan
+    // faces its holder: its face side is blank unless it is turned round to the table (shown) or out of the fan in his hand (c.task: a
+    // card held ready, a reach, a draw on its way); a card in the deck lies face down. A face learned earlier (a card drawn face up in a
+    // 2♦ hunt, a bounced card, a hold) is forgotten once the card is back in a fan or the deck, so no face shows from inside a fan, and
+    // none survives a shuffle: the engine re-deals which face an id carries at every shuffle, so a remembered face would be a wrong card
+    // (measured 18 Dec: from the second round on, opponents' fans showed old, wrong faces).
+    for (const c of this.C) {
+      if (c.task || !(cs.face[c.id] >= 0)) continue;
+      if (c.kind === 'fan' ? c.seat !== this.v.you && !(this.shown && this.shown.has(c.id))
+        : c.kind === 'deck' && !this.seenUp.has(c.id) && !(this.cut && this.cut.ids && this.cut.ids.includes(c.id))) cs.setFace(c.id, -1);
+    }
     this.topSix = new Set(this.pile.slice(-6)); // (the cards that may lift for one still coming in under them)
     // (mpfix) his cards waiting for the engine's word lift a hair together while a card the engine counted before them still comes in
     { const want = this.pending.size && this.belowInAir(this.pile.length) ? 0.008 : 0; this.pendLw = (this.pendLw || 0) + (want - (this.pendLw || 0)) * Math.min(1, dt * 22); if (this.pendLw < 1e-5 && !want) this.pendLw = 0; }
