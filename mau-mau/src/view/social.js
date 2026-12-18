@@ -136,14 +136,19 @@ export class Social {
     }
     const tg = this.A(t); if (!tg) return;
     // stage 1: a flick of the eyes to the finger (and a small start)
-    const pt = pa ? pa.arms[1].out.G.clone() : null;
-    R.play(tg, 'noticed', { target: by, pt, seed: Math.floor(r() * 1e6) }, 2.2);
+    // (the hands round, 18 Dec, his "the heads turning toward that person he is doing to should be more obvious": the head stays turned
+    // to the pointer for most of two seconds, not a flick; the eyes go to his face, not to where his hand was when the event came)
+    const pt = pa && !pa.human ? pa.arms[1].out.G.clone() : null;
+    const noticed = { target: by, pt, dur: 1.9, open: 1.05, seed: Math.floor(r() * 1e6) };
+    this.pointers[by].noticed = !!R.play(tg, 'noticed', noticed, 2.2);
+    if (!this.pointers[by].noticed) this.pointers[by].late = noticed; // busy (a drag on the joint, a swig): he looks as soon as he is done, if the finger is still on him (update)
     this.note('noticed', { by, target: t });
     if (human) this.addGrudge(t, by, 0.35, 'pointed', 20); // (a finger is a small thing: 20 s of looks back)
     // a neighbour's eyes go from the finger to the target
     const near = this.actors.filter((a) => a.seat !== by && a.seat !== t && this.idle(a)).sort((x, y) => this.ring(x.seat, t) - this.ring(y.seat, t));
-    near.slice(0, r() < 0.5 ? 2 : 1).forEach((a, i) => {
-      if (R.play(a, 'follow', { from: by === v.you ? -2 : by, target: t, dur: 1.6 + r() * 0.5, delay: 0.08 + 0.15 * i + r() * 0.08, seed: Math.floor(r() * 1e6) }, 1.3)) this.note('follow', { seat: a.seat, target: t });
+    const nOthers = (() => { const x = r(); return x < 0.4 ? 0 : x < 0.8 ? 1 : 2; })(); // now and then one or two others, not every time (his 18 Dec 01:06, via the coordinator)
+    near.slice(0, nOthers).forEach((a, i) => {
+      if (R.play(a, 'follow', { from: by === v.you ? -2 : by, target: t, dur: 1.6 + r() * 0.5, delay: 0.08 + 0.15 * i + r() * 0.08, seed: Math.floor(r() * 1e6), openMin: 0.9 }, 1.3)) this.note('follow', { seat: a.seat, target: t });
     });
   }
   ring(a, b) { const n = this.v.n || 6, d = ((a - b) % n + n) % n; return Math.min(d, n - d); }
@@ -154,7 +159,7 @@ export class Social {
     if (mode === last) mode = list[++k % list.length];
     this.answerN.set(p.target, k + 1); this.lastMode.set(p.target, mode);
     const pa = this.A(by);
-    this.R.play(tg, 'pointAnswer', { mode, target: by, seed: hash('ans', p.target, k) % 1e6, pt: pa ? pa.arms[1].out.G.clone() : null }, 2.3); // (below a taunt's answer: a key pressed at him wins)
+    this.R.play(tg, 'pointAnswer', { mode, target: by, seed: hash('ans', p.target, k) % 1e6, pt: pa && !pa.human ? pa.arms[1].out.G.clone() : null, openMin: 1.05 }, 2.3); // (below a taunt's answer: a key pressed at him wins)
     this.note('answer', { by, target: p.target, mode, id: tg.id });
   }
 
@@ -332,6 +337,12 @@ export class Social {
     // a laugh just ended: now and then a swig
     for (const a of this.actors) { const cur = a.act, old = this.prevAct.get(a); if (old !== cur) { this.prevAct.set(a, cur); if (old && !cur && old.constructor.name === 'Watch' && old.size >= 2 && a.rnd() < 0.35) this.swigAfter(a); } }
     this.propFrame(dt, W);
+    // a finger on someone who was busy: he looks once he is free, while it is still on him (the hands round, 18 Dec)
+    for (const k in this.pointers) {
+      const p = this.pointers[k]; if (!p.late || p.target < 0 || p.target === v.you || T - p.at > 6) continue;
+      const tg = this.A(p.target), cur = tg && tg.act;
+      if (tg && (!cur || cur.ended || (cur.pri || 0) <= 2.2 || cur.t >= cur.dur - 0.4) && R.play(tg, 'noticed', p.late, 2.2)) { p.noticed = true; p.late = null; }
+    }
     // the finger dwells: the full answer (and, held on, one more later, a different one)
     for (const k in this.pointers) {
       const p = this.pointers[k]; if (p.target < 0 || !p.human || p.target === v.you) continue;

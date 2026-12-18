@@ -35,6 +35,7 @@ const ERRORS = {
   timeout: ['DOMAĆIN NE ODGOVARA', 'Domaćin se nije javio na vreme. Proveri da li je još za stolom i probaj ponovo.'],
   full: ['STO JE PUN', 'Nema slobodnog mesta za još jednog igrača. Probaj ponovo ako neko izađe.'],
   closed: ['DOMAĆIN JE OTIŠAO', 'Sto je zatvoren. Traži novi link da bi opet igrali.'],
+  version: ['DRUGA VERZIJA IGRE', 'Domaćin i ti imate različite verzije stranice. Neka oboje osveže stranicu, pa probaj ponovo.'],
   other: ['NE MOGU DA SE POVEŽEM', 'Veza nije uspela. Probaj ponovo; ako ne ide, traži od domaćina novi link.'],
 };
 export function errorKind(err) {

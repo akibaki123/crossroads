@@ -19,6 +19,7 @@ const env = (t, a, b) => ease(t / a) * (b ? 1 - ease((t - b) / 0.25) : 1);
 const th = (A) => TABLE_Y + Math.max(0.026, A.B.armR1 + 0.007);
 
 const _clapV = new THREE.Vector3();
+const _pt = new THREE.Vector3(), _pa = new THREE.Vector3(); // (point: the finger's turn toward the target)
 export const MOVES = {
   // ---------------------------------------------------------------- at rest
   rest(A, s, t, P, o) { // hand flat on the table, a little in from the edge
@@ -52,12 +53,15 @@ export const MOVES = {
     const S = A.k.sh[s > 0 ? 0 : 1];
     o.dir.copy(P.at).sub(S); o.dir.y = Math.min(o.dir.y, o.dir.length() * 0.55); o.dir.normalize();
     // pointing across the body: the arm swings out in front instead of along the chest
-    { const inw = A.dvx(-s), across = Math.max(0, o.dir.dot(inw)); if (across > 0) { o.dir.addScaledVector(A.dvx(0, 0, 1), across * 0.9).normalize(); } }
+    { const inw = A.dvx(-s), across = Math.max(0, o.dir.dot(inw)); if (across > 0) { o.dir.addScaledVector(A.dvx(0, 0, 1), across * 0.6).normalize(); /* 0.9 until the hands round: a left neighbour was pointed 22-45 degrees wide of; 0.6 still clears the chest (rig-check) */ } }
     // a little shake (jabs) on the beat
     const jab = (P.jab || 0) * 0.04 * Math.max(0, Math.sin(t * 13));
     o.dir.y = Math.max(o.dir.y, -0.12); o.dir.normalize();
     o.grip.copy(S).addScaledVector(o.dir, Math.min(A.B.reach * (P.full ? 0.95 : P.lazy ? 0.62 : 0.74), S.distanceTo(P.at) - 0.15) + jab);
     A.floor(o.grip);
+    // the finger itself turns from that line toward who it is for (up to 28 degrees: the wrist's own bend, never past its limit), so a
+    // point across the body still aims at him, not into the air in front (the hands round, 18 Dec: measured 30-45 degrees off at a left neighbour)
+    { const t = _pt.copy(P.at).sub(o.grip); if (t.lengthSq() > 1e-6) { t.normalize(); const c = Math.max(-1, Math.min(1, t.dot(o.dir))), ang = Math.acos(c); if (ang > 1e-3) { const k = Math.min(1, (28 * Math.PI / 180) / ang); _pa.crossVectors(o.dir, t).normalize(); o.dir.applyAxisAngle(_pa, ang * k).normalize(); } } }
     A.dv('seat', 0, -1, 0, o.palm); o.palm.addScaledVector(o.dir, -o.palm.dot(o.dir));
     A.dv('seat', s * 0.6, -0.8, -0.1, o.pole);
     o.raise = o.dir.y > 0.12; o.shape = 'point';
@@ -200,14 +204,26 @@ export const MOVES = {
   // the hand hovers a little above that point, palm down, in the shape he has (open / pinch)
   handAt(A, s, t, P, o) {
     o.grip.copy(P.at); o.grip.y = Math.min(TABLE_Y + 0.22, Math.max(o.grip.y, TABLE_Y + 0.07)); // over the table: never up by the face
-    { const S = A.k.sh[s > 0 ? 0 : 1], dx = o.grip.x - S.x, dz = o.grip.z - S.z, d = Math.hypot(dx, dz), m = 0.55; if (d > m) { o.grip.x = S.x + dx * m / d; o.grip.z = S.z + dz * m / d; } } // within his reach
+    { const S = A.k.sh[s > 0 ? 0 : 1], dx = o.grip.x - S.x, dz = o.grip.z - S.z, d = Math.hypot(dx, dz), m = 1.15; if (d > m) { o.grip.x = S.x + dx * m / d; o.grip.z = S.z + dz * m / d; } } // within his reach, leaning in for what is further (the pile, the deck: his own hand reaches them on his screen; the body leans as for a play)
     A.keepOff(o.grip);
     o.dir.copy(P.at).sub(A.k.sh[s > 0 ? 0 : 1]); o.dir.y = Math.min(o.dir.y, -0.3 * o.dir.length()); o.dir.normalize();
     A.dv('seat', 0, -1, 0.2, o.palm); A.dv('seat', s * 0.85, -0.35, -0.4, o.pole);
-    o.shape = P.shape === 'pinch' ? 'pinch' : 'open'; o.k = 1.4;
+    o.shape = P.shape === 'pinch' ? 'pinch' : P.far ? 'point' : 'open'; o.k = P.k ? 1.4 + (P.k - 1.4) * Math.min(1, t / 0.22) ** 2 : 1.4; if (P.lift) o.grip.y += P.lift; // (out of his reach even leaning: the finger shows what he is over, as his own hand does on his screen)
   },
 };
 
+// another human's hand held free (over the crowd, in the air, waving to the music): the hand where his own is, from the shoulder,
+// never through his body (the actor's avoid), its palm down and forward; quick springs, so a wave keeps its speed (the hands round)
+MOVES.handFree = function handFree(A, s, t, P, o) {
+  const S = A.k.sh[s > 0 ? 0 : 1];
+  if (P.at) o.grip.copy(P.at); else A.at('seat', s * 0.2, 0.75, 0.3, o.grip); // (no hand yet: up in front of him)
+  { const dx = o.grip.x - S.x, dy = o.grip.y - S.y, dz = o.grip.z - S.z, d = Math.hypot(dx, dy, dz), m = A.B.reach * 0.97 + A.B.grip; if (d > m) o.grip.set(S.x + dx * m / d, S.y + dy * m / d, S.z + dz * m / d); }
+  A.keepOff(o.grip); A.floor(o.grip);
+  o.dir.copy(o.grip).sub(S); if (o.dir.lengthSq() < 1e-6) o.dir.set(0, 0, 1); o.dir.normalize();
+  A.dv('seat', 0, -0.6, 0.6, o.palm); o.palm.addScaledVector(o.dir, -o.palm.dot(o.dir)); if (o.palm.lengthSq() < 1e-6) A.dv('seat', 0, -1, 0, o.palm); o.palm.normalize();
+  A.dv('seat', s * 0.85, -0.35, -0.4, o.pole);
+  o.shape = P.shape === 'pinch' ? 'pinch' : P.shape === 'point' ? 'point' : 'open'; o.k = 1.4 + 6.6 * Math.min(1, t / 0.22) ** 2; o.raise = o.grip.y > S.y - 0.08; // (quick, to keep a wave's speed; eased in over 0.22 s when it takes the hand back from a prop act or a card: a blend, never a snap)
+};
 import { PILE_MOVES } from './pilemoves.js';
 Object.assign(MOVES, PILE_MOVES); // handling the pile: tidy, peek (the pile round)
 export const MOVE_NAMES = Object.keys(MOVES);

@@ -13,6 +13,7 @@
 //                   sync { c, h }                         answer to his clock sync: h = host seconds
 //                   closed {}                             the host left: the room is over
 //   friend -> host  hello { name, cast, v }, intent { i, at }, sync { c }, bye {}
+//   (a hello whose v is not this PROTO is answered closed { why: 'version' }: the friend's page is another build)
 //
 // Races for the pile: every intent carries the moment it was made on its own screen, on the host's
 // clock (the friend's clock offset comes from sync pings). The host never takes a time earlier than
@@ -21,13 +22,14 @@
 // intent is judged in the order it was made: the host has no head start.
 import * as E from '../engine.js';
 
-export const PROTO = 1;
+export const PROTO = 2; // 2: a hand over a person carries his seat (`to`), not a point of the sender's own picture (the hands round, 18 Dec)
 // a right hand (CONTRACT.md "Everyone's right hand, online"): cleaned on the way in, never a card's face
-const WHERE = new Set(['fan', 'table', 'deck', 'air']), SHAPE = new Set(['open', 'pinch', 'point']);
+const WHERE = new Set(['fan', 'table', 'deck', 'air', 'free']), SHAPE = new Set(['open', 'pinch', 'point']);
 const fin = (v, lo, hi) => (Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : 0);
 export function cleanHand(h, seat) {
   if (!h || typeof h !== 'object') return null;
-  return { t: 'hand', seat, where: WHERE.has(h.where) ? h.where : 'air', x: fin(h.x, -3, 3), z: fin(h.z, -3, 3), y: fin(h.y, -1, 3), shape: SHAPE.has(h.shape) ? h.shape : 'open', holding: Math.round(fin(h.holding, 0, 8)) };
+  const to = Number.isInteger(h.to) && h.to >= 0 && h.to < 12 && h.to !== seat ? h.to : -1; // the person his hand points at (a seat: every screen seats people in its own places)
+  return { t: 'hand', seat, where: WHERE.has(h.where) ? h.where : 'air', x: fin(h.x, -3, 3), z: fin(h.z, -3, 3), y: fin(h.y, -1, 3), shape: SHAPE.has(h.shape) ? h.shape : 'open', holding: Math.round(fin(h.holding, 0, 8)), to };
 }
 const sendHandOn = (link, m) => { const str = JSON.stringify(m); if (link.sendRt) link.sendRt(str); else link.sendCtl(m); };
 const readHand = (d) => { try { const m = typeof d === 'string' ? JSON.parse(d) : d; return m && m.t === 'hand' ? m : null; } catch { return null; } };
@@ -54,7 +56,15 @@ for (const t of ['tidy', 'peek']) INTENTS.add(t); // handling the pile (the pile
 // are cut from it by eventFor).
 export function createRunner({ game, bots = null, wait = () => 0 }) {
   const R = { g: game, bots, q: [], n: 0, engineNow: game.now };
-  R.push = (seat, intent, at) => { R.q.push({ seat, intent, at: Number.isFinite(at) ? at : R.engineNow, n: R.n++ }); };
+  R.push = (seat, intent, at, o = null) => { R.q.push({ seat, intent, at: Number.isFinite(at) ? at : R.engineNow, n: R.n++, ...(o || {}) }); };
+  // (the mpfix round, 18 Dec) a bot's POSLEDNJA KARTA timed inside its 2 s grace, falling due in a pause: the engine refuses
+  // everything said in a pause, so it was lost and the bot was caught after it. A pause stops its clock like the grace's: it is
+  // said that long after the resume
+  const held = [];
+  function unholdSays() {
+    if (!held.length || R.g.pause) return;
+    for (const h of held.splice(0)) if (h.round === R.g.round) R.q.push({ seat: h.seat, intent: h.intent, at: R.engineNow + h.wait, n: R.n++, later: true });
+  }
   // a bot's play is two steps: its swipe starts now (event reach), the card is judged when it lands
   function runBots(t, out) {
     if (!R.bots) return;
@@ -69,11 +79,11 @@ export function createRunner({ game, bots = null, wait = () => 0 }) {
           intent.carried = true;
           out.push(E.reach(R.g, x.seat, { type: 'reach', t, seat: x.seat, n: intent.cards.length, drop: intent.drop || { x: 0, z: 0, rot: 0 }, lands, shown: E.shownOf(R.g, x.seat, intent.cards), ...(beat ? { from, ids: intent.cards.slice() } : {}), cards: intent.cards.map((id) => ({ id, rank: R.g.cards[id].rank, suit: R.g.cards[id].suit })) }));
           R.push(x.seat, intent, lands);
-          if (sayAfter > 0) R.push(x.seat, { type: 'lastcard' }, lands + sayAfter); // POSLEDNJA KARTA just after it lands (inside the 2 s grace)
+          if (sayAfter > 0) R.push(x.seat, { type: 'lastcard' }, lands + sayAfter, { later: true }); // POSLEDNJA KARTA just after it lands (inside the 2 s grace)
         } else {
           const { sayAfter, ...intent } = x.intent;
           out.push(...E.act(R.g, x.seat, intent, t).events);
-          if (sayAfter > 0) R.push(x.seat, { type: 'lastcard' }, t + sayAfter);
+          if (sayAfter > 0) R.push(x.seat, { type: 'lastcard' }, t + sayAfter, { later: true });
         }
       }
     }
@@ -86,8 +96,10 @@ export function createRunner({ game, bots = null, wait = () => 0 }) {
     while (R.q.length && R.q[0].at <= target) {
       const x = R.q.shift(), t = Math.max(R.engineNow, x.at);
       out.push(...E.step(R.g, t)); R.engineNow = t;
+      if (x.later && R.g.pause) { held.push({ seat: x.seat, intent: x.intent, wait: Math.max(0, x.at - R.g.pause.since), round: R.g.round }); continue; }
       const r = E.act(R.g, x.seat, x.intent, t);
       out.push(...r.events);
+      unholdSays();
     }
     out.push(...E.step(R.g, target)); R.engineNow = target;
     runBots(target, out);
@@ -136,6 +148,7 @@ export function createHost({ runner, hostSeat = 0, now, castName = (c) => c, onC
   function botSeats() { const used = new Set([hostSeat, ...seated().map((f) => f.seat)]); return g.seats.map((S) => S.seat).filter((s) => !used.has(s)); }
   function onCtl(f, m) {
     if (!m || typeof m !== 'object' || H.closed) return;
+    if (m.t === 'hello' && f.seat < 0 && m.v !== PROTO) { f.link.sendCtl({ t: 'closed', why: 'version' }); f.link.close(); return; } // a page of another build: its hands would not read here (PROTO)
     if (m.t === 'hello' && f.seat < 0) {
       f.name = cleanName(m.name, 'Friend');
       const free = botSeats();
@@ -232,7 +245,7 @@ export function createGuest({ link, name, cast, nowLocal }) {
       if (S.samples.length > 8) S.samples.shift();
       const best = S.samples.reduce((a, b) => (b.rtt < a.rtt ? b : a)); // the quickest round trip says the most
       S.offset = best.off; S.rtt = best.rtt;
-    } else if (m.t === 'closed') { S.closed = true; if (S.onClosed) S.onClosed('closed'); }
+    } else if (m.t === 'closed') { S.closed = true; if (S.onClosed) S.onClosed(m.why === 'version' ? 'version' : 'closed'); }
   };
   link.onClose = () => { if (!S.closed) { S.closed = true; if (S.onClosed) S.onClosed('gone'); } };
   S.join = () => link.sendCtl({ t: 'hello', name: S.name, cast: S.cast, v: PROTO });

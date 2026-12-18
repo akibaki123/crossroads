@@ -127,7 +127,7 @@ export class Reactions {
   point(a, p) {
     a.pointAt = p; a.pointP = { at: null };
     if (p >= 0) this.play(a, 'point', { target: p, size: 1, dur: 30 }, 3);
-    else if (isAct(a.act, 'point')) a.act.dur = Math.min(a.act.dur, a.act.t + 0.05);
+    else if (isAct(a.act, 'point')) { a.act.lowering = true; a.act.dur = Math.min(a.act.dur, a.act.t + 0.5); } // the hand goes at once; the head stays on him half a second (his Q2 answer, 18 Dec)
   }
 
   event(ev) {
@@ -294,18 +294,19 @@ export class Reactions {
       if (mode === 'birdBack' && tg.count > 24) mode = 'offended'; // (buried in cards: both hands are on them)
       const at = 0.35 + r() * 0.25, seed = Math.floor(r() * 1e6);
       this.later(at, () => {
-        if (mode === 'birdBack') this.play(tg, 'sign', { g: 'bird', target: ev.by, dur: 2.2, seed }, 3.1);
-        else if (mode === 'squint' || mode === 'whoMe' || mode === 'swat') this.play(tg, 'pointAnswer', { mode, target: ev.by, seed }, 3.1);
-        else this.play(tg, 'signAnswer', { mode, target: ev.by, seed }, 3.1);
+        if (mode === 'birdBack') this.play(tg, 'sign', { g: 'bird', target: ev.by, dur: 2.2, seed, openMin: 1.05 }, 3.1);
+        else if (mode === 'squint' || mode === 'whoMe' || mode === 'swat') this.play(tg, 'pointAnswer', { mode, target: ev.by, seed, openMin: 1.05 }, 3.1);
+        else this.play(tg, 'signAnswer', { mode, target: ev.by, seed, openMin: 1.05 }, 3.1);
         this.signs.push({ T: v.T, answer: mode, seat: t, to: ev.by, g });
       });
       if ((g === 'bird' || g === 'slit') && r() < 0.5) this.later(at + 0.6, () => this.say(tg, 'insulted', 1, { name: this.nameOf(ev.by) }, r, 1));
     }
     const others = this.actors.filter((w) => w.seat !== ev.by && w.seat !== t && (!w.act || w.act.ended || (w.act.pri || 0) < 1));
     const some = (n) => { const L = others.slice(), out = []; while (L.length && out.length < n) out.push(L.splice(Math.floor(r() * L.length), 1)[0]); return out; };
-    if (g === 'bird' && t >= 0) for (const w of some(r() < 0.5 ? 2 : 1)) this.play(w, 'watch', { size: 2, target: t, delay: 0.6 + r() * 0.5, seed: Math.floor(r() * 1e6) }, 1.2); // the neighbours laugh at whoever got it
+    if (g === 'bird' && t >= 0) for (const w of some(r() < 0.5 ? 2 : 1)) this.play(w, 'watch', { size: 2, target: t, delay: 0.6 + r() * 0.5, seed: Math.floor(r() * 1e6), openMin: 0.9 }, 1.2); // the neighbours laugh at whoever got it
     else if (g === 'slit' && t >= 0) for (const w of some(1)) this.play(w, 'gasp', { delay: 0.5 + r() * 0.3, seed: Math.floor(r() * 1e6) }, 1.2);
-    else if (g === 'wag' && t >= 0) for (const w of some(1)) this.play(w, 'watch', { size: 1, target: t, delay: 0.7 + r() * 0.4, seed: Math.floor(r() * 1e6) }, 1.2);
+    else if (g === 'wag' && t >= 0) for (const w of some(1)) this.play(w, 'watch', { size: 1, target: t, delay: 0.7 + r() * 0.4, seed: Math.floor(r() * 1e6), openMin: 0.9 }, 1.2);
+    else if (g === 'ok' && t >= 0) for (const w of some(1)) this.play(w, 'follow', { from: ev.by === v.you ? -2 : ev.by, target: t === v.you ? -2 : t, dur: 1.7, delay: 0.25 + r() * 0.2, seed: Math.floor(r() * 1e6), openMin: 0.9 }, 1.2); // (a sign turns the target and one or two others: the OK too)
     if (t < 0) for (const w of this.actors) if (w.seat !== ev.by && (!w.act || w.act.ended)) w.look('seat', ev.by, 1.4, 0.6); // at the table: they all look up at him
   }
   // the 7-stack on one person: bump the act he is in, or start it

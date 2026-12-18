@@ -41,6 +41,9 @@ async function loadView() {
   try { lines = await import('./lines.js'); } catch { /* not there */ }
   try { const a = await import('./audio.js'); audio = a.createAudio(); } catch { /* not there */ }
   view = viewMod.createView(canvas, { onIntent: (i) => sendIntent(i), lines, audio, film: FILM });
+  // the clock his own plays are timed by (the host's real clock; a friend's estimate of it): a bot's swipe touches the pile on his
+  // screen at the moment the engine counts it (flow.lateBy, the mpfix round)
+  view.clockNow = () => (ses.mode === 'friend' ? (ses.guest && ses.guest.offset != null ? ses.guest.hostNow() : null) : ses.mode === 'film' ? ses.clock : realNow());
   view.hudLeftFrac = hudLeftFrac;
   view.audio = audio;
   window.addEventListener('resize', () => view.resize && view.resize());
@@ -77,7 +80,12 @@ function deliver(events, snap) {
   if (hitPending && ses.snap) { showHit(hitPending, ses.snap); hitPending = null; }
 }
 let hitPending = null;
-function setTable(table) { ses.table = table; view.setTable({ seats: table.map((t) => ({ seat: t.seat, name: t.name, cast: t.cast, human: t.human })), you: ses.me }); }
+function setTable(table) {
+  ses.table = table; view.setTable({ seats: table.map((t) => ({ seat: t.seat, name: t.name, cast: t.cast, human: t.human })), you: ses.me });
+  // (the mpfix round, 18 Dec) the rebuilt table shows what it showed before at once (the pile, the hands, the clouds): a friend's
+  // screen gets the new table after the join's state, and waited for the next state (the clouds gone, the pile flown back in)
+  if (ses.snap && ses.snap.seats && ses.snap.seats.length === table.length) view.apply(ses.snap);
+}
 // the seats of a new table: him first, then bots drawn from the other characters
 function makeSeats(n, myCast, myName, seed) {
   const r = E.mulberry(seed), others = CAST_IDS.filter((c) => c !== myCast);
@@ -88,7 +96,7 @@ function newTable(mode) {
   const seed = (Math.random() * 4294967296) >>> 0;
   const n = Math.max(2, Math.min(6, Number(settings.seats) || 4));
   const g = E.createGame({ seats: makeSeats(n, settings.cast, settings.name, seed), uletanje: settings.uletanje, scoring: settings.scoring, target: settings.target, seed, now: realNow() });
-  ses.g = g; ses.me = 0; ses.mode = mode; ses.ended = false;
+  ses.g = g; ses.me = 0; ses.mode = mode; ses.ended = false; ses.snap = null;
   ses.bots = createBots(g, { seats: [...Array(n).keys()].filter((s) => s !== 0), seed: seed ^ 0x51ed });
   ses.runner = createRunner({ game: g, bots: ses.bots, wait: () => (ses.host ? ses.host.wait() : 0) });
   setTable(tableOf(g));
@@ -142,7 +150,7 @@ async function copy(text, btn) {
 }
 // ---- online, a friend
 async function startFriend(id) {
-  ses.mode = 'friend';
+  ses.mode = 'friend'; ses.snap = null;
   if (ses.guest) { try { ses.guest.leave(); } catch { /* gone */ } ses.guest = null; }
   if (ses.syncTimer) clearInterval(ses.syncTimer);
   M.connecting();
@@ -165,7 +173,7 @@ async function startFriend(id) {
     deliver(events, snap);
     if (inMenu()) { if (snap.phase === 'lobby') M.joinSeated(G.table, ses.me); else { closeMenu(); showHud(); } }
   };
-  G.onClosed = (why) => { if (inMenu()) M.error(why === 'closed' ? 'closed' : 'gone', () => startFriend(id)); else banner('Domaćin je otišao', 'the table is gone · open a fresh link to play again'); };
+  G.onClosed = (why) => { if (inMenu()) M.error(why === 'closed' || why === 'version' ? why : 'gone', () => startFriend(id)); else banner('Domaćin je otišao', 'the table is gone · open a fresh link to play again'); };
   ses.me = -1;
   G.sync(); ses.syncTimer = setInterval(() => G.sync(), 1000);
 }
@@ -939,8 +947,9 @@ function frame() {
   requestAnimationFrame(frame);
 }
 setInterval(() => { if (document.hidden) tickTable(); }, 250); // a hidden host tab keeps the table going
-// online: his right hand, about 12 times a second, only when it changed (CONTRACT.md "Everyone's right hand")
-let lastHand = '', lastSel = '', lastSelAt = 0, selN = 0;
+// online: his right hand, up to 20 times a second, only when it changed (CONTRACT.md "Everyone's right hand")
+let lastHand = '', lastHandAt = 0, lastSel = '', lastSelAt = 0, selN = 0;
+const HAND_AGAIN = 0.4; // seconds: an unchanged hand goes out again this often
 setInterval(() => {
   if (!view || typeof view.myHand !== 'function') return;
   const online = (ses.mode === 'host' && ses.host && ses.host.friends.length) || (ses.mode === 'friend' && ses.guest && ses.me >= 0);
@@ -953,10 +962,11 @@ setInterval(() => {
   }
   let h = null; try { h = view.myHand(); } catch { h = null; }
   if (!h) return;
-  const key = JSON.stringify([h.where, h.shape, h.holding, Math.round((h.x || 0) * 1000), Math.round((h.z || 0) * 1000), Math.round((h.y || 0) * 1000)]);
-  if (key === lastHand) return; lastHand = key;
+  const key = JSON.stringify([h.where, h.shape, h.holding, h.to ?? -1, Math.round((h.x || 0) * 1000), Math.round((h.z || 0) * 1000), Math.round((h.y || 0) * 1000)]);
+  const tNow = realNow();
+  if (key === lastHand && tNow - lastHandAt < HAND_AGAIN) return; lastHand = key; lastHandAt = tNow; // (a hand held still is sent again: the other screens let a hand go after 1.5 s of silence)
   if (ses.mode === 'host') ses.host.sendHand(h); else ses.guest.sendHand(h);
-}, 83);
+}, 50); // (20 a second while it moves, measured in the hands round: 12 lost a quick wave's speed; nothing while it rests)
 
 // ---------------------------------------------------------------------------------------------
 // ?film: bots in every seat, the clock stepped by the script (scripts/film.mjs, scripts/shot.mjs)

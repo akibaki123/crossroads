@@ -18,10 +18,20 @@ export const MAX_STATIONS = 12;
 // the directory's mirrors, tried in this order on every screen (all.api is its round-robin name; the named servers after it)
 export const API_HOSTS = ['all.api.radio-browser.info', 'de2.api.radio-browser.info', 'fi1.api.radio-browser.info', 'de1.api.radio-browser.info', 'nl1.api.radio-browser.info', 'at1.api.radio-browser.info'];
 export const API_PATH = '/json/stations/search?countrycode=RS&order=clickcount&reverse=true&hidebroken=true&limit=100';
-// stations he named, asked for by name and put first, in this order (his 18 Dec 00:54 "what about pink radio?"): the first power-on plays the
-// first of them. One that has no working stream in the directory (https on an https page) is left out quietly. Add a name here to pin another.
-export const PINNED = ['Pink Radio'];
-export const pinPath = (name) => '/json/stations/search?name=' + encodeURIComponent(name) + '&countrycode=RS&order=clickcount&reverse=true&hidebroken=true&limit=20';
+// stations he named, put first, in this order (his 18 Dec 00:54 "what about pink radio?"; 02:23 "i dont think theres pink radio here"): the first
+// power-on plays the first of them. Each is looked up in the directory by its name's own word (any country: an entry with no country is still
+// found) and matched on that word alone ("Pink Radio | 91.3 MHz", "Radio Pink", "PINK RADIO Beograd" all match; "Pink Folk" does not).
+// `url` is the station's own stream, from its own site: played when the directory has no playable entry (then it is still first, so every
+// screen's list keeps the same order), and tried after the directory's stream when that one will not play. A name with no url and no playable
+// entry is left out quietly. One line each: { name, url? }.
+export const PINNED = [
+  { name: 'Pink Radio', url: 'https://edge9.pink.rs/pinkstream' },   // (the stream linked on pinkradio.rs, 18 Dec)
+];
+const NOISE_WORDS = /\b(radio|radijo|fm|am|mhz|khz|live|online|stream|beograd|belgrade|srbija|serbia|rs)\b/g;
+// a name's own word(s): lower case, before any " | ...", without "radio", "fm", frequencies, the city and the country
+export const coreName = (n) => shortName(n).toLowerCase().replace(/[0-9.,:;!?'"()\[\]{}\-_/+&]+/g, ' ').replace(NOISE_WORDS, ' ').replace(/\s+/g, ' ').trim();
+const pinName = (p) => (typeof p === 'string' ? p : p.name);
+export const pinPath = (p) => '/json/stations/search?name=' + encodeURIComponent(coreName(pinName(p)) || pinName(p)) + '&order=clickcount&reverse=true&hidebroken=true&limit=60';
 export const NO_SIGNAL = 'NEMA SIGNALA';
 export const OFF_TEXT = 'ISKLJUČEN';
 export const VOLS = 6;
@@ -46,20 +56,25 @@ function playable(r, secure) {
   const name = shortName(r.name); if (!name) return null;
   return { id: String(r.stationuuid || url), name, url };
 }
-// a pinned station from a by-name answer: the most listened to that can play here whose name is that name (before any " | 91.3 MHz"),
-// else one whose name starts with it; null when there is none (it is left out)
-export function pickPinned(rows, name, secure = true) {
-  const want = String(name).toLowerCase(), L = (Array.isArray(rows) ? rows : []).map((r) => playable(r, secure)).filter(Boolean);
-  return L.find((s) => s.name.toLowerCase() === want) || L.find((s) => s.name.toLowerCase().startsWith(want)) || null;
+// a pinned station from a by-name answer: the most listened to that can play here whose name's own word is the pin's (Serbian entries first),
+// shown with the pin's name; else the pin's own stream (`url`); null when neither (it is left out)
+export function pickPinned(rows, pin, secure = true) {
+  const name = pinName(pin), want = coreName(name), R = Array.isArray(rows) ? rows : [];
+  const cc = (r) => String(r.countrycode || '').toUpperCase();   // (Serbia's, or one with no country: never another country's "Pink")
+  const ok = R.filter((r) => r && coreName(r.name) === want && (cc(r) === 'RS' || cc(r) === '')).map((r) => ({ r, s: playable(r, secure) })).filter((o) => o.s);
+  ok.sort((a, b) => (String(b.r.countrycode || '').toUpperCase() === 'RS') - (String(a.r.countrycode || '').toUpperCase() === 'RS'));   // (stable: the most listened to first within each)
+  const own = typeof pin === 'object' && pin.url && (!secure || /^https:\/\//i.test(pin.url)) ? pin.url : null;
+  if (ok.length) { const s = ok[0].s; return { ...s, name, alt: own && own !== s.url ? [own] : [] }; }
+  return own ? { id: 'pin:' + want, name, url: own, alt: [] } : null;
 }
 // the list: the pinned ones first (in their order), then the most listened to (the answer comes in that order) up to 12 in all, one per name,
 // put in stationuuid order (the same on every screen)
 export function pickStations(rows, secure = true, max = MAX_STATIONS, pinned = []) {
-  const seen = new Set(pinned.map((s) => s.name.toLowerCase())), ids = new Set(pinned.map((s) => s.id)), out = [];
+  const seen = new Set(pinned.map((s) => s.name.toLowerCase())), ids = new Set(pinned.map((s) => s.id)), cores = new Set(pinned.map((s) => coreName(s.name))), out = [];
   max -= pinned.length;
   for (const r of Array.isArray(rows) ? rows : []) {
     if (out.length >= max) break;
-    const s = playable(r, secure); if (!s || ids.has(s.id)) continue;
+    const s = playable(r, secure); if (!s || ids.has(s.id) || cores.has(coreName(s.name))) continue;   // (a pinned one is not there twice, under any spelling)
     const key = s.name.toLowerCase(); if (seen.has(key)) continue; seen.add(key);
     out.push(s);
   }
@@ -75,7 +90,7 @@ export class Radio {
     this.audio = o.audio || null; this.fetch = o.fetch || (typeof fetch === 'function' ? (...a) => fetch(...a) : null);
     this.makeAudio = o.makeAudio || (() => new Audio());
     this.secure = o.secure !== undefined ? !!o.secure : (typeof location !== 'undefined' ? location.protocol === 'https:' : true);
-    this.hosts = o.hosts || API_HOSTS; this.pins = o.pins || PINNED; this.tryMs = o.tryMs || TRY_SECONDS * 1000; this.staticMs = o.staticMs ?? STATIC_MS;
+    this.hosts = o.hosts || API_HOSTS; this.pins = o.pins || PINNED; this.pinLog = []; this.log = o.log ?? typeof window !== 'undefined'; this.tryMs = o.tryMs || TRY_SECONDS * 1000; this.staticMs = o.staticMs ?? STATIC_MS;
     this.list = null; this.loading = null;          // the stations (null until fetched)
     this.on = false; this.st = 0; this.vol = 3;      // what the radio is set to (the same on every screen)
     this.status = 'off';                             // off | tune (hiss, fetching, connecting) | playing | none (no signal)
@@ -109,13 +124,19 @@ export class Radio {
           let res; try { res = await this.fetch(`https://${h}${API_PATH}`, ctl ? { signal: ctl.signal } : undefined); } finally { if (to) clearTimeout(to); }
           if (!res || !res.ok) continue;
           const rows = await res.json(), pinned = [];
-          for (const nm of this.pins) {   // (the stations he named: asked for by name on the same mirror)
-            try { const r = await this.fetch(`https://${h}${pinPath(nm)}`); if (r && r.ok) { const s = pickPinned(await r.json(), nm, this.secure); if (s && !pinned.some((q) => q.id === s.id)) pinned.push(s); } } catch (e) { /* left out */ }
+          for (const pin of this.pins) {   // (the stations he named: asked for by name on the same mirror; their own stream when it has none)
+            let ans = [], why = 'asked'; try { const r = await this.fetch(`https://${h}${pinPath(pin)}`); if (r && r.ok) ans = await r.json(); else why = 'search refused (' + (r && r.status) + ')'; } catch (e) { why = 'search failed'; }
+            const s = pickPinned(ans, pin, this.secure); if (s && !pinned.some((q) => q.id === s.id)) pinned.push(s);
+            this.pinLog.push(`${pinName(pin)}: ${s ? (String(s.id).startsWith('pin:') ? 'its own stream' : 'the directory\'s ' + s.id) : 'left out'} (${why}; ${Array.isArray(ans) ? ans.length : 0} found by name, ${Array.isArray(ans) ? ans.filter((r) => r && coreName(r.name) === coreName(pinName(pin))).map((r) => `${r.name} [${r.countrycode || '-'}, ${r.codec}, ${/^https/.test(r.url_resolved || r.url || '') ? 'https' : 'http'}${r.hls == 1 ? ', HLS' : ''}, check ${r.lastcheckok}]`).join('; ') : ''})`);
           }
           found = pickStations(rows, this.secure, MAX_STATIONS, pinned); if (found.length) break;
         } catch (e) { /* the next mirror */ }
       }
-      this.list = found; this.loading = null; return found;
+      if (!found.length) for (const pin of this.pins) { const s = pickPinned([], pin, this.secure); if (s) found.push(s); }   // (no directory at all: the pinned ones' own streams)
+      this.list = found; this.loading = null;
+      // (one line in the page's console: which stations, and where each pinned one came from, so a missing Pink says why)
+      if (this.log && typeof console !== 'undefined') console.info('[radio] ' + found.length + ' stations: ' + found.map((q) => q.name).join(', ') + (this.pinLog.length ? ' | ' + this.pinLog.join(' | ') : ''));
+      return found;
     })();
     return this.loading;
   }
@@ -141,8 +162,8 @@ export class Radio {
     const list = await this.load(); if (tok !== this.token) return this.status;
     if (!list.length) { this._set('none', NO_SIGNAL); return this.status; }   // (no list: the directory was refused, or this page may not fetch)
     const s = list[this.st % list.length];                                      // (a friend's list may be longer than this one: round it)
-    this.wantUrl = s.url;
-    const ok = await this._open(s.url, tok); if (tok !== this.token) return this.status;
+    let ok = false;
+    for (const url of [s.url, ...(s.alt || [])]) { this.wantUrl = url; ok = await this._open(url, tok); if (tok !== this.token) return this.status; if (ok) break; }   // (a pinned station: its own stream when the directory's will not play)
     this._set(ok ? 'playing' : 'none', ok ? s.name : NO_SIGNAL); return this.status;
   }
   _off() { this.token++; this._stop(); this.wantUrl = null; this._set('off', OFF_TEXT); }

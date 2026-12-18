@@ -6,7 +6,9 @@
 //   gl_inhale gl_exhale gl_cough   the blunt: the drag (the ember crackles), the breath out, the cough of whoever got it
 //   gl_lighter gl_lighter_off  the flint and the flame, the little lid
 //   gl_buzz gl_ping            the phone: it vibrates twice, a notification
-export const GIM_SOUNDS = ['gl_glug', 'gl_burp', 'gl_clunk', 'gl_tick', 'gl_flick', 'gl_spin', 'gl_inhale', 'gl_exhale', 'gl_cough', 'gl_lighter', 'gl_lighter_off', 'gl_buzz', 'gl_ping', 'gl_whirr', 'gl_ring', 'gl_clack', 'gl_rattle', 'gl_static'];
+//   gl_lastbell                not a gimmick: POSLEDNJA KARTA (the mpfix round, 18 Dec), made the same way: a boxing ring's bell
+//                              struck twice, ding-ding, "the last round", from the speaker's side
+export const GIM_SOUNDS = ['gl_lastbell', 'gl_glug', 'gl_burp', 'gl_clunk', 'gl_tick', 'gl_flick', 'gl_spin', 'gl_inhale', 'gl_exhale', 'gl_cough', 'gl_lighter', 'gl_lighter_off', 'gl_buzz', 'gl_ping', 'gl_whirr', 'gl_ring', 'gl_clack', 'gl_rattle', 'gl_static'];
 const SET = new Set(GIM_SOUNDS);
 let NOISE = null;
 function noise(ctx) {
@@ -30,6 +32,13 @@ export function gimSynth(ctx, out, name, o = {}) {
     const g = ctx.createGain(); env(g, t, a, hold, dur, peak * G * (fType === 'bandpass' ? 4.5 / Math.sqrt(q) : 1.6)); s.connect(f); f.connect(g); g.connect(out); s.start(t); s.stop(t + a + hold + dur + 0.05); return g;
   };
   switch (name) {
+    case 'gl_lastbell': { // a bronze ring bell: inharmonic partials (a struck plate), the high ones dying first, a metal tick on each strike
+      for (const d of [0, 0.16]) {
+        for (const [m, a, dur] of [[1, 0.46, 1.25], [2.32, 0.3, 0.8], [4.25, 0.16, 0.5], [6.63, 0.08, 0.28]]) tone('sine', 640 * m * P, 636 * m * P, t0 + d, dur, a, 0.0015);
+        puff(t0 + d, 0.03, 0.4, 'bandpass', 4600 * P, 3200 * P, 2.5, 0.0008);
+      }
+      break;
+    }
     case 'gl_glug': { // a swallow: a low bubble that drops, a second smaller one on its tail
       tone('sine', 330 * P, 120 * P, t0, 0.13, 0.5, 0.012); tone('sine', 250 * P, 110 * P, t0 + 0.1, 0.1, 0.35, 0.01);
       puff(t0, 0.16, 0.08, 'lowpass', 900, 300, 0.7, 0.02); break;

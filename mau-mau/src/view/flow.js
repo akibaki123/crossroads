@@ -77,6 +77,7 @@ const FLIP_UP = 0.012;
 // up toward the table's middle rather than down into the cloth
 const FLIP_LOOK = { rise: 0.055, straight: -0.9, tilt: -0.35 };
 const NEEDLE = 0.32, _fanP = new THREE.Vector3(); // the least of its face a flying card shows
+const PILE_R = 0.16; // the engine's: a card let go further out is pulled in to the heap (metres from the centre)
 
 const PI = Math.PI;
 const _p3 = new THREE.Vector3(), _p4 = new THREE.Vector3(), _p5 = new THREE.Vector3(), _p6 = new THREE.Vector3(), _p7 = new THREE.Vector3(), _v4 = new THREE.Vector3(), _v5 = new THREE.Vector3(), _v6 = new THREE.Vector3(), _v7 = new THREE.Vector3(), _v8 = new THREE.Vector3(), _q3 = new THREE.Quaternion(), _q4 = new THREE.Quaternion(), _q5 = new THREE.Quaternion(), _s3 = new THREE.Vector3();
@@ -109,6 +110,7 @@ export class Flow {
 
   // ------------------------------------------------------------------------------------------------
   apply(s) {
+    const fresh = !this.snap; // (mpfix) the first snapshot of a rebuilt table (a friend joined or left): every card is put where it is, no flight
     this.snap = s;
     const C = this.C, want = new Map(); // id -> { kind, seat, i }
     (s.pile || []).forEach((c, i) => { want.set(c.id, { kind: 'pile', i, x: c.x, z: c.z, rot: c.rot }); C[c.id].card = c; });
@@ -126,7 +128,7 @@ export class Flow {
     if (s.you && s.you.hand) {
       for (const c of s.you.hand) { want.set(c.id, { kind: 'you' }); C[c.id].card = c; }
       // cards you let go stay on the cloth until the engine answers (a play lands them, a bounce returns them)
-      for (const [id, p] of this.pending) if (!s.you.hand.some((c) => c.id === id) || this.v.T - p.t > 4) this.pending.delete(id);
+      for (const [id, p] of this.pending) if (!s.you.hand.some((c) => c.id === id) || this.v.T - p.t > 4) { this.pending.delete(id); if (!s.you.hand.some((c) => c.id === id)) C[id].fromHand = true; }
       this.hand.set(s.you.hand.filter((c) => !this.pending.has(c.id)), this.flyIn);
       this.flyIn.clear();
     }
@@ -153,6 +155,8 @@ export class Flow {
       const c = C[id], w = want.get(id);
       if (c.task) { c.after = w; continue; }
       if (this.pending.has(id)) continue;
+      if (fresh && w.kind !== 'you') { c.kind = w.kind; c.seat = w.seat ?? -1; c.i = w.i ?? 0; c.mv = null; c.fl = null; c.pv = null; continue; } // (it used to fly there from the deck: the whole pile hopped)
+      if (c.fromHand) { c.fromHand = false; if (w.kind === 'pile' && c.kind === 'you') { this.settle(c, w); continue; } }
       if (this.cut && this.cut.ids.includes(id) && w.kind === 'deck') { c.kind = 'deck'; continue; } // the cut moves it
       if (this.cut && id === this.cut.start) { c.kind = w.kind; c.seat = -1; continue; } // laid down by the cut
       // the deal: a card leaving the deck for a fan waits for the dealer's hand (one at a time, rhythmic)
@@ -171,6 +175,16 @@ export class Flow {
     fromM.decompose(c.mv.fp, c.mv.fq, c.mv.fs);
     if (fromM.elements[0] === 0 && fromM.elements[5] === 0) c.mv = null; // never drawn yet: no move
     c.kind = w.kind; c.seat = w.seat ?? -1; c.i = w.i ?? 0;
+  }
+  // (the mpfix round, 18 Dec) his own card, lying on the heap since he let go of it: the engine's word puts it on the pile where it
+  // lies (its place is the one it was shown at, worked out the engine's way; its height is its place in the engine's order). It used
+  // to hover 3 cm up and then hop to its place in a 6 cm arc, coming down under any card that landed meanwhile
+  settle(c, w) { c.kind = 'pile'; c.seat = -1; c.i = w.i ?? 0; c.mv = null; c.fl = null; c.slide = null; c.pv = null; }
+  // where his card lies while the engine has not answered: its spot on the heap as the engine will make it (pulled in to PILE_R,
+  // a bundle spread the engine's way), on top of everything landed so far (it is the latest card he knows of)
+  pendingMatrix(pd, out) {
+    const sp = this.pileSpot(pd, this.pile.length + this.unjudgedBelow(pd.seq), _spot);
+    return flatMatrix(out, sp.x, sp.y, sp.z, sp.rot, false, 0, 0, _lieS);
   }
   layPile(pile) {
     this.pileH.length = 0;
@@ -237,7 +251,7 @@ export class Flow {
     else if (ev.type === 'play') {
       // a joker becomes the 7 of the symbol under it: its sticker says so (from the event, or the snapshot's wantSuit)
       for (const c of ev.cards || []) if (c.rank === 'JK') { const su = ev.jokerSuit || ev.suit || (this.snap && this.snap.wantSuit); if (su) this.stick(c.id, su, '7'); else this.jokerWait = c.id; }
-      if (ev.seat === v.you) { for (const c of ev.cards) { this.pending.delete(c.id); this.cs.setFace(c.id, faceIndex(c)); } return; }
+      if (ev.seat === v.you) { for (const c of ev.cards) { if (this.pending.has(c.id)) { this.pending.delete(c.id); C[c.id].fromHand = true; } this.cs.setFace(c.id, faceIndex(c)); } return; }
       const a = v.actors[ev.seat]; if (!a) return;
       for (const c of ev.cards) this.cs.setFace(c.id, faceIndex(c));
       const ids = ev.cards.map((c) => c.id).filter((id) => C[id].kind === 'fan' || C[id].kind === 'deck');
@@ -401,9 +415,9 @@ export class Flow {
       this.cs.setFace(rid, faceIndex(c));
       if (ph == null || ph === rid) return;
       const P = this.C[ph], R = this.C[rid];
-      if (R.task && R.task !== t) return;
+      if (R.task && R.task !== t && R.task.attached && !R.task.released) return; // (in another hand right now: it stays there)
       this.cs.M[rid].copy(this.cs.M[ph]); this.cs.layer[rid] = this.cs.layer[ph];
-      R.task = t; R.mv = null; R.pv = null; R.after = null; R.fanAt = P.fanAt; P.task = null; P.mv = null; P.pv = null; P.after = null;
+      this.claim(rid, t); R.mv = null; R.pv = null; R.after = null; R.fanAt = P.fanAt; P.task = null; P.mv = null; P.pv = null; P.after = null;
       t.ids[k] = rid;
       const fan = this.fans[seat]; if (fan) { const i = fan.indexOf(rid), j = fan.indexOf(ph); if (i >= 0 && j >= 0) { fan[i] = ph; fan[j] = rid; } }
     });
@@ -463,9 +477,9 @@ export class Flow {
       delete this.holding[ev.seat];
       h.o.go = true; h.o.hold = false; h.o.reach = true; h.o.drop = ev.drop || h.o.drop;
       h.pinchAt.setFromMatrixPosition(this.cs.M[h.ids[0]]); // the carry starts where he holds it
-      const T = h.T, dur = Math.max(0.2, (ev.lands ?? ev.t + 0.6) - (ev.t ?? 0));
+      const T = h.T, dur = Math.max(0.2, (ev.lands ?? ev.t + 0.6) - (ev.t ?? 0) - this.lateBy(ev));
       h.t = (T.reach + 0.01) / h.speed; h.speed = (T.carry + T.place * 0.97) / dur; h.t = (T.reach + 0.01) / h.speed;
-      this.reaching[ev.seat] = h; return;
+      h.lands = ev.lands; this.reaching[ev.seat] = h; return;
     }
     const fan = (this.fans[ev.seat] || []).filter((id) => this.inFan(id) && !this.C[id].task);
     // (optional) a swipe that names its cards (ev.cards, with faces) takes exactly those out of the fan and shows their faces
@@ -481,13 +495,32 @@ export class Flow {
     if (!named && ev.cards && ev.cards.length === ids.length) ids.forEach((id, k) => { const c = ev.cards[k]; if (c && c.rank) this.cs.setFace(id, faceIndex(c)); });
     if (a.task && !a.task.done) a.task.finish();
     for (const id of ids) this.C[id].fanAt = fan.indexOf(id);
-    const wait = ev.from != null && ev.t != null ? Math.max(0, ev.from - ev.t) : 0;
+    // (mpfix) timed so it touches the pile at `lands` on this screen's clock: what this screen got late (lateBy) comes off the
+    // picking-out beat first, then off the swipe
+    const late = this.lateBy(ev), beat = ev.from != null && ev.t != null ? Math.max(0, ev.from - ev.t) : 0, wait = Math.max(0, beat - late);
     const t = new Task(this, a, 'play', ids, { drop: ev.drop || { x: 0, z: 0, rot: 0 }, style: a.spec.place, reach: true, ...(wait > 0.02 ? { sel: true, startAt: this.v.T + wait } : {}) });
-    const T = t.T, dur = Math.max(0.3, (ev.lands ?? ev.t + 0.9) - (ev.from ?? ev.t ?? 0));
-    t.speed = (T.reach + T.carry + T.place * 0.97) / dur;
+    const T = t.T, dur = Math.max(0.3, (ev.lands ?? ev.t + 0.9) - (ev.t ?? 0) - late - wait);
+    t.speed = (T.reach + T.carry + T.place * 0.97) / dur; t.lands = ev.lands;
     for (const id of ids) this.C[id].task = t;
     (this.queue[a.seat] || (this.queue[a.seat] = [])).unshift(t);
     this.reaching[ev.seat] = t;
+  }
+  // (the mpfix round, 18 Dec) how late this screen got an event of engine time ev.t: the clock this screen's own plays are timed by
+  // (view.clockNow: the host's real clock, or a friend's estimate of it) minus ev.t. The engine counts a bot's card at `lands` on that
+  // clock, so its swipe is shortened by this much and touches the pile here at that moment. It used to touch the host's pile the
+  // host's wait later (up to 150 ms) and a friend's that plus the one-way delay later: a card thrown while the bot's still showed in
+  // the air counted second (his 17 Dec 03:06: "its about who does the swipe animation first and faster")
+  lateBy(ev) {
+    const f = this.v.clockNow; if (typeof f !== 'function' || !Number.isFinite(ev.t)) return 0;
+    const n = f(); return Number.isFinite(n) ? clamp(n - ev.t, 0, 1.5) : 0;
+  }
+  // (mpfix) cards lying or touching on the heap on this screen that the engine has not placed yet (his own, let go; a bot's swipe
+  // touching down): they stack in the order they touched here, above the heap. How many of them touched before `seq`
+  unjudgedBelow(seq) {
+    let n = 0;
+    for (const q of this.pending.values()) if (q.seq < seq) n++;
+    for (const k in this.reaching) { const t = this.reaching[k]; if (t.pinSeq != null && t.pinSeq < seq && !t.o.played) n += t.ids.length; }
+    return n;
   }
   // the play of a swipe: the cards in the hand become the real ones (faces) and go down now
   reachPlay(ev) {
@@ -499,14 +532,29 @@ export class Flow {
       if (ph === rid) return;
       const P = this.C[ph], R = this.C[rid];
       this.cs.M[rid].copy(this.cs.M[ph]); this.cs.layer[rid] = this.cs.layer[ph];
-      R.task = P.task; R.mv = P.mv; R.pv = null; R.after = null; P.task = null; P.mv = null; P.pv = null; P.after = null;
+      this.claim(rid, t); R.mv = P.mv; R.pv = null; R.after = null; P.task = null; P.mv = null; P.pv = null; P.after = null;
       t.ids[k] = rid; t.offs[k] && (t.offs[k].from.copy(t.offs[k].from));
     });
-    t.o.played = true; if (ev.drop) t.o.drop = ev.drop; // (the engine's own drop: pulled in to the heap)
-    // touching already (or late): down now; early: it finishes its last few centimetres
+    for (const rid of real) if (this.C[rid].task !== t && t.ids.includes(rid)) this.claim(rid, t); // (named cards: any other task that still lists one lets it go)
+    t.o.played = true; t.playedT = t.t; if (ev.drop) t.o.drop = ev.drop; // (the engine's own drop: pulled in to the heap)
+    // touching already (or late): down now, unless a card before it is still on its way down here (then it touches down after
+    // that one: the next frames, Task.waitBelow); early: it finishes its last few centimetres
     const touch = t.touch;
-    if (t.t * t.speed >= touch - 0.02 * t.speed - 0.02 || !t.attached) t.release(); else t.speed *= 1.5;
+    // (not in his hand yet, this screen being late: the hand goes for it fast; released at once it popped from the fan onto the pile)
+    if (!t.attached) t.speed *= 3; else if (t.t * t.speed < touch - 0.02 * t.speed - 0.02) t.speed *= 1.5;
   }
+  // (the mpfix round, 18 Dec) a card handed to the task t leaves any other task that still lists it (a draw still queued for a card
+  // he has just drawn and now plays: left there, that draw picked the card up again off the pile later and carried it to his fan)
+  claim(id, t) {
+    const R = this.C[id], o = R.task;
+    if (o && o !== t) { const j = o.ids.indexOf(id); if (j >= 0) { o.ids.splice(j, 1); if (o.offs) o.offs.splice(j, 1); if (o.fl) o.fl.splice(j, 1); } }
+    R.task = t;
+  }
+  // (mpfix) a card of the pile still on its way down on this screen: in a hand, in a flight, moving to its place
+  inAir(id) { const c = this.C[id]; return !!(c && (c.fl || (c.mv && c.kind === 'pile') || (c.task && !c.task.released && c.task.kind === 'play') || this.hand.landing.some((L) => L.ids.includes(id)))); }
+  // is a card before index k of the pile (the engine's order) still on its way down here? (a card never lands before one that
+  // counted before it: his "the first card to land counts", on every screen)
+  belowInAir(k) { for (let i = Math.max(0, k - 6); i < k; i++) if (this.inAir(this.pile[i])) return true; return false; }
   startTask(a, kind, ids, o) {
     const t = new Task(this, a, kind, ids, o);
     for (const id of ids) this.C[id].task = t;
@@ -529,6 +577,8 @@ export class Flow {
       if (!a) continue;
       const q = this.queue[a.seat]; if (!q || !q.length) continue;
       if (a.task && !a.task.done) continue;
+      while (q.length && !q[0].ids.length) q.shift().done = true; // (its cards went to another task: mpfix)
+      if (!q.length) continue;
       if (q[0].o.startAt != null && this.v.T < q[0].o.startAt && !q[0].o.cancel) continue; // picked out first (readable.js): the hand sets off at `from`
       const t = q.shift();
       t.speed *= 1 + 1.3 * Math.min(5, q.length);
@@ -563,6 +613,8 @@ export class Flow {
   pullToFan(c, seat, dur) { this.track(c, 'fan', seat, dur, { back: true, arc: 0.05 }); }
   stepTrack(c, dt, M) { // M holds the place's matrix now; it is overwritten with the card's pose
     const tr = c.fl; tr.t += dt;
+    // (mpfix) onto the pile: it waits a hair over its place while a card before it is still coming down here (at most 0.6 s)
+    if (c.kind === 'pile' && !tr.back && tr.t > tr.dur * 0.85) { const k = this.pile.indexOf(c.id); if (k > 0 && this.belowInAir(k) && (tr.held = (tr.held || 0) + dt) < 0.6) tr.t = tr.dur * 0.85; }
     const u = clamp(tr.t / tr.dur, 0, 1);
     M.decompose(_p6, _q5, _s3); // the target
     const toPile = c.kind === 'pile', L = toPile ? 0.014 : 0;
@@ -687,10 +739,11 @@ export class Flow {
   }
   update(dt, W) {
     const cs = this.cs; this.dtNow = dt;
+    this.topSix = new Set(this.pile.slice(-6)); // (the cards that may lift for one still coming in under them)
     for (const a of this.v.actors) if (a && a.task) a.task.update(dt);
     this.fx.update(dt);
     for (const c of this.C) {
-      if (this.pending.has(c.id)) continue; // your card on the cloth: the hand UI's landing put it there
+      if (this.pending.has(c.id)) { const pd = this.pending.get(c.id); if (pd.down) { this.pendingMatrix(pd, cs.M[c.id]); cs.layer[c.id] = 0; } continue; } // your card on the heap: the hand UI's landing puts it there, then it lies on top until the engine answers
       if (this.cut && this.cutOwns(c.id)) continue; // the cut places it
       if (c.kind === 'you' && !c.mv && !c.task) continue; // the hand UI places it
       if (c.task && c.task.attached && !c.task.released) continue; // in a hand
@@ -726,6 +779,12 @@ export class Flow {
         else if (c.kind === 'deck') { const i = this.deck.indexOf(c.id); if (i > 0) liftAbove(M, CLOTH_TOP + 0.0004 + i * STEP, DECK.x, DECK.z); }
         if (u >= 1) c.mv = null;
       }
+      // (mpfix) a card lying on the heap while a card that counted before it is still coming in here (another person's, shown late
+      // by the network: it can only slide in under it): it lifts a hair and settles back once that one is down
+      if (c.kind === 'pile' && !c.mv && !c.fl) {
+        const want = this.topSix.has(c.id) && this.belowInAir(this.pile.indexOf(c.id)) ? 0.008 : 0;
+        if (want || c.lw) { c.lw = (c.lw || 0) + (want - (c.lw || 0)) * Math.min(1, dt * 22); if (c.lw < 1e-5 && !want) c.lw = 0; M.elements[13] += c.lw; }
+      }
       if (c.kind === 'pile') this.fx.lift(c, M); // (a peek: the top cards' edge up)
       cs.layer[c.id] = 0;
     }
@@ -750,22 +809,25 @@ export class Flow {
     const p = this.deckRay(ndc); if (!p) return null;
     return clamp(1 - (p.y - TABLE_Y) / Math.max(0.005, this.deckTopY() - TABLE_Y), 0.05, 0.95);
   }
-  // you let go of card(s) over the table: they lie where you let go (pulled in to the heap)
+  // you let go of card(s) over the table: they lie where you let go, pulled in to the heap the engine's way (PILE_R), at the pile's
+  // own size, on top of it, until the engine answers (a play keeps them there, a bounce takes them back to the hand)
   dropYours(ids, p) {
     const r = Math.hypot(p.x, p.z), lim = 0.22;
     if (r > lim) { p.x *= lim / r; p.z *= lim / r; }
     const rot = this.v.camYaw + (Math.random() - 0.5) * 0.5;
-    const hand = this.hand, cs = this.cs;
+    const hand = this.hand, cs = this.cs, d = { x: +p.x.toFixed(3), z: +p.z.toFixed(3), rot: +rot.toFixed(3) };
+    const r1 = Math.hypot(d.x, d.z), q = r1 > PILE_R ? PILE_R / r1 : 1, X = d.x * q, Z = d.z * q;
     const targets = [], from = [];
     ids.forEach((id, k) => {
-      const q = new THREE.Quaternion(), fp = new THREE.Vector3(), fq = new THREE.Quaternion();
-      cs.M[id].decompose(fp, fq, _s); _s.set(1, 1, 1);
-      _e.set(0, rot + k * 0.18, 0, 'YXZ'); q.setFromEuler(_e);
-      const x = p.x + Math.cos(rot) * k * 0.02, z = p.z - Math.sin(rot) * k * 0.02;
-      targets.push({ p: new THREE.Vector3(x, Math.max(TABLE_Y + 0.03, this.pileTop() + 0.012) + k * STEP * 2, z), q }); from.push({ p: fp, q: fq });
-      this.pending.set(id, { x, z, rot: rot + k * 0.18, t: this.v.T });
+      const fp = new THREE.Vector3(), fq = new THREE.Quaternion(), fs = new THREE.Vector3();
+      cs.M[id].decompose(fp, fq, fs);
+      const pd = { x: X + k * 0.014 * Math.cos(d.rot), z: Z - k * 0.014 * Math.sin(d.rot), rot: d.rot + k * 0.09, t: this.v.T, seq: this.touchSeq = (this.touchSeq || 0) + 1, down: false };
+      this.pending.set(id, pd);
+      const tp = new THREE.Vector3(), tq = new THREE.Quaternion(), ts = new THREE.Vector3();
+      this.pendingMatrix(pd, _m).decompose(tp, tq, ts);
+      targets.push({ p: tp, q: tq, s: ts }); from.push({ p: fp, q: fq, s: fs });
     });
-    hand.landing.push({ ids, targets, from, t: 0 });
-    this.v.onIntent({ type: 'play', cards: ids.slice(), drop: { x: +p.x.toFixed(3), z: +p.z.toFixed(3), rot: +rot.toFixed(3) } });
+    hand.landing.push({ ids, targets, from, t: 0, done: () => { for (const id of ids) { const pd = this.pending.get(id); if (pd) pd.down = true; } } });
+    this.v.onIntent({ type: 'play', cards: ids.slice(), drop: d });
   }
 }

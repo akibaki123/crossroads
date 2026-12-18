@@ -93,7 +93,7 @@ class Act {
   constructor(a, o, dur) {
     this.a = a; this.o = o; this.size = o.size || 1; this.dur = dur; this.main = dur; this.t = -(o.delay || 0);
     this.rnd = rng((o.seed || 1) * 7 + a.seat * 131 + 17); this.P = {}; this.ended = false; this.did = {};
-    this.target = o.target ?? -1; this.name = o.name || ''; this.sty = styleOf(a); this.gesture = !!o.gesture; // (gesture: a friend's own key: it may take his streamed right hand for its length)
+    this.target = o.target ?? -1; this.openMin = o.openMin || 0; this.name = o.name || ''; this.sty = styleOf(a); this.gesture = !!o.gesture; // (gesture: a friend's own key: it may take his streamed right hand for its length)
     this.ph0 = this.rnd(); // nobody laughs in step
     this.peak = null; // [t0, t1]: when the face plays to the seat (the check measures it there)
   }
@@ -131,7 +131,7 @@ class Act {
   aim(add, v, o = {}) {
     const a = this.a, W = a.W; if (!W) return;
     if (this.faceTo != null) v = this.faceTo; // a glance (social.js): the face goes to a neighbour or his camera for a moment
-    const k = o.k ?? 1, kb = o.kb ?? k, open = o.open ?? 0.5;
+    const k = o.k ?? 1, kb = o.kb ?? k, open = Math.max(o.open ?? 0.5, this.openMin); // (openMin: a turn to someone that must read from every seat, the hands round: the face may go further off the camera)
     const yc = this.yaw(W.cam), p = v >= 0 && v !== W.you ? this.at(v) : null, yv = p ? this.yaw(p) : yc;
     const yf = clamp(yv, yc - open, yc + open) + (o.yaw || 0);
     const yb = clamp(clamp(yv, yc - 0.9, yc + 0.9) * (o.body ?? 0.5), -0.5, 0.5);
@@ -930,6 +930,7 @@ class Point extends Act {
     const d = ease(this.duel), lazy = t > 2.2 && d < 0.1, e = env(t, 0.2, this.dur, 0.3) * (lazy ? 0.6 : 1);
     this.eyes(v); this.aim(add, v, { k: e, kb: e, open: 0.55 + 0.1 * d, body: lazy ? 0.5 : 0.9, pitch: 0.04 * d });
     add.lean += (lazy ? 0.06 : 0.14) * e - 0.06 * win(t, 0, 0.2, 0.07, 0.12) + 0.14 * d; add.shrugR += 0.02 * e;
+    if (this.lowering) { a.fanLower = 0; return; } // the point is over: the hand goes home, the head lingers a moment (reactions.point)
     a.fanLower = (lazy ? 0.2 : 0.55) * e; // the other hand goes down toward the table
     this.arm(-1, 'point', 'pt', { at: this.at(v), lazy, jab: lazy ? 0 : 0.5 + 0.5 * d });
     if (d > 0.2) this.face('open', { open: 0.3 + 0.6 * Math.abs(Math.sin(TAU * 3 * t)), brow: 0.9, lift: 0.1 }); // you! no, YOU!

@@ -58,7 +58,7 @@ export class Task {
     let t = this.t * this.speed; const T = this.T, f = this.flow;
     // a swipe started on 'reach': the card touches the pile at the time the engine said; until the play
     // arrives, the hand holds it there (a hair over the pile); 'beaten': it goes back to the fan
-    if (this.o.reach && !this.o.played && !this.o.cancel) { const touch = this.pin; if (t > touch) { t = touch; this.t = touch / this.speed; } }
+    if (this.o.reach && !this.o.cancel && (!this.o.played || this.waitBelow())) { const touch = this.pin; if (t > touch) { t = touch; this.t = touch / this.speed; } }
     if (this.o.cancel) return this.pullBack(A, s, out);
     // pre-holding (ULETANJE: a card out of the fan, ready): the hand holds it low over his side of the
     // table, back toward the table; once the others can see it (revealed), it is held up a little, careless
@@ -130,7 +130,8 @@ export class Task {
     if (idx >= 0 && f.snap && f.snap.pile[idx]) { pc = f.snap.pile[idx]; at = idx; }
     else { // not there yet: the engine puts card k of the bundle at the drop, 0.014 along its heading and 0.09 turned each, pulled in to the heap
       const d = this.o.drop, r0 = Math.hypot(d.x, d.z), q = r0 > PILE_R ? PILE_R / r0 : 1, rot = d.rot || 0;
-      pc = _pc; pc.x = d.x * q + k * 0.014 * Math.cos(rot); pc.z = d.z * q - k * 0.014 * Math.sin(rot); pc.rot = rot + k * 0.09; at = f.pile.length + k;
+      pc = _pc; pc.x = d.x * q + k * 0.014 * Math.cos(rot); pc.z = d.z * q - k * 0.014 * Math.sin(rot); pc.rot = rot + k * 0.09;
+      at = f.pile.length + (f.unjudgedBelow ? f.unjudgedBelow(this.pinSeq ?? Infinity) : 0) + k; // (above what touched the heap before it here: mpfix)
     }
     const sp = f.pileSpot(pc, at, _spotT);
     out.p.set(sp.x, sp.y, sp.z); out.yaw = sp.rot; return out;
@@ -170,7 +171,7 @@ export class Task {
   // part, which brings it exactly to its place; its turn is the tip and the yaw of throw.js, nothing else)
   flightUpdate(t, T, H) {
     const f = this.flow, cs = f.cs, n = this.ids.length;
-    if (this.o.reach && !this.o.played && !this.o.cancel) t = Math.min(t, this.pin);
+    if (this.o.reach && !this.o.cancel && (!this.o.played || this.waitBelow())) { t = Math.min(t, this.pin); if (this.pinSeq == null && !this.o.played && t >= this.pin - 1e-6) this.pinSeq = (f.touchSeq = (f.touchSeq || 0) + 1); }
     const tr = T.reach, tt = this.touch, u = clamp((t - tr) / Math.max(0.01, tt - tr), 0, 1);
     const fl = this.fl || (this.fl = this.startFlight(H));
     const e = smooth((t - tr) / 0.22), te = smooth(u / 0.4), ey = smooth(u / 0.85), wF = smooth((u - 0.55) / 0.45), thin = smooth((u - 0.75) / 0.25);
@@ -245,22 +246,36 @@ export class Task {
     A.at('seat', -s * 0.05, TABLE_Y + 0.2, A.edge + 0.12, out.grip); A.dv('seat', 0, 0.2, 1, out.dir); A.dv('seat', 0, -1, 0, out.palm);
     if (this.t - this.backT > 0.45) this.finish();
   }
+  // (the mpfix round, 18 Dec) played, but a card that counted before it is still on its way down on this screen (another person's,
+  // flying in from his fan): this one waits a hair over the pile, at most 0.6 s, so the card that counts first lands first here too
+  waitBelow() {
+    if (!this.o.played || this.released) return false;
+    const f = this.flow; let k = Infinity;
+    for (const id of this.ids) { const i = f.pile.indexOf(id); if (i >= 0 && i < k) k = i; }
+    return Number.isFinite(k) && this.t - (this.playedT ?? this.t) < 0.6 && f.belowInAir(k);
+  }
   release() {
     if (this.released) return;
     if (this.o.reach && !this.o.played && !this.o.cancel) return; // held over the pile until the play arrives
+    if (this.o.reach && !this.o.cancel && this.waitBelow()) return;
     if (this.o.hold && !this.o.go && !this.o.cancel) return; // held ready
     this.released = true;
     const f = this.flow;
     this.ids.forEach((id, k) => {
       const c = f.C[id]; c.task = null;
       // a drawn card ends in the drawer's fan (a snapshot that came while the card still sat on the deck says 'deck': stale); a put-back card ends on the deck
-      const w = this.kind === 'draw' && !this.o.put ? { kind: 'fan', seat: this.a.seat } : c.after || (this.kind === 'play' ? { kind: 'pile' } : { kind: 'fan', seat: this.a.seat });
+      // (mpfix: unless he has played it meanwhile, a person's draw then a quick play: it goes on from his hand to the pile)
+      const w = this.kind === 'draw' && !this.o.put ? (f.pile.includes(id) ? { kind: 'pile' } : { kind: 'fan', seat: this.a.seat }) : c.after || (this.kind === 'play' ? { kind: 'pile' } : { kind: 'fan', seat: this.a.seat });
       c.after = null;
       if (w.kind === 'fan') { const di = f.deck.indexOf(id); if (di >= 0) f.deck.splice(di, 1); } // (it is not in the deck any more, whatever the last snapshot said)
-      if (this.kind === 'play' && w.kind === 'pile') { // down: it already is where it lies, less the slide it still has
+      // (the mpfix round, 18 Dec) a card the engine has played lies on the pile: the place a snapshot gave it while it was still in
+      // the hand (its fan) is stale. Sent there, it hopped back off the heap (about 3 cm) and came down again, under any card that
+      // landed meanwhile (his 00:34: "which one is last card sometimes it bugs out")
+      if (this.kind === 'play' && (w.kind === 'pile' || this.o.played)) { // down: it already is where it lies, less the slide it still has
         const L0 = this.landing(0, _land), sv = this.slideVec(_sv, L0);
         f.landFlat(c, sv, this.settle(k));
-      } else f.moveTo(c, w, 0.12, 0.01);
+      } else if (this.kind === 'draw' && w.kind === 'pile') f.flyToPile(c, 0.25);
+      else f.moveTo(c, w, 0.12, 0.01);
     });
     if (this.kind === 'play' && this.style.hit) this.a.impact = Math.max(this.a.impact, 0.5 * this.style.hit);
   }

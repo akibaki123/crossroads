@@ -25,11 +25,11 @@ const { Act, laugh, win, env, ease, clamp, TAU } = K;
 
 // ------------------------------------------------------------------------------------------------
 class Noticed extends Act {
-  constructor(a, o) { super(a, o, 0.8); this.tag = 'noticed'; this.peak = [0.15, 0.6]; this.pt = o.pt || null; }
+  constructor(a, o) { super(a, o, o.dur || 0.8); this.tag = 'noticed'; this.peak = [0.15, Math.max(0.6, this.main - 0.3)]; this.pt = o.pt || null; this.open = o.open ?? 0.5; }
   run(t, add) {
-    const a = this.a, v = this.target, e = env(t, 0.1, this.main, 0.3);
-    if (this.pt && v !== (a.W && a.W.you)) this.eyesAt(this.pt, 0.3); else this.eyes(v);
-    this.aim(add, v, { k: ease(t / 0.18) * (1 - ease((t - 0.5) / 0.3)), kb: 0, open: 0.5, pitch: -0.04 });
+    const a = this.a, v = this.target, e = env(t, 0.1, this.main, 0.3), held = this.main - 0.3; // (a held point: the head stays on him until near the end)
+    if (this.pt && t < 0.5 && v !== (a.W && a.W.you)) this.eyesAt(this.pt, 0.3); else this.eyes(v);
+    this.aim(add, v, { k: ease(t / 0.18) * (1 - ease((t - held) / 0.3)), kb: this.main > 1 ? 0.35 * e : 0, body: 0.35, open: this.open, pitch: -0.04 });
     if (this.once('j')) { this.kick('bounce', 0.006); this.kick('shrugL', 0.012); this.kick('shrugR', 0.012); }
     add.lean -= 0.04 * e; a.pop = 1 + 0.12 * e;
     this.face('o', { open: 0.35, lift: 0.75 * e, low: 0 });

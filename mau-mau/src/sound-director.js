@@ -30,7 +30,9 @@ const rnd = (a, b) => a + Math.random() * (b - a);
 // Each cue's level (18 Dec 02:30, his 02:21 "the fucking cheering and anoying beeps and shit is much louder then music"): measured before,
 // the chime peaked at -16/-17 dBFS in 100 ms and the cues as a group were the loudest thing in a round (-22.1 LUFS, the cards -28.9).
 // The chime -8 dB (now about a card's level: still bright, no longer on top of everything), the hit sting -5 dB, the clock's ticks -3 dB.
-export const CUE_LEVEL = { chime: 0.4, sting: 0.56, tick: 0.7 };
+// lastbell (the mpfix round, 18 Dec): POSLEDNJA KARTA's ring bell, the gain it is played at through audio.js's table bus (ZVUCI). Measured
+// offline beside a card put down: at 0.54 its loudest 400 ms are -21.6 dBFS (a slap -20.5, a bang -26.5), its peak -10 (the cards' -6)
+export const CUE_LEVEL = { chime: 0.4, sting: 0.56, tick: 0.7, lastbell: 0.54 };
 export function createCues(opts) {
   const injected = (opts && opts.context) || null;
   let ctx = null, out = null, vol = 0.35, muted = false, sfx = 1, dst = null;
@@ -247,7 +249,7 @@ export function createSoundDirector({ audio, me, castOf, nSeats, cueContext, sta
         case 'block': play('whistle', { gain: 0.6 }); break;
         case 'reverse': play('crowd_ooh', { gain: 0.45 }); break;
         case 'suit': play('card_flip', { gain: 0.5, pitch: 1.2 }); break;
-        case 'lastcard': break;            // the bubble says it; no made-up voice
+        case 'lastcard': play('gl_lastbell', { gain: CUE_LEVEL.lastbell, pan: pan(ev.seat) }); bump(0.1); break; // no voice: a ring bell, ding-ding, from his side (the mpfix round; his own too)
         case 'accuse':
           play('table_slap', { gain: 0.8, pan: pan(ev.by) });
           if (!ev.right) laughAt(ev.by, 1);

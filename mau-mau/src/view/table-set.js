@@ -13,9 +13,9 @@
 import * as THREE from 'three';
 import { Mesher, lambert, canvasTex, rng } from './gfx.js';
 import { TABLE_Y, TABLE_R, CLOTH_DROP, seatAngle, viewAngle, DECK } from './rig.js';
-import { layoutFor, placeItem } from './shared-layout.js';
+import { layoutFor, placeItem, radioSpot, phoneTurn, shiftedPlace } from './shared-layout.js';
 import { paintPhone } from './phone-screen.js';
-import { paintRadio, FACE_W, FACE_H, RADIO_BODY, RADIO_BUTTONS, radioButtonMesh } from './radio-face.js';
+import { paintRadio, FACE_W, FACE_H, RADIO_BODY, RADIO_BUTTONS, RADIO_K, radioButtonMesh } from './radio-face.js';
 
 const PI = Math.PI, TAU = PI * 2;
 
@@ -563,23 +563,27 @@ export function buildTableSet(root, n, you) {
   // it a dark panel with five chunky push buttons (− ⏻ + over ◀◀ ▶▶, their own meshes: gimmicks.js lights, dips and clicks them), the speaker
   // grille at the bottom, a handle and an antenna. It stands as wide as the old one (the layout has no more room at four players), taller instead.
   // It turns to whoever looks (each screen builds its own), so its front, the display and the buttons face every viewer.
-  function radio(u, v) {
-    const [x, z] = at(u, v), yaw = faceCam(x, z), f = frame(x, z, yaw), R = RADIO_BODY, W = R.w, H = R.h, D = R.d, FZ = D / 2;
+  function radio() {
+    // where it stands on this screen, turned to this eye, and how big (shared-layout.js radioSpot: bigger across the table where there is room)
+    const S = RSPOT, x = S.x, z = S.z, yaw = S.yaw, f = frame(x, z, yaw), R = RADIO_BODY, W = R.w, H = R.h, D = R.d, FZ = D / 2, k = RADIO_K;
+    if (PLACED.radio) Object.assign(PLACED.radio, { x, z });
     solo('radio', x, Y0, z, yaw, () => {
-      const cream = 0xe8dcb8, cream2 = 0xf8f0d6, dark = 0x24201c, chrome = 0xc6cbd2, chrome2 = 0xf4f7fa;
+      const cream = 0xe8dcb8, cream2 = 0xf8f0d6, dark = 0x24201c, chrome = 0xc6cbd2, chrome2 = 0xf4f7fa, rr = 0.007 * k;
       f.box(G, W, H, D, { y: R.y0 + H / 2, color: cream, color2: cream2, grad: 0.22 });                                                    // the body
-      for (const sz of [-1, 1]) f.cyl(G, 0.007, 0.007, W, 10, { y: R.y0 + H - 0.007, z: sz * (FZ - 0.007), rz: PI / 2, color: cream, color2: cream2, grad: 0.1 }); // rounded top edges
-      for (const sx of [-1, 1]) f.box(M, 0.016, R.y0, 0.034, { x: sx * 0.036, y: R.y0 / 2, color: dark, grad: 0 });                       // feet
-      f.box(G, R.disp.w + 0.008, R.disp.h + 0.008, 0.002, { y: R.disp.y, z: FZ + 0.001, color: 0x14110e, grad: 0 });                      // the bezel round the display
+      for (const sz of [-1, 1]) f.cyl(G, rr, rr, W, 10, { y: R.y0 + H - rr, z: sz * (FZ - rr), rz: PI / 2, color: cream, color2: cream2, grad: 0.1 }); // rounded top edges
+      for (const sx of [-1, 1]) f.box(M, 0.016 * k, R.y0, 0.034 * k, { x: sx * 0.036 * k, y: R.y0 / 2, color: dark, grad: 0 });           // feet
+      f.box(G, R.disp.w + 0.008 * k, R.disp.h + 0.008 * k, 0.002, { y: R.disp.y, z: FZ + 0.001, color: 0x14110e, grad: 0 });              // the bezel round the display
       f.box(G, R.panel.w, R.panel.h, 0.002, { y: R.panel.y, z: FZ + 0.001, color: 0x3a332c, color2: 0x4a4038, grad: 0.15 });             // the buttons' panel
       f.box(G, R.grille.w, R.grille.h, 0.002, { y: R.grille.y, z: FZ + 0.001, color: 0x2c2a28, grad: 0 });                                // the grille's dark behind
-      const ns = 6; for (let k = 0; k < ns; k++) f.box(G, R.grille.w - 0.004, 0.0032, 0.002, { y: R.grille.y - R.grille.h / 2 + 0.004 + k * (R.grille.h - 0.008) / (ns - 1), z: FZ + 0.0025, color: chrome, color2: chrome2, grad: 0.3 }); // the slats
-      f.rod(G, [-0.034, R.y0 + H, 0], [-0.034, R.y0 + H + 0.02, 0], 0.0028, { color: 0x4a3a2a, grad: 0 }); f.rod(G, [0.034, R.y0 + H, 0], [0.034, R.y0 + H + 0.02, 0], 0.0028, { color: 0x4a3a2a, grad: 0 });
-      f.rod(G, [-0.034, R.y0 + H + 0.02, 0], [0.034, R.y0 + H + 0.02, 0], 0.0032, { color: 0x4a3a2a, grad: 0 });                          // the handle
-      f.rod(G, [0.046, R.y0 + H, -0.012], [0.02, R.y0 + H + 0.13, -0.03], 0.0018, { color: chrome, color2: chrome2, grad: 0 });            // the antenna
-      f.sphere(G, 0.004, { x: 0.02, y: R.y0 + H + 0.133, z: -0.03, color: chrome, color2: chrome2, grad: 0 }, 8, 5);
-      shadow(x, z, 0.15, 0.1, 0.46, 0.04, yaw);
-    }, { r: 0.058, h: R.y0 + H, cy: (R.y0 + H) / 2 });
+      const ns = 6; for (let j = 0; j < ns; j++) f.box(G, R.grille.w - 0.004 * k, 0.0032 * k, 0.002, { y: R.grille.y - R.grille.h / 2 + 0.004 * k + j * (R.grille.h - 0.008 * k) / (ns - 1), z: FZ + 0.0025, color: chrome, color2: chrome2, grad: 0.3 }); // the slats
+      const hx = 0.034 * k, hy = 0.02 * k;
+      f.rod(G, [-hx, R.y0 + H, 0], [-hx, R.y0 + H + hy, 0], 0.0028 * k, { color: 0x4a3a2a, grad: 0 }); f.rod(G, [hx, R.y0 + H, 0], [hx, R.y0 + H + hy, 0], 0.0028 * k, { color: 0x4a3a2a, grad: 0 });
+      f.rod(G, [-hx, R.y0 + H + hy, 0], [hx, R.y0 + H + hy, 0], 0.0032 * k, { color: 0x4a3a2a, grad: 0 });                                // the handle
+      f.rod(G, [0.046 * k, R.y0 + H, -0.012 * k], [0.02 * k, R.y0 + H + 0.13, -0.03 * k], 0.0018 * k, { color: chrome, color2: chrome2, grad: 0 }); // the antenna (as long as before)
+      f.sphere(G, 0.004 * k, { x: 0.02 * k, y: R.y0 + H + 0.133, z: -0.03 * k, color: chrome, color2: chrome2, grad: 0 }, 8, 5);
+      shadow(x, z, 0.15 * k * S.boost, 0.1 * k, 0.46, 0.04 * k, yaw);
+    }, { r: 0.058 * k, h: R.y0 + H, cy: (R.y0 + H) / 2 });
+    GIM.radio.boost = S.boost;   // (drawn wider and taller by this on this screen: gimmicks.js keeps it through its hover)
     GIM.radio.screen = { w: R.disp.w, h: R.disp.h, x: 0, y: R.disp.y, z: FZ + 0.0021, cw: FACE_W, ch: FACE_H, kind: 'radio', vert: true };
     GIM.radio.buttons = RADIO_BUTTONS.map((b) => ({ ...b, z: FZ + 0.002 }));
     GIM.radio.front = FZ + 0.002;
@@ -591,8 +595,10 @@ export function buildTableSet(root, n, you) {
   const LAY = layoutFor(n), thetaOf = (s) => (s === you ? VYA : viewAngle(s, n, you));
   const PLACED = {}; SPOTS.shots = {}; SPOTS.items = PLACED;
   const LCOL = [0x2f6fd0, 0xd33a2c, 0x2aa04a, 0xf0b020, 0x8a4ad0, 0x20b8c0];
+  // the radio on this screen first (shared-layout.js radioSpot): where it stands, and the one bottle that stands aside here if it would hide it
+  const RSPOT = radioSpot(n, thetaOf, VTX * 1.25, VTZ * 1.25, R0), SHIFT = RSPOT && RSPOT.shift;
   for (const it of LAY.items) {
-    const p = placeItem(it, n, thetaOf), rho = p.rho; setAnchor(p.ang);
+    const p = shiftedPlace(it, n, thetaOf, SHIFT), rho = p.rho; setAnchor(p.ang);
     const [wx, wz] = at(0, rho), yw = (it.row === undefined ? 0 : 0.25 * (((it.id.length * 7 + n) % 5) - 2));
     PLACED[it.id] = { x: wx, z: wz, ang: p.ang, rho, seat: it.s, kind: it.kind, mode: it.mode };
     switch (it.kind) {
@@ -608,10 +614,10 @@ export function buildTableSet(root, n, you) {
       case 'keys': keys(0, rho); break;
       case 'bottleA': bottle(0, rho, 0); break;
       case 'bottleB': bottle(0, rho, 1); break;
-      case 'phone': phone(0, rho, 0.25 + yw, 'phone', null); break;
-      case 'phoneB': phone(0, rho, -0.3 + yw, 'phoneB', 'alert'); break;
-      case 'phoneC': phone(0, rho, 0.6 + yw, 'phoneC', 'off'); break;
-      case 'radio': radio(0, rho); break;
+      case 'phone': phone(0, rho, phoneTurn(it, n), 'phone', null); break;
+      case 'phoneB': phone(0, rho, phoneTurn(it, n), 'phoneB', 'alert'); break;
+      case 'phoneC': phone(0, rho, phoneTurn(it, n), 'phoneC', 'off'); break;
+      case 'radio': radio(); break;
       case 'chipBlue': case 'chipRed': case 'coin': looseChip(it.kind, 0, rho); break;
       default: break;
     }
@@ -642,7 +648,7 @@ export function buildTableSet(root, n, you) {
       tex.needsUpdate = true;
     }
     if (e.buttons) for (const b of e.buttons) { const m = radioButtonMesh(THREE, b, keep); m.position.set(b.x, b.y, b.z); grp.add(m); b.mesh = m; b.z0 = b.z; }   // (the radio's five buttons: their own meshes, so they can light and dip)
-    grp.position.set(e.ox, e.oy, e.oz); grp.rotation.y = e.yaw; root.add(grp);
+    grp.position.set(e.ox, e.oy, e.oz); grp.rotation.y = e.yaw; if (e.boost) grp.scale.set(e.boost, e.boost, 1); root.add(grp);
     e.group = grp; e.home = { x: e.ox, y: e.oy, z: e.oz, yaw: e.yaw }; e.parts = null;
   }
   SPOTS.gim = GIM;

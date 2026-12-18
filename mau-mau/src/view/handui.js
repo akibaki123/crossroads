@@ -6,10 +6,10 @@
 // No hints: nothing here knows or shows which cards are legal.
 
 import * as THREE from 'three';
-import { CARD_W, CARD_H, TABLE_Y, TABLE_R, DECK } from './rig.js';
+import { CARD_W, CARD_H, TABLE_Y, TABLE_R, DECK, CLOTH_TOP } from './rig.js';
 import { FAN_C } from './cards.js';
 import { spring, clamp } from './gfx.js';
-import { liftAbove } from './flow.js';
+import { liftAbove, LIE_T } from './flow.js';
 
 const SUIT_ORDER = { S: 0, H: 1, C: 2, D: 3, X: 4 }, RANK_ORDER = { 2: 0, 3: 1, 4: 2, 5: 3, 6: 4, 7: 5, 8: 6, 9: 7, 10: 8, J: 9, Q: 10, K: 11, A: 12, JK: 13 };
 export const sortHand = (h) => h.slice().sort((a, b) => (SUIT_ORDER[a.suit] - SUIT_ORDER[b.suit]) || (RANK_ORDER[a.rank] - RANK_ORDER[b.rank]) || (a.id - b.id));
@@ -140,8 +140,12 @@ export class HandUI {
       L.ids.forEach((id, k) => {
         const tgt = L.targets[k];
         _v.lerpVectors(L.from[k].p, tgt.p, ease); _q.slerpQuaternions(L.from[k].q, tgt.q, ease);
-        cs.M[id].compose(_v, _q, _s); cs.layer[id] = u < 1 ? 1 : 0;
-        if (this.v.flow) liftAbove(cs.M[id], this.v.flow.pileTop() + 0.0005, 0, 0, 0.55);
+        if (tgt.s && L.from[k].s) _s3.lerpVectors(L.from[k].s, tgt.s, ease); else _s3.set(1, 1, 1); // (the pile's size as it lands: mpfix)
+        { const fc = this.v.flow && this.v.flow.C[id]; if (fc && fc.lw) _v.y += fc.lw * ease; } // (it lands lifted a hair while one that counted before it comes in under it: flow.update)
+        cs.M[id].compose(_v, _q, _s3); cs.layer[id] = u < 1 ? 1 : 0;
+        // above the heap it comes down on; once the engine has placed it (mpfix), above the card under it only (the whole heap's top
+        // held a bundle's lower cards up at the top for a frame as they landed)
+        if (this.v.flow) { const f = this.v.flow, j = f.pile.indexOf(id); liftAbove(cs.M[id], (j > 0 ? f.pileH[j - 1] + LIE_T / 2 : j === 0 ? CLOTH_TOP : f.pileTop()) + 0.0005, 0, 0, 0.55); }
       });
       if (u >= 1) { this.landing.splice(i, 1); L.done && L.done(); }
     }

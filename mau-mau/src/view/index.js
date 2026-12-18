@@ -21,7 +21,7 @@ import { buildTurn } from './turn.js';
 import { Readable } from './readable.js';
 import { lookOf } from './bodies.js';
 import { FAB_OF } from './fabric.js';
-import { TABLE_Y, TABLE_R, DECK, CARD_T, seatAngle, viewAngle, CAM, setTableFor, arrange, makeBuild } from './rig.js';
+import { TABLE_Y, TABLE_R, DECK, CARD_T, CARD_H, seatAngle, viewAngle, CAM, setTableFor, arrange, makeBuild } from './rig.js';
 import { spring, clamp } from './gfx.js';
 import { SPOTS } from './table-set.js';
 
@@ -33,6 +33,10 @@ export function farScale(angle, va, n) {
   const off = Math.abs(((angle - (va - PI)) % (2 * PI) + 3 * PI) % (2 * PI) - PI) * 180 / PI;
   return off < 20 ? (n >= 6 ? 1.1 : 1.15) : off < 50 ? (n >= 6 ? 1.03 : 1.1) : off < 75 ? 1.05 : 1.0;
 } // close and low: the table fills the lower two thirds (the owner: 'im so far out the table i can barely even see the cards'); measured in test/rig-check.mjs // the director's 1.30 / 1.55 / 22 / 52, pulled back and up a little more: measured so every head is in frame at 2..6 (test/rig-check.mjs)
+
+// POSLEDNJA KARTA's cloud is up for this seat (CONTRACT.md "The cloud"): said and on 1 card, or said with his play still to come
+// (2 or more cards); a call made on 1 card after the grace is late (no cloud: he can still be caught)
+export const cloudOn = (snap, st) => !!st && !!snap && snap.phase === 'play' && (!!st.saidLast || (!!st.saying && st.count >= 2));
 
 export function createView(canvas, opts = {}) {
   const onIntent = opts.onIntent || (() => {});
@@ -57,7 +61,9 @@ export function createView(canvas, opts = {}) {
     lines: opts.lines || null, audio: opts.audio || null,
   };
   let table = null, hand = new HandUI(view), flow = null, reactions = null, shown = null;
-  view.bubbles = new Bubbles(scene); const lastUntil = {};
+  view.bubbles = new Bubbles(scene, overlay);
+  // POSLEDNJA KARTA's cloud (the mpfix round, 18 Dec): drawn from each snapshot alone, so a rebuilt table or a late joiner has it too
+  const popNext = new Set(), cloudHold = {}, cloudCount = {}; let cloudFresh = false;
   const look = buildLook(scene, renderer, camera, overlay); view.lookFx = look;
   const youHands = new YouHands(view, overlay, scene); view.youHands = youHands;
   const gimmicks = new Gimmicks(view); view.gimmicks = gimmicks; const tipsy = new Tipsy(canvas, opts.audio); view.tipsy = tipsy; youHands.gimmick = gimmicks; // the props on the table that his hand plays with
@@ -68,7 +74,7 @@ export function createView(canvas, opts = {}) {
     gimmicks.cancel();
     for (const p of view.persons) if (p) p.dispose(scene);
     if (table) table.dispose();
-    view.bubbles.clear();
+    view.bubbles.clear(); cloudFresh = true; for (const k in cloudHold) delete cloudHold[k]; for (const k in cloudCount) delete cloudCount[k];
     const n = seats.length; view.n = n; view.you = you;
     setTableFor(n);
     view.actors = []; view.persons = [];
@@ -108,7 +114,27 @@ export function createView(canvas, opts = {}) {
   };
 
   view.apply = function (snap) { view.snap = snap; if (view.turnFx) view.turnFx.applied();
-    if (snap && snap.seats) for (const st of snap.seats) { const a = view.actors[st.seat]; if (!a || st.saidLast === undefined) continue; const on = !!st.saidLast && snap.phase === 'play'; view.bubbles.setLast(a, on); lastUntil[st.seat] = on ? Infinity : 0; } /* the cloud only during play: at the round's end it would cover the winner's name on the big screen (JUDGE-2 item 6) */ if (flow) flow.apply(snap); if (reactions) reactions.apply(snap); if (view.readable) view.readable.apply(snap); };
+    if (snap && snap.seats) clouds(snap); if (flow) flow.apply(snap); if (reactions) reactions.apply(snap); if (view.readable) view.readable.apply(snap); };
+  // the cloud over everyone who said it, on every screen (CONTRACT.md "The cloud"): said and on 1 card (saidLast), or said and his
+  // play still to come (saying, 2 or more cards); only during play (at the round's end it would cover the winner's name on the big
+  // screen, JUDGE-2 item 6). It used to be switched on by the lastcard event and off by the snapshot in the same delivery (said on 2
+  // cards: never seen), and a rebuilt table (a friend joining) lost it until the next state came. His own: a plate over his fan.
+  function clouds(snap) {
+    const fresh = cloudFresh; cloudFresh = false;
+    for (const st of snap.seats) {
+      if (st.saidLast === undefined) continue;
+      const on = cloudOn(snap, st), pop = popNext.has(st.seat), was = cloudCount[st.seat];
+      popNext.delete(st.seat); cloudCount[st.seat] = st.count;
+      if (st.seat === view.you) { view.bubbles.setMine(on, { pop: on && pop, instant: fresh }); continue; }
+      const a = view.actors[st.seat]; if (!a) continue;
+      const c = view.bubbles.last.get(st.seat), wasOn = !!(c && c.on);
+      // drawing back up from 1 card: the cloud stays until that card is in his hand (else he shows 1 card and no cloud for a moment)
+      if (!on && wasOn && snap.phase === 'play' && was != null && st.count > was) { if (!cloudHold[st.seat]) cloudHold[st.seat] = view.T + 1.5; continue; }
+      if (on) delete cloudHold[st.seat]; else if (cloudHold[st.seat] && snap.phase === 'play') continue;
+      delete cloudHold[st.seat];
+      view.bubbles.setLast(a, on, { pop: on && pop, instant: fresh });
+    }
+  }
   view.event = function (ev) {
     if (ev.type === 'point' && ev.by === view.you) youHands.point(ev.target ?? -1);
     if (ev.type === 'prop') gimmicks.event(ev);
@@ -116,9 +142,8 @@ export function createView(canvas, opts = {}) {
     if (ev.seat === view.you && (ev.type === 'bounce' || ev.type === 'play')) { if (ev.type === 'bounce' && holdOut) onIntent({ type: 'unhold' }); holdOut = false; }
     if (view.readable) view.readable.event(ev);
     if (flow) flow.event(ev); if (reactions) reactions.event(ev); if (shown) shown.event(ev); stadium.event(ev, view); look.event(ev); if (view.turnFx) view.turnFx.event(ev);
-    // he said it: a plate over his head that cannot be missed, for the moment he says it (nothing stays after)
-    // (the cloud stays while the snapshot's seats[i].saidLast is true; until the engine sends that flag, 2.5 s)
-    if (ev.type === 'lastcard') { const a = view.actors[ev.seat]; if (a) { view.bubbles.setLast(a, true); lastUntil[ev.seat] = view.T + 2.5; } }
+    // he said it: the snapshot that comes with this event puts the cloud up (clouds()); this makes it the announcement, big
+    if (ev.type === 'lastcard') popNext.add(ev.seat);
   };
 
   // ------------------------------------------------------------------------------------------------
@@ -128,7 +153,7 @@ export function createView(canvas, opts = {}) {
   let last = performance.now();
   view.frame = function (dt) {
     if (!(dt >= 0)) dt = 1 / 60; dt = Math.min(dt, 0.1);
-    view.T += dt;
+    view.T += dt; view.dt = dt;
     look.update(dt, view);
     // the camera: your head breathes a few millimetres and takes a small knock on big moments
     breathe.t += dt;
@@ -151,9 +176,9 @@ export function createView(canvas, opts = {}) {
     remoteHands();
     for (const a of view.actors) if (a) a.update(dt, W);
     for (const p of view.persons) if (p) p.update(dt);
-    for (const k in lastUntil) if (lastUntil[k] !== Infinity && view.T > lastUntil[k] && view.actors[k]) { view.bubbles.setLast(view.actors[k], false); delete lastUntil[k]; }
+    for (const k in cloudHold) { const a = view.actors[k]; if (!a || view.T > cloudHold[k] || a.count > 1) { if (a && !(view.snap && cloudOn(view.snap, view.snap.seats[k]))) view.bubbles.setLast(a, false); delete cloudHold[k]; } }
     if (view.turnFx) view.turnFx.update(dt);
-    view.bubbles.cam = camera; view.bubbles.update(dt, view.persons);
+    view.bubbles.cam = camera; view.bubbles.update(dt, view.persons); view.bubbles.updateMine(dt, mineAt());
     if (view.readable) view.readable.update(dt);
     if (flow) flow.update(dt, W);
     gimmicks.update(dt); if (!opts.headless) tipsy.update(dt);
@@ -167,6 +192,14 @@ export function createView(canvas, opts = {}) {
     if (!view.noRender) view.render();
   };
   view.kick = (k) => { shake.v += k * 6; };
+  // his own POSLEDNJA KARTA plate: over the top edge of the middle of his own fan (camera space -> world), clear of the buttons
+  const _ms = {}, _ms2 = {}, _mw = new THREE.Vector3();
+  function mineAt() {
+    const n = hand.cards.length; if (!n || !camera) return null;
+    hand.layout(Math.floor((n - 1) / 2), n, _ms); hand.layout(Math.ceil((n - 1) / 2), n, _ms2);
+    _mw.set((_ms.x + _ms2.x) / 2, Math.max(_ms.y, _ms2.y) + CARD_H * 0.5 + 0.05, Math.max(_ms.z, _ms2.z) + 0.004);
+    return _mw.applyMatrix4(camera.matrixWorld);
+  }
   view.render = function () {
     if (!renderer) return;
     renderer.clear();
@@ -307,11 +340,18 @@ export function createView(canvas, opts = {}) {
   view.myHand = function () {
     if (!view.snap || hand.mouseIn === false) return null;
     const sh = youHands.handR && youHands.handR.userData.shape || 'open', holding = hand.drag ? hand.drag.ids.length : 0;
-    const r2 = (v) => +v.toFixed(3);
+    const r2 = (v) => +v.toFixed(2); // (1 cm: the other screens smooth it; finer only sends the camera's breathing)
     if (hand.hover >= 0 && !hand.drag) { const ids = hand.cards.map((e) => e.id), i = ids.indexOf(hand.hover); return { seat: view.you, where: 'fan', x: r2(ids.length > 1 ? i / (ids.length - 1) : 0.5), z: 0, y: 0, shape: sh, holding }; }
-    if (hand.overSeat >= 0 && view.actors[hand.overSeat]) { const h = view.actors[hand.overSeat].k.hc; return { seat: view.you, where: 'air', x: r2(h.x), z: r2(h.z), y: r2(h.y), shape: 'point', holding }; }
-    const p = hand.tablePoint(hand.mouse, TABLE_Y, _mh); if (!p) return null;
-    return { seat: view.you, where: hand.overDeck ? 'deck' : 'table', x: r2(clamp(p.x, -1.2, 1.2)), z: r2(clamp(p.z, -1.2, 1.2)), y: r2(TABLE_Y), shape: sh === 'point' ? 'open' : sh, holding };
+    // a person: only once it is a point (the mouse rested on him 0.25 s: the `point` intent), so a hand waved across the table does
+    // not flick from face to face on the other screens; by seat: every screen seats him in its own place
+    const me = view.snap.seats && view.snap.seats[view.you], pointing = me && me.pointing != null ? me.pointing : -1;
+    if (hand.overSeat >= 0 && hand.overSeat === pointing && view.actors[hand.overSeat]) return { seat: view.you, where: 'air', x: 0, z: 0, y: 0, to: hand.overSeat, shape: 'point', holding };
+    const p = hand.overSeat >= 0 ? null : hand.tablePoint(hand.mouse, TABLE_Y, _mh);
+    if (p && Math.hypot(p.x, p.z) < TABLE_R + 0.05) return { seat: view.you, where: hand.overDeck ? 'deck' : 'table', x: r2(clamp(p.x, -1.2, 1.2)), z: r2(clamp(p.z, -1.2, 1.2)), y: r2(TABLE_Y), shape: sh === 'point' ? 'open' : sh, holding };
+    // anywhere else (over the crowd, the sky, off the table's edge, passing over a face): the hand itself, FREE, where it is relative to
+    // his own eyes in his seat's frame: x his right, y up, z toward the table's middle (metres). Any body can put a hand there (the hands round)
+    const a = view.camYaw, d = _mh.copy(youHands.handW).sub(camera.position), c = Math.cos(a), sn = Math.sin(a);
+    return { seat: view.you, where: 'free', x: r2(d.x * c - d.z * sn), y: r2(d.y), z: r2(-d.x * sn - d.z * c), shape: sh, holding };
   };
   // his selection (the cards clicked up in his own fan), ids only, for the other screens (net/session.js 'sel')
   view.mySel = () => hand.picked.slice();
@@ -319,22 +359,75 @@ export function createView(canvas, opts = {}) {
   const remote = {};
   view.setHand = function (seat, h) {
     if (seat === view.you || !h) return;
-    remote[seat] = { h, t: view.T };
+    const r = remote[seat] || (remote[seat] = { buf: [], t: 0 });
+    r.buf.push({ t: view.T, h }); if (r.buf.length > 8) r.buf.shift();
+    r.t = view.T;
   };
+  // A point on the table as the SENDER's screen draws it, onto this screen. Every screen seats the others on its own arc (rig.js
+  // arrange), so a point by his own cards there is somewhere else here: the angle is carried between the two seats it lies between
+  // (the same share of that gap, as shared-layout.js places the props), the distance from the middle kept. The middle of the table
+  // (the pile, the deck) is in the same place on every screen, so inside it the point is kept as it is; between the two it blends.
+  const _thS = [], _thV = [];
+  const TAU = 2 * PI, wrap = (x) => ((x % TAU) + TAU) % TAU;
+  function warpFrom(sender, x, z, out) {
+    const n = view.n, r = Math.hypot(x, z);
+    if (n < 2 || r < 1e-4) return out.set(x, 0, z);
+    const ang = arrange(n, sender);
+    for (let s = 0; s < n; s++) { _thS[s] = s === sender ? seatAngle(sender, n) : ang[s]; _thV[s] = s === view.you ? seatAngle(view.you, n) : (view.actors[s] ? view.actors[s].angle : viewAngle(s, n, view.you)); }
+    // angles go DOWN from seat s to seat s+1 on every screen (rig.js): find the gap this point is in
+    const th = Math.atan2(x, z);
+    let th2 = th;
+    for (let s = 0; s < n; s++) {
+      const s1 = (s + 1) % n, d = wrap(_thS[s] - _thS[s1]) || TAU, u = wrap(_thS[s] - th);
+      if (u <= d + 1e-9) { const f = u / d, d2 = wrap(_thV[s] - _thV[s1]) || TAU; th2 = _thV[s] - f * d2; break; }
+    }
+    const w = clamp((r - 0.42) / 0.18, 0, 1), k = w * w * (3 - 2 * w); // the middle stays, the ring round it follows the seats
+    const dth = Math.atan2(Math.sin(th2 - th), Math.cos(th2 - th)), a = th + dth * k;
+    return out.set(Math.sin(a) * r, 0, Math.cos(a) * r);
+  }
+  view.warpFrom = warpFrom;
+  const _wp = new THREE.Vector3(), _p0 = new THREE.Vector3(), _p1 = new THREE.Vector3();
+  // where a hand message puts his hand on THIS screen (world), for his character a; returns the seat it points at, or -1
+  function placeOf(a, seat, h, out) {
+    const to = Number.isInteger(h.to) ? h.to : -1, tgt = to >= 0 ? (to === view.you ? camera.position : (view.actors[to] && view.actors[to].k.hc)) : null;
+    if (tgt) { out.copy(tgt); return to; } // a person: wherever this screen seats him
+    if (h.where === 'fan') { // over his own cards: the hand goes along his fan as his goes along his (x is 0..1 from his left)
+      const n = a.slots.length, sl = n ? a.slots[Math.max(0, Math.min(n - 1, Math.round((+h.x || 0) * (n - 1))))] : null;
+      if (sl) out.set(sl.x, sl.y + 0.035, sl.z + 0.07).applyMatrix4(a.fan); else out.set(0, 0.05, 0.1).applyMatrix4(a.fan);
+    } else if (h.where === 'free') { // the hand itself, from his eyes, in his seat's frame (x his right, y up, z toward the middle)
+      const th = a.angle, c = Math.cos(th), sn = Math.sin(th), x = +h.x || 0, y = +h.y || 0, z = +h.z || 0;
+      out.set(a.k.hc.x + x * c - z * sn, a.k.hc.y + y, a.k.hc.z - x * sn - z * c);
+    } else if (h.where === 'air') out.set(+h.x || 0, +h.y || TABLE_Y + 0.3, +h.z || 0); // (an old page's hand: its own picture's point)
+    else { warpFrom(seat, +h.x || 0, +h.z || 0, _wp); out.set(_wp.x, TABLE_Y + 0.05, _wp.z); }
+    return -1;
+  }
+  // Another person's hand: the samples (about 12-20 a second) played back HAND_LAG s late, interpolated between the two around that
+  // moment, so a hand waved to the music comes through at its own speed and size (not smoothed away, not stepped). Over the table a
+  // quick hand lifts off the cloth with its speed (a mouse is flat: a wave must not just slide on the cloth).
+  const HAND_LAG = 0.1;
   function remoteHands() {
     for (const k in remote) {
       const a = view.actors[k], r = remote[k];
       if (!a || view.T - r.t > 1.5) { if (a && a.remoteOn) { a.remoteOn = false; a.setMove(-1, 'rest', {}, 0.2); } delete remote[k]; continue; }
+      const B = r.buf, tp = view.T - HAND_LAG;
+      let i = 0; while (i + 1 < B.length && B[i + 1].t <= tp) i++;
+      const s0 = B[i], s1 = B[Math.min(i + 1, B.length - 1)], u = s1.t > s0.t ? clamp((tp - s0.t) / (s1.t - s0.t), 0, 1) : 1;
+      if (i > 0) B.splice(0, i); // (the ones before are played)
       if (a.task && !a.task.done) continue; // his own play or draw is being carried
       if (a.pileMove) continue; // his hand is squaring or lifting the pile (the pile round): the picture drives it, not the stream
-      const h = r.h, at = r.at || (r.at = new THREE.Vector3());
-      if (h.where === 'fan') { // over his own cards: the hand goes along his fan as his goes along his (x is 0..1 from his left)
-        const n = a.slots.length, sl = n ? a.slots[Math.max(0, Math.min(n - 1, Math.round((+h.x || 0) * (n - 1))))] : null;
-        if (sl) at.set(sl.x, sl.y + 0.035, sl.z + 0.07).applyMatrix4(a.fan); else at.set(0, 0.05, 0.1).applyMatrix4(a.fan);
+      const to0 = placeOf(a, +k, s0.h, _p0), to1 = placeOf(a, +k, s1.h, _p1), h = u < 0.5 ? s0.h : s1.h, to = u < 0.5 ? to0 : to1;
+      const at = r.at || (r.at = new THREE.Vector3()); at.lerpVectors(_p0, _p1, u);
+      // its speed over the table (m/s), for the lift
+      const same = s0.h.where === s1.h.where && (s0.h.where === 'table' || s0.h.where === 'free'), v = s1.t > s0.t && same ? _p1.distanceTo(_p0) / (s1.t - s0.t) : 0;
+      r.lift = (r.lift || 0) + (clamp((v - 0.4) * 0.1, 0, h.where === 'free' ? 0 : 0.26) - (r.lift || 0)) * (1 - Math.exp(-(view.dt || 1 / 60) * 10)); // (not in the air: a wave there is already up; lifted it crossed his face, filmed 18 Dec 04:28)
+      if (to >= 0) { if (!a.remoteP || a.remoteP.mode !== 'point') a.remoteP = { mode: 'point', at: new THREE.Vector3() }; a.remoteP.at.copy(to === to0 ? _p0 : _p1); a.setMove(-1, 'point', a.remoteP, a.remoteOn ? 0 : 0.3); }
+      else if (h.where === 'free') { if (!a.remoteP || a.remoteP.mode !== 'free') a.remoteP = { mode: 'free', at: new THREE.Vector3() }; a.remoteP.at.copy(at); a.remoteP.at.y += r.lift; a.remoteP.shape = h.shape; a.setMove(-1, 'handFree', a.remoteP, a.remoteOn ? 0 : 0.2); }
+      else {
+        if (!a.remoteP || a.remoteP.mode !== 'hand') a.remoteP = { mode: 'hand', at: new THREE.Vector3() };
+        a.remoteP.at.copy(at); a.remoteP.shape = h.shape; a.remoteP.lift = r.lift; a.remoteP.k = 2.2;
+        { const G = a.arms[1].out.G, d = h.where === 'fan' ? 0 : Math.hypot(at.x - G.x, at.z - G.z); a.remoteP.far = a.remoteP.far ? d > 0.07 : d > 0.11; /* his hand stopped short of it, leaning as far as he can: the finger */ }
+        a.setMove(-1, 'handAt', a.remoteP, a.remoteOn ? 0 : 0.2);
       }
-      else at.set(+h.x || 0, h.where === 'air' ? +h.y || TABLE_Y + 0.3 : TABLE_Y + 0.05, +h.z || 0);
-      if (h.where === 'air' || h.shape === 'point') { if (!a.remoteP || a.remoteP.mode !== 'point') a.remoteP = { mode: 'point', at: new THREE.Vector3(), full: true }; a.remoteP.at.copy(at); a.setMove(-1, 'point', a.remoteP, a.remoteOn ? 0 : 0.3); }
-      else { if (!a.remoteP || a.remoteP.mode !== 'hand') a.remoteP = { mode: 'hand', at: new THREE.Vector3() }; a.remoteP.at.copy(at); a.remoteP.shape = h.shape; a.setMove(-1, 'handAt', a.remoteP, a.remoteOn ? 0 : 0.2); }
       a.remoteOn = true; a.backTo = 0; a.nextFidget = view.T + 2; // his own hand: no idle fidgets over it
     }
   }

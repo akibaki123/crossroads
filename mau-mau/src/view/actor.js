@@ -304,7 +304,7 @@ export class Actor {
       // an arm going up overhead, pointing, or out in a gesture is placed from the shoulder and never pulls
       // him out of his chair; the free hand at the fan has the fan come to it. Reaches to the table, across
       // it and to his own face still lean as before.
-      const free = !A.o.raise && !['up', 'horns', 'point', 'gun', 'fist', 'throw', 'hug', 'shrug', 'fanTwo', 'hold', 'clap'].includes(A.mode);
+      const free = !A.o.raise && !['up', 'horns', 'point', 'gun', 'fist', 'throw', 'hug', 'shrug', 'fanTwo', 'hold', 'clap', 'handFree'].includes(A.mode);
       if (free && d > B.reach * 0.78 + B.grip) { const e = planReach(B, this.seatM, this.p, A.side, A.o.grip, this.reachAdd); if (e > need) { need = e; needArm = A.side; } }
     }
     spring(this.reachE, need, this.kBody * 1.4, this.cBody * 1.2, dt);

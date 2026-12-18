@@ -952,6 +952,7 @@ export function snapshotFor(g, seat = -1) {
         owes: d ? { kind: d.kind, left: d.left, grab: d.kind === 'diamonds' ? huntGrab(d.drawn) : d.kind === 'ten' ? d.left : d.grab, deadline: d.active && Number.isFinite(d.deadline) ? at(d.deadline) : null, drawn: d.drawn, active: d.active, queued: S.debts.length - 1 } : null,
         blocked: g.blocked === S.seat, wins: S.wins, points: S.points, place: S.place, streak: S.streak, pointing: S.pointing,
         saidLast: !!S.saidLast && S.hand.length === 1,
+        saying: !!S.said, // he said POSLEDNJA KARTA and the call waits for his next play (public: everyone heard it; the cloud, CONTRACT.md)
         pauses: S.human && lim ? TIMES.PAUSES - S.pausesUsed : null,
         shown: S.shown.filter((id) => S.hand.includes(id)).map((id) => pub(g.cards[id])), // turned round to the table: every screen sees them (the flip round)
         holding: S.hold ? { n: S.hold.ids.length, since: at(S.hold.since), ...(g.now - S.hold.since > TIMES.HOLD_SHOW - 1e-9 && S.hold.shown ? { faces: S.hold.ids.map((id) => pub(g.cards[id])) } : {}) } : null,

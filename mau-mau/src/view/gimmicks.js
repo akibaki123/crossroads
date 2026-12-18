@@ -265,7 +265,7 @@ export class Gimmicks {
     if (this.gim) for (const e of this.props()) {
       if (!e.group) continue;
       const want = this.hoverName === e.name && !this.cur ? 1 : 0; e.k += (want - e.k) * Math.min(1, dt * 14);
-      if (!(this.cur && this.cur.e === e) && !e.spinning) { e.group.position.y = e.home.y + 0.0035 * e.k; e.group.scale.setScalar(1 + 0.03 * e.k); }
+      if (!(this.cur && this.cur.e === e) && !e.spinning) { e.group.position.y = e.home.y + 0.0035 * e.k; const hs = 1 + 0.03 * e.k, B = e.boost || 1; e.group.scale.set(B * hs, B * hs, hs); }   // (the radio: drawn bigger across the table, never deeper)
       const w = 0.2 * e.k; for (const m of e.mats || []) m.emissive.setRGB(w * 1.0, w * 0.62, w * 0.2);
     }
     if (this.pend && !this.cur && this.v.T - this.pend.t0 > 0.22) this.holdBegin();
@@ -1023,8 +1023,8 @@ Gimmicks.prototype.radioRemote = function (ev) {
   if (!a || !b || !b.btn.mesh) { go(); return; }
   // every press of his shows (his 00:37): the reach, then the button and the sound at the moment his finger is there (0.45 s, always, so presses keep their order)
   const at = b.btn.mesh.getWorldPosition(new V());
-  if (!a.task && !grudge(a)) {
-    const cur = a.act; if (!(cur && !cur.ended && (cur.pri || 0) > 2.5 && cur.t < cur.dur - 0.4)) { const act = new GIM_ACTS.GSpin(a, { chip: at, onFlick: () => {}, gm: this, kind: 0, gesture: !!a.human, seed: (ev.t * 1000) | 0, dur: 1.3 }); a.act = act; act.pri = 2.5; }
+  if (!a.task) {   // (always, unless his hand holds a card: a grudge or another act of his does not hide a press, his 00:37 "see all things others do")
+    const act = new GIM_ACTS.GSpin(a, { chip: at, onFlick: () => {}, gm: this, kind: 0, gesture: !!a.human, seed: (ev.t * 1000) | 0, dur: 1.3 }); a.act = act; act.pri = 2.5;
   }
   this.later(0.45, go);
   const r = dice(hash(ev.t || 0, ev.by, ev.v || 0, 7));

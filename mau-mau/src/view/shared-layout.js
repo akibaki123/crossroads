@@ -14,6 +14,8 @@
 // Ids: 'shot<seat>' (his own rakija, only he drinks it), 'cc<seat>' (a coin that spins), 'cl<seat>' (a lighter), 'scen<seat>' (scenery),
 // and the table's own: weed, ash, bowl, chips, keys, bottleA, bottleB, phone, phoneB, phoneC, chipBlue, chipRed, coin.
 
+import { radioPlace, RADIO_BODY, RADIO_BUTTONS, BUTTON_DEPTH } from './radio-face.js';
+
 const PI = Math.PI, TAU = PI * 2;
 // the same table as rig.js (kept here so the engine's bots can read this file without three.js; layout-check keeps them equal)
 export const ARC = { 1: [0], 2: [62, -62], 3: [86, 0, -86], 4: [92, 31, -31, -92], 5: [92, 39, 0, -39, -92] };
@@ -66,7 +68,10 @@ const GROUPS = [
   { id: 'chipRed', kind: 'chipRed', gims: ['chipRed'], w: 0.09 },
   { id: 'coin', kind: 'coin', gims: ['coin'], w: 0.07 },
   { id: 'phoneC', kind: 'phoneC', gims: ['phoneC'], w: 0.1 },
-  { id: 'radio', kind: 'radio', gims: ['radio'], w: 0.105 },   // (his 18 Dec 00:04: a radio that tunes into a real Serbian station)
+  // (his 18 Dec 00:04 "a radion on the table"; 02:23 "make the whole radio a bit bigger"). It stands 0.105 x radio-face.js RADIO_K = 0.142 wide but
+  // packs as 0.105 (at four players there is no more room in any gap without moving the rest): it grows in its place, between the two rows
+  // (rowRho), so it stays inside the ring and the rim whichever way it turns to face a screen. layout-check measures its real footprint
+  { id: 'radio', kind: 'radio', gims: ['radio'], w: 0.105, rowRho: [0.575, 0.67] },
 ];
 const ROW = [0.565, 0.68]; // the two rows the small things stand in (inner, outer)
 const GAPW = 0.016;
@@ -101,8 +106,12 @@ export function layoutFor(n) {
       items.push({ id: G.id, kind: G.kind, gims: G.gims || [], mode: 'gap', s: gp.g, f: rad / mg, rho: rho * S, yaw: G.yaw || 0, w: G.w, ...extra });
     };
     for (const G of gp.big) { put(G, t + G.w / 2, G.rho); t += G.w + GAPW; }
-    for (let r = 0; r < 2; r++) { let x = t; for (const G of gp.rows[r]) { put(G, x + G.w / 2, ROW[r], { row: r }); x += G.w + GAPW; } }
+    for (let r = 0; r < 2; r++) { let x = t; for (const G of gp.rows[r]) { put(G, x + G.w / 2, G.rowRho ? G.rowRho[r] : ROW[r], { row: r }); x += G.w + GAPW; } }
   }
+  // (18 Dec, the radio's growing round) at four players the bigger radio and the switched-off phone shared a gap and stood on each other: the phone
+  // lies just past seat 1 instead, flat in front of that player (searched: the only place on the full four-player table with room for it), turned
+  // as `turn` from its anchor
+  if (n === 4) { const pc = items.find((i) => i.id === 'phoneC'); if (pc) Object.assign(pc, { s: 1, f: 0.05, rho: 0.61 * S, turn: -0.15, row: undefined }); }
   const res = { items, dropped, S, minGap: mg };
   cache.set(n, res); return res;
 }
@@ -134,4 +143,118 @@ export function ownerOf(id) { const m = /^shot(\d+)$/.exec(id || ''); return m ?
 export function isNear(n, name, seat) {
   for (const it of layoutFor(n).items) if ((it.gims || []).includes(name)) return nearSeats(it, n).includes(seat);
   return false;
+}
+
+// ---- the radio on one screen (his 18 Dec 02:23 "make the whole radio a bit bigger"): where it stands, how it turns and how big it is drawn on
+// the screen of seat `you` (radio-face.js radioPlace), grown across the table only as far as there is room: its real box (turned to that eye)
+// may not reach any neighbour's real footprint (the phones and the weed tray as their rectangles, the rest as round ones), past the rim or
+// inside the ring of the pile and the deck. Every screen works out its own; table-set.js draws it and layout-check.mjs measures it.
+const FOOT = { shot: [[0, 0, 0.03]], cc: [[0, 0, 0.022], [0.036, 0.01, 0.017]], cl: [[0, 0, 0.032]], scen: [[0, 0, 0.055]], ash: [[0, 0, 0.07], [0.14, 0, 0.05]], bowl: [[-0.06, 0, 0.1], [0.11, 0, 0.054]], chips: [[0, 0, 0.032], [-0.057, 0.07, 0.014]], keys: [[0, 0, 0.05]], bottleA: [[0, 0, 0.055]], bottleB: [[0, 0, 0.055]], spinner: [[0, 0, 0.05]], chipBlue: [[0, 0, 0.032]], chipRed: [[0, 0, 0.032]], coin: [[0, 0, 0.014]] };
+const PHONE_YAW = { phone: 0.25, phoneB: -0.3, phoneC: 0.6 };   // (table-set.js: each phone lies turned this much from its anchor, plus its row's own turn)
+// how a phone lies, from its anchor (table-set.js draws it so): its own turn plus its row's, or the place's own `turn`
+export function phoneTurn(it, n) { return it.turn !== undefined ? it.turn : PHONE_YAW[it.kind] + (it.row === undefined ? 0 : 0.25 * (((it.id.length * 7 + n) % 5) - 2)); }
+// how far a point is outside a turned rectangle (negative inside)
+const outside = (R, x, z) => { const dx = x - R.x, dz = z - R.z, c = Math.cos(R.yaw), s = Math.sin(R.yaw), lx = dx * c - dz * s, lz = dx * s + dz * c, ex = Math.abs(lx) - R.hx, ez = Math.abs(lz) - R.hz; return ex <= 0 && ez <= 0 ? Math.max(ex, ez) : Math.hypot(Math.max(ex, 0), Math.max(ez, 0)); };
+const edge = (R, k = 12) => { const P = []; for (let i = 0; i <= k; i++) { const t = -1 + 2 * i / k; for (const [a, b] of [[t, -1], [t, 1], [-1, t], [1, t]]) { const lx = a * R.hx, lz = b * R.hz; P.push([R.x + lx * Math.cos(R.yaw) + lz * Math.sin(R.yaw), R.z - lx * Math.sin(R.yaw) + lz * Math.cos(R.yaw)]); } } return P; };
+export function radioGap(box, shapes) {
+  let g = 9; const pts = edge(box);
+  for (const S of shapes) {
+    if (S.r !== undefined) { g = Math.min(g, outside(box, S.x, S.z) - S.r); continue; }
+    for (const [x, z] of pts) g = Math.min(g, outside(S, x, z));
+    for (const [x, z] of edge(S)) g = Math.min(g, outside(box, x, z));
+  }
+  return g;
+}
+export const DECK_AT = { x: 0.45, z: 0, hx: 0.114, hz: 0.082 };   // (rig.js DECK and table-set.js deckHit: the deck lies there on every screen)
+export function radioShapes(n, thetaOf, shift = null) {
+  const out = [{ ...DECK_AT, yaw: 0, id: 'deck' }];
+  for (const it of layoutFor(n).items) {
+    if (it.id === 'radio') continue;
+    const p = shiftedPlace(it, n, thetaOf, shift), c = Math.cos(p.ang), sn = Math.sin(p.ang), x = sn * p.rho, z = c * p.rho;
+    if (PHONE_YAW[it.kind] !== undefined) out.push({ x, z, hx: 0.039, hz: 0.077, yaw: p.ang + phoneTurn(it, n), id: it.id });
+    else if (it.kind === 'weed') out.push({ x, z, hx: 0.178, hz: 0.102, yaw: p.ang, id: it.id });
+    else for (const [dx, dr, r] of FOOT[it.kind] || []) out.push({ x: sn * (p.rho + dr) + c * dx, z: c * (p.rho + dr) - sn * dx, r, id: it.id });
+  }
+  return out;
+}
+// ---- (18 Dec) nothing may stand between a player's eye and the radio's buttons or its display. The props that can (the tall ones) as upright
+// cylinders: radius, height above the cloth, and where on their footprint (table-set.js: the bottle's body, a shot glass, the seed bowl,
+// the ashtray, the weed tray and what lies on it, the chip stacks). The eye is CAM's: 1.25 m out from the middle and EYE_H above the cloth.
+export const EYE_H = 1.3 - 0.742;   // (rig.js CAM.up over the cloth's top, TABLE_Y + 0.002)
+const TALL = { bottleA: [[0, 0, 0.042, 0.285]], bottleB: [[0, 0, 0.042, 0.285]], shot: [[0, 0, 0.028, 0.071]], bowl: [[-0.06, 0, 0.1, 0.079]], ash: [[0, 0, 0.07, 0.04]], weed: [[-0.12, 0, 0.09, 0.045], [0, 0, 0.09, 0.045], [0.12, 0, 0.09, 0.045]], chips: [[0, 0, 0.032, 0.03]] };
+// shift = { id, du, dv }: that prop drawn du along the cloth (tangent) and dv out from the middle from its place, on this screen only
+export function shiftedPlace(it, n, thetaOf, shift) {
+  const p = placeItem(it, n, thetaOf);
+  if (!shift || shift.id !== it.id) return p;
+  const rho = p.rho + shift.dv; return { ...p, ang: p.ang - shift.du / rho, rho };   // (+du toward the anchor's right: rig's tangent (cos, -sin))
+}
+export function radioOccluders(n, thetaOf, shift = null) {
+  const out = [];
+  for (const it of layoutFor(n).items) {
+    const T = TALL[it.kind]; if (!T || it.id === 'radio') continue;
+    const p = shiftedPlace(it, n, thetaOf, shift), c = Math.cos(p.ang), sn = Math.sin(p.ang);
+    for (const [dx, dr, r, h] of T) out.push({ x: sn * (p.rho + dr) + c * dx, z: c * (p.rho + dr) - sn * dx, r, h, id: it.id });
+  }
+  return out;
+}
+// the points of the radio a player must see: each button (its middle and four points round it) and the display (a 3 x 3 grid), in its own frame
+export function radioSights() {
+  const out = [], z = RADIO_BODY.d / 2 + 0.002;
+  for (const b of RADIO_BUTTONS) for (const [u, v] of [[0, 0], [-0.35, -0.35], [0.35, -0.35], [-0.35, 0.35], [0.35, 0.35]]) out.push({ id: b.id, x: b.x + u * b.w, y: b.y + v * b.h, z: z + BUTTON_DEPTH });
+  const D = RADIO_BODY.disp; for (const u of [-0.4, 0, 0.4]) for (const v of [-0.35, 0, 0.35]) out.push({ id: 'display', x: u * D.w, y: D.y + v * D.h, z: z + 0.001 });
+  return out;
+}
+// which of them are hidden from the eye (eyeX, EYE_H, eyeZ) by a tall prop, with the radio at spot S ({ x, z, yaw, boost }): [{ id, by }]
+export function radioCovered(S, eyeX, eyeZ, occ, eyeH = EYE_H) {
+  const hid = [], c = Math.cos(S.yaw), sn = Math.sin(S.yaw), B = S.boost || 1;
+  for (const q of radioSights()) {
+    const lx = q.x * B, ly = q.y * B, px = S.x + lx * c + q.z * sn, pz = S.z - lx * sn + q.z * c;
+    for (const o of occ) {
+      // the line from the eye to the point, where it passes the prop's axis closest (on the cloth's plane), and its height there
+      const dx = px - eyeX, dz = pz - eyeZ, L2 = dx * dx + dz * dz, t = Math.max(0, Math.min(1, ((o.x - eyeX) * dx + (o.z - eyeZ) * dz) / L2));
+      if (t >= 0.999) continue;
+      const cx = eyeX + dx * t - o.x, cz = eyeZ + dz * t - o.z; if (cx * cx + cz * cz > o.r * o.r) continue;
+      // the line inside the circle from t0 to t1: hidden if it is lower than the prop's top anywhere in there (it is lowest at the far end)
+      const half = Math.sqrt(Math.max(0, o.r * o.r - (cx * cx + cz * cz))) / Math.sqrt(L2), t1 = Math.min(0.999, t + half), y = eyeH + (ly - eyeH) * t1;
+      if (t1 > Math.max(0, t - half) && y < o.h) { hid.push({ id: q.id, by: o.id }); break; }
+    }
+  }
+  return hid;
+}
+// thetaOf(seat) = the angle this screen draws a seat at (table-set.js / rig.js); eye = that screen's eye on the cloth; rimR = the table's radius.
+// Where a tall prop would hide any of its buttons or its display from this eye, the radio is nudged on this screen (a few cm round the table or
+// in and out, the smallest move that clears it and keeps it off its neighbours); the props themselves stay where they are.
+export function radioSpot(n, thetaOf, eyeX, eyeZ, rimR) {
+  const it = layoutFor(n).items.find((i) => i.id === 'radio'); if (!it) return null;
+  const p = placeItem(it, n, thetaOf), shapes = radioShapes(n, thetaOf), ring = n === 2 ? 0.44 : 0.5, occ = radioOccluders(n, thetaOf);
+  const inRim = (b) => { for (const [x, z] of edge(b, 4)) { const rr = Math.hypot(x, z); if (rr > rimR - 0.006) return -1; if (rr < ring) return 1; } return 0; };
+  const at = (ang, rho) => ({ ...radioPlace(ang, rho, eyeX, eyeZ, (b) => radioGap(b, shapes) >= 0.003, inRim), ang, layoutRho: p.rho });
+  const S0 = at(p.ang, p.rho);
+  if (!radioCovered(S0, eyeX, eyeZ, occ).length) return S0;
+  const gap0 = radioGap({ ...S0, hx: S0.boost * RADIO_BODY.w / 2, hz: RADIO_BODY.d / 2 }, shapes), tries = [];
+  for (let dt = -0.16; dt <= 0.1601; dt += 0.01) for (let dr = -0.04; dr <= 0.0401; dr += 0.01) tries.push([dt, dr, Math.hypot(dt, dr)]);
+  tries.sort((a, b) => a[2] - b[2]);
+  for (const [dt, dr] of tries) {
+    const rho = p.rho + dr, S = at(p.ang + dt / rho, rho), b = { ...S, hx: S.boost * RADIO_BODY.w / 2, hz: RADIO_BODY.d / 2 };
+    if (inRim(b) === 0 && radioGap(b, shapes) >= Math.min(gap0, 0) - 0.001 && !radioCovered(S, eyeX, eyeZ, occ).length) return { ...S, nudged: Math.hypot(dt, dr) };
+  }
+  // the radio cannot move clear on its own (its neighbours are too close): the bottle in the way also stands a little aside on this screen (only a
+  // bottle, and only where it stands: the beer-throw round reads its id and layout place, which stay as they are). The smallest pair of moves wins.
+  const RIM = (x, z, r) => { const rr = Math.hypot(x, z); return rr + r <= rimR - 0.006 && rr - r >= ring; };
+  for (const id of [...new Set(radioCovered(S0, eyeX, eyeZ, occ).map((h) => h.by))].filter((x) => /^bottle[AB]$/.test(x))) {
+    const bit = layoutFor(n).items.find((i) => i.id === id), others = radioShapes(n, thetaOf).filter((q) => q.id !== id);
+    const bottleAt = (sh) => { const P = shiftedPlace(bit, n, thetaOf, sh); return { x: Math.sin(P.ang) * P.rho, z: Math.cos(P.ang) * P.rho }; };
+    const matGap = (q, box) => radioGap({ x: q.x, z: q.z, yaw: 0, hx: 0.0001, hz: 0.0001 }, [...others, box]) - 0.056;
+    const g0 = matGap(bottleAt(null), { ...S0, hx: S0.boost * RADIO_BODY.w / 2, hz: RADIO_BODY.d / 2 }), moves = [];
+    for (const [dt, dr] of tries.filter((t) => t[2] <= 0.0801)) for (let du = -0.16; du <= 0.1601; du += 0.02) for (let dv = -0.06; dv <= 0.0601; dv += 0.02) moves.push([dt, dr, du, dv, Math.hypot(dt, dr) + Math.hypot(du, dv)]);
+    moves.sort((x, y) => x[4] - y[4]);
+    for (const [dt, dr, du, dv] of moves) {
+      const shift = { id, du: +du.toFixed(3), dv: +dv.toFixed(3) }, q = bottleAt(shift); if (!RIM(q.x, q.z, 0.056)) continue;
+      const rho = p.rho + dr, S = at(p.ang + dt / rho, rho), box = { ...S, hx: S.boost * RADIO_BODY.w / 2, hz: RADIO_BODY.d / 2 };
+      if (inRim(box) !== 0 || matGap(q, box) < Math.min(g0, 0) - 0.001) continue;
+      const sh2 = radioShapes(n, thetaOf, shift); if (radioGap(box, sh2) < Math.min(gap0, 0) - 0.001) continue;
+      if (!radioCovered(S, eyeX, eyeZ, radioOccluders(n, thetaOf, shift)).length) return { ...S, nudged: Math.hypot(dt, dr), shift };
+    }
+  }
+  return S0;   // (nothing clears it: layout-check says so)
 }
