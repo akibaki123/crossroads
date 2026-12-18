@@ -12,6 +12,7 @@
 //                   table { table }                       names/characters changed (someone joined or left)
 //                   sync { c, h }                         answer to his clock sync: h = host seconds
 //                   closed {}                             the host left: the room is over
+//                   no { g: 'beer', id, why }             his beer throw was refused (the bottle was gone, his 5 s, a race lost): his hand puts it back
 //   friend -> host  hello { name, cast, v }, intent { i, at }, sync { c }, bye {}
 //   (a hello whose v is not this PROTO is answered closed { why: 'version' }: the friend's page is another build)
 //
@@ -22,7 +23,7 @@
 // intent is judged in the order it was made: the host has no head start.
 import * as E from '../engine.js';
 
-export const PROTO = 2; // 2: a hand over a person carries his seat (`to`), not a point of the sender's own picture (the hands round, 18 Dec)
+export const PROTO = 3; // 2: a hand over a person carries his seat (`to`), not a point of the sender's own picture (the hands round, 18 Dec); 3: the beers (`no`, prop g 'beer')
 // a right hand (CONTRACT.md "Everyone's right hand, online"): cleaned on the way in, never a card's face
 const WHERE = new Set(['fan', 'table', 'deck', 'air', 'free']), SHAPE = new Set(['open', 'pinch', 'point']);
 const fin = (v, lo, hi) => (Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : 0);
@@ -99,6 +100,7 @@ export function createRunner({ game, bots = null, wait = () => 0 }) {
       if (x.later && R.g.pause) { held.push({ seat: x.seat, intent: x.intent, wait: Math.max(0, x.at - R.g.pause.since), round: R.g.round }); continue; }
       const r = E.act(R.g, x.seat, x.intent, t);
       out.push(...r.events);
+      if (!r.ok && x.onRefuse) { try { x.onRefuse(r.why); } catch { /* the asker is gone */ } } // (the beers: the thrower's screen is told, so his hand puts the bottle back)
       unholdSays();
     }
     out.push(...E.step(R.g, target)); R.engineNow = target;
@@ -183,6 +185,11 @@ export function createHost({ runner, hostSeat = 0, now, castName = (c) => c, onC
       if (Number.isInteger(i.line) && i.line >= 0 && i.line < 8) intent.line = i.line; // (an insult wheel line by its number)
       for (const k of ['target', 'at', 'v']) if (Number.isFinite(i[k])) intent[k] = i[k];
       if (i.type === 'hold' && Number.isFinite(i.ago)) intent.ago = Math.min(1.5, Math.max(0, i.ago)); // the card has been out of the fan this long already (the view tells it a moment late)
+      if (intent.type === 'prop' && intent.g === 'beer') { // a beer thrown: if the host's engine refuses it, his screen is told at once (his hand puts the bottle back)
+        const no = (why) => { if (!f.link.closed) f.link.sendCtl({ t: 'no', g: 'beer', id: intent.id ?? null, why: String(why || 'no').slice(0, 12) }); };
+        if (H.lobby) { no('phase'); return; }
+        runner.push(f.seat, intent, at, { onRefuse: no }); return;
+      }
       runner.push(f.seat, intent, at);
     } else if (m.t === 'sync' && Number.isFinite(m.c)) {
       f.link.sendCtl({ t: 'sync', c: m.c, h: now() });
@@ -227,7 +234,7 @@ export function createHost({ runner, hostSeat = 0, now, castName = (c) => c, onC
 // A friend. nowLocal(): his own clock in seconds. Everything he sees comes in state messages.
 export function createGuest({ link, name, cast, nowLocal }) {
   const S = { link, name: cleanName(name, 'Friend'), cast, me: -1, table: null, welcome: null, snap: null, snapAt: 0, closed: false, full: false,
-    offset: null, rtt: -1, samples: [], onWelcome: null, onSeat: null, onState: null, onTable: null, onClosed: null, onHand: null, onSel: null, received: [] };
+    offset: null, rtt: -1, samples: [], onRefused: null, onWelcome: null, onSeat: null, onState: null, onTable: null, onClosed: null, onHand: null, onSel: null, received: [] };
   link.onRt = (d) => {
     const sm = readSel(d);
     if (sm) { const c = cleanSel(sm, sm.seat); if (c && Number.isInteger(c.seat) && c.seat !== S.me && S.onSel) S.onSel(c.seat, c); return; }
@@ -246,6 +253,7 @@ export function createGuest({ link, name, cast, nowLocal }) {
       if (S.samples.length > 8) S.samples.shift();
       const best = S.samples.reduce((a, b) => (b.rtt < a.rtt ? b : a)); // the quickest round trip says the most
       S.offset = best.off; S.rtt = best.rtt;
+    } else if (m.t === 'no') { if (S.onRefused) S.onRefused({ g: m.g, id: m.id, why: m.why }); // (a beer of his the host refused)
     } else if (m.t === 'closed') { S.closed = true; if (S.onClosed) S.onClosed(m.why === 'version' ? 'version' : 'closed'); }
   };
   link.onClose = () => { if (!S.closed) { S.closed = true; if (S.onClosed) S.onClosed('gone'); } };

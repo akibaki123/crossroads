@@ -50,6 +50,12 @@ export const THINGS = {
   fidget: { title: ['FIDGET SPINNER', 'FIDGET SPINNER'], lines: [l1('zavrti (svaki klik dodaje brzinu)', 'spin it (each click adds speed)')] },
   phone: { title: ['TELEFON', 'PHONE'], lines: [l1('stiže glupa poruka', 'a stupid message arrives')] },
   dead: { title: ['ISKLJUČEN TELEFON', 'SWITCHED-OFF PHONE'], lines: [l1('BATERIJA PRAZNA na tren', 'BATTERY EMPTY for a moment')] },
+  // the two beer bottles (the beer round, 18 Dec; src/view/beer.js): the deal's two throws
+  beer: { title: ['PIVO (2 po deljenju)', 'BEER (2 a deal)'], lines: [
+    L('drži levi + zamahni', 'hold left + swing', 'baci flašu na onog na koga zamahneš', 'throw the bottle at whoever you swing to'),
+    L('pusti na prazno', 'let go on nobody', 'vrati se, ništa nije potrošeno', 'it goes back, nothing spent'),
+    L('posle bacanja', 'after a throw', 'drugu tek za 5 s; obe se vrate sledeće deljenje', 'the other only after 5 s; both back next deal'),
+  ] },
   // the radio (src/view/radio-face.js: − ⏻ + over ◀◀ ▶▶): shown only when a radio prop exists in the layout; each button is a left click
   radio: { title: ['RADIO', 'RADIO'], lines: [
     L('⏻ (crveno)', '⏻ (red)', 'uključi / isključi; kreće od Pink Radija', 'on / off; starts with Pink Radio'),
@@ -59,7 +65,7 @@ export const THINGS = {
   ] },
 };
 // which prop (its gimmick) is which tag
-const KIND_OF_G = { swig: 'swig', seed: 'seed', spin: 'spin', toke: 'smoke', puff: 'smoke', light: 'light', fidget: 'fidget', phone: 'phone', dead: 'dead' };
+const KIND_OF_G = { swig: 'swig', seed: 'seed', spin: 'spin', toke: 'smoke', puff: 'smoke', light: 'light', fidget: 'fidget', phone: 'phone', dead: 'dead', beer: 'beer' };
 export const thingOfProp = (name) => (/^radio/.test(name || '') ? 'radio' : KIND_OF_G[gimmickOf(name)] || null);
 export const HELP_THINGS = Object.keys(THINGS);
 

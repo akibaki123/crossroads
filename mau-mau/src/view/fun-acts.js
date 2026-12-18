@@ -221,6 +221,21 @@ class Flinch extends Act {
   }
 }
 
+// a beer thrown at him burst on his head (the beer round): a flinch with his eyes shut, a palm wiping his face, then a glare at whoever threw it
+class Drenched extends Act {
+  constructor(a, o) { super(a, o, 2.9); this.tag = 'drenched'; this.peak = [0.2, 2.5]; }
+  run(t, add) {
+    const a = this.a, v = this.target, e = env(t, 0.05, this.main, 0.4), f = win(t, 0, 0.45, 0.03, 0.2), glare = t > 1.55;
+    if (this.once('j')) { this.kick('lean', -0.09); this.kick('shrugL', 0.05); this.kick('shrugR', 0.05); }
+    if (glare) this.eyes(v);
+    this.aim(add, glare ? v : -2, { k: e, kb: glare ? e * 0.4 : 0, open: 0.5, pitch: (glare ? 0.1 : -0.1) * e, yaw: 0.25 * this.sideOf(v) * f });
+    if (t > 0.3 && t < 1.6) this.arm(-1, 'face', 'wf');
+    if (glare) add.lean += 0.05 * e;
+    a.squeeze = t < 1.45 ? 1 : 0;
+    if (glare) a.nextBlink = Math.max(a.nextBlink, a.T + 0.3);
+    this.face(t < 0.45 ? 'grit' : !glare ? 'pressed' : a.spec.temper === 'fuse' ? 'grit' : 'pressed', glare ? { brow: 0.9, lid: 0.42, low: 0.35, lift: -0.2 } : { brow: -0.4, lid: 0.3 });
+  }
+}
 // a swig from his beer after a laugh (the bottle is put in his hand by table-set.js while the move runs)
 class Swig extends Act {
   constructor(a, o) { super(a, o, 2.3); this.tag = 'swig'; this.peak = null; this.bottle = o.bottle || null; }
@@ -273,6 +288,7 @@ const NEW = {
   burned: { sizes: [1], make: (a, o) => new Burned(a, o) },
   gloat: { sizes: [1], make: (a, o) => new Gloat(a, o) },
   flinch: { sizes: [1], make: (a, o) => new Flinch(a, o) },
+  drenched: { sizes: [1], make: (a, o) => new Drenched(a, o) },
   thumbs: { sizes: [1], make: (a, o) => new Thumbs(a, o) },
   patAir: { sizes: [1], make: (a, o) => new Pat(a, { ...o, spot: null }) },
 };

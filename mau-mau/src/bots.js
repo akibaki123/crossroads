@@ -12,7 +12,7 @@
 // for the same card and moment), never from a fresh random roll.
 import { idsForBot } from './view/shared-layout.js';
 import { PACE } from './pace.js';
-import { check, catchable, forgotLast, topCard, identical, cardName, cardValue, mulberry, lockedIds, TIMES, SUITS } from './engine.js';
+import { check, catchable, forgotLast, topCard, identical, cardName, cardValue, mulberry, lockedIds, TIMES, SUITS, BEER } from './engine.js';
 
 // THE BOTS' TIMING, all in this one table (the director, 17 Dec: "bots play too fast to follow").
 // His calls of 17 Dec: every one about a third longer (01:09), then 2 s slower still (02:40: "add 2
@@ -72,6 +72,8 @@ export const FLIP = { THREAT: 0.006, PLAY: 0.0025, ANY: 0.0005, FOR: [2.6, 4.6] 
 // the props' own random stream, apart from the brain's (the gimmicks never change the game: a game with and without them is the same game)
 function prnd(B) { B.ps = (Math.imul(B.ps === undefined ? (B.seat | 0) * 7919 + 12345 : B.ps, 1664525) + 1013904223) >>> 0; return B.ps / 4294967296; }
 function pbetween(B, [a, b]) { return a + (b - a) * prnd(B); }
+// a bot's beer (see beerBack): how big a penalty sets it off, the chance then (times 0.6 + its taunty), how long after
+export const BEER_BOT = { EATEN: 5, CHANCE: 0.2, AFTER: [1.4, 2.4] };
 const PROP_WEIGHTS = [['swig', 3], ['seed', 2], ['spin', 2], ['toke', 0.8], ['phone', 1.6], ['puff', 1], ['light', 0.9], ['fidget', 1.3]];
 // the rude ones: they flip the middle finger back rather than wag one
 const RUDE = new Set(['zoki', 'gaga', 'kum', 'zile', 'laki', 'mica']);
@@ -101,6 +103,20 @@ export function createBots(g, { seats = [], seed = 1 } = {}) {
   const sign = (gest, target) => ({ type: 'taunt', kind: 'gesture', g: gest, target });
   const turnWait = (B) => (g.turnDrawn ? between(B, B.N.afterDraw) : Math.max(MIN_THINK, between(B, B.N.think)));
 
+  // ---- a beer thrown back (the beer round, 18 Dec; the bots' share is the builder's call): at most one bot throw a deal, and only after a big
+  // moment (a bot just ate BEER_BOT.EATEN or more cards, or had its ace stolen), at whoever did it to it, so the people at the table keep the
+  // deal's other beer. Decided by a hash of the moment (no random number drawn: a game with and without the beers is the same game)
+  let beerPlan = -1;
+  function beerBack(s, at, now) {
+    if (!api.seats.includes(s) || !(at >= 0) || at === s || beerPlan === g.round || g.phase !== 'play') return;
+    if (g.seats.some((S) => !S.human && Number.isFinite(S.beerAt))) return; // a bot threw one this deal already
+    const B = brain(s), ids = idsForBot('beer', s, g.n).filter((id) => g.beers && g.beers[id]);
+    const left = BEER.IDS.filter((id) => g.beers && g.beers[id]);
+    const pool = ids.length ? ids : left; if (!pool.length || B.side.length >= 2) return;
+    if (hash(B.key, g.landings, 211 + g.round * 3) >= BEER_BOT.CHANCE * (0.6 + B.N.taunty)) return;
+    beerPlan = g.round;
+    B.side.push({ at: now + BEER_BOT.AFTER[0] + (BEER_BOT.AFTER[1] - BEER_BOT.AFTER[0]) * hash(B.key, g.landings, 213), intent: { type: 'prop', g: 'beer', id: pool[Math.floor(hash(B.key, g.round, 217) * pool.length)], target: at, v: 0 } });
+  }
   // ---- what the table did since last time: the taunts
   function observe(now) {
     for (; logAt < g.log.length; logAt++) {
@@ -116,10 +132,11 @@ export function createBots(g, { seats = [], seed = 1 } = {}) {
           const B = brain(e.seat), p = Math.min(0.9, (0.12 + 0.3 * B.N.taunty) * (g.seats[doer].human ? 1.6 : 0.5) * (size >= 6 ? 1.3 : 1));
           if (B.rnd() < p && B.side.length < 2) B.side.push({ at: now + between(B, BOT_TIMES.TAUNT_BACK) * 0.6, intent: sign(B.rnd() < (RUDE.has(B.cast) ? 0.8 : 0.55) ? 'bird' : 'slit', doer) });
         }
+        if (size >= BEER_BOT.EATEN) beerBack(e.seat, doer, now);
       }
       else if (e.type === 'accuse') { victim = e.right ? e.target : e.by; size = e.right ? 4 : 2; }
       else if (e.type === 'bounce') { victim = e.seat; size = 1; }
-      else if (e.type === 'acesteal' && e.wins) { victim = e.from; size = 12; }
+      else if (e.type === 'acesteal' && e.wins) { victim = e.from; size = 12; beerBack(e.from, e.by, now); }
       else if (e.type === 'play' && g.phase === 'play' && g.pile.length >= 5) {
         // now and then, rarely, a bot squares a messy heap (the pile round, 17 Dec: "like irl someone would adjust them"). No random numbers
         // are drawn for it (a hash of the landing and the seat decides, so the bots' own streams stay as they were)

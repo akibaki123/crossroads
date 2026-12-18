@@ -22,7 +22,8 @@ export const ARC = { 1: [0], 2: [62, -62], 3: [86, 0, -86], 4: [92, 31, -31, -92
 export const TABLE_R_OF = { 2: 0.68, 3: 0.74, 4: 0.74, 5: 0.75, 6: 0.76 };
 
 // the gimmick each kind of prop does (engine.js PROPS)
-export const G_OF = { shot: 'swig', bowl: 'seed', chipBlue: 'spin', chipRed: 'spin', coin: 'spin', cc: 'spin', blunt: 'puff', joint: 'toke', spinner: 'fidget', phone: 'phone', phoneB: 'phone', phoneC: 'dead', radio: 'radio', radioPow: 'radio', radioVdn: 'rvol', radioVup: 'rvol', radioPrev: 'rtune', radioNext: 'rtune', cl: 'light', lighter: 'light' };
+export const G_OF = { shot: 'swig', bowl: 'seed', chipBlue: 'spin', chipRed: 'spin', coin: 'spin', cc: 'spin', blunt: 'puff', joint: 'toke', spinner: 'fidget', phone: 'phone', phoneB: 'phone', phoneC: 'dead', radio: 'radio', radioPow: 'radio', radioVdn: 'rvol', radioVup: 'rvol', radioPrev: 'rtune', radioNext: 'rtune', cl: 'light', lighter: 'light', bottleA: 'beer', bottleB: 'beer' };
+// (bottleA the amber JELEN, bottleB the green LAV: the deal's two beers to throw, engine.js BEER; not 'swig', which is the rakija shot glass)
 // (phoneC is the switched-off phone: a click only wakes it with a low-battery alert, his 18 Dec 00:02-00:03: "the one mobile that is turned off should not be doing shit when you click it" "it can do battery low alert actually")
 export function gimmickOf(id) { const m = /^([a-zA-Z]+?)(\d*)$/.exec(id || ''); return (m && (G_OF[id] || G_OF[m[1]])) || null; }
 
@@ -59,10 +60,10 @@ const GROUPS = [
   { id: 'bowl', kind: 'bowl', gims: ['bowl'], w: 0.33, big: true, rho: 0.62 },
   { id: 'chips', kind: 'chips', w: 0.13 },
   { id: 'spinner', kind: 'spinner', gims: ['spinner'], w: 0.1 },
-  { id: 'bottleA', kind: 'bottleA', w: 0.13 },
+  { id: 'bottleA', kind: 'bottleA', gims: ['bottleA'], w: 0.13 },
   { id: 'phone', kind: 'phone', gims: ['phone'], w: 0.1 },
   { id: 'keys', kind: 'keys', w: 0.14 },
-  { id: 'bottleB', kind: 'bottleB', w: 0.13 },
+  { id: 'bottleB', kind: 'bottleB', gims: ['bottleB'], w: 0.13 },
   { id: 'chipBlue', kind: 'chipBlue', gims: ['chipBlue'], w: 0.09 },
   { id: 'phoneB', kind: 'phoneB', gims: ['phoneB'], w: 0.1 },
   { id: 'chipRed', kind: 'chipRed', gims: ['chipRed'], w: 0.09 },

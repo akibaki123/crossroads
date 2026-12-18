@@ -67,8 +67,12 @@ const castName = (id) => { const c = castList().find((x) => x.id === id); return
 const ses = { mode: 'menu', g: null, runner: null, bots: null, host: null, guest: null, me: 0, snap: null, table: [], lastEaten: null, link: '', ended: false, clock: 0 };
 function sendIntent(i) {
   if (!i || typeof i !== 'object') return;
+  // (the beers) a throw the engine refuses comes back to his view, so his hand puts the bottle back (a friend's: the host's `no` message)
+  const beer = i.type === 'prop' && i.g === 'beer', refused = (why) => { if (view && view.beerRefused) view.beerRefused({ id: i.id, why }); };
   if (ses.mode === 'friend') ses.guest.send(i);
+  else if (beer && ses.runner && !(ses.host && ses.host.lobby)) ses.runner.push(ses.me, i, ses.mode === 'film' ? ses.clock : realNow(), { onRefuse: refused }); // (in a film too: the clips of his own throw)
   else if (ses.runner && ses.mode !== 'film' && !(ses.host && ses.host.lobby)) ses.runner.push(ses.me, i, realNow());
+  else if (beer) refused('phase');
 }
 function deliver(events, snap) {
   for (const ev of events) {
@@ -173,6 +177,7 @@ async function startFriend(id) {
   G.onTable = (t) => { setTable(t); M.joinTable(t); };
   G.onHand = (seat, h) => { if (view && view.setHand) view.setHand(seat, h); };
   G.onSel = (seat, m) => { if (view && view.setSel) view.setSel(seat, m.ids, m.n); };
+  G.onRefused = (m) => { if (view && view.beerRefused && m.g === 'beer') view.beerRefused({ id: m.id, why: m.why }); }; // (the beers: the host refused his throw)
   G.onState = (snap, events) => {
     if (ses.me < 0) return;
     deliver(events, snap);

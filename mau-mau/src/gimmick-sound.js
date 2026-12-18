@@ -6,9 +6,10 @@
 //   gl_inhale gl_exhale gl_cough   the blunt: the drag (the ember crackles), the breath out, the cough of whoever got it
 //   gl_lighter gl_lighter_off  the flint and the flame, the little lid
 //   gl_buzz gl_ping            the phone: it vibrates twice, a notification
+//   gl_whoosh gl_splash        a beer thrown (the beer round, 18 Dec): the air it cuts, the bottle bursting on the one hit
 //   gl_lastbell                not a gimmick: POSLEDNJA KARTA (the mpfix round, 18 Dec), made the same way: a boxing ring's bell
 //                              struck twice, ding-ding, "the last round", from the speaker's side
-export const GIM_SOUNDS = ['gl_lastbell', 'gl_glug', 'gl_burp', 'gl_clunk', 'gl_tick', 'gl_flick', 'gl_spin', 'gl_inhale', 'gl_exhale', 'gl_cough', 'gl_lighter', 'gl_lighter_off', 'gl_buzz', 'gl_ping', 'gl_whirr', 'gl_ring', 'gl_clack', 'gl_rattle', 'gl_static'];
+export const GIM_SOUNDS = ['gl_whoosh', 'gl_splash', 'gl_lastbell', 'gl_glug', 'gl_burp', 'gl_clunk', 'gl_tick', 'gl_flick', 'gl_spin', 'gl_inhale', 'gl_exhale', 'gl_cough', 'gl_lighter', 'gl_lighter_off', 'gl_buzz', 'gl_ping', 'gl_whirr', 'gl_ring', 'gl_clack', 'gl_rattle', 'gl_static'];
 const SET = new Set(GIM_SOUNDS);
 let NOISE = null;
 function noise(ctx) {
@@ -51,6 +52,12 @@ export function gimSynth(ctx, out, name, o = {}) {
     }
     case 'gl_clunk': { tone('sine', 170 * P, 55, t0, 0.14, 0.7, 0.003); puff(t0, 0.05, 0.18, 'bandpass', 1400, 700, 1.2, 0.002); break; }
     case 'gl_tick': { puff(t0, 0.025, 0.7, 'bandpass', 3200 * P, 2400 * P, 3, 0.001); tone('sine', 1900 * P, 1300 * P, t0, 0.02, 0.22, 0.001); break; }
+    case 'gl_whoosh': { puff(t0, 0.32, 0.5, 'bandpass', 500 * P, 2400 * P, 1.6, 0.06); break; } // (a bottle thrown: the air it cuts)
+    case 'gl_splash': { // (a bottle bursting on someone: the glass knock, the beer slapping out, the fizz after)
+      tone('sine', 210 * P, 70, t0, 0.12, 0.6, 0.002); puff(t0, 0.06, 0.5, 'bandpass', 3200 * P, 1800 * P, 1.4, 0.001);
+      puff(t0 + 0.01, 0.28, 0.9, 'lowpass', 2600 * P, 500, 0.8, 0.004); puff(t0 + 0.12, 0.7, 0.22, 'highpass', 5200 * P, 7000 * P, 0.7, 0.05);
+      break;
+    }
     case 'gl_flick': { puff(t0, 0.09, 0.3, 'bandpass', 1800 * P, 5200 * P, 2.2, 0.003); break; }
     case 'gl_spin': { // a chip spun on a table: ticks at the precession's rate, ever faster, a buzz at the end
       const T = 2.7; let t = 0.05;
