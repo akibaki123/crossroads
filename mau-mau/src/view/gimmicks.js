@@ -20,6 +20,8 @@ import { MAX_WRIST, TABLE_Y } from './rig.js';
 import { SPOTS, softTex } from './table-set.js';
 import { gimmickOf, ownerOf, isNear } from './shared-layout.js';
 import { paintPhone } from './phone-screen.js';
+import { paintRadio, buttonAt, BUTTON_DIP } from './radio-face.js';
+import { Radio, VOLS } from '../radio.js';
 import { PROP_ACTS, GIM_ACTS } from './acts.js';
 import { MOVES } from './moves.js';
 
@@ -28,11 +30,14 @@ const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const lerp = (a, b, t) => a + (b - a) * t;
 const MINI = RH.mini;
-export const GIMMICKS = ['swig', 'seed', 'spin', 'toke', 'phone', 'puff', 'light', 'fidget', 'dead'];
+export const GIMMICKS = ['swig', 'seed', 'spin', 'toke', 'phone', 'puff', 'light', 'fidget', 'dead', 'radio', 'rtune', 'rvol'];
+// the radio's three (its five buttons: power; previous and next; volume down and up), all a quick press of his finger
+export const RADIO_G = new Set(['radio', 'rtune', 'rvol']);
 // (the shared round) which gimmick a prop does comes from its id (shared-layout.js gimmickOf: 'shot2' swig, 'cc1' spin, 'cl0' light ...)
 export const PROP_OF = new Proxy({}, { get: (t, k) => (typeof k === 'string' ? gimmickOf(k) : undefined) });
 // how long each takes of his hand (seconds), and how long before another may start (a card click ends it at once)
-export const DUR = { swig: 1.5, seed: 1.05, spin: 1.25, toke: 1.5, phone: 1.5, puff: 1.5, light: 1.1, fidget: 0.45, dead: 0.45 };
+export const DUR = { swig: 1.5, seed: 1.05, spin: 1.25, toke: 1.5, phone: 1.5, puff: 1.5, light: 1.1, fidget: 0.45, dead: 0.45, radio: 0.3, rtune: 0.3, rvol: 0.3 };
+DUR.phone = 3.4; // (his 18 Dec 01:02: "when you click the phone it should hold for 2.5 sec": up by 0.55 s, the message 2.5 s, down by 3.4 s)
 // what the phone says (the owner's tone: stupid, a little rude)
 export const MESSAGES = [ // (his 22:00: Lerdi and Mama reworded, Kum, Tiket, Baja, Cika and Picerija out, Ortak and Murija in)
   ['VULE (7)', 'gde si sine', '#2f9a45'], ['LERDI', 'kakva je dzeja? :)', '#2a56c8'], ['BANKA', 'stanje: 12 din', '#c0281e'], ['MAMA (8)', 'GDE SI UMIREM OD BRIGE', '#2f9a45'],
@@ -123,7 +128,8 @@ export class Gimmicks {
   attach() {
     this.dispose(true); this.gim = SPOTS.gim || {}; this.cur = null; this.live = false;
     if (!this.v.scene) return;
-    this.smoke = new Smoke(this.v.scene, softTex());
+    this.smoke = new Smoke(this.v.scene, softTex()); if (this.rd) this.rd.key = null;
+    { const R = this.gim.radio; this.rbtns = R && R.buttons ? R.buttons.map((b) => ({ name: b.id, btn: b, radio: R, k: 0, home: R.home, hit: { r: 0.02 } })) : []; }   // (the radio's five buttons: each a click of its own)
     this.bowl = SPOTS.seedBowl ? { name: 'bowl', home: { x: SPOTS.seedBowl[0], y: TABLE_Y, z: SPOTS.seedBowl[1] }, hit: { r: 0.105, h: 0.08 }, k: 0 } : null;
     for (const k in this.gim) { const e = this.gim[k]; e.k = 0; e.base = { x: e.home.x, y: e.home.y, z: e.home.z, yaw: e.home.yaw }; }
     if (this.bowl) this.bowl.base = { ...this.bowl.home };
@@ -153,7 +159,7 @@ export class Gimmicks {
       if (s.t >= s.dur) { L.splice(i, 1); if (s.done) s.done(); }
     }
   }
-  dispose(keep) { this.snuff(true); this.fid = null; this.slides = []; this.pend = null; this.aimed = -1; if (this._aimSp) { this._aimSp.removeFromParent(); this._aimSp.material.dispose(); this._aimSp = null; } this.timers = []; if (this._chips) { for (const o of this._chips) { this.scene.remove(o.mesh); o.mesh.geometry.dispose(); o.mesh.material.dispose(); } this._chips = []; } if (this._heaps) { for (const m of this._heaps.values()) { this.scene.remove(m); m.geometry.dispose(); m.material.dispose(); } this._heaps = null; } if (this._hb) { this.scene.remove(this._hb); this._hb = null; } if (this._hp) { this.scene.remove(this._hp); this._hp = null; } if (this._flash) { this.scene.remove(this._flash); this._flash = null; } if (this.smoke) { this.smoke.dispose(); this.smoke = null; } for (const s of this.seeds) { this.scene.remove(s.mesh); s.mesh.material.dispose(); } this.seeds = []; for (const s of this.spins) if (s.own) { this.scene.remove(s.obj); } this.spins = []; for (const f of this.flames) f.removeFromParent(); this.flames = []; if (!keep) this.gim = null; }
+  dispose(keep) { this.snuff(true); this.fid = null; if (!keep && this._radio) this._radio.stop(); if (this.rd) { this.rd.key = null; this.rd.dip = {}; } this.slides = []; this.pend = null; this.aimed = -1; if (this._aimSp) { this._aimSp.removeFromParent(); this._aimSp.material.dispose(); this._aimSp = null; } this.timers = []; if (this._chips) { for (const o of this._chips) { this.scene.remove(o.mesh); o.mesh.geometry.dispose(); o.mesh.material.dispose(); } this._chips = []; } if (this._heaps) { for (const m of this._heaps.values()) { this.scene.remove(m); m.geometry.dispose(); m.material.dispose(); } this._heaps = null; } if (this._hb) { this.scene.remove(this._hb); this._hb = null; } if (this._hp) { this.scene.remove(this._hp); this._hp = null; } if (this._flash) { this.scene.remove(this._flash); this._flash = null; } if (this.smoke) { this.smoke.dispose(); this.smoke = null; } for (const s of this.seeds) { this.scene.remove(s.mesh); s.mesh.material.dispose(); } this.seeds = []; for (const s of this.spins) if (s.own) { this.scene.remove(s.obj); } this.spins = []; for (const f of this.flames) f.removeFromParent(); this.flames = []; if (!keep) this.gim = null; }
 
   // ---------------------------------------------------------------- may a click be a gimmick right now?
   canClick() {
@@ -166,8 +172,9 @@ export class Gimmicks {
     const cam = this.v.camera; cam.updateMatrixWorld();
     const ray = (this._ray || (this._ray = new THREE.Ray())); ray.origin.setFromMatrixPosition(cam.matrixWorld); ray.direction.set(ndc.x, ndc.y, 0.5).unproject(cam).sub(ray.origin).normalize();
     let best = null, bd = 1e9; const sp = new THREE.Sphere();
+    { const b = this.radioButtonOn(ray); if (b) { best = b; bd = 0.3; } } // (the radio: which of its five buttons the ray meets on its front; a prop whose middle the ray passes closer still wins)
     for (const e of this.props()) {
-      if (!gimmickOf(e.name)) continue; // (the rest is only scenery)
+      if (!gimmickOf(e.name) || e.name === 'radio') continue; // (the rest is only scenery; the radio's body is its buttons)
       const hp = e.group ? e.group.position : _a.set(e.home.x, e.home.y, e.home.z), r = e.hit.r, h = e.hit.h || r * 2, n = Math.max(1, Math.round(h / (r * 1.3)));
       const px = hp.x, py = hp.y, pz = hp.z;
       for (let i = 0; i < n; i++) {
@@ -177,9 +184,11 @@ export class Gimmicks {
     }
     return best;
   }
-  hoverAt(ndc) { const ok = this.canClick(); this.hoverName = ok ? (this.pick(ndc) || {}).name || null : null; }
+  hoverAt(ndc) { const ok = this.canClick() || !!(this.cur && RADIO_G.has(this.cur.g)); this.hoverName = ok ? (this.pick(ndc) || {}).name || null : null; }
   // a click (the pointer-down, after cards and the deck had their turn). Returns true when it was a gimmick's.
   click(ndc) {
+    // (the radio) a press of another of its buttons while his finger is still on one: the next press at once (+ + + goes as fast as he clicks, 5 a second at most)
+    if (this.cur && RADIO_G.has(this.cur.g) && this.cur.t >= 0.2) { const b = this.pick(ndc); if (b && b.btn) { this.finish(false); this.cool = 0; } }
     if (!this.canClick()) return false;
     const e = this.pick(ndc); if (!e) return false;
     const g = gimmickOf(e.name); if (!g) return false;
@@ -212,6 +221,7 @@ export class Gimmicks {
   // ---------------------------------------------------------------- his own gimmick: start it, send it
   start(g, e = null, o = {}) {
     if (this.cur) return false;
+    if (RADIO_G.has(g)) return this.radioPress(g, e, o);   // (the radio's buttons: see the radio, at the end)
     const v = this.v, me = v.you;
     if (!e) e = this.defaultProp(g); if (!e) return false;
     let target = -1, vv = 0;
@@ -239,7 +249,7 @@ export class Gimmicks {
     if (!o.silent) v.onIntent({ type: 'prop', g, id: e.name, target, v: vv });
     return true;
   }
-  defaultProp(g) { const me = this.v.you, n = { swig: 'shot' + me, seed: 'bowl', spin: 'cc' + me, toke: 'joint', puff: 'blunt', phone: 'phone', light: 'cl' + me, fidget: 'spinner', dead: 'phoneC' }[g]; return n === 'bowl' ? this.bowl : this.gim && (this.gim[n] || this.gim[{ spin: 'chipBlue', light: 'lighter' }[g]]); }
+  defaultProp(g) { const me = this.v.you, n = { swig: 'shot' + me, seed: 'bowl', spin: 'cc' + me, toke: 'joint', puff: 'blunt', phone: 'phone', light: 'cl' + me, fidget: 'spinner', dead: 'phoneC', radio: 'radio' }[g]; return n === 'bowl' ? this.bowl : this.gim && (this.gim[n] || this.gim[{ spin: 'chipBlue', light: 'lighter' }[g]]); }
   randomOther(seed) {
     const list = this.v.actors.filter(Boolean).filter((a) => a.seat !== this.v.you);
     if (!list.length) return -1; const r = seed != null ? (Math.abs(Math.sin(seed * 12.9898)) % 1) : Math.random();
@@ -261,7 +271,7 @@ export class Gimmicks {
     if (this.pend && !this.cur && this.v.T - this.pend.t0 > 0.22) this.holdBegin();
     if (this.pend && this.cur && this.cur.g === 'seedhold' && this.v.T - this.pend.t0 > 8) this.release(); // (a mouse let go outside the page: throw it anyway)
     this.stepAim(dt);
-    this.stepSlides(dt); this.stepSpins(dt); this.stepSeeds(dt); this.stepRemote(dt); this.stepLit(dt); this.stepFidget(dt);
+    this.stepSlides(dt); this.stepSpins(dt); this.stepSeeds(dt); this.stepRemote(dt); this.stepLit(dt); this.stepFidget(dt); this.stepRadio(dt);
     if (this._flash && this._flash.visible) { const f = this._flash; f.t += dt; const u = f.t / 0.18; f.scale.setScalar(0.05 + 0.1 * u); f.material.opacity = Math.max(0, 1 - u); if (u >= 1) f.visible = false; }
     for (const f of this.flames) { f.kk = (f.kk || 0) + ((f.want || 0) - (f.kk || 0)) * Math.min(1, dt * 12); f.tick(this.T, f.kk); }
     if (this.cur && this.v.youHands && this.v.youHands.fl) this.cancel(); // a sign or a laugh key of his wins the hand
@@ -356,7 +366,7 @@ export class Gimmicks {
     const P = this.cur; if (!P) return;
     const E = ENDS[P.g]; if (E) E(this, P, cancelled);
     if (P.carried) this.carry(P, false);
-    this.cur = null; this.live = false; this.shape = null; this.cool = this.v.T + (cancelled ? 0.2 : P.g === 'fidget' || P.g === 'dead' ? 0.1 : 0.35);
+    this.cur = null; this.live = false; this.shape = null; this.cool = this.v.T + (cancelled ? 0.2 : RADIO_G.has(P.g) ? 0 : P.g === 'fidget' || P.g === 'dead' ? 0.1 : 0.35);
   }
 
   // ---------------------------------------------------------------- things that live in the world on every screen
@@ -517,7 +527,7 @@ const SETUPS = {
   phone: ((hold) => (gm, P, e) => (P.far ? SETUPS.spin(gm, P, e) : hold(gm, P, e)))(holder({
     // (holds round) the phone lies in his palm, the fingers curled round its far edge, the thumb along the near one; the hand and the phone are one
     shape: 'cradle', at: LV(-0.004, -0.027, 0.032), hold: 0, axis: () => LV(0, 0, -1), roll: Math.PI, axH: LV(0.74, 0, 0.67), aD: LV(0.4, 0.9, 0.1), zD: LV(-0.95, 0.15, -0.1), Gair: LV(0.02, -0.07, -0.3),
-    tilt: [0.1, 0.55, 1.1, 1.4], lift: [0.5, 1.12, 1.5], env: [0.2, 1.3, 1.5], up: 0.8, bob: 0.004,
+    tilt: [0.1, 0.55, 3.0, 3.3], lift: [0.5, 3.02, 3.4], env: [0.2, 3.2, 3.4], up: 0.8, bob: 0.004, // (held 2.5 s, his 01:02)
   }, 'phone')),
   // ------------------------------------------------------------------ seed
   seed(gm, P, e) {
@@ -593,7 +603,7 @@ const STEPS = {
     const t = P.t, F = P.fired, sc = P.e.screen;
     if (t > 0.42 && !F.buzz) { F.buzz = 1; gm.sfx('gl_buzz', { gain: 0.9 }); }
     if (t > 0.62 && !F.ping) { F.ping = 1; gm.sfx('gl_ping', { gain: 0.7 }); }
-    if (sc && sc.canvas && t > 0.55 && t < 1.45) { gm.paintScreen(sc, MESSAGES[(P.v | 0) % MESSAGES.length], t - 0.55); }
+    if (sc && sc.canvas && t > 0.55 && t < 3.05) { gm.paintScreen(sc, MESSAGES[(P.v | 0) % MESSAGES.length], t - 0.55); } // (2.5 s on screen, his 01:02)
   },
   toke(gm, P, dt) {
     const t = P.t, F = P.fired, k = ease(0.5, 0.64, t) * (1 - ease(1.08, 1.22, t));
@@ -631,6 +641,13 @@ STEPS.fidget = (gm, P, dt) => {
 };
 // the switched-off phone: the same quick tap of the finger, and it wakes for a moment with its battery alert (his 18 Dec 00:02-00:03)
 SETUPS.dead = (gm, P, e) => SETUPS.fidget(gm, P, e);
+// the radio's buttons: his fingertip is on the button already (it follows the mouse); it pushes in and comes back
+SETUPS.radio = SETUPS.rtune = SETUPS.rvol = (gm, P, e) => {
+  P.shape = 'point'; P.nudgeOnly = (g, o, P2, ax) => {
+    const t = P2.t, push = Math.exp(-(((t - 0.08) / 0.05) ** 2)); P2.shape = 'point';
+    for (const J of [o.W, o.F]) J.addScaledVector(ax.fw, 0.012 * push).addScaledVector(ax.up, -0.004 * push);
+  };
+};
 STEPS.dead = (gm, P, dt) => {
   const t = P.t, F = P.fired;
   if (t > 0.2 && !F.go) { F.go = 1; gm.deadPhone(P.e); }
@@ -705,6 +722,7 @@ Gimmicks.prototype.blowSmoke = function (a, k = 1) {
 
 // the event `prop` from somebody else: play his character doing it, and let the table notice
 Gimmicks.prototype.remote = function (ev) {
+  if (RADIO_G.has(ev.g)) { this.radioRemote(ev); return; } // (the radio: its state is the table's, so it is set on every screen even when his character is busy)
   const v = this.v, R = v.reactions, soc = R && R.social, a = v.actors[ev.by];
   if (!a || !R || ev.by === v.you) return;
   if (ev.g === 'swig' && ev.id && ownerOf(ev.id) >= 0 && ownerOf(ev.id) !== ev.by) return; // (a glass is drunk by its owner alone)
@@ -748,12 +766,12 @@ Gimmicks.prototype.remote = function (ev) {
     const e = this.entry(ev.id), far = e && e.group && e.screen && this.farFrom(e, ev.by);
     if (far) { // a phone across the table lights up where it lies, with its message (and buzzes); his arm reaches toward it
       const m = MESSAGES[(ev.v | 0) % MESSAGES.length], at = new V(e.home.x, TABLE_Y + 0.002, e.home.z);
-      if (!put(new GIM_ACTS.GSpin(a, { chip: at, onFlick: () => { this.sfx('gl_buzz', { gain: 0.7, pan }); this.paintScreen(e.screen, m, 0); this.later(0.2, () => this.sfx('gl_ping', { gain: 0.5, pan })); this.later(0.1, () => this.paintScreen(e.screen, m, 0.1)); this.later(0.9, () => this.paintScreen(e.screen, m, 0.9)); this.later(1.6, () => this.paintScreen(e.screen, null, 0)); }, gm: this, kind: 0, gesture: human, seed }), 2.5)) return;
+      if (!put(new GIM_ACTS.GSpin(a, { chip: at, onFlick: () => { this.sfx('gl_buzz', { gain: 0.7, pan }); this.paintScreen(e.screen, m, 0); this.later(0.2, () => this.sfx('gl_ping', { gain: 0.5, pan })); this.later(0.1, () => this.paintScreen(e.screen, m, 0.1)); this.later(0.9, () => this.paintScreen(e.screen, m, 0.9)); this.later(3.05, () => this.paintScreen(e.screen, null, 0)); }, gm: this, kind: 0, gesture: human, seed }), 3.5)) return;
       snicker(1, 1.6, 'gim_phone', 0.6);
       return;
     }
-    const act = new GIM_ACTS.GPhone(a, { gm: this, gesture: human, seed });
-    if (!put(act, 2.5)) return;
+    const act = new GIM_ACTS.GPhone(a, { gm: this, gesture: human, seed, dur: 3.6 }); // (held up 2.5 s, as on his own screen: his 01:02)
+    if (!put(act, 3.5)) return;
     this.heldPhone(a, act, MESSAGES[(ev.v | 0) % MESSAGES.length]);
     this.later(0.4, () => this.sfx('gl_buzz', { gain: 0.6, pan })); this.later(0.6, () => this.sfx('gl_ping', { gain: 0.5, pan }));
     snicker(1, 1.6, 'gim_phone', 0.6);
@@ -830,7 +848,7 @@ Gimmicks.prototype.stepRemote = function (dt) {
     else if (act.t >= 0.2 && A.mode === 'phone' && A.out) {
       const o = A.out; hp.visible = true; hp.position.copy(o.G).y += 0.03;
       _a.copy(hp.a.k.hc).sub(hp.position).normalize(); _b.set(0, 1, 0); _c.crossVectors(_b, _a).normalize(); _d.crossVectors(_a, _c); _m.makeBasis(_c, _d, _a); hp.quaternion.setFromRotationMatrix(_m);
-      if (act.t > 0.55 && act.t < 2.2) this.paintScreen(hp.sc, hp.m, act.t - 0.55);
+      if (act.t > 0.55 && act.t < act.dur - 0.45) this.paintScreen(hp.sc, hp.m, act.t - 0.55);
     } else hp.visible = false;
   }
   // a chip mesh that finished its spin goes back to the pool (spin() hides it; busy off)
@@ -919,4 +937,123 @@ Gimmicks.prototype.stepFidget = function (dt) {
 Gimmicks.prototype.flash = function (p) {
   const f = this._flash || (this._flash = (() => { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: softTex(), color: 0xfff2c0, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); sp.renderOrder = 7; sp.visible = false; this.scene.add(sp); return sp; })());
   f.position.copy(p); f.visible = true; f.t = 0;
+};
+
+// ================================================================================================ the radio
+// (his 18 Dec 00:04 "a radion on the table and it tunes into a real serbian radio when you click it"; 00:28 "radio has 5 buttons opus codes
+// it. volume down/up next/last station on/off", "so volume and next last is 4 buttons on/off is one button"; 00:37 "people should be able to
+// see all things others do in general").
+// One radio for the table: the engine keeps { on, st, vol } (engine.js RADIO). His press sets it on his screen at once and sends the new value
+// ('radio' 0/1, 'rtune' the station, 'rvol' 1..6); a friend's press comes as the event `prop` with the whole state, and plays on every other
+// screen with his arm reaching to the radio and the button going in. Each screen streams the station itself (src/radio.js: not in step to the
+// second). A screen that missed something (a press the engine refused, a friend who came in later) is put right from the snapshot.
+const RADIO_FOR = { pow: 'radio', vdn: 'rvol', vup: 'rvol', prev: 'rtune', next: 'rtune' };
+const _ray = new THREE.Ray(), _inv = new THREE.Matrix4();
+Gimmicks.prototype.getRadio = function () {
+  if (!this._radio) {
+    const R = this._radio = new Radio({ audio: this.v.audio || null });
+    R.onChange((status) => {
+      const rd = this.radioView(); rd.key = null;
+      if (status === 'none' && rd.sounded) this.sfx('gl_static', { gain: 0.4 * (0.35 + 0.65 * R.k), pitch: 0.8, pan: rd.pan });   // (it did not come in: a last hiss, then the sign)
+    });
+  }
+  return this._radio;
+};
+Gimmicks.prototype.radioView = function () { return this.rd || (this.rd = { needle: 0, t: 0, key: null, pan: 0, volUntil: -9, poke: -9, busyUntil: -9, sounded: false, dip: {} }); };
+// the button entry for an id ('radioPow' ...), or for what a press does
+Gimmicks.prototype.radioBtn = function (id) { return (this.rbtns || []).find((b) => b.name === id) || null; };
+Gimmicks.prototype.radioBtnFor = function (g, up) { const act = g === 'radio' ? 'pow' : g === 'rvol' ? (up ? 'vup' : 'vdn') : (up ? 'next' : 'prev'); return (this.rbtns || []).find((b) => b.btn.act === act) || null; };
+// which of the radio's buttons a ray meets on its front (the radio turns to face every viewer, so its front is a plane toward the camera)
+Gimmicks.prototype.radioButtonOn = function (ray) {
+  const R = this.gim && this.gim.radio; if (!R || !R.group || !R.front || !this.rbtns || !this.rbtns.length) return null;
+  R.group.updateMatrixWorld(); _inv.copy(R.group.matrixWorld).invert(); _ray.copy(ray).applyMatrix4(_inv);
+  const d = _ray.direction, o = _ray.origin; if (d.z > -1e-4) return null;
+  const t = (R.front - o.z) / d.z; if (!(t > 0)) return null;
+  const id = buttonAt(o.x + d.x * t, o.y + d.y * t); return id ? this.radioBtn(id) : null;
+};
+// what his press of a button would set: { g, v, state } (null: it is off, and only power does anything then; same: nothing changes)
+Gimmicks.prototype.radioPlan = function (act) {
+  const R = this.getRadio(), s = R.state;
+  if (act === 'pow') return { g: 'radio', v: s.on ? 0 : 1, state: { ...s, on: s.on ? 0 : 1 } };
+  if (!s.on) return null;
+  if (act === 'vdn' || act === 'vup') { const vol = Math.max(1, Math.min(VOLS, s.vol + (act === 'vup' ? 1 : -1))); return { g: 'rvol', v: vol, state: { ...s, vol }, same: vol === s.vol }; }
+  const st = R.step(act === 'next' ? 1 : -1); return { g: 'rtune', v: st, state: { ...s, st } };
+};
+// his own press: his finger pushes the button, it goes in with a click, the radio does it at once, and the press is sent
+Gimmicks.prototype.radioPress = function (g, e, o = {}) {
+  const v = this.v; let b = e && e.btn ? e : null;
+  if (!b) b = this.radioBtnFor(g, o.up !== false); if (!b) return false;
+  const plan = this.radioPlan(b.btn.act), rd = this.radioView();
+  const P = this.cur = { g, e: b, t: 0, dur: DUR[g], target: -1, v: plan ? plan.v : 0, far: false, fired: {}, nudge: new V() };
+  this.live = true; this.hoverName = b.name; this.setup(P);   // (the button stays lit under his finger: + + + without moving the mouse)
+  this.log.push({ T: v.T, g, prop: b.name, target: -1, far: false, dead: !plan });
+  this.radioDip(b, !plan);
+  if (!plan) { rd.poke = this.T; rd.key = null; return true; }   // (off: a dead click, and the display shows it is off)
+  rd.busyUntil = this.T + 1.5;
+  this.radioSet(plan.state, { vol: plan.g === 'rvol' });
+  if (!plan.same && !o.silent) v.onIntent({ type: 'prop', g: plan.g, id: b.name, target: -1, v: plan.v });
+  return true;
+};
+// the button goes in (and a click), on any screen
+Gimmicks.prototype.radioDip = function (b, dead) {
+  if (!b) return; const rd = this.radioView(); rd.dip[b.name] = this.T;
+  this.sfx('gl_tick', dead ? { gain: 0.3, pitch: 0.62, pan: this.radioPan() } : { gain: 0.5, pitch: 1.45, pan: this.radioPan() });
+};
+Gimmicks.prototype.radioPan = function () {
+  const R = this.gim && this.gim.radio; if (!R || !R.group || !this.v.camera) return 0;
+  _a.copy(R.group.position).project(this.v.camera); return clamp(_a.x * 0.8, -0.9, 0.9);
+};
+// set the radio to the table's state, with the hiss between stations and the volume bar on the display
+Gimmicks.prototype.radioSet = function (state, o = {}) {
+  const R = this.getRadio(), rd = this.radioView(), ch = R.set(state);
+  rd.pan = this.radioPan(); rd.sounded = true; rd.key = null;
+  if (ch.power === 'on' || ch.tuned) this.sfx('gl_static', { gain: 0.85 * (0.35 + 0.65 * R.k), pan: rd.pan });
+  if (ch.power) rd.volUntil = -9; else if (ch.vol || o.vol) rd.volUntil = this.T + 1.4;
+  return ch;
+};
+// a friend's press: his character reaches to the radio, the button goes in, the radio does it, and the others glance at it
+Gimmicks.prototype.radioRemote = function (ev) {
+  const v = this.v, rd = this.radioView(), R = this.getRadio();
+  const st = ev.radio && typeof ev.radio === 'object' ? { on: ev.radio.on, st: ev.radio.st, vol: ev.radio.vol }
+    : { ...R.state, ...(ev.g === 'radio' ? { on: ev.v ? 1 : 0 } : ev.g === 'rtune' ? { st: ev.v | 0 } : { vol: ev.v | 0 }) };
+  const b = this.radioBtn(ev.id) || this.radioBtnFor(ev.g, ev.g === 'radio' || (ev.g === 'rvol' ? ev.v >= R.vol : ev.v === R.step(1)));
+  const a = v.actors[ev.by], Rx = v.reactions, soc = Rx && Rx.social, grudge = (w) => !!(soc && soc.grudge && soc.grudge(w.seat));
+  rd.busyUntil = this.T + 1.6;
+  const go = () => { this.radioDip(b, false); this.radioSet(st, { vol: ev.g === 'rvol' }); };
+  if (!a || !b || !b.btn.mesh) { go(); return; }
+  // every press of his shows (his 00:37): the reach, then the button and the sound at the moment his finger is there (0.45 s, always, so presses keep their order)
+  const at = b.btn.mesh.getWorldPosition(new V());
+  if (!a.task && !grudge(a)) {
+    const cur = a.act; if (!(cur && !cur.ended && (cur.pri || 0) > 2.5 && cur.t < cur.dur - 0.4)) { const act = new GIM_ACTS.GSpin(a, { chip: at, onFlick: () => {}, gm: this, kind: 0, gesture: !!a.human, seed: (ev.t * 1000) | 0, dur: 1.3 }); a.act = act; act.pri = 2.5; }
+  }
+  this.later(0.45, go);
+  const r = dice(hash(ev.t || 0, ev.by, ev.v || 0, 7));
+  this.later(0.5, () => { for (const w of v.actors) if (w && !grudge(w) && w.seat !== ev.by && (!w.act || w.act.ended || (w.act.pri || 0) < 1) && r() < 0.45) w.look('point', -1, 1.2, 0.4, at); });
+};
+// every frame: the buttons (lit under the mouse, in when pressed), the display, and the table's state from the snapshot
+Gimmicks.prototype.stepRadio = function (dt) {
+  const rd = this.radioView(), R = this._radio, E = this.gim && this.gim.radio; rd.t += dt;
+  if (R) R.sync();
+  // a screen that missed a press is put right (not while a press of his, or a friend's, is still on its way)
+  const sr = this.v.snap && this.v.snap.radio;
+  if (sr && this.T > rd.busyUntil) {
+    const cur = R ? R.state : { on: 0, st: 0, vol: 3 };
+    if ((sr.on ? 1 : 0) !== cur.on || (sr.on && sr.st !== cur.st) || sr.vol !== cur.vol) { this.radioSet(sr); rd.busyUntil = this.T + 0.5; }
+  }
+  if (!E) return;
+  for (const b of E.buttons || []) {
+    if (!b.mesh) continue;
+    const want = this.hoverName === b.id && (!this.cur || RADIO_G.has(this.cur.g)) ? 1 : 0; b.k = (b.k || 0) + (want - (b.k || 0)) * Math.min(1, dt * 16);
+    const t0 = rd.dip[b.id], d = t0 === undefined ? 9 : this.T - t0, dip = d < 0.05 ? d / 0.05 : Math.max(0, 1 - (d - 0.1) / 0.12);
+    b.mesh.position.z = b.z0 - BUTTON_DIP * dip + 0.0012 * b.k * (1 - dip);
+    if (b.mat) { const w = 0.3 * b.k; b.mat.emissive.setRGB(w, w * 0.62, w * 0.2); }
+  }
+  const sc = E.screen; if (!sc || !sc.canvas) return;
+  const status = R ? R.status : 'off', mode = status === 'playing' ? 'on' : status;
+  const n = R ? Math.max(1, R.count) : 12, goal0 = R && R.on ? (R.st % n + 0.5) / n : rd.needle;
+  const wob = mode === 'tune' ? 0.02 * Math.sin(rd.t * 41) : 0, goal = Math.max(0, Math.min(1, goal0 + wob)); rd.needle += (goal - rd.needle) * Math.min(1, dt * 9);
+  const volShow = Math.max(0, Math.min(1, (rd.volUntil - this.T) / 0.25)), poke = Math.max(0, 1 - (this.T - rd.poke) / 0.6), vol = R ? R.vol : 3;
+  const key = mode + '|' + (R ? R.name : '') + '|' + Math.round(rd.needle * 300) + '|' + vol + '|' + Math.round(volShow * 8) + '|' + Math.round(poke * 8) + '|' + (mode === 'none' ? Math.floor(rd.t * 3) : 0);
+  if (key === rd.key) return; rd.key = key;
+  paintRadio(sc.canvas.getContext('2d'), sc.canvas.width, sc.canvas.height, { mode, name: R ? R.name : '', needle: rd.needle, t: rd.t, vol, volShow, poke }); sc.tex.needsUpdate = true;
 };

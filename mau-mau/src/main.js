@@ -243,7 +243,7 @@ function placeHandUi() {
   const W = window.innerWidth, H = window.innerHeight, hb = handBox(), last = $('last'), d = $('dalje');
   const lw = last.offsetWidth || 220, lh = last.offsetHeight || 40;
   const gap = Math.round(0.012 * W + 4);
-  const lx = Math.min(W - lw - gap, Math.max(hb.right + gap, W * 0.3));
+  const lx = W - lw - gap; // (his 18 Dec 01:00: "move the nisi rekao and poslednja karta more to the right so they dont obstruct the view of whats on table": against the right edge)
   last.style.left = Math.round(lx) + 'px'; last.style.bottom = Math.round(H - hb.top + gap * 0.4) + 'px';
   // NISI REKAO just above, its right end a little past POSLEDNJA KARTA's so its tail drops beside that bubble
   { const n = $('nisi'), nw = n.offsetWidth || 200, tail = Math.max(10, 0.016 * H);

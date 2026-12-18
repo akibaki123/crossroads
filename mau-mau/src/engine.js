@@ -55,7 +55,23 @@ export const GESTURE_T = { bird: 3, slit: 2.4, ok: 1.8, wag: 1.8 }; // how long 
 // the table's props that can be clicked (17 Dec, the owner: "funny things to click, do around the table"): which gimmick his hand does.
 // Nothing about the game: an intent { type: 'prop', g, target, v } is relayed as the event `prop` so every screen shows his hand do it.
 // target = who a seed is flicked at (-1 nobody), v = a small number the gimmick uses (the phone's message, which chip).
-export const PROPS = ['swig', 'seed', 'spin', 'toke', 'phone', 'puff', 'light', 'fidget', 'dead'];   // (puff: the cigar; toke: the joint; light: the lighter; fidget: the spinner)
+export const PROPS = ['swig', 'seed', 'spin', 'toke', 'phone', 'puff', 'light', 'fidget', 'dead', 'radio', 'rtune', 'rvol'];   // (puff: the cigar; toke: the joint; light: the lighter; fidget: the spinner; radio, rtune, rvol: the radio's buttons, below)
+// THE RADIO ON THE TABLE (his 18 Dec 00:04 "a radion on the table and it tunes into a real serbian radio"; 00:28 "radio has 5 buttons ... volume down/up
+// next/last station on/off"). One radio for the whole table: the engine keeps its state g.radio = { on, st, vol } so every screen (and a friend who
+// comes in later, from the snapshot) has the same. A press sends the new value, never "one up", so nothing can drift:
+//   'radio' v = 1 on / 0 off (the power button)      'rtune' v = the station's place in the list (0..15; previous and next)      'rvol' v = 1..6
+// The station and the volume can only be set while it is on. Its presses have their own allowance (RADIO.BURST, refilled RADIO.RATE a second),
+// apart from the other gimmicks' PROP_GAP, so quick taps of + or next all go through and leave the beer and the seeds alone.
+export const RADIO = { VOLS: 6, VOL0: 3, MAX_ST: 15, BURST: 6, RATE: 5, PAUSE_MAX: 60 };
+const RADIO_G = new Set(['radio', 'rtune', 'rvol']);
+function radioOk(g, S, intent) {
+  const v = intent.v, R = g.radio;
+  if (!Number.isInteger(v) || !(intent.id === undefined || intent.id === 'radio' || /^radio[A-Z][a-z]{0,6}$/.test(intent.id))) return false;
+  if (intent.g === 'radio' ? v !== 0 && v !== 1 : intent.g === 'rtune' ? !R.on || v < 0 || v > RADIO.MAX_ST : !R.on || v < 1 || v > RADIO.VOLS) return false;
+  if (g.pause) return S.radioPaused < RADIO.PAUSE_MAX;
+  return radioTokens(g, S) >= 1;
+}
+const radioTokens = (g, S) => Math.min(RADIO.BURST, S.radioTok + Math.max(0, g.now - S.radioAt) * RADIO.RATE);
 // (the shared round, 17 Dec) the intent also names WHICH prop (`id`, from shared-layout.js: 'shot2', 'bowl', 'coin', 'cc1' ...): every screen has the same props in the same
 // places, so the id is enough for any screen to play the click at that prop. A shot glass is drunk by its owner alone.
 const PROP_ID = /^[A-Za-z0-9]{1,12}$/;
@@ -122,7 +138,7 @@ export function createGame(opts = {}) {
     cards: [], deck: [], seenTop: 0, pile: [],
     seats: list.map((s, i) => ({
       seat: i, name: String(s.name ?? 'Seat ' + (i + 1)), cast: s.cast || null, human: !!s.human, connected: s.connected !== false,
-      hand: [], debts: [], wins: 0, points: 0, place: 1, streak: 0, said: false, missed: false, accusedAt: -1, tauntUntil: -1, propUntil: -1, propsPaused: 0, pointing: -1, hold: null, shown: [],
+      hand: [], debts: [], wins: 0, points: 0, place: 1, streak: 0, said: false, missed: false, accusedAt: -1, tauntUntil: -1, propUntil: -1, propsPaused: 0, radioTok: RADIO.BURST, radioAt: -Infinity, radioPaused: 0, pointing: -1, hold: null, shown: [],
       graceUntil: -Infinity, reach: null, carry: null, pausesUsed: 0,
     })),
     phase: 'cut', dir: 1, turn: -1, dealer: 0, cutter: 0, first: 0,
@@ -130,6 +146,7 @@ export function createGame(opts = {}) {
     chain: null, ten: null, openAce: null, blocked: -1, landings: 0,
     round: 1, winner: -1, winHow: null, reveal: null, final: null, nextAt: null, cutDeadline: null, deal: null,
     now, log: [], out: null, debtSeq: 0, maxOwed: 0,
+    radio: { on: 0, st: 0, vol: RADIO.VOL0 }, // the table's radio (see RADIO)
     pause: null, held: [], // a pause ({ by, since }); accusations held through someone's putting a card down and his 2 s grace
   };
   // 3 decks of 52 and 4 jokers; which id carries which face is shuffled too
@@ -563,7 +580,8 @@ function validate(g, seat, intent) {
     }
     case 'cut': return g.phase === 'cut' && seat === g.cutter ? { ok: true } : no('turn');
     case 'taunt': return TAUNTS.includes(intent.kind) && (intent.kind !== 'gesture' || GESTURES.includes(intent.g)) && (intent.target === -1 || (intent.target >= 0 && intent.target < g.n && intent.target !== seat)) && g.now >= S.tauntUntil ? { ok: true } : no('taunt');
-    case 'prop': return PROPS.includes(intent.g) && propIdOk(intent.id, seat) && (intent.target === undefined || intent.target === -1 || (Number.isInteger(intent.target) && intent.target >= 0 && intent.target < g.n && intent.target !== seat)) && (g.pause ? S.propsPaused < PROP_PAUSE_MAX : g.now >= S.propUntil) ? { ok: true } : no('prop');
+    case 'prop': if (RADIO_G.has(intent.g)) return radioOk(g, S, intent) ? { ok: true } : no('radio');
+      return PROPS.includes(intent.g) && propIdOk(intent.id, seat) && (intent.target === undefined || intent.target === -1 || (Number.isInteger(intent.target) && intent.target >= 0 && intent.target < g.n && intent.target !== seat)) && (g.pause ? S.propsPaused < PROP_PAUSE_MAX : g.now >= S.propUntil) ? { ok: true } : no('prop');
     case 'point': return intent.target === -1 || (Number.isInteger(intent.target) && intent.target >= 0 && intent.target < g.n && intent.target !== seat) ? { ok: true } : no('bad');
     // handling the pile: allowed any time (a pause included), never changes a rule. A tidy squares the landed cards (server-side:
     // every screen gets the same pile); a peek is only seen (an event), a hold lifts the top cards' edge for as long as it lasts
@@ -710,10 +728,16 @@ function apply(g, seat, intent, r) {
       if (puttingDown(g, intent.target) || graceOn(g, intent.target)) { g.held.push({ by: seat, target: intent.target, at: g.now }); return; }
       return judge(g, seat, intent.target);
     }
-    case 'prop': { if (g.pause) S.propsPaused++; else S.propUntil = g.now + PROP_GAP; emit(g, 'prop', { by: seat, g: intent.g, ...(typeof intent.id === 'string' ? { id: intent.id } : {}), target: Number.isInteger(intent.target) ? intent.target : -1, v: Number.isFinite(intent.v) ? Math.max(0, Math.min(15, Math.round(intent.v))) : 0 }); return; }
+    case 'prop': {
+      if (RADIO_G.has(intent.g)) { // the radio: its own allowance; the new state on the event, so every screen sets the same
+        if (g.pause) S.radioPaused++; else { S.radioTok = radioTokens(g, S) - 1; S.radioAt = g.now; }
+        const R = g.radio; if (intent.g === 'radio') R.on = intent.v; else if (intent.g === 'rtune') R.st = intent.v; else R.vol = intent.v;
+        emit(g, 'prop', { by: seat, g: intent.g, id: typeof intent.id === 'string' ? intent.id : 'radio', target: -1, v: intent.v, radio: { ...R } }); return;
+      }
+      if (g.pause) S.propsPaused++; else S.propUntil = g.now + PROP_GAP; emit(g, 'prop', { by: seat, g: intent.g, ...(typeof intent.id === 'string' ? { id: intent.id } : {}), target: Number.isInteger(intent.target) ? intent.target : -1, v: Number.isFinite(intent.v) ? Math.max(0, Math.min(15, Math.round(intent.v))) : 0 }); return; }
     case 'pause': {
       const lim = pauseLimited(g);
-      for (const T of g.seats) T.propsPaused = 0;
+      for (const T of g.seats) { T.propsPaused = 0; T.radioPaused = 0; }
       if (lim) S.pausesUsed++;
       g.pause = { by: seat, since: g.now };
       emit(g, 'pause', { by: seat, left: lim ? TIMES.PAUSES - S.pausesUsed : null });
@@ -940,6 +964,7 @@ export function snapshotFor(g, seat = -1) {
     you: me ? { seat, hand: me.hand.slice().sort((a, b) => fanOrder(g.cards[a], g.cards[b])).map((id) => ({ ...pub(g.cards[id]), locked: locked.includes(id), ...(me.shown.includes(id) ? { shown: true } : {}) })), said: me.said, drawn: g.turn === seat && g.turnDrawn } : null,
     round: g.round, winner: g.winner, winHow: g.winHow, reveal: g.reveal ? g.reveal.map((r) => ({ seat: r.seat, hand: r.hand.slice(), points: r.points })) : null,
     landings: g.landings,
+    radio: g.radio ? { ...g.radio } : null,
   };
 }
 // an event as one seat may see it: the faces of cards drawn into another hand are stripped

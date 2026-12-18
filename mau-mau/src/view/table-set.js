@@ -15,6 +15,7 @@ import { Mesher, lambert, canvasTex, rng } from './gfx.js';
 import { TABLE_Y, TABLE_R, CLOTH_DROP, seatAngle, viewAngle, DECK } from './rig.js';
 import { layoutFor, placeItem } from './shared-layout.js';
 import { paintPhone } from './phone-screen.js';
+import { paintRadio, FACE_W, FACE_H, RADIO_BODY, RADIO_BUTTONS, radioButtonMesh } from './radio-face.js';
 
 const PI = Math.PI, TAU = PI * 2;
 
@@ -556,6 +557,34 @@ export function buildTableSet(root, n, you) {
     shadow(x, z, 0.13, 0.21, 0.44, 0.01, yaw);
   }
 
+
+  // ---- the radio (his 18 Dec 00:04 "a radion on the table and it tunes into a real serbian radio"; 00:28 "radio has 5 buttons ... volume down/up
+  // next/last station on/off"): an upright cream portable, the amber display (a canvas: the station's name, the dial and its needle) at the top, under
+  // it a dark panel with five chunky push buttons (− ⏻ + over ◀◀ ▶▶, their own meshes: gimmicks.js lights, dips and clicks them), the speaker
+  // grille at the bottom, a handle and an antenna. It stands as wide as the old one (the layout has no more room at four players), taller instead.
+  // It turns to whoever looks (each screen builds its own), so its front, the display and the buttons face every viewer.
+  function radio(u, v) {
+    const [x, z] = at(u, v), yaw = faceCam(x, z), f = frame(x, z, yaw), R = RADIO_BODY, W = R.w, H = R.h, D = R.d, FZ = D / 2;
+    solo('radio', x, Y0, z, yaw, () => {
+      const cream = 0xe8dcb8, cream2 = 0xf8f0d6, dark = 0x24201c, chrome = 0xc6cbd2, chrome2 = 0xf4f7fa;
+      f.box(G, W, H, D, { y: R.y0 + H / 2, color: cream, color2: cream2, grad: 0.22 });                                                    // the body
+      for (const sz of [-1, 1]) f.cyl(G, 0.007, 0.007, W, 10, { y: R.y0 + H - 0.007, z: sz * (FZ - 0.007), rz: PI / 2, color: cream, color2: cream2, grad: 0.1 }); // rounded top edges
+      for (const sx of [-1, 1]) f.box(M, 0.016, R.y0, 0.034, { x: sx * 0.036, y: R.y0 / 2, color: dark, grad: 0 });                       // feet
+      f.box(G, R.disp.w + 0.008, R.disp.h + 0.008, 0.002, { y: R.disp.y, z: FZ + 0.001, color: 0x14110e, grad: 0 });                      // the bezel round the display
+      f.box(G, R.panel.w, R.panel.h, 0.002, { y: R.panel.y, z: FZ + 0.001, color: 0x3a332c, color2: 0x4a4038, grad: 0.15 });             // the buttons' panel
+      f.box(G, R.grille.w, R.grille.h, 0.002, { y: R.grille.y, z: FZ + 0.001, color: 0x2c2a28, grad: 0 });                                // the grille's dark behind
+      const ns = 6; for (let k = 0; k < ns; k++) f.box(G, R.grille.w - 0.004, 0.0032, 0.002, { y: R.grille.y - R.grille.h / 2 + 0.004 + k * (R.grille.h - 0.008) / (ns - 1), z: FZ + 0.0025, color: chrome, color2: chrome2, grad: 0.3 }); // the slats
+      f.rod(G, [-0.034, R.y0 + H, 0], [-0.034, R.y0 + H + 0.02, 0], 0.0028, { color: 0x4a3a2a, grad: 0 }); f.rod(G, [0.034, R.y0 + H, 0], [0.034, R.y0 + H + 0.02, 0], 0.0028, { color: 0x4a3a2a, grad: 0 });
+      f.rod(G, [-0.034, R.y0 + H + 0.02, 0], [0.034, R.y0 + H + 0.02, 0], 0.0032, { color: 0x4a3a2a, grad: 0 });                          // the handle
+      f.rod(G, [0.046, R.y0 + H, -0.012], [0.02, R.y0 + H + 0.13, -0.03], 0.0018, { color: chrome, color2: chrome2, grad: 0 });            // the antenna
+      f.sphere(G, 0.004, { x: 0.02, y: R.y0 + H + 0.133, z: -0.03, color: chrome, color2: chrome2, grad: 0 }, 8, 5);
+      shadow(x, z, 0.15, 0.1, 0.46, 0.04, yaw);
+    }, { r: 0.058, h: R.y0 + H, cy: (R.y0 + H) / 2 });
+    GIM.radio.screen = { w: R.disp.w, h: R.disp.h, x: 0, y: R.disp.y, z: FZ + 0.0021, cw: FACE_W, ch: FACE_H, kind: 'radio', vert: true };
+    GIM.radio.buttons = RADIO_BUTTONS.map((b) => ({ ...b, z: FZ + 0.002 }));
+    GIM.radio.front = FZ + 0.002;
+  }
+
   // ---- the layout: SHARED (shared-layout.js). Every prop has one place tied to the people (beside a seat, or in the gap between two seats), so every
   // screen draws the same things in the same places round the table, each screen turned to its own viewer (the other seats stand on the screen's
   // own arc: thetaOf). Each builder is run in its place's own frame (setAnchor), so it is written once, "right, toward the anchor".
@@ -582,6 +611,7 @@ export function buildTableSet(root, n, you) {
       case 'phone': phone(0, rho, 0.25 + yw, 'phone', null); break;
       case 'phoneB': phone(0, rho, -0.3 + yw, 'phoneB', 'alert'); break;
       case 'phoneC': phone(0, rho, 0.6 + yw, 'phoneC', 'off'); break;
+      case 'radio': radio(0, rho); break;
       case 'chipBlue': case 'chipRed': case 'coin': looseChip(it.kind, 0, rho); break;
       default: break;
     }
@@ -603,11 +633,15 @@ export function buildTableSet(root, n, you) {
       grp.add(new THREE.Mesh(g, mat));
     }
     if (e.screen) {
-      const c = document.createElement('canvas'); c.width = 128; c.height = 256; const tex = keep(new THREE.CanvasTexture(c)); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
-      const sg = keep(new THREE.PlaneGeometry(e.screen.w, e.screen.d)); sg.rotateX(-PI / 2);
-      const sm = new THREE.Mesh(sg, keep(new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }))); sm.position.y = e.screen.y; grp.add(sm);
-      Object.assign(e.screen, { canvas: c, tex, mesh: sm }); paintPhone(c.getContext('2d'), 128, 256, null, 0, e.screen.kind || undefined); tex.needsUpdate = true;
+      const vert = !!e.screen.vert, cw = e.screen.cw || 128, ch = e.screen.ch || 256;
+      const c = document.createElement('canvas'); c.width = cw; c.height = ch; const tex = keep(new THREE.CanvasTexture(c)); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+      const sg = keep(new THREE.PlaneGeometry(e.screen.w, vert ? e.screen.h : e.screen.d)); if (!vert) sg.rotateX(-PI / 2);
+      const sm = new THREE.Mesh(sg, keep(new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }))); sm.position.set(e.screen.x || 0, e.screen.y, e.screen.z || 0); grp.add(sm);
+      Object.assign(e.screen, { canvas: c, tex, mesh: sm });
+      if (e.screen.kind === 'radio') paintRadio(c.getContext('2d'), cw, ch, { mode: 'off' }); else paintPhone(c.getContext('2d'), 128, 256, null, 0, e.screen.kind || undefined);
+      tex.needsUpdate = true;
     }
+    if (e.buttons) for (const b of e.buttons) { const m = radioButtonMesh(THREE, b, keep); m.position.set(b.x, b.y, b.z); grp.add(m); b.mesh = m; b.z0 = b.z; }   // (the radio's five buttons: their own meshes, so they can light and dip)
     grp.position.set(e.ox, e.oy, e.oz); grp.rotation.y = e.yaw; root.add(grp);
     e.group = grp; e.home = { x: e.ox, y: e.oy, z: e.oz, yaw: e.yaw }; e.parts = null;
   }

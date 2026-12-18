@@ -6,7 +6,7 @@
 //   gl_inhale gl_exhale gl_cough   the blunt: the drag (the ember crackles), the breath out, the cough of whoever got it
 //   gl_lighter gl_lighter_off  the flint and the flame, the little lid
 //   gl_buzz gl_ping            the phone: it vibrates twice, a notification
-export const GIM_SOUNDS = ['gl_glug', 'gl_burp', 'gl_clunk', 'gl_tick', 'gl_flick', 'gl_spin', 'gl_inhale', 'gl_exhale', 'gl_cough', 'gl_lighter', 'gl_lighter_off', 'gl_buzz', 'gl_ping', 'gl_whirr', 'gl_ring', 'gl_clack', 'gl_rattle'];
+export const GIM_SOUNDS = ['gl_glug', 'gl_burp', 'gl_clunk', 'gl_tick', 'gl_flick', 'gl_spin', 'gl_inhale', 'gl_exhale', 'gl_cough', 'gl_lighter', 'gl_lighter_off', 'gl_buzz', 'gl_ping', 'gl_whirr', 'gl_ring', 'gl_clack', 'gl_rattle', 'gl_static'];
 const SET = new Set(GIM_SOUNDS);
 let NOISE = null;
 function noise(ctx) {
@@ -66,6 +66,12 @@ export function gimSynth(ctx, out, name, o = {}) {
     case 'gl_clack': { puff(t0, 0.02, 0.8, 'bandpass', 2600, 1800, 2, 0.001); tone('sine', 1300, 900, t0, 0.03, 0.3, 0.001); puff(t0 + 0.05, 0.018, 0.5, 'bandpass', 2300, 1600, 2, 0.001); tone('sine', 1150, 800, t0 + 0.05, 0.03, 0.2, 0.001); tone('sine', 2900, 2880, t0 + 0.07, 0.35, 0.09, 0.002); break; }
     // one tick of the coin's rattle (the caller plays it as often as the disc precesses)
     case 'gl_rattle': { puff(t0, 0.016, 0.6, 'bandpass', 3000 * P, 2400 * P, 3, 0.001); tone('sine', 2100 * P, 1600 * P, t0, 0.014, 0.2, 0.001); break; }
+    // the radio between two stations: a burst of hiss with pops and a whistle that slides (0.4 s; o.pitch > 1 = a little longer/higher)
+    case 'gl_static': {
+      puff(t0, 0.42, 0.13, 'bandpass', 2400 * P, 1500 * P, 0.6, 0.01, 0.12); puff(t0, 0.4, 0.05, 'highpass', 4200, 3000, 0.5, 0.01, 0.12);
+      for (let k = 0; k < 9; k++) puff(t0 + 0.02 + Math.random() * 0.34, 0.012 + Math.random() * 0.012, 0.16, 'bandpass', 1500 + Math.random() * 3000, 1200, 2, 0.001);
+      tone('sine', 700 * P, 2100 * P, t0 + 0.04, 0.3, 0.05, 0.02); break;
+    }
     default: return false;
   }
   return true;

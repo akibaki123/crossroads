@@ -97,7 +97,8 @@ export class Flow {
     this.snap = null; this.tasks = [];
     this.deckCut = null; this.cutHover = -1;
     this.pending = new Map(); // your cards let go over the table, waiting for the engine's word
-    this.flyIn = new Map(); // cards coming into your hand from the deck: their world matrix to start from
+    this.seenUp = new Set(); // ids lying face up on the deck (the engine's deckSeen)
+        this.flyIn = new Map(); // cards coming into your hand from the deck: their world matrix to start from
     this.queue = []; // per seat: tasks waiting for the hand
     this.reaching = {}; // per seat: a swipe under way (reach event), waiting for its play
     this.holding = {}; // per seat: cards held ready out of the fan (ULETANJE pre-hold), a task with o.hold
@@ -141,6 +142,9 @@ export class Flow {
     for (let id = 0; id < 160; id++) if (!want.has(id)) inDeck.add(id);
     this.deck = this.deck.filter((id) => inDeck.has(id));
     for (const id of inDeck) if (!this.deck.includes(id)) this.deck.unshift(id);
+    // (his 16 Dec 23:48) the cards put back on the deck that everyone saw: they lie face up on top, in the engine's order
+    this.seenUp = new Set((s.deckSeen || []).map((c) => c.id));
+    if (s.deckSeen) for (let j = s.deckSeen.length - 1; j >= 0; j--) { const id = s.deckSeen[j].id, k = this.deck.indexOf(id); if (k >= 0) { this.deck.splice(k, 1); this.deck.push(id); } }
     // a card a hand is about to draw stays on top of the deck until the fingers have it
     for (const c of C) if (c.task && !c.task.attached && c.kind === 'deck') { const i = this.deck.indexOf(c.id); if (i >= 0) this.deck.splice(i, 1); this.deck.push(c.id); inDeck.add(c.id); }
     this.deck.forEach((id, i) => want.set(id, { kind: 'deck', i }));
@@ -255,6 +259,21 @@ export class Flow {
       for (let k = 0; k < ids.length; k += per) {
         const part = ids.slice(k, k + per);
         this.startTask(a, 'draw', part, { shown: !!ev.shown, speed: 1 / (1 + 0.03 * (ev.eaten || 0)) });
+      }
+    } else if (ev.type === 'putback') {
+      // the cards after the diamond that ended the hunt: lifted off the deck, shown face up to the table, laid back on top
+      const cards = ev.cards || [];
+      for (const c of cards) if (c.rank) this.cs.setFace(c.id, faceIndex(c));
+      // top first in the event: the first card is the one the next draw takes, so it is laid last (it ends on top)
+      const ids = cards.map((c) => c.id).reverse();
+      if (ev.seat === v.you) {
+        ids.forEach((id, k) => { const c = C[id]; if (c.kind !== 'deck') return; this.moveTo(c, { kind: 'deck' }, 0.95, 0.16); if (c.mv) { c.mv.t = -0.5 - 0.35 * k; c.mv.spin = 0.9; } });
+        return;
+      }
+      const a = v.actors[ev.seat]; if (!a) return;
+      for (const id of ids) {
+        this.startTask(a, 'draw', [id], { shown: true, put: true, speed: 1 });
+        C[id].after = { kind: 'deck', seat: -1, i: 0 };
       }
     } else if (ev.type === 'suit' && ev.suit) {
       const id = this.pile.length ? this.pile[this.pile.length - 1] : -1;
@@ -660,6 +679,8 @@ export class Flow {
           return flatMatrix(out, DECK.x + j * 0.002, CLOTH_TOP + LIE_T / 2 + 0.0004 + i * STEP + 0.016, DECK.z + j * 0.0015, PI / 2 + j * 0.03 + 0.05, true, 0, 0.04, _deckS);
         }
         const j = ((id * 7919) % 97) / 97 - 0.5;
+        // a put-back card everyone has seen lies face up, turned to read from your seat (while a hand holds it, it is face down in the deck)
+        if (this.seenUp.has(id) && !c.task) return flatMatrix(out, DECK.x + j * 0.002, CLOTH_TOP + LIE_T / 2 + 0.0004 + i * STEP, DECK.z + j * 0.0015, this.v.camYaw + PI + j * 0.06, false, 0, 0, _deckS);
         return flatMatrix(out, DECK.x + j * 0.002, CLOTH_TOP + LIE_T / 2 + 0.0004 + i * STEP, DECK.z + j * 0.0015, PI / 2 + j * 0.03, true, 0, 0, _deckS);
       }
     }

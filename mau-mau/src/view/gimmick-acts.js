@@ -85,8 +85,9 @@ export function gimmickActs(K) {
       this.aim(add, -1, { k: 0.5 * e, kb: 0, open: 0.35, pitch: 0.3 * e });
       a.look('own', -1, 0.3, 0.2);
       add.lean += 0.04 * e - 0.03 * rd;
-      if (t < 2.15) this.arm(-1, 'phone', 'ph');
-      if (t > 1.2) laugh(this, t - 1.2, 0.55 * clamp((t - 1.2) / 0.3, 0, 1) * (1 - clamp((t - 2.2) / 0.4, 0, 1)), add);
+      const hold = this.dur - 0.45; // (the phone stays up until here: 2.15 s of the old 2.6, now his 2.5 s of holding, 01:02)
+      if (t < hold) this.arm(-1, 'phone', 'ph');
+      if (t > hold - 0.95) laugh(this, t - (hold - 0.95), 0.55 * clamp((t - (hold - 0.95)) / 0.3, 0, 1) * (1 - clamp((t - hold - 0.05) / 0.4, 0, 1)), add);
       else this.face(rd > 0.2 ? 'o' : 'smirk', { open: 0.4, lift: 0.7 * rd, lid: 0.1 });
     }
   }

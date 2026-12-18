@@ -72,12 +72,18 @@ const specOf = (name) => SPEC[name] || (name.startsWith('laugh_') ? SPEC.laugh :
 // buses (before the master): the table up front, voices beside it, the stadium's one-shots behind
 const BUS = { table: 1.0, voice: 0.75, crowd: 0.5 };
 const BED_LEVEL = 0.22;   // the loops' bus
+// the table radio's bus at its loudest step. Measured 18 Dec: the beds are -21.5 dB mean (ffmpeg volumedetect), mixed at 0.45+0.3 (calm) to
+// 0.9+0.85 (a hot match) on BED_LEVEL: about -40 dB calm, -33 dB hot. A broadcast stream runs about -12 dB mean (assumed: no real station could
+// be measured from the build workspace); the tinny band-pass takes about 4 dB; so 0.07 puts the radio's loudest at about -39 dB, at the calm
+// crowd's level and under a hot one's
+const RADIO_LEVEL = 0.07;
 
 export function createAudio(opts) {
   const injected = (opts && opts.context) || null;
   const onError = (opts && opts.onError) || null;      // the check listens here; the page never does
   let base = (opts && opts.base) || null;
   let ctx = null, master = null, buses = null, bedBus = null, bedTone = null, sfxOut = null, musicOut = null, sfxLevel = 1, musicLevel = 1;
+  let radioGain = null, radioVol = null, radioLP = null, radioHP = null, radioWant = 1;   // the table radio's bus (his 18 Dec 00:04, 00:28): built when a stream is first routed; radioVol is its own volume buttons
   let volume = START_VOLUME, isMuted = false;
   let wantCrowd = null;          // the excitement last asked for, or null for none
   let wantStack = 0;             // the stack height last asked for
@@ -202,11 +208,33 @@ export function createAudio(opts) {
 
   // a pause (his 17:58-17:59): the crowd's beds go quiet while the game is paused, and come back after
   let bedsHeld = false;
+  const pauseHooks = [];   // (the radio: a paused game stops its stream too)
+  function addPauseHook(fn) { if (typeof fn === 'function') pauseHooks.push(fn); }
   function setPaused(on) {
     on = !!on; if (on === bedsHeld) return; bedsHeld = on;
-    if (!ctx || !bedBus) return;
-    try { bedBus.gain.setTargetAtTime(on ? 0.0001 : BED_LEVEL, ctx.currentTime, on ? 0.12 : 0.4); } catch (e) { /* ignore */ }
+    for (const f of pauseHooks) { try { f(on); } catch (e) { /* the hook's */ } }
+    if (!ctx) return;
+    try {
+      if (bedBus) bedBus.gain.setTargetAtTime(on ? 0.0001 : BED_LEVEL, ctx.currentTime, on ? 0.12 : 0.4);
+      if (radioGain) radioGain.gain.setTargetAtTime(on ? 0.0001 : RADIO_LEVEL, ctx.currentTime, on ? 0.05 : 0.3);
+    } catch (e) { /* ignore */ }
   }
+  // the table radio: a media element's stream goes through a "small tinny speaker" (high-pass, low-pass), its own volume (the radio's
+  // − and + buttons, radioVolume), its bus (held down by a pause), then MUZIKA (his 00:35: the music slider turns it down with the loops).
+  // Returns the source node (the caller disconnects it), or null when the context cannot take it (then the element plays on its own).
+  function radioInput(el) {
+    if (!live() || !master) return null;
+    if (!radioGain) {
+      radioHP = ctx.createBiquadFilter(); radioHP.type = 'highpass'; radioHP.frequency.value = 420; radioHP.Q.value = 0.7;
+      radioLP = ctx.createBiquadFilter(); radioLP.type = 'lowpass'; radioLP.frequency.value = 3300; radioLP.Q.value = 1.1;
+      radioVol = ctx.createGain(); radioVol.gain.value = radioWant;
+      radioGain = ctx.createGain(); radioGain.gain.value = bedsHeld ? 0.0001 : RADIO_LEVEL;
+      radioHP.connect(radioLP); radioLP.connect(radioVol); radioVol.connect(radioGain); radioGain.connect(musicOut || master);
+    }
+    const src = ctx.createMediaElementSource(el); src.connect(radioHP); return src;
+  }
+  // the radio's own volume, 0..1 of its loudest (its loudest is RADIO_LEVEL on its bus: under the crowd's bed)
+  function radioVolume(k) { radioWant = clamp(Number.isFinite(k) ? k : 1, 0, 1); if (ctx && radioVol) try { radioVol.gain.setTargetAtTime(radioWant, ctx.currentTime, 0.03); } catch (e) { /* ignore */ } }
   function applyVolume() {
     if (!ctx || !master) return;
     try { master.gain.setTargetAtTime(isMuted ? 0 : volume, ctx.currentTime, 0.02); } catch (e) { /* ignore */ }
@@ -387,7 +415,7 @@ export function createAudio(opts) {
   }
 
   // (the gimmicks round) the crowd's beds go dull and far away while he is high: 0 = as always, 1 = muffled
-  function setHaze(k) { if (!ctx || !bedTone) return; try { bedTone.frequency.setTargetAtTime(2500 - 1900 * Math.max(0, Math.min(1, k)), ctx.currentTime, 0.4); } catch (e) { /* ignore */ } }
+  function setHaze(k) { if (!ctx || !bedTone) return; try { const kk = Math.max(0, Math.min(1, k)); bedTone.frequency.setTargetAtTime(2500 - 1900 * kk, ctx.currentTime, 0.4); if (radioLP) radioLP.frequency.setTargetAtTime(3300 - 2500 * kk, ctx.currentTime, 0.4); } catch (e) { /* ignore */ } }
   // ZVUCI (every sound but the loops) and MUZIKA (the loops, and the table's radio through musicNode()), 0..1 each
   function setSfx(v) { sfxLevel = clamp(Number.isFinite(v) ? v : 1, 0, 1); if (ctx && sfxOut) try { sfxOut.gain.setTargetAtTime(sfxLevel, ctx.currentTime, 0.02); } catch (e) { /* ignore */ } }
   function setMusic(v) { musicLevel = clamp(Number.isFinite(v) ? v : 1, 0, 1); if (ctx && musicOut) try { musicOut.gain.setTargetAtTime(musicLevel, ctx.currentTime, 0.02); } catch (e) { /* ignore */ } }
@@ -409,7 +437,7 @@ export function createAudio(opts) {
 
   const NAMES = [...new Set([...Object.keys(FILES), ...Object.keys(POOL), 'slow_clap', 'say'])];
   return {
-    unlock, play, crowd, stack, setVolume, setSfx, setMusic, musicNode, levels: () => ({ sfx: sfxLevel, music: musicLevel, sfxGain: sfxOut ? sfxOut.gain.value : null, musicGain: musicOut ? musicOut.gain.value : null }), setHaze, dispose, setPaused,
+    unlock, play, crowd, stack, setVolume, setSfx, setMusic, musicNode, levels: () => ({ sfx: sfxLevel, music: musicLevel, sfxGain: sfxOut ? sfxOut.gain.value : null, musicGain: musicOut ? musicOut.gain.value : null }), setHaze, dispose, setPaused, addPauseHook, radioInput, radioVolume,
     get muted() { return isMuted; },
     set muted(v) { isMuted = !!v; applyVolume(); },
     get volume() { return volume; },

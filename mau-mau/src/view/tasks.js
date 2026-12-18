@@ -45,7 +45,7 @@ export class Task {
   get T() {
     return this.kind === 'play'
       ? { reach: 0.26, lift: 0.42, carry: 0.68, place: this.style.last, back: 0.36 }
-      : { reach: 0.28, slide: 0.42, lift: 0.62, show: this.o.shown ? 0.5 : 0, insert: 0.16, back: 0.3 };
+      : { reach: 0.28, slide: 0.42, lift: 0.62, show: this.o.shown ? (this.o.put ? 0.85 : 0.5) : 0, insert: 0.16, back: 0.3 };
   }
   get style() { return STYLE[this.o.style] || STYLE.neat; }
   // the moment (timeline units) the card touches the pile: the engine's `lands` when a swipe was timed
@@ -108,7 +108,10 @@ export class Task {
         A.dv('seat', -s * 0.1, 1, 0.25, out.dir); A.dv('seat', 0, 0.2, -1, out.palm);
       } else if (t < ti) { // into the fan
         const u = ease((t - th) / Math.max(0.01, ti - th));
-        this.fanMouth(out.grip); A.dv('seat', -s * 0.6, 0.6, 0.4, out.dir); A.dv('seat', 0, 0, -1, out.palm);
+        if (this.o.put) { // a put-back card: back on top of the deck, face up
+          this.showAt(_p, A, s); _v.copy(top); _v.y += 0.04; out.grip.lerpVectors(_p, _v, u);
+          A.dv('seat', -s * 0.2, -0.3, 1, out.dir); A.dv('seat', 0, -1, 0, out.palm);
+        } else { this.fanMouth(out.grip); A.dv('seat', -s * 0.6, 0.6, 0.4, out.dir); A.dv('seat', 0, 0, -1, out.palm); }
         if (u > 0.75 && !this.released) this.release();
       } else if (t < tb) {
         if (!this.released) this.release();
@@ -250,8 +253,10 @@ export class Task {
     const f = this.flow;
     this.ids.forEach((id, k) => {
       const c = f.C[id]; c.task = null;
-      const w = c.after || (this.kind === 'play' ? { kind: 'pile' } : { kind: 'fan', seat: this.a.seat });
+      // a drawn card ends in the drawer's fan (a snapshot that came while the card still sat on the deck says 'deck': stale); a put-back card ends on the deck
+      const w = this.kind === 'draw' && !this.o.put ? { kind: 'fan', seat: this.a.seat } : c.after || (this.kind === 'play' ? { kind: 'pile' } : { kind: 'fan', seat: this.a.seat });
       c.after = null;
+      if (w.kind === 'fan') { const di = f.deck.indexOf(id); if (di >= 0) f.deck.splice(di, 1); } // (it is not in the deck any more, whatever the last snapshot said)
       if (this.kind === 'play' && w.kind === 'pile') { // down: it already is where it lies, less the slide it still has
         const L0 = this.landing(0, _land), sv = this.slideVec(_sv, L0);
         f.landFlat(c, sv, this.settle(k));
