@@ -25,12 +25,12 @@ export const pinPath = (name) => '/json/stations/search?name=' + encodeURICompon
 export const NO_SIGNAL = 'NEMA SIGNALA';
 export const OFF_TEXT = 'ISKLJUČEN';
 export const VOLS = 6;
-// the six volume steps, as a part of the radio's loudest (audio.js RADIO_LEVEL: about the calm crowd's level): -12 dB .. 0 dB, even steps to
-// the ear (the quietest still heard under the murmur)
+// the six volume steps, as a part of the radio's loudest (audio.js RADIO_LEVEL; since 18 Dec 02:30 the default step 3 sits with the cards):
+// -12 dB .. 0 dB, even steps to the ear
 export const VOL_K = [0.25, 0.33, 0.44, 0.58, 0.76, 1];
 // an <audio> element playing on its own (a stream with no CORS: no bus, no band-pass, no compressor): its volume at the loudest step, the game's
-// volume at its start (0.35) and MUZIKA 1. RADIO_LEVEL x 0.35 x the band-pass's 4 dB, so both ways sound alike
-export const DIRECT_LEVEL = 0.016;
+// volume at its start (0.35) and MUZIKA 1. RADIO_LEVEL (0.85) x 0.35 x the band's 1 dB, so both ways sound alike
+export const DIRECT_LEVEL = 0.265;
 export const TRY_SECONDS = 9;       // a stream that has not started playing by then is "no signal"
 export const STATIC_MS = 400;       // the hiss between two stations
 
@@ -89,7 +89,12 @@ export class Radio {
   // the station after (d = 1) or before (d = -1) this one, round the list
   step(d) { const n = this.count; return n > 0 ? (((this.st + d) % n) + n) % n : 0; }
   onChange(fn) { this.listen.push(fn); }
-  _set(status, name) { this.status = status; this.name = name; for (const f of this.listen) { try { f(status, name); } catch (e) { /* the page's */ } } }
+  _set(status, name) {
+    this.status = status; this.name = name;
+    // the game's sounds step back while a station plays (his 18 Dec 02:21 "nobody wanna enjoy these stupid sounds when music is on")
+    if (this.audio && this.audio.radioPlaying) { try { this.audio.radioPlaying(status === 'playing'); } catch (e) { /* none */ } }
+    for (const f of this.listen) { try { f(status, name); } catch (e) { /* the page's */ } }
+  }
   setStations(list) { this.list = list.map((s, i) => ({ id: s.id || 's' + i, name: s.name, url: s.url })); return this.list; }
 
   // fetch the directory (once; every mirror in turn); an empty list is a list too

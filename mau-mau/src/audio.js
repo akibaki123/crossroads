@@ -65,25 +65,39 @@ const SPEC = {
   gasp_f: { ...VOICE, lvl: 0.5 }, tsk: { ...VOICE, lvl: 0.35, poly: 2 }, gasp: { ...VOICE, lvl: 0.5, poly: 2 },
   table_ooh: { ...VOICE, lvl: 0.45, poly: 1 }, table_groan: { ...VOICE, lvl: 0.45, poly: 1 },
   whistle: { ...CROWD, lvl: 0.32, pk: 0.2, pw: 0.01 }, final_whistle: { ...CROWD, lvl: 0.34, pk: 0.2, pw: 0.01, poly: 1 },
-  airhorn: { ...CROWD, lvl: 0.3, pk: 0.3, pw: 0.015, poly: 1 }, firework: { ...CROWD, lvl: 0.42, poly: 4 }, flare: { ...CROWD, lvl: 0.3, poly: 2 },
+  airhorn: { ...CROWD, lvl: 0.22, pk: 0.3, pw: 0.015, poly: 1 }, firework: { ...CROWD, lvl: 0.3, poly: 4 }, flare: { ...CROWD, lvl: 0.22, poly: 2 },
   crowd_roar: { ...CROWD, lvl: 0.62 }, crowd_ooh: { ...CROWD, lvl: 0.55 }, crowd_groan: { ...CROWD, lvl: 0.55 }, crowd_clap: { ...CROWD, lvl: 0.4, poly: 4 },
 };
 const specOf = (name) => SPEC[name] || (name.startsWith('laugh_') ? SPEC.laugh : null);
-// buses (before the master): the table up front, voices beside it, the stadium's one-shots behind
-const BUS = { table: 1.0, voice: 0.75, crowd: 0.5 };
-const BED_LEVEL = 0.22;   // the loops' bus
-// the table radio's bus at its loudest step. Measured 18 Dec: the beds are -21.5 dB mean (ffmpeg volumedetect), mixed at 0.45+0.3 (calm) to
-// 0.9+0.85 (a hot match) on BED_LEVEL: about -40 dB calm, -33 dB hot. A broadcast stream runs about -12 dB mean (assumed: no real station could
-// be measured from the build workspace); the tinny band-pass takes about 4 dB; so 0.07 puts the radio's loudest at about -39 dB, at the calm
-// crowd's level and under a hot one's
-const RADIO_LEVEL = 0.07;
+// the made sounds that measured louder than a card (18 Dec, loudest 100 ms at volume 0.6; a card played is -20 to -22): the radio's
+// tuning hiss -22.7 (it should not be louder than the music it finds), the burp -18.4; the rest sit at or under a card and stay
+const GIM_TRIM = { gl_static: 0.6, gl_burp: 0.7 };
+// buses (before the master): the table up front, voices beside it, the stadium's one-shots behind.
+// Re-mixed 18 Dec 02:30 (his 02:21 "the fucking cheering and anoying beeps and shit is much louder then music ... do something sensible
+// with sound levels of everything"). Measured before (test/sound-render.mjs, a busy 30 s round, volume 0.6, LUFS): his cues -22.1, voices
+// -24.3, stadium one-shots -26.8, cards -28.9, beds -33.1: the cards, the game itself, were the quietest group. Now the cards are the
+// anchor (unchanged), voices -2.7 dB, the stadium's one-shots -6 dB (airhorn, fireworks and flares -2.7 dB more), the beds -2.3 dB, his
+// cues cut in sound-director.js. Numbers after: media/review/SOUND-LOG.md.
+const BUS = { table: 1.0, voice: 0.55, crowd: 0.25 };
+const BED_LEVEL = 0.17;   // the loops' bus
+// while the table radio plays a station (his 02:21 "nobody wanna enjoy these stupid sounds when music is on"): the stadium's one-shots
+// -8 dB, the beds -10 dB, the voices -3 dB; the cards stay as they are (they are the game)
+const DUCK = { crowd: 0.4, voice: 0.7, table: 1, bed: 0.32 };
+const DUCK_IN = 0.35, DUCK_OUT = 0.9;   // time constants (s): down fast when the music starts, back slowly when it stops
+// the table radio's bus at its loudest step. It was 0.07, "at the calm crowd's level": about 20 dB under the cards, which is what he heard
+// (02:21). Now the music sits with the cards: a station mastered like Serbian FM (about -10 LUFS, assumed: no station can be measured from the
+// build workspace), less about 1 dB for the band below, at the radio's default step (3 of 6, radio.js VOL_K 0.44) and volume 0.6, comes out at
+// about -24 LUFS, the cards' level; the loudest step at about -17 LUFS (loud), the quietest about -29
+const RADIO_LEVEL = 0.85;
+// the radio's band: a table radio, not a phone speaker (it was 420 Hz to 3.3 kHz, too thin to enjoy music on)
+const RADIO_HP = 150, RADIO_LP = 7500;
 
 export function createAudio(opts) {
   const injected = (opts && opts.context) || null;
   const onError = (opts && opts.onError) || null;      // the check listens here; the page never does
   let base = (opts && opts.base) || null;
   let ctx = null, master = null, buses = null, bedBus = null, bedTone = null, sfxOut = null, musicOut = null, sfxLevel = 1, musicLevel = 1;
-  let radioGain = null, radioVol = null, radioLP = null, radioHP = null, radioWant = 1;   // the table radio's bus (his 18 Dec 00:04, 00:28): built when a stream is first routed; radioVol is its own volume buttons
+  let radioGain = null, radioVol = null, radioLP = null, radioHP = null, radioWant = 1, radioOn = false, ducks = null, bedDuck = null;   // the table radio's bus (his 18 Dec 00:04, 00:28): built when a stream is first routed; radioVol is its own volume buttons
   let volume = START_VOLUME, isMuted = false;
   let wantCrowd = null;          // the excitement last asked for, or null for none
   let wantStack = 0;             // the stack height last asked for
@@ -141,12 +155,13 @@ export function createAudio(opts) {
     // (his 18 Dec 00:35 "we need sound and music volume"): ZVUCI and MUZIKA, each its own knob before the master
     sfxOut = ctx.createGain(); sfxOut.gain.value = sfxLevel; sfxOut.connect(master);
     musicOut = ctx.createGain(); musicOut.gain.value = musicLevel; musicOut.connect(master);
-    buses = {};
-    for (const k of Object.keys(BUS)) { const g = ctx.createGain(); g.gain.value = BUS[k]; g.connect(sfxOut); buses[k] = g; }
+    buses = {}; ducks = {};
+    for (const k of Object.keys(BUS)) { const d = ctx.createGain(); d.gain.value = radioOn ? DUCK[k] : 1; d.connect(sfxOut); const g = ctx.createGain(); g.gain.value = BUS[k]; g.connect(d); buses[k] = g; ducks[k] = d; }
     // the beds: their own bus, through a low-pass whose opening is the crowd's brightness
     bedTone = ctx.createBiquadFilter(); bedTone.type = 'lowpass'; bedTone.frequency.value = 2500; bedTone.Q.value = 0.5;
     bedBus = ctx.createGain(); bedBus.gain.value = BED_LEVEL;
-    bedTone.connect(bedBus); bedBus.connect(musicOut); // (the stadium's loops are the music: MUZIKA)
+    bedDuck = ctx.createGain(); bedDuck.gain.value = radioOn ? DUCK.bed : 1; bedDuck.connect(musicOut); ducks.bed = bedDuck;
+    bedTone.connect(bedBus); bedBus.connect(bedDuck); // (the stadium's loops are the music: MUZIKA)
     master.connect(comp); comp.connect(shaper); shaper.connect(ctx.destination);
   }
 
@@ -225,15 +240,20 @@ export function createAudio(opts) {
   function radioInput(el) {
     if (!live() || !master) return null;
     if (!radioGain) {
-      radioHP = ctx.createBiquadFilter(); radioHP.type = 'highpass'; radioHP.frequency.value = 420; radioHP.Q.value = 0.7;
-      radioLP = ctx.createBiquadFilter(); radioLP.type = 'lowpass'; radioLP.frequency.value = 3300; radioLP.Q.value = 1.1;
+      radioHP = ctx.createBiquadFilter(); radioHP.type = 'highpass'; radioHP.frequency.value = RADIO_HP; radioHP.Q.value = 0.7;
+      radioLP = ctx.createBiquadFilter(); radioLP.type = 'lowpass'; radioLP.frequency.value = RADIO_LP; radioLP.Q.value = 0.7;
       radioVol = ctx.createGain(); radioVol.gain.value = radioWant;
       radioGain = ctx.createGain(); radioGain.gain.value = bedsHeld ? 0.0001 : RADIO_LEVEL;
       radioHP.connect(radioLP); radioLP.connect(radioVol); radioVol.connect(radioGain); radioGain.connect(musicOut || master);
     }
     const src = ctx.createMediaElementSource(el); src.connect(radioHP); return src;
   }
-  // the radio's own volume, 0..1 of its loudest (its loudest is RADIO_LEVEL on its bus: under the crowd's bed)
+  // the radio playing a station or not (radio.js tells): the stadium, the beds and the voices step back under the music (DUCK)
+  function radioPlaying(on) {
+    radioOn = !!on; if (!ctx || !ducks) return;
+    try { for (const k of Object.keys(ducks)) ducks[k].gain.setTargetAtTime(radioOn ? DUCK[k] : 1, ctx.currentTime, radioOn ? DUCK_IN : DUCK_OUT); } catch (e) { /* ignore */ }
+  }
+  // the radio's own volume, 0..1 of its loudest (its loudest is RADIO_LEVEL on its bus)
   function radioVolume(k) { radioWant = clamp(Number.isFinite(k) ? k : 1, 0, 1); if (ctx && radioVol) try { radioVol.gain.setTargetAtTime(radioWant, ctx.currentTime, 0.03); } catch (e) { /* ignore */ } }
   function applyVolume() {
     if (!ctx || !master) return;
@@ -300,7 +320,7 @@ export function createAudio(opts) {
   function gimSound(name, o) {
     const opt = o || {};
     const pan = clamp(Number.isFinite(opt.pan) ? opt.pan : 0, -1, 1);
-    const g = ctx.createGain(); g.gain.value = clamp(Number.isFinite(opt.gain) ? opt.gain : 1, 0, 3) * 0.7;
+    const g = ctx.createGain(); g.gain.value = clamp(Number.isFinite(opt.gain) ? opt.gain : 1, 0, 3) * 0.7 * (GIM_TRIM[name] || 1);
     let tail = g;
     if (pan && ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = pan; g.connect(p); tail = p; }
     tail.connect(buses.table);
@@ -405,7 +425,7 @@ export function createAudio(opts) {
     s.sub.frequency.setTargetAtTime(f / 2, now, tc);
     s.lp.frequency.setTargetAtTime(320 + 260 * h, now, tc);
     s.lfo.frequency.setTargetAtTime(1.4 + 0.45 * h, now, tc);
-    s.out.gain.setTargetAtTime(Math.min(0.16, 0.06 + 0.014 * h), now, tc);
+    s.out.gain.setTargetAtTime(0.7 * Math.min(0.16, 0.06 + 0.014 * h), now, tc);   // (-3 dB, 18 Dec 02:30 re-mix)
   }
   function stack(n) {
     try {
@@ -415,7 +435,7 @@ export function createAudio(opts) {
   }
 
   // (the gimmicks round) the crowd's beds go dull and far away while he is high: 0 = as always, 1 = muffled
-  function setHaze(k) { if (!ctx || !bedTone) return; try { const kk = Math.max(0, Math.min(1, k)); bedTone.frequency.setTargetAtTime(2500 - 1900 * kk, ctx.currentTime, 0.4); if (radioLP) radioLP.frequency.setTargetAtTime(3300 - 2500 * kk, ctx.currentTime, 0.4); } catch (e) { /* ignore */ } }
+  function setHaze(k) { if (!ctx || !bedTone) return; try { const kk = Math.max(0, Math.min(1, k)); bedTone.frequency.setTargetAtTime(2500 - 1900 * kk, ctx.currentTime, 0.4); if (radioLP) radioLP.frequency.setTargetAtTime(RADIO_LP - (RADIO_LP - 800) * kk, ctx.currentTime, 0.4); } catch (e) { /* ignore */ } }
   // ZVUCI (every sound but the loops) and MUZIKA (the loops, and the table's radio through musicNode()), 0..1 each
   function setSfx(v) { sfxLevel = clamp(Number.isFinite(v) ? v : 1, 0, 1); if (ctx && sfxOut) try { sfxOut.gain.setTargetAtTime(sfxLevel, ctx.currentTime, 0.02); } catch (e) { /* ignore */ } }
   function setMusic(v) { musicLevel = clamp(Number.isFinite(v) ? v : 1, 0, 1); if (ctx && musicOut) try { musicOut.gain.setTargetAtTime(musicLevel, ctx.currentTime, 0.02); } catch (e) { /* ignore */ } }
@@ -437,7 +457,7 @@ export function createAudio(opts) {
 
   const NAMES = [...new Set([...Object.keys(FILES), ...Object.keys(POOL), 'slow_clap', 'say'])];
   return {
-    unlock, play, crowd, stack, setVolume, setSfx, setMusic, musicNode, levels: () => ({ sfx: sfxLevel, music: musicLevel, sfxGain: sfxOut ? sfxOut.gain.value : null, musicGain: musicOut ? musicOut.gain.value : null }), setHaze, dispose, setPaused, addPauseHook, radioInput, radioVolume,
+    unlock, play, crowd, stack, setVolume, setSfx, setMusic, musicNode, levels: () => ({ sfx: sfxLevel, music: musicLevel, sfxGain: sfxOut ? sfxOut.gain.value : null, musicGain: musicOut ? musicOut.gain.value : null }), setHaze, dispose, setPaused, addPauseHook, radioInput, radioVolume, radioPlaying, get radioOn() { return radioOn; },
     get muted() { return isMuted; },
     set muted(v) { isMuted = !!v; applyVolume(); },
     get volume() { return volume; },

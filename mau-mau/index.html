@@ -294,6 +294,18 @@
   #menuPanel .krow.wait { border-color: #fff; background: var(--plate-rim); color: #0d111b; }
   #menuPanel .krow .kw { font-size: 0.85em; letter-spacing: 0.04em; }
   #menuPanel .knote { font-size: 0.72em; font-weight: 600; letter-spacing: 0.03em; color: #c3cadb; max-width: 22em; min-height: 1.2em; }
+  /* ---- the help (his 18 Dec 00:40): the ? button top right, and a layer of tags that never takes a click ---- */
+  #helpBtn { position: absolute; right: clamp(8px, 0.8vw, 16px); top: clamp(6px, 1vh, 14px); pointer-events: auto; width: 2em; height: 2em; padding: 0; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
+    font: 900 clamp(13px, 1.9vh, 28px)/1 var(--font); color: var(--ink); cursor: pointer; background-image: var(--led), var(--plate); background-color: #0d111b; border: clamp(1.5px, 0.25vh, 3px) solid var(--plate-rim); box-shadow: var(--lit), 0 2px 0 #05070c; }
+  #helpBtn:hover { filter: brightness(1.25); } #hud.help-on #helpBtn { background: var(--plate-rim); background-image: none; color: #0d111b; border-color: #fff; }
+  #help { position: fixed; inset: 0; z-index: 22; pointer-events: none; overflow: hidden; font: 700 clamp(11px, 1.5vh, 20px)/1.2 var(--font); color: var(--ink); font-stretch: condensed; }
+  #help .hp-lines { position: absolute; left: 0; top: 0; pointer-events: none; overflow: visible; }
+  #help .hp-lines line { stroke: rgba(255, 207, 74, 0.75); stroke-width: 1.2; } #help .hp-lines circle { fill: #ffcf4a; stroke: #0d111b; stroke-width: 1; }
+  #help .hp-tag { position: absolute; left: 0; top: 0; transform-origin: 0 0; box-sizing: border-box; max-width: 14em; padding: 0.2em 0.45em 0.25em; background: rgba(13, 17, 27, 0.93); border: 1px solid #e9a531; border-radius: 4px; pointer-events: none; box-shadow: 0 2px 0 rgba(0, 0, 0, 0.5); }
+  #help .hp-tag.note { max-width: 27em; border-color: rgba(233, 165, 49, 0.7); background: rgba(24, 33, 54, 0.93); }
+  #help .hp-h { color: #ffcf4a; letter-spacing: 0.06em; font-weight: 900; margin-bottom: 0.1em; }
+  #help .hp-l b { color: #fff; font-weight: 900; } #help .hp-l { color: #d8deec; font-weight: 600; }
+  #help kbd { display: inline-block; min-width: 1.2em; padding: 0 0.3em; text-align: center; border-radius: 3px; background: #f4f1ea; color: #0d111b; font: 900 0.9em/1.25 var(--font); box-shadow: 0 0.1em 0 #8d8678; }
   /* the insult wheel's middle: his own line (17 Dec 17:48) */
   #wheel { pointer-events: none; } #wheel .own { pointer-events: auto; }
   #wheel .own { position: absolute; left: 0; top: 0; transform: translate(-50%, -50%); display: flex; align-items: center; gap: 0.4em; padding: 0.35em 0.45em 0.35em 0.7em; border-radius: var(--plate-r); background-image: var(--led), var(--plate); border: 2px solid var(--plate-rim); box-shadow: var(--lit), 0 3px 0 #05070c; font: 800 clamp(14px, 2vh, 32px)/1 var(--font); }
@@ -309,22 +321,24 @@
 <body>
 <canvas id="game"></canvas>
 <div id="hud" class="off">
-  <button id="menuBtn">MENI</button>
+  <button id="menuBtn" data-help="menu">MENI</button>
   <div id="feed"></div>
   <div id="top"><div id="linkBox" class="off"></div><div id="status"></div></div>
   <div id="cue" class="off"><div class="big"></div><div class="row"><div class="bar"><i></i></div><div class="secs"></div></div></div>
   <div id="picker" class="off"><div class="syms"></div><div class="bar"><i></i></div></div>
   <div id="taunts"></div>
-  <button id="soundBtn">🔊</button>
+  <button id="soundBtn" data-help="sound">🔊</button>
   <div id="menuPanel" class="off"></div>
   <div id="hit" class="off"></div>
   <div id="sayBox" class="off"></div>
-  <div id="dalje" class="off"></div>
-  <div id="last"></div>
-  <div id="nisi"></div>
+  <div id="dalje" class="off" data-help="dalje"></div>
+  <div id="last" data-help="last"></div>
+  <div id="nisi" data-help="nisi"></div>
   <div id="banner" class="off"></div>
+  <button id="helpBtn" data-help="help" aria-label="pomoć">?</button>
   <div id="end" class="off"></div>
 </div>
+<div id="help" class="off"></div>
 <div id="menu" class="off"></div>
 <div id="wheel" class="off"></div>
 <script type="module">

@@ -23,6 +23,7 @@ import { lookOf } from './bodies.js';
 import { FAB_OF } from './fabric.js';
 import { TABLE_Y, TABLE_R, DECK, CARD_T, seatAngle, viewAngle, CAM, setTableFor, arrange, makeBuild } from './rig.js';
 import { spring, clamp } from './gfx.js';
+import { SPOTS } from './table-set.js';
 
 const PI = Math.PI;
 export { CAM };
@@ -337,6 +338,28 @@ export function createView(canvas, opts = {}) {
       a.remoteOn = true; a.backTo = 0; a.nextFidget = view.T + 2; // his own hand: no idle fidgets over it
     }
   }
+  // ---- the help's anchors (help.js, his "?" button): where each clickable thing is on the screen now, in client px.
+  // { k: 'deck' | 'pile' | 'person' | 'prop' | 'radio', name?, x, y, d (metres from the eye), vis (inside the picture) }
+  const _hp = new THREE.Vector3();
+  view.helpPoints = function () {
+    const out = [], w = canvas.clientWidth, h = canvas.clientHeight; if (!w || !h || !view.eye) return out;
+    camera.updateMatrixWorld(true); camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
+    const add = (v, k, name) => {
+      _hp.copy(v).project(camera);
+      const x = (_hp.x + 1) / 2 * w, y = (1 - _hp.y) / 2 * h;
+      out.push({ k, name, x, y, d: camera.position.distanceTo(v), vis: _hp.z > -1 && _hp.z < 1 && x > 6 && x < w - 6 && y > 6 && y < h - 6 });
+    };
+    add(W.deck, 'deck'); add(_hp.set(0, TABLE_Y + 0.02, 0).clone(), 'pile');
+    for (const a of view.actors) if (a && a.k && a.k.hc) add(_hp.copy(a.k.hc).add({ x: 0, y: -0.05, z: 0 }).clone(), 'person');
+    for (const e of gimmicks.props()) {
+      if (!e.name || e.other) continue;
+      const p = e.group ? e.group.position : e.home; if (!p) continue;
+      add(_hp.set(p.x, p.y + ((e.hit && e.hit.h) || 0.06) * 0.6, p.z).clone(), 'prop', e.name);
+    }
+    const items = SPOTS.items || {};
+    for (const id in items) if (items[id] && items[id].kind === 'radio' && !(gimmicks.gim && gimmicks.gim[id])) add(_hp.set(items[id].x, TABLE_Y + 0.05, items[id].z).clone(), 'prop', 'radio');
+    return out;
+  };
   // which of his own cards is under the mouse (client px), for the right button's turn (the flip round); -1 while a card
   // of his is being dragged, thrown or is landing
   view.cardAt = function (cx, cy) {

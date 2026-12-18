@@ -8,6 +8,7 @@ import { createRunner, createHost, createGuest, tableOf } from './net/session.js
 import { peerTransport, bcTransport } from './net/transports.js';
 import { createSoundDirector } from './sound-director.js';
 import { createMenu } from './menu.js';
+import { createHelp } from './help.js'; // the ? button's help: tags by everything clickable, a note by every button
 import { createRules } from './rules.js'; // the PRAVILA screen (from the start menu and from MENI)
 import * as K from './keys.js'; // the keymap (what sits on which key, the chip text)
 
@@ -175,7 +176,9 @@ function closeMenu() { menu.classList.add('off'); menu.innerHTML = ''; }
 // the screens themselves (the front, the lobby, the friend's) are src/menu.js; this is what they call back into
 // the PRAVILA screen: its own layer above the menu and the HUD; Esc / ZATVORI put him back where he was
 const RULES = createRules({ settings, save });
-window.__mmRules = RULES; // (the checks open and read it)
+window.__mmRules = RULES;
+const HELP = createHelp({ layer: document.getElementById('help'), hudEl: document.getElementById('hud'), getView: () => view, getHandBox: () => handBox(), keys: K, settings });
+document.getElementById('helpBtn').addEventListener('click', () => HELP.toggle()); // (the checks open and read it)
 // what its top strip says: nothing from the start menu; paused (solo, MENI had paused the game); or, with the game running
 // (online), that it runs on, with his own clock as the HUD shows it (TVOJ RED / VUČEŠ ...)
 function rulesStatus() {
@@ -188,6 +191,7 @@ function rulesStatus() {
 const openRules = () => RULES.open({ status: rulesStatus });
 const M = createMenu({ root: menu, settings, save, plain: PLAIN, has3d: () => !PLAIN && !!view && !!view.renderer, onRules: openRules });
 function showMenu() {
+  HELP.close();
   ses.mode = 'menu';
   M.front({
     note: viewNote,
@@ -285,7 +289,7 @@ function showHud() {
   const lb = $('linkBox'); lb.innerHTML = '';
   if (ses.mode === 'host' && ses.link) {
     lb.classList.remove('off');
-    const i = el('input'); i.readOnly = true; i.value = ses.link; const b = el('button', null, 'KOPIRAJ'); b.addEventListener('click', () => copy(ses.link, b));
+    const i = el('input'); i.readOnly = true; i.value = ses.link; const b = el('button', null, 'KOPIRAJ'); b.dataset.help = 'copy'; b.addEventListener('click', () => copy(ses.link, b));
     lb.append(el('span', null, 'LINK'), i, b);
   } else lb.classList.add('off');
 }
@@ -302,6 +306,7 @@ $('menuBtn').addEventListener('click', () => toggleMenuPanel());
 $('soundBtn').addEventListener('click', () => { setSound({ muted: !settings.muted }); });
 const picker = $('picker');
 for (const [s, sym, c] of SUITS) { const b = el('button', c, sym); b.addEventListener('pointerdown', (e) => { e.preventDefault(); sendIntent({ type: 'suit', suit: s }); }); picker.firstChild.appendChild(b); }
+picker.firstChild.dataset.help = 'suit';
 // ---- pointing: resting the mouse on a person (the hover, below); Esc clears it. No button for it.
 ses.pointing = -1;
 function setPointing(target, send = true) {
@@ -333,6 +338,7 @@ window.addEventListener('contextmenu', (e) => { if (hudLive(e)) e.preventDefault
   for (const [node, kind] of [[lg, 'laugh'], [cl, 'clap']]) node.addEventListener('pointerdown', (e) => { if (e.button !== 0) return; e.preventDefault(); e.stopPropagation(); taunt(kind); });
   zn.addEventListener('pointerdown', (e) => { if (e.button !== 0) return; e.preventDefault(); e.stopPropagation(); toggleWheel('sign'); });
   ins.addEventListener('pointerdown', (e) => { if (e.button !== 0) return; e.preventDefault(); e.stopPropagation(); toggleWheel('insult'); });
+  zn.dataset.help = 'znak'; ins.dataset.help = 'uvreda'; lg.dataset.help = 'smeh'; cl.dataset.help = 'aplauz';
   t.append(zn, ins, lg, cl, el('div', 'aim'));
   showAim();
 }
@@ -378,6 +384,7 @@ function openWheel(x, y, mode, kind = 'insult') {
     wheelEl.appendChild(o);
   });
   // (no SMEH and APLAUZ plates in it: his 17:55, the keys H and U already send them at whoever he points at)
+  helpAnchor();
   wheelEl.classList.remove('off');
   leanWheel(mouse.x, mouse.y);
 }
@@ -395,9 +402,12 @@ function openSignWheel(x, y, mode) {
     o.style.left = Math.sin(a) * R * 1.3 + 'px'; o.style.top = -Math.cos(a) * R * 0.95 + 'px';
     wheelEl.appendChild(o);
   });
+  helpAnchor();
   wheelEl.classList.remove('off');
   leanWheel(mouse.x, mouse.y);
 }
+// a 4 px dot under the wheel's lowest option: the help's note about the wheel hangs from it
+function helpAnchor() { const a = el('div', 'hp-anchor'); a.dataset.help = 'wheel'; a.style.cssText = `position:absolute;left:-2px;top:${Math.round(wheel.R * (wheel.kind === 'sign' ? 0.95 : 0.8) + 34)}px;width:4px;height:4px;`; wheelEl.appendChild(a); }
 function leanWheel(mx, my, strict = false) {
   if (!wheel) return;
   let pick = -1;
@@ -544,6 +554,7 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'Escape') { // (a KONTROLE row waiting for its key took it before this) MENI open: closes it; a wheel or the say box: closes it;
     // pointing at someone: stops (his call of 15:05, "Esc twice": the first Esc lowers the hand, the next opens MENI); otherwise opens MENI
     if (hud.classList.contains('off') || !menu.classList.contains('off')) return;
+    if (HELP.isOpen()) { HELP.close(); return; } // the help closes first (then the order below: MENI, wheel, say box, pointing, MENI)
     if (!$('menuPanel').classList.contains('off')) { setMenuPanel(false); return; }
     if (press || wheel) { cancelPress(); if (wheel) closeWheel(false); return; }
     const box = $('sayBox'); if (!box.classList.contains('off')) { box.classList.add('off'); return; }
@@ -665,7 +676,7 @@ function toggleMenuPanel() { setMenuPanel($('menuPanel').classList.contains('off
 // ---- the PAUZA button at the top edge, in the row with MENI and the sound button (his call of 17 Dec 15:51: "put pause button
 // somewhere in the edge of screen. P button to Pause"). Always there during a round, with the key's chip (it follows a rebind);
 // online it shows the pauses left (PAUZA 2); greyed when he may not pause; while paused it reads NASTAVI (greyed until he may resume)
-const pauseHud = el('button'); pauseHud.id = 'pauseBtn';
+const pauseHud = el('button'); pauseHud.id = 'pauseBtn'; pauseHud.dataset.help = 'pause';
 const pauseHudText = el('span', 't', 'PAUZA'); pauseHud.append(pauseHudText, chip('pauza')); hud.appendChild(pauseHud);
 pauseHud.addEventListener('pointerdown', (e) => {
   e.preventDefault(); e.stopPropagation();
@@ -814,7 +825,7 @@ function pauseMenu(open) {
 }
 // the PAUZA board: who paused, his pauses left, NASTAVI (for the others a count until they may)
 const pauseBoard = el('div', 'off'); pauseBoard.id = 'pauseBoard'; hud.appendChild(pauseBoard);
-const pbTitle = el('div', 'pt', 'PAUZA'), pbWho = el('div', 'pw'), pbLeft = el('div', 'pl'), pbBtn = el('button', null, 'NASTAVI');
+const pbTitle = el('div', 'pt', 'PAUZA'), pbWho = el('div', 'pw'), pbLeft = el('div', 'pl'), pbBtn = el('button', null, 'NASTAVI'); pbBtn.dataset.help = 'resume';
 pauseBoard.append(pbTitle, pbWho, pbLeft, pbBtn);
 pbBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); if (pauseInfo().canResume) pauseToggle(); });
 function updatePauseBoard() {
@@ -870,7 +881,7 @@ function updateHud() {
     end.innerHTML = ''; end.appendChild(el('h2', null, 'KRAJ'));
     const CROWN = '<svg viewBox="0 0 24 16"><path d="M1 14 L3 3 L8 9 L12 1 L16 9 L21 3 L23 14 Z" fill="#ffd35a" stroke="#7a4f0a" stroke-width="1.4" stroke-linejoin="round"/></svg>';
     s.seats.slice().sort((a, b) => a.place - b.place).forEach((S) => { const r = el('div', 'r p' + S.place), nm = el('span', 'nm'); if (S.place === 1) nm.innerHTML = CROWN; nm.appendChild(document.createTextNode(S.name)); r.append(el('span', 'pl', String(S.place)), nm, el('span', 'sc', s.mode.scoring === 'points' ? `${S.points}` : `${S.wins}`)); end.appendChild(r); });
-    if (ses.mode !== 'friend') { const b = el('button', null, 'NOVA IGRA'); b.addEventListener('click', () => { end.classList.add('off'); deliver(E.newMatch(ses.g, ses.runner.engineNow), E.snapshotFor(ses.g, ses.me)); if (ses.host) ses.host.send([], true); }); end.appendChild(b); }
+    if (ses.mode !== 'friend') { const b = el('button', null, 'NOVA IGRA'); b.dataset.help = 'again'; b.addEventListener('click', () => { end.classList.add('off'); deliver(E.newMatch(ses.g, ses.runner.engineNow), E.snapshotFor(ses.g, ses.me)); if (ses.host) ses.host.send([], true); }); end.appendChild(b); }
     end.classList.remove('off');
   } else if (s.phase !== 'matchEnd') end.classList.add('off');
 }
@@ -894,6 +905,7 @@ function frame() {
   if (view) view.armLocked = !!wheel; // his 20:10: his arm is locked while a wheel is open
   const paused = !!(ses.snap && ses.snap.pause), freeze = paused && ses.snap.pauseLimit == null;
   if (view && ses.mode !== 'film') view.frame(freeze ? 0 : dt);
+  if (HELP.isOpen()) HELP.update();
   if (view && view.audio && view.audio.setPaused && ses.mode !== 'film') view.audio.setPaused(paused);
   if (sound && ses.mode !== 'film') sound.frame(ses.snap, engineNow());
   requestAnimationFrame(frame);
@@ -944,7 +956,7 @@ function setupFilm() {
 
 // ---------------------------------------------------------------------------------------------
 await loadView();
-window.__mm = { pointLinger: (sec) => { POINT_LINGER = sec; }, ses, E, view: () => view, snap: () => ses.snap, sendIntent, deliver, sound: () => sound, setPointing, openWheel, closeWheel, leanWheel, INSULTS, SIGNS, pauseToggle, pauseInfo, pauseMenu };
+window.__mm = { help: HELP, pointLinger: (sec) => { POINT_LINGER = sec; }, ses, E, view: () => view, snap: () => ses.snap, sendIntent, deliver, sound: () => sound, setPointing, openWheel, closeWheel, leanWheel, INSULTS, SIGNS, pauseToggle, pauseInfo, pauseMenu };
 if (FILM) setupFilm();
 else if (params.has('join')) startFriend(params.get('join'));
 else if (params.has('host') && !onlineBlockedHere()) { showMenu(); startHost(); }

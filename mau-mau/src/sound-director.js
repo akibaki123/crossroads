@@ -27,9 +27,13 @@ const later = (ms, fn) => (typeof setTimeout === 'function' ? setTimeout(fn, ms)
 const rnd = (a, b) => a + Math.random() * (b - a);
 
 // ---- his own cues: a tiny synth (its own context, unlocked by the same click)
+// Each cue's level (18 Dec 02:30, his 02:21 "the fucking cheering and anoying beeps and shit is much louder then music"): measured before,
+// the chime peaked at -16/-17 dBFS in 100 ms and the cues as a group were the loudest thing in a round (-22.1 LUFS, the cards -28.9).
+// The chime -8 dB (now about a card's level: still bright, no longer on top of everything), the hit sting -5 dB, the clock's ticks -3 dB.
+export const CUE_LEVEL = { chime: 0.4, sting: 0.56, tick: 0.7 };
 export function createCues(opts) {
   const injected = (opts && opts.context) || null;
-  let ctx = null, out = null, vol = 0.35, muted = false, sfx = 1;
+  let ctx = null, out = null, vol = 0.35, muted = false, sfx = 1, dst = null;
   const C = {
     unlock() {
       try {
@@ -53,22 +57,23 @@ export function createCues(opts) {
     chime(at) {
       C.calls++;
       if (!ok()) return;
-      const t = T(at);
+      const t = T(at); lane(CUE_LEVEL.chime);
       bell(t, 880, 0.5, 0.9);
       bell(t + 0.13, 1318.5, 0.62, 1.1);
+      dst = null;
     },
     // you are hit: a low thump under a dark brass stab that sags a semitone, all over in half a second
     sting(at) {
       C.calls++;
       if (!ok()) return;
-      const t = T(at);
+      const t = T(at); lane(CUE_LEVEL.sting);
       const o = ctx.createOscillator(), g = ctx.createGain();
       o.type = 'sine'; o.frequency.setValueAtTime(120, t); o.frequency.exponentialRampToValueAtTime(42, t + 0.3);
-      env(g.gain, t, 0.95, 0.004, 0.34); o.connect(g); g.connect(out); o.start(t); o.stop(t + 0.4);
+      env(g.gain, t, 0.95, 0.004, 0.34); o.connect(g); g.connect(dst || out); o.start(t); o.stop(t + 0.4);
       const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 3;
       lp.frequency.setValueAtTime(2400, t); lp.frequency.exponentialRampToValueAtTime(300, t + 0.55);
       const sg = ctx.createGain(); env(sg.gain, t, 0.5, 0.01, 0.55);
-      lp.connect(sg); sg.connect(out);
+      lp.connect(sg); sg.connect(dst || out);
       for (const [f, d] of [[146.8, -8], [146.8, 8], [155.6, 0], [220, -5]]) {   // D3 twice, a sour E-flat, an A
         const s = ctx.createOscillator(); s.type = 'sawtooth'; s.detune.value = d;
         s.frequency.setValueAtTime(f, t); s.frequency.exponentialRampToValueAtTime(f * 0.944, t + 0.5);
@@ -76,19 +81,21 @@ export function createCues(opts) {
         s.connect(sgain); sgain.connect(lp); s.start(t); s.stop(t + 0.62);
       }
       noise(t, 0.05, 900, 1.2, 0.5);
+      dst = null;
     },
     // a dry wooden tick; the last second's is higher and a touch louder
     tick(last, at) {
       C.calls++;
       if (!ok()) return;
-      const t = T(at), f = last ? 2350 : 1650;
+      const t = T(at), f = last ? 2350 : 1650; lane(CUE_LEVEL.tick);
       noise(t, 0.014, f, 5, last ? 2.2 : 1.8);
       const o = ctx.createOscillator(), g = ctx.createGain();
       o.type = 'sine'; o.frequency.setValueAtTime(f, t);
-      env(g.gain, t, last ? 0.8 : 0.65, 0.001, 0.05); o.connect(g); g.connect(out); o.start(t); o.stop(t + 0.08);
+      env(g.gain, t, last ? 0.8 : 0.65, 0.001, 0.05); o.connect(g); g.connect(dst || out); o.start(t); o.stop(t + 0.08);
       const o2 = ctx.createOscillator(), g2 = ctx.createGain();     // the body of the block, an octave and a fifth down
       o2.type = 'triangle'; o2.frequency.setValueAtTime(f / 3, t);
-      env(g2.gain, t, last ? 0.55 : 0.45, 0.001, 0.04); o2.connect(g2); g2.connect(out); o2.start(t); o2.stop(t + 0.07);
+      env(g2.gain, t, last ? 0.55 : 0.45, 0.001, 0.04); o2.connect(g2); g2.connect(dst || out); o2.start(t); o2.stop(t + 0.07);
+      dst = null;
     },
     calls: 0,
     get state() { return ctx ? ctx.state : 'none'; },
@@ -99,11 +106,13 @@ export function createCues(opts) {
   function env(p, t, peak, a, dec) {
     p.setValueAtTime(0.0001, t); p.linearRampToValueAtTime(peak, t + a); p.exponentialRampToValueAtTime(0.0001, t + a + dec);
   }
+  // this cue's own level: a gain into the cues' out that the cue's nodes connect to (dst)
+  function lane(k) { dst = ctx.createGain(); dst.gain.value = k; dst.connect(out); }
   // one bell note: a few partials, the high ones dying first
   function bell(t, f, peak, dec) {
     const g = ctx.createGain(); g.gain.value = peak;
     const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 7000;
-    g.connect(lp); lp.connect(out);
+    g.connect(lp); lp.connect(dst || out);
     for (const [m, a, d] of [[1, 1, 1], [2, 0.32, 0.55], [3, 0.12, 0.35], [4.16, 0.07, 0.18]]) {
       const o = ctx.createOscillator(), pg = ctx.createGain();
       o.type = 'sine'; o.frequency.value = f * m;
@@ -117,7 +126,7 @@ export function createCues(opts) {
     const s = ctx.createBufferSource(); s.buffer = nbuf;
     const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = f; bp.Q.value = q;
     const g = ctx.createGain(); env(g.gain, t, peak, 0.001, dur);
-    s.connect(bp); bp.connect(g); g.connect(out); s.start(t); s.stop(t + dur + 0.05);
+    s.connect(bp); bp.connect(g); g.connect(dst || out); s.start(t); s.stop(t + dur + 0.05);
   }
   return C;
 }

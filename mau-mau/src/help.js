@@ -1,0 +1,190 @@
+// THE HELP (his 18 Dec 00:40: "we need small ? button in the corner which at clicked shows every possible option you get when you click
+// certain thing on table in a small text near the object writen what it does if its left click what if it is right click etc. and a
+// short explanation for every button that is already shown on screen").
+//
+// The "?" button (top right) shows a tag by every clickable thing on the table (his fan, the deck, the pile, the people, each prop)
+// saying what the left button, the right button and holding do, and a one-line note by every button on screen. The tags follow their
+// things (projected every frame), never take a click (pointer-events none), and are his own screen only: nothing is sent.
+//
+// Everything said is ONE table (THINGS for the table, HUD for the buttons): thing -> lines of [input, what it does], each Serbian
+// then English (it follows the PRAVILA screen's SR/EN choice). A new prop is one entry. Every line must say what the game does today.
+import { placeTags, nearestOnRect } from './help-layout.js';
+import { gimmickOf } from './view/shared-layout.js';
+
+const L = (is, ie, ts, te) => ({ i: [is, ie], t: [ts, te] });
+const LEFT = ['levi klik', 'left click'], RIGHT = ['desni klik', 'right click'];
+const l1 = (ts, te) => L(LEFT[0], LEFT[1], ts, te);
+
+// the table's things. title, lines, `far`: whether a tag may be drawn small (it is the far props that read small anyway)
+export const THINGS = {
+  fan: { title: ['TVOJE KARTE', 'YOUR CARDS'], lines: [
+    l1('podigni / spusti (do 4)', 'lift / lower (up to 4)'),
+    L('levi + vuci', 'drag', 'na sto: odigraj', 'onto the table: play'),
+    L('drži iznad stola', 'hold over the table', 'ostali je vide', 'the others see it'),
+    L(RIGHT[0], RIGHT[1], 'okreni kartu', 'turn the card'),
+  ] },
+  deck: { title: ['ŠPIL', 'DECK'], lines: [
+    l1('vuci kartu', 'draw a card'),
+    L('levi klik pri sečenju', 'left click when cutting', 'seče gde klikneš', 'cuts where you click'),
+  ] },
+  pile: { title: ['GOMILA', 'PILE'], lines: [
+    l1('viri ispod gornje karte', 'peek under the top card'),
+    L('drži levi', 'hold left', 'viri dublje, pusti: vrate se', 'peek deeper, let go: they drop'),
+    L(RIGHT[0], RIGHT[1], 'poravnaj gomilu', 'square up the pile'),
+  ] },
+  person: { title: ['LJUDI', 'PEOPLE'], lines: [
+    L('miš miruje na njemu', 'rest the mouse on him', 'pokazuješ na njega (Esc skida)', 'you point at him (Esc stops)'),
+  ] },
+  swig: { title: ['TVOJA RAKIJA', 'YOUR RAKIJA'], lines: [l1('popij', 'drink it')] },
+  seed: { title: ['SEMENKE', 'SEEDS'], lines: [
+    l1('baci semenku na onog na koga pokazuješ', 'flick a seed at whoever you point at'),
+    L('drži levi + zamahni', 'hold left + swing', 'baci ga onom na koga zamahneš', 'throw it at whoever you swing to'),
+  ] },
+  spin: { title: ['ŽETON / MONETA', 'CHIP / COIN'], lines: [
+    l1('zavrti', 'spin it'),
+    L('klik dok se vrti', 'click while it spins', 'ponovo je podigne', 'stands it back up'),
+  ] },
+  smoke: { title: ['DŽOINT / CIGARA', 'JOINT / CIGAR'], lines: [l1('povuci dim (preko stola: prvo dođe do tebe)', 'take a drag (across the table: it slides to you first)')] },
+  light: { title: ['UPALJAČ', 'LIGHTER'], lines: [l1('upali plamen', 'light the flame')] },
+  fidget: { title: ['FIDGET SPINNER', 'FIDGET SPINNER'], lines: [l1('zavrti (svaki klik dodaje brzinu)', 'spin it (each click adds speed)')] },
+  phone: { title: ['TELEFON', 'PHONE'], lines: [l1('stiže glupa poruka', 'a stupid message arrives')] },
+  dead: { title: ['ISKLJUČEN TELEFON', 'SWITCHED-OFF PHONE'], lines: [l1('BATERIJA PRAZNA na tren', 'BATTERY EMPTY for a moment')] },
+  // the radio (src/view/radio-face.js: − ⏻ + over ◀◀ ▶▶): shown only when a radio prop exists in the layout; each button is a left click
+  radio: { title: ['RADIO', 'RADIO'], lines: [
+    L('⏻ (crveno)', '⏻ (red)', 'uključi / isključi; kreće od Pink Radija', 'on / off; starts with Pink Radio'),
+    L('− i +', '− and +', 'jačina, 6 koraka', 'volume, 6 steps'),
+    L('◀◀ i ▶▶', '◀◀ and ▶▶', 'prethodna / sledeća stanica (kruži)', 'previous / next station (wraps)'),
+    L('isključen', 'while it is off', 'ostala četiri dugmeta ne rade', 'the other four buttons do nothing'),
+  ] },
+};
+// which prop (its gimmick) is which tag
+const KIND_OF_G = { swig: 'swig', seed: 'seed', spin: 'spin', toke: 'smoke', puff: 'smoke', light: 'light', fidget: 'fidget', phone: 'phone', dead: 'dead' };
+export const thingOfProp = (name) => (/^radio/.test(name || '') ? 'radio' : KIND_OF_G[gimmickOf(name)] || null);
+export const HELP_THINGS = Object.keys(THINGS);
+
+// the buttons on screen: `el` = [data-help] of the element; act = the key chip that follows a rebind; chip = a fixed chip; dir = the side its note takes
+export const HUD = [
+  { el: 'menu', chip: 'ESC', dir: [0, 1], t: ['zvuk, tasteri, pravila, izlaz', 'sound, keys, rules, leave'] },
+  { el: 'sound', dir: [0, 1], t: ['uključi / isključi zvuk', 'sound on / off'] },
+  { el: 'pause', act: 'pauza', dir: [0, 1], t: ['pauziraj igru (online: 2 po ruci)', 'pause the game (online: 2 a hand)'] },
+  { el: 'help', dir: [-1, 1], t: ['ova pomoć (klik ili Esc zatvara)', 'this help (click or Esc closes)'] },
+  { el: 'znak', act: 'znak', dir: [1, 0], t: ['točak sa 4 znaka: broj 1–4 ili klik', 'wheel of 4 signs: 1–4 or a click'] },
+  { el: 'uvreda', act: 'uvreda', dir: [1, 0], t: ['točak sa 8 uvreda: 1–8 ili klik, ENTER svoja', 'wheel of 8 insults: 1–8 or click, ENTER your own'] },
+  { el: 'smeh', act: 'smeh', dir: [1, 0], t: ['smeh, onom na koga pokazuješ', 'laugh, at whoever you point at'] },
+  { el: 'aplauz', act: 'aplauz', dir: [1, 0], t: ['aplauz, onom na koga pokazuješ', 'clap, at whoever you point at'] },
+  { el: 'last', act: 'last', dir: [1, 0], t: ['reci to kad ti ostaje jedna karta', 'say it when you are down to one card'] },
+  { el: 'nisi', act: 'nisi', dir: [1, 0], t: ['uhvati onog na koga pokazuješ: vuče 2', 'catch whoever you point at: he takes 2'] },
+  { el: 'dalje', act: 'dalje', dir: [0, -1], t: ['posle vučenja: završi potez', 'after drawing: end your turn'] },
+  { el: 'copy', dir: [0, 1], t: ['kopira link za drugare', 'copies the link for friends'] },
+  { el: 'suit', dir: [0, -1], t: ['izaberi simbol koji sledeći mora da odigra', 'pick the symbol the next card must follow'] },
+  { el: 'resume', dir: [0, 1], t: ['nastavi igru', 'resume the game'] },
+  { el: 'again', dir: [1, 0], t: ['nova igra za isti sto', 'a new game at the same table'] },
+  { el: 'wheel', dir: [0, 1], t: ['broj ili zamah + klik bira; Esc zatvara', 'a number or swing + click picks; Esc closes'] },
+];
+
+export function createHelp({ layer, lines, getView, getHandBox, keys, settings, hudEl, onToggle }) {
+  const svgNS = 'http://www.w3.org/2000/svg';
+  let open = false, built = null, tags = [], lastKey = '', lastSegs = [];
+  const lang = () => (settings && settings.rulesLang === 'en' ? 1 : 0);
+  const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+
+  function build() {
+    layer.querySelectorAll('.hp-tag').forEach((n) => n.remove());
+    const g = lang(); tags = [];
+    const add = (id, kind, titleText, bodyNodes) => {
+      const d = mk('div', 'hp-tag ' + kind); d.dataset.id = id;
+      if (titleText) d.appendChild(mk('div', 'hp-h', titleText));
+      for (const n of bodyNodes) d.appendChild(n);
+      layer.appendChild(d); tags.push({ id, kind, el: d, w: 0, h: 0 });
+    };
+    for (const k of HELP_THINGS) {
+      const T = THINGS[k], rows = T.lines.map((ln) => { const r = mk('div', 'hp-l'); r.append(mk('b', null, ln.i[g] + ': '), document.createTextNode(ln.t[g])); return r; });
+      add(k, 'thing', T.title[g], rows);
+    }
+    for (const H of HUD) {
+      const r = mk('div', 'hp-l');
+      if (H.act || H.chip) { const kb = mk('kbd', null, H.chip || keys.labelOf(H.act)); if (H.act) kb.dataset.act = H.act; r.append(kb, document.createTextNode(' ')); }
+      r.appendChild(document.createTextNode(H.t[g]));
+      add('hud-' + H.el, 'note', null, [r]);
+    }
+    built = { g, keys: JSON.stringify(keys.all()) };
+    // measure (the layer is shown, the tags are not wrapped to the screen yet)
+    for (const t of tags) { const r = t.el.getBoundingClientRect(); t.w = Math.ceil(r.width); t.h = Math.ceil(r.height); }
+  }
+
+  const svg = document.createElementNS(svgNS, 'svg'); svg.setAttribute('class', 'hp-lines'); layer.appendChild(svg);
+  const visible = (e) => { if (!e || e.classList.contains('off')) return false; const r = e.getBoundingClientRect(); return r.width > 2 && r.height > 2 && getComputedStyle(e).visibility !== 'hidden'; };
+
+  function update() {
+    if (!open) return;
+    if (hudEl.classList.contains('off')) { close(); return; }
+    const W = window.innerWidth, H = window.innerHeight, g = lang();
+    if (!built || built.g !== g || built.keys !== JSON.stringify(keys.all()) || lastKey !== W + 'x' + H) { lastKey = W + 'x' + H; build(); }
+    const scale = Math.max(0.8, Math.min(1.25, H / 720)) ; void scale;
+    const view = getView(), pts = view && view.helpPoints ? view.helpPoints() : [];
+    // the table's things: anchors per tag (a kind with several members, a coin at every seat, gets one tag and a line to each)
+    const anchors = {};
+    for (const p of pts) {
+      if (!p.vis) continue;
+      const k = p.k === 'prop' ? thingOfProp(p.name) : p.k; if (!k || !THINGS[k]) continue;
+      (anchors[k] || (anchors[k] = [])).push(p);
+    }
+    const hb = getHandBox && getHandBox();
+    if (hb) anchors.fan = [{ x: (hb.left + hb.right) / 2, y: hb.top + 6, d: 1 }];
+    // the buttons: their rectangles are fixed things the tags keep off
+    const btn = {}, obstacles = [];
+    for (const e of document.querySelectorAll('[data-help]')) {
+      if (!visible(e)) continue; const r = e.getBoundingClientRect();
+      btn[e.dataset.help] = { x: r.left, y: r.top, w: r.width, h: r.height }; obstacles.push(btn[e.dataset.help]);
+    }
+    for (const e of [document.getElementById('cue')]) if (visible(e)) { const r = e.getBoundingClientRect(); obstacles.push({ x: r.left, y: r.top, w: r.width, h: r.height }); }
+    if (hb) obstacles.push({ x: hb.left, y: hb.top + 14, w: hb.right - hb.left, h: H - hb.top, only: 'thing' });
+    const items = [], cx = W / 2, cy = H * 0.55;
+    for (const t of tags) {
+      let a = null, dir = [0, -1], gap = 10, lns = [];
+      if (t.kind === 'thing') {
+        const A = anchors[t.id]; if (!A || !A.length) { t.show = false; continue; }
+        a = A.reduce((m, p) => (p.d < m.d ? p : m)); lns = A.slice().sort((p, q) => p.d - q.d).slice(0, 4);
+        if (t.id === 'fan') dir = [0, -1];
+        else { const dx = (a.x - cx) / W * 2, dy = (a.y - cy) / H * 2, m = Math.hypot(dx, dy) || 1; dir = [dx / m, dy / m]; }
+        t.k = a.d > 1.9 ? 0.86 : 1;
+      } else {
+        const key = t.id.slice(4), b = btn[key]; if (!b) { t.show = false; continue; }
+        const H0 = HUD.find((h) => h.el === key); dir = H0.dir;
+        a = { x: b.x + b.w / 2 + dir[0] * b.w / 2, y: b.y + b.h / 2 + dir[1] * b.h / 2 }; gap = 6; lns = [{ x: b.x + b.w / 2, y: b.y + b.h / 2, box: b }]; t.k = 1;
+      }
+      t.show = true; t.a = a; t.lns = lns;
+      items.push({ kind: t.kind, t, ax: a.x, ay: a.y, w: t.w * t.k, h: t.h * t.k, dir, gap });
+    }
+    let pos = placeTags(items, obstacles, { x: 4, y: 4, w: W - 8, h: H - 8 });
+    // notes stand in the order of their buttons whatever the pushing did (the same column, top to bottom as the buttons): swap the heights
+    const notes = items.map((it, i) => ({ it, i })).filter((o) => o.it.t.kind === 'note' && o.it.dir[0] > 0.5);
+    for (const grp of [...new Set(notes.map((o) => Math.round(o.it.ax / 8)))]) {
+      const G = notes.filter((o) => Math.abs(Math.round(o.it.ax / 8) - grp) <= 0);
+      const byAnchor = G.slice().sort((p, q) => p.it.ay - q.it.ay), ys = G.map((o) => pos[o.i].y).sort((p, q) => p - q);
+      byAnchor.forEach((o, k) => { pos[o.i] = { x: pos[o.i].x, y: ys[k] }; });
+    }
+    const segs = []; lastSegs = segs;
+    while (svg.firstChild) svg.removeChild(svg.firstChild);
+    svg.setAttribute('width', W); svg.setAttribute('height', H);
+    items.forEach((it, i) => {
+      const t = it.t, p = pos[i], r = { x: p.x, y: p.y, w: it.w, h: it.h };
+      t.el.style.transform = `translate(${p.x}px, ${p.y}px) scale(${t.k})`; t.el.style.display = '';
+      t.rect = r; segs.push(...t.lns.map((q) => { const n = nearestOnRect(r, q.x, q.y); return { id: t.id, hud: t.kind === 'note', x1: n.x, y1: n.y, x2: q.x, y2: q.y }; }));
+      for (const q of t.lns) {
+        const n = nearestOnRect(r, q.x, q.y), ln = document.createElementNS(svgNS, 'line');
+        ln.setAttribute('x1', n.x); ln.setAttribute('y1', n.y); ln.setAttribute('x2', q.x); ln.setAttribute('y2', q.y); svg.appendChild(ln);
+        if (!q.box) { const c = document.createElementNS(svgNS, 'circle'); c.setAttribute('cx', q.x); c.setAttribute('cy', q.y); c.setAttribute('r', 3); svg.appendChild(c); }
+      }
+    });
+    for (const t of tags) if (!t.show) { t.el.style.display = 'none'; t.rect = null; }
+  }
+  function show() { if (open) return; open = true; layer.classList.remove('off'); hudEl.classList.add('help-on'); build(); update(); onToggle && onToggle(true); }
+  function close() { if (!open) return; open = false; layer.classList.add('off'); hudEl.classList.remove('help-on'); onToggle && onToggle(false); }
+  return {
+    toggle() { open ? close() : show(); }, close, update, isOpen: () => open,
+    rects() { return tags.filter((t) => t.show && t.rect).map((t) => ({ id: t.id, ...t.rect })); },
+    segs() { return lastSegs.slice(); },
+    ids() { return tags.filter((t) => t.show).map((t) => t.id); },
+  };
+}
