@@ -21,7 +21,11 @@ const canvas = $('game'), hud = $('hud'), menu = $('menu');
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
 const save = (o) => { try { localStorage.setItem(KEY, JSON.stringify(o)); } catch { /* this visit only */ } };
-const settings = { uletanje: true, scoring: 'wins', target: 300, seats: 4, cast: 'zoki', name: '', muted: false, volume: 0.6, sfx: 1, music: 1, ...load() };
+const settings = { uletanje: true, scoring: 'wins', target: 300, seats: 4, cast: 'zoki', name: '', muted: false, volume: 0.6, sfx: 0.8, music: 1, ...load() };
+// his 18 Dec 02:38 ("set the default volume here for everyone"): the mix defaults are JAČINA 0.6, ZVUCI 0.8, MUZIKA 1, and every player gets them ONCE, saved settings
+// included (the marker soundMix says it happened); a change he makes afterwards sticks. His mute is left as it is.
+const SOUND_MIX = 2;
+if (settings.soundMix !== SOUND_MIX) { settings.volume = 0.6; settings.sfx = 0.8; settings.music = 1; settings.soundMix = SOUND_MIX; save(settings); }
 const realNow = () => performance.now() / 1000;
 
 // ---------------------------------------------------------------------------------------------
@@ -325,7 +329,7 @@ function showAim() {
   else aim.appendChild(el('span', 'svi', 'SVI'));
 }
 const personAt = (x, y) => { const s = view ? view.seatAt(x, y) : -1; return s >= 0 && s !== ses.me ? s : -1; };
-const hudLive = (e) => !hud.classList.contains('off') && menu.classList.contains('off') && !(e && e.target && e.target.closest && e.target.closest('#menu, #menuPanel, #sayBox, input'));
+const hudLive = (e) => !hud.classList.contains('off') && menu.classList.contains('off') && !(e && e.target && e.target.closest && e.target.closest('#menu, #menuPanel, #sayBox, #soundPop, input'));
 window.addEventListener('contextmenu', (e) => { if (hudLive(e)) e.preventDefault(); });
 { // the left stack (his calls of 17 Dec 03:2x and 12:10, and 14:53: "it should go znak uvreda smeh aplauz", znak the main
   // plate; one plate under another at the left edge, under TVOJ RED; the name he points at under them). Each plate's chip
@@ -524,7 +528,7 @@ function hoverCheck(force) {
   if (!force && t - hover.lastCheck < 0.05) return;
   hover.lastCheck = t;
   if (!view || hud.classList.contains('off') || wheel || !menu.classList.contains('off') || RULES.isOpen()) { hover.seat = -1; return; }
-  const s = personAt(mouse.x, mouse.y);
+  const s = soundPopOpen() ? -1 : personAt(mouse.x, mouse.y); // (over the sound panel the mouse points at nobody)
   if (s !== hover.seat) { hover.seat = s; hover.since = t; if (s !== hover.block) hover.block = -1; }
 }
 // his call of 18:44: pointing lets go by itself 3 s after the mouse has left the person (so a general insult or sign is easy),
@@ -591,8 +595,32 @@ function setSound({ muted, volume, sfx, music }) {
   save(settings);
   if (sound) { sound.muted = settings.muted; sound.setVolume(settings.volume); sound.setSfx(settings.sfx); sound.setMusic(settings.music); }
   $('soundBtn').textContent = settings.muted ? '🔇' : '🔊';
+  for (const i of document.querySelectorAll('input[data-vol]')) { const v = String(settings[i.dataset.vol]); if (Number(i.value) !== Number(v)) i.value = v; } // (MENI's sliders and the hover panel's stay in step)
   const p = $('menuPanel'); if (muted != null && !p.classList.contains('off')) fillMenuPanel(); // (not on every volume step: that would rebuild the slider under his hand)
 }
+// ---- the hover panel under the sound button (his 18 Dec 02:37: "this volume should open without pausing when i hover over the thing that is used
+// for mute/unmute"): the same three sliders as MENI (JAČINA, ZVUCI, MUZIKA), the same setSound and saved settings; the game keeps running, nothing is
+// sent; it stays while the mouse is on the button or the panel and closes SOUND_POP_GRACE s after it leaves both
+const SOUND_POP_GRACE = 0.4;
+const soundPop = el('div', 'off'); soundPop.id = 'soundPop'; hud.appendChild(soundPop);
+for (const [label, key] of [['JAČINA', 'volume'], ['ZVUCI', 'sfx'], ['MUZIKA', 'music']]) {
+  const r = el('div', 'row'), i = el('input'); i.type = 'range'; i.dataset.vol = key; i.min = 0; i.max = 1; i.step = 0.05; i.value = settings[key]; i.id = 'hv-' + key;
+  i.addEventListener('input', () => setSound({ [key]: Number(i.value) })); r.append(el('span', null, label), i); soundPop.appendChild(r);
+}
+let soundPopTimer = 0;
+const soundPopOpen = () => !soundPop.classList.contains('off');
+function setSoundPop(open) {
+  clearTimeout(soundPopTimer); soundPopTimer = 0;
+  if (open === soundPopOpen()) return;
+  if (open) { const r = $('soundBtn').getBoundingClientRect(); soundPop.style.left = Math.round(r.left) + 'px'; soundPop.style.top = Math.round(r.bottom + 2) + 'px'; }
+  soundPop.classList.toggle('off', !open);
+}
+for (const n of [$('soundBtn'), soundPop]) {
+  n.addEventListener('pointerenter', () => { if ($('menuPanel').classList.contains('off') && !hud.classList.contains('off')) setSoundPop(true); });
+  n.addEventListener('pointerleave', () => { clearTimeout(soundPopTimer); soundPopTimer = setTimeout(() => setSoundPop(false), SOUND_POP_GRACE * 1000); });
+}
+soundPop.addEventListener('pointerenter', () => { clearTimeout(soundPopTimer); soundPopTimer = 0; });
+$('soundBtn').addEventListener('pointerenter', () => { clearTimeout(soundPopTimer); soundPopTimer = 0; });
 // PAUZA's label from the pause's own state: PAUZA (online: PAUZA (još 2)), NASTAVI, NASTAVI (za 31 s)
 function refreshPauseBtn() {
   if (!pauseBtn) return;
@@ -610,11 +638,11 @@ function fillMenuPanel() {
   const r1 = el('div', 'row'), mute = el('button', null, settings.muted ? 'ZVUK: ISKLJUČEN' : 'ZVUK: UKLJUČEN');
   mute.addEventListener('click', () => setSound({ muted: !settings.muted }));
   r1.appendChild(mute);
-  const r2 = el('div', 'row'), vol = el('input'); vol.type = 'range'; vol.min = 0; vol.max = 1; vol.step = 0.05; vol.value = settings.volume;
+  const r2 = el('div', 'row'), vol = el('input'); vol.type = 'range'; vol.dataset.vol = 'volume'; vol.min = 0; vol.max = 1; vol.step = 0.05; vol.value = settings.volume;
   vol.addEventListener('input', () => setSound({ volume: Number(vol.value) }));
   r2.append(el('span', null, 'JAČINA'), vol);
   // (his 18 Dec 00:35 "we need sound and music volume"): the sounds and the music (the stadium's loops and the radio), each its own slider, saved
-  const slider = (label, key) => { const r = el('div', 'row'), s = el('input'); s.type = 'range'; s.min = 0; s.max = 1; s.step = 0.05; s.value = settings[key]; s.id = 'vol-' + key; s.addEventListener('input', () => setSound({ [key]: Number(s.value) })); r.append(el('span', null, label), s); return r; };
+  const slider = (label, key) => { const r = el('div', 'row'), s = el('input'); s.type = 'range'; s.dataset.vol = key; s.min = 0; s.max = 1; s.step = 0.05; s.value = settings[key]; s.id = 'vol-' + key; s.addEventListener('input', () => setSound({ [key]: Number(s.value) })); r.append(el('span', null, label), s); return r; };
   const rSfx = slider('ZVUCI', 'sfx'), rMusic = slider('MUZIKA', 'music');
   const r4 = el('div', 'row'), kb = el('button', 'kbtn', 'KONTROLE');
   kb.addEventListener('click', () => { panelView = 'keys'; binding = null; bindNote = ''; fillMenuPanel(); });

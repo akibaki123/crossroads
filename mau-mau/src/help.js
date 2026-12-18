@@ -65,7 +65,7 @@ export const HELP_THINGS = Object.keys(THINGS);
 // the buttons on screen: `el` = [data-help] of the element; act = the key chip that follows a rebind; chip = a fixed chip; dir = the side its note takes
 export const HUD = [
   { el: 'menu', chip: 'ESC', dir: [0, 1], t: ['zvuk, tasteri, pravila, izlaz', 'sound, keys, rules, leave'] },
-  { el: 'sound', dir: [0, 1], t: ['uključi / isključi zvuk', 'sound on / off'] },
+  { el: 'sound', dir: [0, 1], t: ['klik: zvuk uklj/isklj; pređi mišem: jačina, zvuci, muzika', 'click: sound on/off; hover: volume, sounds, music'] },
   { el: 'pause', act: 'pauza', dir: [0, 1], t: ['pauziraj igru (online: 2 po ruci)', 'pause the game (online: 2 a hand)'] },
   { el: 'help', dir: [-1, 1], t: ['ova pomoć (klik ili Esc zatvara)', 'this help (click or Esc closes)'] },
   { el: 'znak', act: 'znak', dir: [1, 0], t: ['točak sa 4 znaka: broj 1–4 ili klik', 'wheel of 4 signs: 1–4 or a click'] },
