@@ -11,6 +11,7 @@
 //  - the next player's tag carries a small "SLEDEĆI" mark; a player drawing a penalty shows the +N on his tag.
 // buildTurn(view, scene) -> { update(dt), event(ev), dispose() }
 import * as THREE from 'three';
+import { t as tr, onLang } from '../i18n.js';
 import { TABLE_Y, TABLE_R, CLOTH_TOP } from './rig.js';
 import { buildSpotlight } from './spotlight.js';
 
@@ -93,9 +94,10 @@ export function buildTurn(view, scene) {
   const barBg = new THREE.Sprite(new THREE.SpriteMaterial({ color: 0x1a1206, depthTest: false, transparent: true })); barBg.renderOrder = 7;
   const bar = new THREE.Sprite(new THREE.SpriteMaterial({ color: 0xffd23a, depthTest: false, transparent: true })); bar.renderOrder = 8;
   scene.add(barBg, bar);
-  const next = new THREE.Sprite(new THREE.SpriteMaterial({ map: smallTex('SLEDEĆI ▸', '#ffd23a', '#1a1206'), depthTest: false, transparent: true })); next.renderOrder = 7; scene.add(next);
-  const cross = new THREE.Sprite(new THREE.SpriteMaterial({ map: smallTex('✕ PRESKAČE', '#c8141e', '#ffffff'), depthTest: false, transparent: true })); cross.renderOrder = 7; scene.add(cross);
+  const next = new THREE.Sprite(new THREE.SpriteMaterial({ map: smallTex(tr('SLEDEĆI ▸'), '#ffd23a', '#1a1206'), depthTest: false, transparent: true })); next.renderOrder = 7; scene.add(next);
+  const cross = new THREE.Sprite(new THREE.SpriteMaterial({ map: smallTex(tr('✕ PRESKAČE'), '#c8141e', '#ffffff'), depthTest: false, transparent: true })); cross.renderOrder = 7; scene.add(cross);
 
+  onLang(() => { next.material.map = smallTex(tr('SLEDEĆI ▸'), '#ffd23a', '#1a1206'); cross.material.map = smallTex(tr('✕ PRESKAČE'), '#c8141e', '#ffffff'); next.material.needsUpdate = cross.material.needsUpdate = true; });
   const st = { a0: 0, len: 0, sign: 1, signGoal: 1, flash: 0, stop: 0, turn: -2, total: 45, tags: {} };
   const angleOf = (seat) => { const a = view.actors[seat]; return seat === view.you || !a ? view.camYaw : a.angle; };
   // the next player after seat in the play direction, skipping a blocked one

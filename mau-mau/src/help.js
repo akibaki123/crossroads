@@ -8,6 +8,7 @@
 //
 // Everything said is ONE table (THINGS for the table, HUD for the buttons): thing -> lines of [input, what it does], each Serbian
 // then English (it follows the PRAVILA screen's SR/EN choice). A new prop is one entry. Every line must say what the game does today.
+import { getLang } from './i18n.js';
 import { placeTags, nearestOnRect } from './help-layout.js';
 import { gimmickOf } from './view/shared-layout.js';
 
@@ -86,7 +87,7 @@ export function createHelp({ layer, lines, getView, getHandBox, keys, settings, 
   const svgNS = 'http://www.w3.org/2000/svg';
   const prev = new Map(); // id -> where the tag stood last frame
   let open = false, built = null, tags = [], lastKey = '', lastSegs = [];
-  const lang = () => (settings && settings.rulesLang === 'en' ? 1 : 0);
+  const lang = () => (getLang() === 'en' ? 1 : 0);
   const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 
   function build() {

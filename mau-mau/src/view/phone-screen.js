@@ -1,6 +1,7 @@
 // The phone's screen, painted on a canvas (the table's phone and the one a friend holds up). Resting: the dusk wallpaper, the
 // clock, two old notifications. With a message (the gimmicks round): a big popup over it, a green or red banner, who it is from
 // and what they want, a little pulse ring.
+import { t as tr } from '../i18n.js';
 const TAU = Math.PI * 2;
 // kind 'off': switched off (black with a glint); 'alert': the green wallpaper, the time and the BUKIRAJ TURU card (t > 0: it flashes)
 function glint(x) { x.fillStyle = 'rgba(255,255,255,0.13)'; x.beginPath(); x.moveTo(0, 0); x.lineTo(40, 0); x.lineTo(0, 70); x.closePath(); x.fill(); }
@@ -32,7 +33,7 @@ export function paintPhone(x, W, H, msg, t = 0, kind = 'lerdi') {
     x.fillStyle = '#e8e8ee'; x.fillRect(45.5, 51.5, 3.5, 7);
     x.fillStyle = '#e0261c'; x.fillRect(15.6, 48.6, 4.2, 12.8);
     x.fillStyle = '#e0261c'; x.textAlign = 'center'; x.font = '800 11px Arial, sans-serif'; x.fillText('1%', 31, 80);
-    x.fillStyle = 'rgba(232,232,238,0.85)'; x.font = '700 5.6px Arial, sans-serif'; x.fillText('BATERIJA PRAZNA', 31, 90);
+    x.fillStyle = 'rgba(232,232,238,0.85)'; x.font = '700 5.6px Arial, sans-serif'; x.fillText(tr('BATERIJA PRAZNA'), 31, 90);
     x.restore(); return;
   }
   const g = x.createLinearGradient(0, 0, 62, 128); g.addColorStop(0, '#2a56c8'); g.addColorStop(0.55, '#5a2a9a'); g.addColorStop(1, '#14082e');

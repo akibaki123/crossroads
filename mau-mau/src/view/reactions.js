@@ -15,6 +15,8 @@
 //                  the whole table; the target answers. Pointing is held from seats[i].pointing / `point`
 
 import { ACTS, sizeOf, isAct, styleOf, INSULTED } from './acts.js';
+import { getLang } from '../i18n.js';
+import { insultText } from '../insults.js';
 import { hash } from './actor.js';
 import { rng } from './gfx.js';
 import { Social } from './social.js';
@@ -242,7 +244,7 @@ export class Reactions {
         const ironic = kind === 'clap' ? (t >= 0 ? ev.ironic !== false && (ev.ironic === true || ev.ironic === undefined) : true) : false;
         const name = kind === 'insult' ? 'tauntInsult' : kind === 'clap' ? 'tauntClap' : 'taunt';
         if (ev.by === v.you && v.youHands && v.youHands.perform) v.youHands.perform(kind); // his own hand performs the key
-        if (a) { this.play(a, name, { size: 1, target: t, ironic, gesture: !!a.human, seed: Math.floor(r() * 1e6) }, 2.6); if (ev.text) this.say(a, null, 1, { force: true }, r, 1, String(ev.text).slice(0, 60)); else this.say(a, 'taunt_' + kind, 1, { name: this.nameOf(t) }, r, 0.8); }
+        if (a) { this.play(a, name, { size: 1, target: t, ironic, gesture: !!a.human, seed: Math.floor(r() * 1e6) }, 2.6); if (ev.text) this.say(a, null, 1, { force: true }, r, 1, String(ev.line != null ? insultText(ev, getLang()) : ev.text).slice(0, 60)); else this.say(a, 'taunt_' + kind, 1, { name: this.nameOf(t) }, r, 0.8); }
         const others = this.actors.filter((w) => w.seat !== ev.by && w.seat !== t && (!w.act || w.act.ended || (w.act.pri || 0) < 1));
         const some = (n) => { const L = others.slice(), out = []; while (L.length && out.length < n) out.push(L.splice(Math.floor(r() * L.length), 1)[0]); return out; };
         if (kind === 'insult' && tg) {

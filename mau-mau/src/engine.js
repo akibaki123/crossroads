@@ -79,6 +79,7 @@ const propIdOk = (id, seat) => id === undefined || (typeof id === 'string' && PR
 export const PROP_GAP = 0.7;    // seconds between one person's gimmicks (in a pause the clock stands still: a count instead)
 export const PROP_PAUSE_MAX = 30; // gimmicks one person may send during one pause
 export const TAUNT_TEXT_MAX = 60;
+import { INSULTS as INSULT_LINES, isLine } from './insults.js';
 // a typed taunt line: plain text, no control characters, trimmed, at most 60 characters
 export const cleanText = (t) => (typeof t === 'string' ? t.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, TAUNT_TEXT_MAX) : '');
 const PILE_R = 0.16; // a card let go further out is pulled in to the heap (metres from the centre)
@@ -714,7 +715,8 @@ function apply(g, seat, intent, r) {
   const S = g.seats[seat];
   switch (intent.type) {
     case 'cut': return doCut(g, Number(intent.at));
-    case 'taunt': { S.tauntUntil = g.now + TIMES.TAUNT; const text = intent.kind === 'insult' ? cleanText(intent.text) : ''; emit(g, 'taunt', { by: seat, target: intent.target, kind: intent.kind, text: text || null, ...(intent.kind === 'clap' && intent.target >= 0 ? { ironic: clapIsIronic(g, intent.target) } : {}), ...(intent.kind === 'gesture' ? { g: intent.g, dur: GESTURE_T[intent.g] } : {}) }); return; }
+    case 'taunt': { S.tauntUntil = g.now + TIMES.TAUNT; const line = intent.kind === 'insult' && isLine(intent.line) ? intent.line : null; // (a numbered line of the wheel: its own Serbian text, whatever `text` says; each screen shows it in its own language)
+      const text = line != null ? INSULT_LINES[line][0] : intent.kind === 'insult' ? cleanText(intent.text) : ''; emit(g, 'taunt', { by: seat, target: intent.target, kind: intent.kind, text: text || null, ...(line != null ? { line } : {}), ...(intent.kind === 'clap' && intent.target >= 0 ? { ironic: clapIsIronic(g, intent.target) } : {}), ...(intent.kind === 'gesture' ? { g: intent.g, dur: GESTURE_T[intent.g] } : {}) }); return; }
     case 'point': S.pointing = intent.target; emit(g, 'point', { by: seat, target: intent.target }); return;
     case 'tidy': S.tidyUntil = g.now + PILE_HAND.TIDY_GAP; tidyPile(g); emit(g, 'tidy', { by: seat }); return;
     case 'peek': if (intent.on !== false) S.peekAt = g.now; emit(g, 'peek', { by: seat, on: intent.on !== false }); return;

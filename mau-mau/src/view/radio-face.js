@@ -3,6 +3,7 @@
 // each one), where each button can be hit on the front, and the display's canvas (the station's name, the volume bar, the dial and its needle).
 // No game logic here.
 
+import { t as tr } from '../i18n.js';
 const TAU = Math.PI * 2;
 
 // how big the radio is: every measure below is drawn at the old radio's size and multiplied by this (his 18 Dec 02:23 "make the whole radio a bit
@@ -109,9 +110,9 @@ export function paintRadio(x, W, H, st = {}) {
     x.shadowBlur = 0;
   } else {
     let text = st.name || '', col = '#ffb838';
-    if (mode === 'off') { text = 'ISKLJUČEN'; const p = Math.max(0, Math.min(1, st.poke || 0)); col = p > 0 ? `rgb(${Math.round(74 + 150 * p)},${Math.round(52 + 70 * p)},${Math.round(22 + 20 * p)})` : '#4a3416'; }
+    if (mode === 'off') { text = tr('ISKLJUČEN'); const p = Math.max(0, Math.min(1, st.poke || 0)); col = p > 0 ? `rgb(${Math.round(74 + 150 * p)},${Math.round(52 + 70 * p)},${Math.round(22 + 20 * p)})` : '#4a3416'; }
     else if (mode === 'tune') { text = '~ ~ ~ ~ ~'; col = '#ffcf70'; }
-    else if (mode === 'none') { text = 'NEMA SIGNALA'; col = Math.sin(t * 7) > -0.2 ? '#ff5a38' : '#6a2a18'; }
+    else if (mode === 'none') { text = tr('NEMA SIGNALA'); col = Math.sin(t * 7) > -0.2 ? '#ff5a38' : '#6a2a18'; }
     else if (!text) text = '...';
     let fs = 48; for (; fs > 20; fs -= 2) { x.font = `800 ${fs}px Arial, sans-serif`; if (x.measureText(text).width <= 228) break; }
     x.font = `800 ${fs}px Arial, sans-serif`;

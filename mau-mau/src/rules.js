@@ -62,9 +62,10 @@ function rich(str, frag = document.createDocumentFragment()) {
 }
 
 // ---- the whole thing
+import * as I18N from './i18n.js';
 export function createRules({ settings, save } = {}) {
   injectStyles();
-  let lang = settings && settings.rulesLang === 'en' ? 'en' : 'sr';
+  let lang = I18N.getLang(); // (the one language setting of the whole interface, i18n.js; the SR/EN here sets it)
   let rootEl = null, bodyEl = null, navEl = null, liveEl = null, statusFn = null, statusTimer = 0, returnTo = null, scrollTimer = 0;
   const api = { onClose: null };
   const L = (pair) => (lang === 'en' ? pair[1] : pair[0]);
@@ -185,12 +186,8 @@ export function createRules({ settings, save } = {}) {
     else { const step = (now) => { const k = Math.min(1, (now - t0) / dur), e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2; bodyEl.scrollTop = from + d * e; if (k < 1) anim = requestAnimationFrame(step); }; anim = requestAnimationFrame(step); }
     bodyEl.focus({ preventScroll: true });
   }
-  function setLang(v) {
-    if (v === lang) return;
-    const keep = activeId();
-    lang = v; if (settings) { settings.rulesLang = v; if (save) save(settings); }
-    paint(keep);
-  }
+  function setLang(v) { I18N.setLang(v); }
+  I18N.onLang((v) => { if (v === lang) return; const keep = rootEl ? activeId() : null; lang = v; if (rootEl) paint(keep); });
 
   // ---- the status strip: online the game goes on, and he sees his own clock; solo it says it is paused
   function refreshStatus() {

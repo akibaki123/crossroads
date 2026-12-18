@@ -13,6 +13,7 @@
 import * as K from './keys.js'; // the keys as they are now, for the footer
 import { CAST } from './view/cast.js';
 import { createMenuSound } from './menu-sound.js';
+import { t as tr, onLang, getLang, setLang } from './i18n.js'; // the interface's one language (his 18 Dec 03:05): every text made with el() goes through it
 
 // ---- what is said on screen: Serbian; the twelve have their English names (cast.js) and these lines
 const WHO = {
@@ -48,7 +49,7 @@ export function errorKind(err) {
 }
 
 // ---- small helpers
-const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = tr(text); return e; }; // (the text is a Serbian key: shown in the language now chosen; names, numbers and links pass through)
 const hexN = (h) => parseInt(String(h || '#999999').slice(1), 16);
 const lum = (h) => { const v = hexN(h); return (0.3 * ((v >> 16) & 255) + 0.59 * ((v >> 8) & 255) + 0.11 * (v & 255)) / 255; };
 const shade = (h, k) => { const v = hexN(h), f = (c) => Math.max(0, Math.min(255, Math.round(k >= 0 ? c + (255 - c) * k : c * (1 + k)))); return `rgb(${f((v >> 16) & 255)},${f((v >> 8) & 255)},${f(v & 255)})`; };
@@ -151,8 +152,8 @@ export function createMenu(ctx) {
   });
   // the tune can be switched off on its own (the menu's top right); it is saved
   function musicButton() {
-    const b = el('button', 'mm-music'); b.type = 'button'; b.setAttribute('aria-label', 'Muzika');
-    const paint = () => { const on = settings.music !== false && !settings.muted; b.classList.toggle('off', !on); b.setAttribute('aria-pressed', String(on)); b.innerHTML = ICON.note + '<span>' + (on ? 'MUZIKA' : 'MUZIKA ISKLJ.') + '</span>'; };
+    const b = el('button', 'mm-music'); b.type = 'button'; b.setAttribute('aria-label', tr('MUZIKA'));
+    const paint = () => { const on = settings.music !== false && !settings.muted; b.classList.toggle('off', !on); b.setAttribute('aria-pressed', String(on)); b.innerHTML = ICON.note + '<span>' + tr(on ? 'MUZIKA' : 'MUZIKA ISKLJ.') + '</span>'; };
     b.addEventListener('click', () => { settings.music = settings.music === false; save(settings); paint(); wake(); ms.refresh(); });
     paint(); return b;
   }
@@ -169,7 +170,7 @@ export function createMenu(ctx) {
   function bigButton(cls, text, icon) { const b = el('button', cls); b.type = 'button'; if (icon) { const i = el('span', 'mm-ico'); i.innerHTML = icon; b.append(i); } b.append(el('span', 'mm-btx', text)); return b; }
   // PRAVILA: the rules screen (src/rules.js, opened by main.js); the same button on the front, the friend's and the host's screens
   function rulesButton(cls = '') {
-    const b = el('button', 'mm-rules ' + cls); b.type = 'button'; b.setAttribute('aria-label', 'Pravila igre');
+    const b = el('button', 'mm-rules ' + cls); b.type = 'button'; b.setAttribute('aria-label', tr('Pravila igre'));
     b.append(el('span', 'mm-q', '?'), el('span', 'mm-btx', 'PRAVILA'));
     b.addEventListener('click', () => { if (ctx.onRules) ctx.onRules(); });
     return b;
@@ -185,7 +186,7 @@ export function createMenu(ctx) {
   }
   function field(label, ...kids) { const f = el('div', 'mm-field'); f.append(el('label', null, label), ...kids); return f; }
   function nameInput(placeholder, onEnter) {
-    const inp = el('input'); inp.type = 'text'; inp.maxLength = 16; inp.value = settings.name || ''; inp.placeholder = placeholder; inp.autocomplete = 'off'; inp.spellcheck = false;
+    const inp = el('input'); inp.type = 'text'; inp.maxLength = 16; inp.value = settings.name || ''; inp.placeholder = tr(placeholder); inp.autocomplete = 'off'; inp.spellcheck = false;
     inp.addEventListener('input', () => { settings.name = inp.value; save(settings); });
     if (onEnter) inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') onEnter(); });
     return inp;
@@ -256,7 +257,7 @@ export function createMenu(ctx) {
     const play = bigButton('go mm-play', 'IGRAJ', ICON.play); play.addEventListener('click', onPlay);
     const friends = bigButton('mm-friends', 'IGRAJ SA DRUGARIMA', ICON.friends);
     const fnote = el('div', 'mm-note off');
-    const say = (t) => { fnote.textContent = t || ''; fnote.classList.toggle('off', !t); };
+    const say = (t) => { fnote.textContent = tr(t || ''); fnote.classList.toggle('off', !t); };
     if (note) { fnote.textContent = note; fnote.classList.remove('off'); }
     friends.addEventListener('click', () => { const msg = onFriends(); say(msg); });
     const duo = el('div', 'mm-duo'); duo.append(friends, rulesButton());
@@ -279,6 +280,7 @@ export function createMenu(ctx) {
     grid.append(scoring);
     grid.append(field('BROJ IGRAČA', seg([2, 3, 4, 5, 6].map((n) => [n, String(n)]), () => Number(settings.seats), (v) => { settings.seats = v; })));
     grid.append(field('IME', nameInput('Tvoje ime (za drugare)')));
+    grid.append(field('JEZIK', seg([['sr', 'SRPSKI'], ['en', 'ENGLISH']], () => getLang(), (v) => setLang(v)))); // (SRPSKI / ENGLISH: one setting for every text; the screen is drawn again in it)
     set.append(grid);
     left.append(set);
 
@@ -316,12 +318,12 @@ export function createMenu(ctx) {
       bad.append(ic, tx); card.append(bad);
       if (onRetry) { const r = bigButton('go mm-retry', 'PROBAJ PONOVO'); r.addEventListener('click', onRetry); card.append(r); }
     } else if (!link) {
-      card.append(el('div', 'mm-wait', 'Pravim link' + (wait ? ' …' : '…')));
+      card.append(el('div', 'mm-wait', wait ? 'Pravim link …' : 'Pravim link…'));
     } else {
       card.append(el('div', 'mm-lab', 'POŠALJI DRUGARIMA OVAJ LINK'));
       const row = el('div', 'mm-link'), inp = el('input'); inp.type = 'text'; inp.readOnly = true; inp.value = link; inp.addEventListener('focus', () => inp.select());
       const b = bigButton('mm-copy', 'KOPIRAJ', ICON.copy);
-      b.addEventListener('click', async () => { inp.select(); let ok = await onCopy(link); if (!ok) { try { ok = document.execCommand('copy'); } catch (e) { ok = false; } } const t = b.querySelector('.mm-btx'); t.textContent = ok === false ? 'KOPIRAJ' : 'KOPIRANO'; b.classList.toggle('done', ok !== false); setTimeout(() => { t.textContent = 'KOPIRAJ'; b.classList.remove('done'); }, 1800); });
+      b.addEventListener('click', async () => { inp.select(); let ok = await onCopy(link); if (!ok) { try { ok = document.execCommand('copy'); } catch (e) { ok = false; } } const t = b.querySelector('.mm-btx'); t.textContent = tr(ok === false ? 'KOPIRAJ' : 'KOPIRANO'); b.classList.toggle('done', ok !== false); setTimeout(() => { t.textContent = 'KOPIRAJ'; b.classList.remove('done'); }, 1800); });
       row.append(inp, b); card.append(row);
       card.append(el('div', 'mm-lnote', 'Drugari samo otvore link i uđu: ništa ne instaliraju.'));
     }
@@ -362,7 +364,7 @@ export function createMenu(ctx) {
   function chips(mode, table) {
     const box = el('div', 'mm-chips');
     const chip = (a, b) => { const c = el('span', 'mm-chip'); c.append(el('i', null, a), el('b', null, b)); box.append(c); };
-    if (mode) { chip('NAČIN', mode.uletanje ? 'ULETANJE' : 'BEZ ULETANJA'); chip('BODOVANJE', mode.scoring === 'points' ? `POENI DO ${mode.target}` : 'POBEDE'); }
+    if (mode) { chip('NAČIN', mode.uletanje ? 'ULETANJE' : 'BEZ ULETANJA'); chip('BODOVANJE', mode.scoring === 'points' ? tr('POENI DO {n}', { n: mode.target }) : 'POBEDE'); }
     chip('IGRAČA', String(table.length));
     return box;
   }
@@ -389,7 +391,7 @@ export function createMenu(ctx) {
     go.addEventListener('click', () => {
       if (ui.state !== 'form') return;
       const name = (inp.value || '').trim() || nameOf(settings.cast);
-      ui.state = 'busy'; go.disabled = true; go.querySelector('.mm-btx').textContent = 'ULAZIM…';
+      ui.state = 'busy'; go.disabled = true; go.querySelector('.mm-btx').textContent = tr('ULAZIM…');
       onJoin(name, settings.cast);
     });
     ui.go = go; ui.inp = inp;
@@ -437,7 +439,11 @@ export function createMenu(ctx) {
     const r = bigButton('go mm-retry', 'PROBAJ PONOVO'); r.addEventListener('click', () => { if (onRetry) onRetry(); else location.reload(); }); ui.body.append(r);
   }
 
-  return { front, lobby, connecting, error, join, joinTable, joinSeated, joinError, dispose: freeStage, errorKind };
+  // a language switch draws the screen that is showing again in the new language (the last call of each screen, with its arguments)
+  let redraw = null;
+  const keep = (fn, redrawable = true) => (...a) => { if (redrawable) redraw = () => fn(...a); return fn(...a); };
+  onLang(() => { if (redraw && !root.classList.contains('off') && root.classList.contains('mm')) redraw(); });
+  return { front: keep(front), lobby: keep(lobby), connecting: keep(connecting), error: keep(error), join: keep(join), joinTable, joinSeated: keep(joinSeated), joinError: keep(joinError), dispose: freeStage, errorKind };
 }
 
 // ---------------------------------------------------------------------------------------------

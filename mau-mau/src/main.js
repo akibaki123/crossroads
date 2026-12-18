@@ -10,7 +10,9 @@ import { createSoundDirector } from './sound-director.js';
 import { createMenu } from './menu.js';
 import { createHelp } from './help.js'; // the ? button's help: tags by everything clickable, a note by every button
 import { createRules } from './rules.js'; // the PRAVILA screen (from the start menu and from MENI)
-import * as K from './keys.js'; // the keymap (what sits on which key, the chip text)
+import * as K from './keys.js';
+import { t as tr, pick as pickLang, getLang, setLang, onLang, initLang } from './i18n.js'; // the one language of the whole interface (his 18 Dec 03:05)
+import { INSULTS, insultText } from './insults.js'; // the keymap (what sits on which key, the chip text)
 
 export const PUBLIC_URL = 'https://akibaki123.github.io/crossroads/mau-mau/';
 const KEY = 'game-review/mau-mau/settings';
@@ -26,7 +28,10 @@ const settings = { uletanje: true, scoring: 'wins', target: 300, seats: 4, cast:
 // included (the marker soundMix says it happened); a change he makes afterwards sticks. His mute is left as it is.
 const SOUND_MIX = 2;
 if (settings.soundMix !== SOUND_MIX) { settings.volume = 0.6; settings.sfx = 0.8; settings.music = 1; settings.soundMix = SOUND_MIX; save(settings); }
+initLang(settings, save);
 const realNow = () => performance.now() / 1000;
+const tel = (tag, cls, sr) => { const e = el(tag, cls, tr(sr)); e.dataset.t = sr; return e; }; // a text that repaints itself when the language changes (retext)
+function retext() { for (const e of document.querySelectorAll('[data-t]')) { const v = tr(e.dataset.t); if (e.textContent !== v) e.textContent = v; } }
 
 // ---------------------------------------------------------------------------------------------
 // the picture
@@ -145,7 +150,7 @@ function showLobby() {
 async function copy(text, btn) {
   let ok = false;
   try { await navigator.clipboard.writeText(text); ok = true; } catch { ok = false; }
-  if (btn) btn.textContent = ok ? 'KOPIRANO' : 'KOPIRAJ';
+  if (btn) btn.textContent = ok ? tr('KOPIRANO') : tr('KOPIRAJ');
   return ok;
 }
 // ---- online, a friend
@@ -173,7 +178,7 @@ async function startFriend(id) {
     deliver(events, snap);
     if (inMenu()) { if (snap.phase === 'lobby') M.joinSeated(G.table, ses.me); else { closeMenu(); showHud(); } }
   };
-  G.onClosed = (why) => { if (inMenu()) M.error(why === 'closed' || why === 'version' ? why : 'gone', () => startFriend(id)); else banner('Domaćin je otišao', 'the table is gone · open a fresh link to play again'); };
+  G.onClosed = (why) => { if (inMenu()) M.error(why === 'closed' || why === 'version' ? why : 'gone', () => startFriend(id)); else banner(tr('Domaćin je otišao'), tr('Sto je nestao · otvori novi link da opet igrate')); };
   ses.me = -1;
   G.sync(); ses.syncTimer = setInterval(() => G.sync(), 1000);
 }
@@ -209,7 +214,7 @@ function showMenu() {
     note: viewNote,
     onPlay: startSolo,
     onFriends: () => {
-      if (onlineBlockedHere()) return 'Online igra ne radi na ovoj Claude stranici (blokira veze koje joj trebaju). Otvori javnu stranicu i tamo klikni IGRAJ SA DRUGARIMA: ' + PUBLIC_URL;
+      if (onlineBlockedHere()) return tr('Online igra ne radi na ovoj Claude stranici (blokira veze koje joj trebaju). Otvori javnu stranicu i tamo klikni IGRAJ SA DRUGARIMA: ') + PUBLIC_URL;
       startHost(); return '';
     },
   });
@@ -240,13 +245,13 @@ const ICON = {
 // a key's chip: a <kbd> that always says the letter its action sits on now (the keymap, keys.js); a rebind repaints them all
 const chip = (action) => { const k = el('kbd', null, K.labelOf(action)); k.dataset.act = action; return k; };
 function refreshChips() { for (const k of document.querySelectorAll('kbd[data-act]')) { const t = K.labelOf(k.dataset.act); if (k.textContent !== t) k.textContent = t; } }
-$('dalje').innerHTML = ICON.dalje + '<span>DALJE</span>'; $('dalje').append(chip('dalje'));
-$('last').innerHTML = '<span>POSLEDNJA KARTA!</span>'; $('last').append(chip('last'));
-$('menuBtn').append(' ', el('kbd', 'fixed', 'ESC')); // Esc is always MENI
+$('dalje').innerHTML = ICON.dalje; $('dalje').append(tel('span', null, 'DALJE'), chip('dalje'));
+$('last').append(tel('span', null, 'POSLEDNJA KARTA!'), chip('last'));
+$('menuBtn').textContent = ''; $('menuBtn').append(tel('span', null, 'MENI'), ' ', el('kbd', 'fixed', 'ESC')); // Esc is always MENI
 // NISI REKAO (17 Dec 12:2x, the owner: "on a similar button if poslednja karta is on Q ... similar to the POSLEDNJA KARTA
 // word cloud"; "seperate to other 3 ... because its a gameplay part"): a second bubble just above the first, key E.
 // Always the same look, whatever is going on: it never hints when it would be right
-$('nisi').innerHTML = '<span>NISI REKAO!</span>'; $('nisi').append(chip('nisi'));
+$('nisi').append(tel('span', null, 'NISI REKAO!'), chip('nisi'));
 // where his hand's own HUD sits: the view's handBox() if it has one ({ left, right, top, bottom } in px), else
 // the hand's usual place; the bubble at its right end, level with the cards' tops; DALJE above its middle.
 // --hud-right / --hud-bottom: the corner the bubble needs, which his hand keeps clear of (CONTRACT.md)
@@ -301,8 +306,8 @@ function showHud() {
   const lb = $('linkBox'); lb.innerHTML = '';
   if (ses.mode === 'host' && ses.link) {
     lb.classList.remove('off');
-    const i = el('input'); i.readOnly = true; i.value = ses.link; const b = el('button', null, 'KOPIRAJ'); b.dataset.help = 'copy'; b.addEventListener('click', () => copy(ses.link, b));
-    lb.append(el('span', null, 'LINK'), i, b);
+    const i = el('input'); i.readOnly = true; i.value = ses.link; const b = el('button', null, tr('KOPIRAJ')); b.dataset.help = 'copy'; b.addEventListener('click', () => copy(ses.link, b));
+    lb.append(el('span', null, tr('LINK')), i, b);
   } else lb.classList.add('off');
 }
 function banner(text, small) { const b = $('banner'); b.innerHTML = ''; b.appendChild(document.createTextNode(text)); if (small) b.appendChild(el('small', null, small)); b.classList.remove('off'); }
@@ -334,7 +339,7 @@ function showAim() {
   const t = ses.pointing;
   aim.appendChild(el('span', 'arr', '→'));
   if (t >= 0) { const d = el('span', 'dot'); d.style.background = colorOf(t); const n = el('span', null, nameOf(t)); n.style.color = textColorOf(t); aim.append(d, n); }
-  else aim.appendChild(el('span', 'svi', 'SVI'));
+  else aim.appendChild(tel('span', 'svi', 'SVI'));
 }
 const personAt = (x, y) => { const s = view ? view.seatAt(x, y) : -1; return s >= 0 && s !== ses.me ? s : -1; };
 const hudLive = (e) => !hud.classList.contains('off') && menu.classList.contains('off') && !(e && e.target && e.target.closest && e.target.closest('#menu, #menuPanel, #sayBox, #soundPop, input'));
@@ -343,7 +348,7 @@ window.addEventListener('contextmenu', (e) => { if (hudLive(e)) e.preventDefault
   // plate; one plate under another at the left edge, under TVOJ RED; the name he points at under them). Each plate's chip
   // is its key's letter now (keys.js)
   const t = $('taunts');
-  const plate = (cls, act, icon, label, labCls) => { const p = el('div', cls), ic = el('span', 'ic'); ic.innerHTML = icon; p.append(chip(act), ic, el('span', labCls, label)); return p; };
+  const plate = (cls, act, icon, label, labCls) => { const p = el('div', cls), ic = el('span', 'ic'); ic.innerHTML = icon; p.append(chip(act), ic, tel('span', labCls, label)); return p; };
   const zn = plate('tp big zn', 'znak', ICON.bird, 'ZNAK', 'lab');
   const ins = plate('tp small ins', 'uvreda', ICON.insult, 'UVREDA', 'w');
   const lg = plate('tp small', 'smeh', ICON.laugh, 'SMEH', 'w'), cl = plate('tp small', 'aplauz', ICON.clap, 'APLAUZ', 'w');
@@ -355,17 +360,18 @@ window.addEventListener('contextmenu', (e) => { if (hudLive(e)) e.preventDefault
   showAim();
 }
 const taunt = (kind, text) => sendIntent({ type: 'taunt', kind, target: ses.pointing, ...(text ? { text } : {}) });
+// a wheel line goes by its NUMBER (the engine keeps its Serbian text, each screen shows it in its own language); a typed one travels as text
+const tauntLine = (line) => sendIntent({ type: 'taunt', kind: 'insult', target: ses.pointing, line, text: INSULTS[line][0] });
 // a hand sign at whoever he points at (the table when nobody); a tap on 4 repeats the last one (the first time, the finger)
 let lastSign = 'bird';
 const sign = (g) => { lastSign = g; sendIntent({ type: 'taunt', kind: 'gesture', g, target: ses.pointing }); };
 // the sign wheel's four (his order: the finger, the throat slit, OK, no no no), clockwise from the top
-export const SIGNS = [['bird', 'SREDNJI PRST'], ['slit', 'MRTAV SI'], ['ok', 'OK'], ['wag', 'NE NE NE']];
+export const SIGNS = [['bird', 'SREDNJI PRST'], ['slit', 'MRTAV SI'], ['ok', 'OK'], ['wag', 'NE NE NE']]; // (the labels are Serbian keys: t(label))
 
 // ---- the insult wheel (his call of 17 Dec 17:48): the UVREDA key (or its plate) opens it, the same key again closes it.
 // Eight lines, each with its number (1-8 pick at once; a click on a line sends it); the eighth is his "kako bih vam pišo u
 // usta". His own line is written in the middle: the box is there as soon as the wheel opens, Enter starts the typing,
 // Enter again sends it. (Laugh and clap are only on their keys, H and U: his 17:55.)
-export const INSULTS = ['trpaj kera', 'jebi u usta botinu', 'derbi jadnika', 'ajde sada vuci dok se ne raspadnes', 'vidi ga ovaj', 'odracu vas kao retarde', 'nema dalje', 'kako bih vam pišo u usta'];
 const wheelEl = $('wheel');
 let wheel = null; // { x, y, mode: 'hold' | 'mouse' | 'click', kind: 'insult' | 'sign', pick: -1 | 0..7 | 'laugh' | 'clap' }
 const wheelOpts = () => (wheel && wheel.kind === 'sign' ? SIGNS : INSULTS);
@@ -378,8 +384,8 @@ function openWheel(x, y, mode, kind = 'insult') {
   wheelEl.innerHTML = ''; wheelEl.style.left = x + 'px'; wheelEl.style.top = y + 'px';
   { const back = el('div', 'back'); back.style.width = Math.round(R * 2.5 + 300) + 'px'; back.style.height = Math.round(R * 1.6 + 150) + 'px'; wheelEl.appendChild(back); } // one dark disc behind the ring, so it reads as one menu, not scattered chips (JUDGE-2 item 4)
   { // his own line, in the middle: Enter starts the typing (the keys stay the wheel's until then), Enter sends, Esc stops typing
-    const own = el('div', 'own'), inp = el('input'); inp.type = 'text'; inp.maxLength = E.TAUNT_TEXT_MAX; inp.placeholder = 'napiši svoje…'; inp.tabIndex = -1;
-    const ent = el('kbd', 'ent', 'ENTER ↵');
+    const own = el('div', 'own'), inp = el('input'); inp.type = 'text'; inp.maxLength = E.TAUNT_TEXT_MAX; inp.placeholder = tr('napiši svoje…'); inp.tabIndex = -1;
+    const ent = el('kbd', 'ent', 'ENTER ↵'); // (a key name)
     inp.addEventListener('keydown', (e) => {
       e.stopPropagation();
       if (e.key === 'Enter') { e.preventDefault(); const t = E.cleanText(inp.value); if (t) { closeWheel(false); taunt('insult', t); } }
@@ -389,9 +395,9 @@ function openWheel(x, y, mode, kind = 'insult') {
     own.addEventListener('pointerdown', (e) => { if (e.button !== 0) return; e.stopPropagation(); setTimeout(() => inp.focus(), 0); });
     own.append(inp, ent); wheelEl.appendChild(own); wheel.own = inp;
   }
-  INSULTS.forEach((text, i) => {
+  INSULTS.forEach((pair, i) => {
     const a = (i / INSULTS.length) * Math.PI * 2, o = el('div', 'opt');
-    o.append(el('kbd', 'n', String(i + 1)), el('span', 't', text)); // the number is the key that picks it
+    o.append(el('kbd', 'n', String(i + 1)), el('span', 't', pickLang(pair))); // the number is the key that picks it
     o.style.left = Math.sin(a) * R * 1.25 + 'px'; o.style.top = -Math.cos(a) * R * 0.8 + 'px';
     wheelEl.appendChild(o);
   });
@@ -407,10 +413,10 @@ function openSignWheel(x, y, mode) {
   wheel = { x, y, mode, pick: -1, R, kind: 'sign', mx0: mouse.x, my0: mouse.y };
   wheelEl.innerHTML = ''; wheelEl.style.left = x + 'px'; wheelEl.style.top = y + 'px';
   { const back = el('div', 'back'); back.style.width = Math.round(R * 2.6 + 260) + 'px'; back.style.height = Math.round(R * 2.3 + 120) + 'px'; wheelEl.appendChild(back); }
-  { const hub = el('div', 'hub'); hub.append(chip('znak'), el('span', null, 'zatvara')); hub.style.flexDirection = 'column'; hub.style.gap = '0.2em'; wheelEl.appendChild(hub); } // the same key closes it
+  { const hub = el('div', 'hub'); hub.append(chip('znak'), el('span', null, tr('zatvara'))); hub.style.flexDirection = 'column'; hub.style.gap = '0.2em'; wheelEl.appendChild(hub); } // the same key closes it
   SIGNS.forEach(([g, label], i) => {
     const a = (i / SIGNS.length) * Math.PI * 2, o = el('div', 'opt sg'), ic = el('span', 'ic'); ic.innerHTML = ICON[g];
-    o.dataset.g = g; o.append(el('kbd', 'n', String(i + 1)), ic, el('span', 't', label));
+    o.dataset.g = g; o.append(el('kbd', 'n', String(i + 1)), ic, el('span', 't', tr(label)));
     o.style.left = Math.sin(a) * R * 1.3 + 'px'; o.style.top = -Math.cos(a) * R * 0.95 + 'px';
     wheelEl.appendChild(o);
   });
@@ -449,7 +455,7 @@ function closeWheel(send) {
 function sendOption(kind, pick) {
   if (kind === 'sign') return sign(SIGNS[pick][0]);
   if (pick === 'laugh' || pick === 'clap') return taunt(pick);
-  taunt('insult', INSULTS[pick]);
+  tauntLine(pick);
 }
 // his call of 03:28: "when you just click insult it throws a random one, if u hold the thing shows up where
 // you choose. if u let go while its in menu mode nothing happens". A tap (the key or the plate, under 0.25 s) sends
@@ -472,7 +478,7 @@ function pressEnd(how) {
   if (!press || press.how !== how) return;
   const kind = press.kind;
   clearTimeout(press.timer); press = null;
-  if (!wheel) return kind === 'sign' ? sign(lastSign) : taunt('insult', INSULTS[Math.floor(Math.random() * (INSULTS.length - 1))]); // a tap: his last sign, or one of his seven lines
+  if (!wheel) return kind === 'sign' ? sign(lastSign) : tauntLine(Math.floor(Math.random() * (INSULTS.length - 1))); // a tap: his last sign, or one of his seven lines
   if (wheel.mode !== 'hold') return;
   // the mouse and the keys both pick (his 17:12): moved onto an option (or leaned toward it) and let go, it is sent; the
   // mouse never moved since the wheel opened (it rests on whoever he points at), letting go sends nothing and the wheel stays
@@ -517,13 +523,13 @@ window.addEventListener('pointerup', (e) => {
 window.addEventListener('blur', () => { if (press) { cancelPress(); if (wheel && wheel.mode === 'hold') closeWheel(false); } }); // the key's release would never come
 function openSayBox() {
   const box = $('sayBox'); box.innerHTML = '';
-  const inp = el('input'); inp.type = 'text'; inp.maxLength = E.TAUNT_TEXT_MAX; inp.placeholder = 'napiši svoje…';
+  const inp = el('input'); inp.type = 'text'; inp.maxLength = E.TAUNT_TEXT_MAX; inp.placeholder = tr('napiši svoje…');
   inp.addEventListener('keydown', (e) => {
     e.stopPropagation();
     if (e.key === 'Enter') { const t = E.cleanText(inp.value); box.classList.add('off'); if (t) taunt('insult', t); }
     else if (e.key === 'Escape') box.classList.add('off');
   });
-  box.append(inp, el('small', null, 'Enter šalje · Esc odustaje'));
+  box.append(inp, el('small', null, tr('Enter šalje · Esc odustaje')));
   box.classList.remove('off'); inp.focus();
 }
 window.addEventListener('pointermove', (e) => { mouse = { x: e.clientX, y: e.clientY }; leanWheel(e.clientX, e.clientY); hoverCheck(); });
@@ -613,7 +619,7 @@ const SOUND_POP_GRACE = 0.4;
 const soundPop = el('div', 'off'); soundPop.id = 'soundPop'; hud.appendChild(soundPop);
 for (const [label, key] of [['JAČINA', 'volume'], ['ZVUCI', 'sfx'], ['MUZIKA', 'music']]) {
   const r = el('div', 'row'), i = el('input'); i.type = 'range'; i.dataset.vol = key; i.min = 0; i.max = 1; i.step = 0.05; i.value = settings[key]; i.id = 'hv-' + key;
-  i.addEventListener('input', () => setSound({ [key]: Number(i.value) })); r.append(el('span', null, label), i); soundPop.appendChild(r);
+  i.addEventListener('input', () => setSound({ [key]: Number(i.value) })); r.append(tel('span', null, label), i); soundPop.appendChild(r);
 }
 let soundPopTimer = 0;
 const soundPopOpen = () => !soundPop.classList.contains('off');
@@ -635,28 +641,28 @@ function refreshPauseBtn() {
   let i = null; try { i = typeof pauseInfo === 'function' ? pauseInfo() : null; } catch { i = null; }
   pauseBtn.classList.toggle('off', !i);
   if (!i) return;
-  const t = i.paused ? (i.canResume ? 'NASTAVI' : `NASTAVI (za ${Math.max(1, Math.ceil(i.resumeIn || 0))} s)`) : 'PAUZA' + (i.left != null ? ` (još ${i.left})` : '');
-  if (pauseBtn.textContent !== t) pauseBtn.textContent = t;
+  const tx = i.paused ? (i.canResume ? tr('NASTAVI') : tr('NASTAVI (za {n} s)', { n: Math.max(1, Math.ceil(i.resumeIn || 0)) })) : tr('PAUZA') + (i.left != null ? tr(' (još {n})', { n: i.left }) : '');
+  if (pauseBtn.textContent !== tx) pauseBtn.textContent = tx;
   pauseBtn.disabled = i.paused ? !i.canResume : !i.canPause;
 }
 setInterval(() => { if (pauseBtn && !$('menuPanel').classList.contains('off')) refreshPauseBtn(); }, 250);
 function fillMenuPanel() {
   const p = $('menuPanel'); p.innerHTML = ''; pauseBtn = null;
   if (panelView === 'keys') return fillKeysPanel(p);
-  const r1 = el('div', 'row'), mute = el('button', null, settings.muted ? 'ZVUK: ISKLJUČEN' : 'ZVUK: UKLJUČEN');
+  const r1 = el('div', 'row'), mute = el('button', null, settings.muted ? tr('ZVUK: ISKLJUČEN') : tr('ZVUK: UKLJUČEN'));
   mute.addEventListener('click', () => setSound({ muted: !settings.muted }));
   r1.appendChild(mute);
   const r2 = el('div', 'row'), vol = el('input'); vol.type = 'range'; vol.dataset.vol = 'volume'; vol.min = 0; vol.max = 1; vol.step = 0.05; vol.value = settings.volume;
   vol.addEventListener('input', () => setSound({ volume: Number(vol.value) }));
-  r2.append(el('span', null, 'JAČINA'), vol);
+  r2.append(el('span', null, tr('JAČINA')), vol);
   // (his 18 Dec 00:35 "we need sound and music volume"): the sounds and the music (the stadium's loops and the radio), each its own slider, saved
-  const slider = (label, key) => { const r = el('div', 'row'), s = el('input'); s.type = 'range'; s.dataset.vol = key; s.min = 0; s.max = 1; s.step = 0.05; s.value = settings[key]; s.id = 'vol-' + key; s.addEventListener('input', () => setSound({ [key]: Number(s.value) })); r.append(el('span', null, label), s); return r; };
+  const slider = (label, key) => { const r = el('div', 'row'), s = el('input'); s.type = 'range'; s.dataset.vol = key; s.min = 0; s.max = 1; s.step = 0.05; s.value = settings[key]; s.id = 'vol-' + key; s.addEventListener('input', () => setSound({ [key]: Number(s.value) })); r.append(el('span', null, tr(label)), s); return r; };
   const rSfx = slider('ZVUCI', 'sfx'), rMusic = slider('MUZIKA', 'music');
-  const r4 = el('div', 'row'), kb = el('button', 'kbtn', 'KONTROLE');
+  const r4 = el('div', 'row'), kb = el('button', 'kbtn', tr('KONTROLE'));
   kb.addEventListener('click', () => { panelView = 'keys'; binding = null; bindNote = ''; fillMenuPanel(); });
   r4.appendChild(kb);
   const rr = el('div', 'row'), rb = el('button', 'rbtn'); // PRAVILA: the rules screen (over MENI; a solo game stays paused)
-  rb.append(el('span', 'qmark', '?'), el('span', null, 'PRAVILA')); rb.addEventListener('click', openRules); rr.appendChild(rb);
+  rb.append(el('span', 'qmark', '?'), el('span', null, tr('PRAVILA'))); rb.addEventListener('click', openRules); rr.appendChild(rb);
   if (typeof pauseInfo === 'function') {
     pauseBtn = el('button', 'pbtn'); pauseBtn.addEventListener('click', () => { // NASTAVI also leaves MENI (the game runs again), PAUZA stays on it
       const was = typeof pauseInfo === 'function' && pauseInfo().paused;
@@ -665,28 +671,30 @@ function fillMenuPanel() {
     });
     r4.appendChild(pauseBtn); refreshPauseBtn();
   }
-  const r3 = el('div', 'row'), leave = el('button', 'warn', 'NAPUSTI STO'), back = el('button', null, 'NAZAD');
+  const rl = el('div', 'row langrow');
+  for (const [v, label] of [['sr', 'SRPSKI'], ['en', 'ENGLISH']]) { const b = el('button', 'lbtn' + (getLang() === v ? ' on' : ''), label); b.dataset.lang = v; b.addEventListener('click', () => setLang(v)); rl.appendChild(b); }
+  const r3 = el('div', 'row'), leave = el('button', 'warn', tr('NAPUSTI STO')), back = el('button', null, tr('NAZAD'));
   leave.addEventListener('click', () => { location.href = location.pathname + (PLAIN ? '?plain' : ''); });
   back.addEventListener('click', () => setMenuPanel(false));
   r3.append(back, leave);
-  p.append(r1, r2, rSfx, rMusic, r4, rr, r3);
+  p.append(r1, r2, rSfx, rMusic, rl, r4, rr, r3);
 }
 // KONTROLE: every action with its key; click a row, then press the new key (Esc cancels; a key another action holds swaps)
-const actName = (id) => { const a = K.ACTIONS.find((x) => x.id === id); return a ? a.name : id; };
+const actName = (id) => { const a = K.ACTIONS.find((x) => x.id === id); return a ? tr(a.name) : id; };
 function fillKeysPanel(p) {
-  p.append(el('div', 'ktitle', 'KONTROLE'));
+  p.append(el('div', 'ktitle', tr('KONTROLE')));
   const list = el('div', 'klist');
   for (const a of K.ACTIONS) {
     const row = el('button', 'krow' + (binding === a.id ? ' wait' : '')); row.dataset.action = a.id;
-    row.append(el('span', 'kn', a.name), binding === a.id ? el('span', 'kw', 'pritisni taster…') : chip(a.id));
+    row.append(el('span', 'kn', tr(a.name)), binding === a.id ? el('span', 'kw', tr('pritisni taster…')) : chip(a.id));
     row.addEventListener('click', () => { binding = binding === a.id ? null : a.id; bindNote = ''; fillMenuPanel(); });
     list.appendChild(row);
   }
-  const back = el('button', null, 'NAZAD'), reset = el('button', null, 'VRATI PODRAZUMEVANE'), r = el('div', 'row');
+  const back = el('button', null, tr('NAZAD')), reset = el('button', null, tr('VRATI PODRAZUMEVANE')), r = el('div', 'row');
   reset.addEventListener('click', () => { binding = null; bindNote = ''; K.reset(); fillMenuPanel(); });
   back.addEventListener('click', () => { panelView = 'main'; binding = null; bindNote = ''; fillMenuPanel(); });
   r.append(back, reset);
-  p.append(list, el('div', 'knote', bindNote || (binding ? 'Esc odustaje' : 'klikni red, pa pritisni taster')), r);
+  p.append(list, el('div', 'knote', bindNote || (binding ? tr('Esc odustaje') : tr('klikni red, pa pritisni taster'))), r);
 }
 // the key a waiting row gets: the next key press (before the game sees it)
 window.addEventListener('keydown', (e) => {
@@ -694,10 +702,10 @@ window.addEventListener('keydown', (e) => {
   e.preventDefault(); e.stopPropagation();
   if (e.repeat || /^(Shift|Control|Alt|Meta|OS)/.test(e.code)) return; // (a modifier alone: wait for the key itself)
   if (e.code === 'Escape') { binding = null; bindNote = ''; fillMenuPanel(); return; }
-  if (!K.canBind(e.code)) { bindNote = 'taj taster ne može (Esc, 1–8, Tab, F1–F12)'; fillMenuPanel(); return; }
+  if (!K.canBind(e.code)) { bindNote = tr('taj taster ne može (Esc, 1–8, Tab, F1–F12)'); fillMenuPanel(); return; }
   const a = binding, was = K.actionOf(e.code), old = K.keyOf(a);
   binding = null; K.set(a, e.code);
-  bindNote = was && was !== a ? `${actName(was)} sada na ${K.labelOfCode(old)} (zamena)` : '';
+  bindNote = was && was !== a ? tr('{name} sada na {key} (zamena)', { name: actName(was), key: K.labelOfCode(old) }) : '';
   fillMenuPanel();
 }, true);
 K.onChange(() => { if (panelView === 'keys' && !$('menuPanel').classList.contains('off')) fillMenuPanel(); });
@@ -713,7 +721,7 @@ function toggleMenuPanel() { setMenuPanel($('menuPanel').classList.contains('off
 // somewhere in the edge of screen. P button to Pause"). Always there during a round, with the key's chip (it follows a rebind);
 // online it shows the pauses left (PAUZA 2); greyed when he may not pause; while paused it reads NASTAVI (greyed until he may resume)
 const pauseHud = el('button'); pauseHud.id = 'pauseBtn'; pauseHud.dataset.help = 'pause';
-const pauseHudText = el('span', 't', 'PAUZA'); pauseHud.append(pauseHudText, chip('pauza')); hud.appendChild(pauseHud);
+const pauseHudText = el('span', 't', tr('PAUZA')); pauseHud.append(pauseHudText, chip('pauza')); hud.appendChild(pauseHud);
 pauseHud.addEventListener('pointerdown', (e) => {
   e.preventDefault(); e.stopPropagation();
   if (pauseHud.disabled) return;
@@ -725,8 +733,8 @@ pauseHud.addEventListener('pointerdown', (e) => {
 function refreshPauseHud() {
   let i = null; try { i = pauseInfo(); } catch { i = null; }
   if (!i) return;
-  const t = i.paused ? 'NASTAVI' : 'PAUZA' + (i.left != null ? ' ' + i.left : '');
-  if (pauseHudText.textContent !== t) pauseHudText.textContent = t;
+  const tx = i.paused ? tr('NASTAVI') : tr('PAUZA') + (i.left != null ? ' ' + i.left : '');
+  if (pauseHudText.textContent !== tx) pauseHudText.textContent = tx;
   const dis = i.paused ? !i.canResume : !i.canPause;
   if (pauseHud.disabled !== dis) pauseHud.disabled = dis;
   pauseHud.classList.toggle('on', !!i.paused);
@@ -746,9 +754,9 @@ function showHit(ev, snap) {
     box.appendChild(card);
   }
   const what = el('div', 'what'), amt = el('div', 'amt'), n = ev.left[ses.me];
-  if (ev.kind === 'diamonds') { amt.append('VUČEŠ DO '); const d = el('b', null, '♦'); amt.appendChild(d); if (n > 1) amt.appendChild(el('b', null, ' ×' + n)); }
-  else { amt.append('VUČEŠ '); amt.appendChild(el('b', null, String(n))); }
-  what.append(amt, el('div', 'how', 'ODGOVORI KARTOM ILI KLIKNI ŠPIL')); // always these words, whatever he holds: never a hint
+  if (ev.kind === 'diamonds') { amt.append(tr('VUČEŠ DO ') ); const d = el('b', null, '♦'); amt.appendChild(d); if (n > 1) amt.appendChild(el('b', null, ' ×' + n)); }
+  else { amt.append(tr('VUČEŠ ')); amt.appendChild(el('b', null, String(n))); }
+  what.append(amt, el('div', 'how', tr('ODGOVORI KARTOM ILI KLIKNI ŠPIL'))); // always these words, whatever he holds: never a hint
   box.appendChild(what);
   box.classList.remove('off');
   box.style.animation = 'none'; void box.offsetWidth; box.style.animation = '';
@@ -775,41 +783,41 @@ function push(...parts) {
 }
 // short plain Serbian sentences (the director's call of 03:3x: "mean nothing to a newcomer" otherwise),
 // present tense so no name needs its grammar; at most 3 rows, each gone after 4 s
-function names(seats) { const out = []; seats.forEach((s, i) => { if (i) out.push(i === seats.length - 1 ? ' i ' : ', '); out.push(who(s)); }); return out; }
+function names(seats) { const out = []; seats.forEach((s, i) => { if (i) out.push(i === seats.length - 1 ? tr(' i ') : ', '); out.push(who(s)); }); return out; }
 function feedEvent(ev) {
   const am = (t) => el('span', 'amb', t), dim = (t) => el('span', 'dim', t);
   switch (ev.type) {
-    case 'play': push(who(ev.seat), ev.jump ? am(' uleće: ') : ': ', ...ev.cards.map(tiny), ...(ev.jokerSuit ? [dim(' = '), tiny({ rank: '7', suit: ev.jokerSuit })] : [])); break;
-    case 'bounce': if (ev.why !== 'beaten') push(who(ev.seat), ': ', ...ev.cards.map(tiny), dim(' ne ide')); break;
+    case 'play': push(who(ev.seat), ev.jump ? am(tr(' uleće: ')) : ': ', ...ev.cards.map(tiny), ...(ev.jokerSuit ? [dim(' = '), tiny({ rank: '7', suit: ev.jokerSuit })] : [])); break;
+    case 'bounce': if (ev.why !== 'beaten') push(who(ev.seat), ': ', ...ev.cards.map(tiny), dim(tr(' ne ide'))); break;
     case 'debt': {
       const by = new Map();
       for (const [st, n] of Object.entries(ev.left || {})) { if (!by.has(n)) by.set(n, []); by.get(n).push(Number(st)); }
       for (const [n, seats] of by) {
         const many = seats.length > 1;
-        if (ev.kind === 'diamonds') push(...names(seats), many ? ' traže ' : ' traži ', n > 1 ? am(n + ' ') : '', sym('D'));
-        else push(...names(seats), many ? ' vuku ' : ' vuče ', am(String(n)));
+        if (ev.kind === 'diamonds') push(...names(seats), many ? tr(' traže ') : tr(' traži '), n > 1 ? am(n + ' ') : '', sym('D'));
+        else push(...names(seats), many ? tr(' vuku ') : tr(' vuče '), am(String(n)));
       }
       break;
     }
-    case 'draw': if (!ev.kind && (ev.why === 'turn' || ev.why === 'timeout')) push(who(ev.seat), ' vuče kartu', ev.why === 'timeout' ? dim(' (isteklo vreme)') : ''); break;
-    case 'paid': if (ev.kind === 'diamonds' && ev.eaten > 0) push(who(ev.seat), ': ', sym('D'), ` posle ${ev.eaten} ${ev.eaten === 1 ? 'karte' : 'karata'}`); break;
-    case 'openace': if (ev.mustDraw && ev.seat !== ses.me) push(who(ev.seat), ' vuče dok ne pokrije keca'); break;
-    case 'block': push(who(ev.seat), ' preskače'); break;
-    case 'reverse': push(who(ev.by), ' okreće smer'); break;
-    case 'suit': push(who(ev.seat), ' menja boju: ', sym(ev.suit)); break;
-    case 'pass': push(who(ev.seat), ': dalje'); break;
-    case 'lastcard': push(who(ev.seat), am(': POSLEDNJA KARTA!')); break;
-    case 'accuse': push(who(ev.by), ' → ', who(ev.target), ev.right ? am(': nisi rekao! +2') : dim(': nisi rekao… pogrešno')); break;
-    case 'acesteal': push(who(ev.by), am(' krade keca')); break;
-    case 'win': push(who(ev.seat), am(' pobeđuje!')); break;
-    case 'newround': push(dim(`Nova ruka (${ev.round}.)`)); break;
-    case 'pause': push(who(ev.by), am(' pauzira igru')); break;
-    case 'resume': push(who(ev.by), ' nastavlja igru'); break;
-    case 'join': push(who(ev.seat), ' ulazi'); break;
-    case 'leave': push(dim(`${ev.name} izlazi, igra bot`)); break;
+    case 'draw': if (!ev.kind && (ev.why === 'turn' || ev.why === 'timeout')) push(who(ev.seat), tr(' vuče kartu'), ev.why === 'timeout' ? dim(tr(' (isteklo vreme)')) : ''); break;
+    case 'paid': if (ev.kind === 'diamonds' && ev.eaten > 0) push(who(ev.seat), ': ', sym('D'), tr(' posle {n} {w}', { n: ev.eaten, w: tr(ev.eaten === 1 ? 'karte' : 'karata') })); break;
+    case 'openace': if (ev.mustDraw && ev.seat !== ses.me) push(who(ev.seat), tr(' vuče dok ne pokrije keca')); break;
+    case 'block': push(who(ev.seat), tr(' preskače')); break;
+    case 'reverse': push(who(ev.by), tr(' okreće smer')); break;
+    case 'suit': push(who(ev.seat), tr(' menja boju: '), sym(ev.suit)); break;
+    case 'pass': push(who(ev.seat), tr(': dalje')); break;
+    case 'lastcard': push(who(ev.seat), am(tr(': POSLEDNJA KARTA!'))); break;
+    case 'accuse': push(who(ev.by), ' → ', who(ev.target), ev.right ? am(tr(': nisi rekao! +2')) : dim(tr(': nisi rekao… pogrešno'))); break;
+    case 'acesteal': push(who(ev.by), am(tr(' krade keca'))); break;
+    case 'win': push(who(ev.seat), am(tr(' pobeđuje!'))); break;
+    case 'newround': push(dim(tr('Nova ruka ({n}.)', { n: ev.round }))); break;
+    case 'pause': push(who(ev.by), am(tr(' pauzira igru'))); break;
+    case 'resume': push(who(ev.by), tr(' nastavlja igru')); break;
+    case 'join': push(who(ev.seat), tr(' ulazi')); break;
+    case 'leave': push(dim(tr('{name} izlazi, igra bot', { name: ev.name }))); break;
     case 'taunt':
-      if (ev.text) { const parts = [who(ev.by), ' → ']; parts.push(ev.target >= 0 ? who(ev.target) : 'svima'); parts.push(': ', am('„' + ev.text + '“')); push(...parts); }
-      else if (ev.kind === 'clap' && ev.target >= 0) push(who(ev.by), ev.ironic ? ' ironično aplaudira ' : ' aplaudira ', who(ev.target));
+      if (insultText(ev, getLang())) { const parts = [who(ev.by), ' → ']; parts.push(ev.target >= 0 ? who(ev.target) : tr('svima')); parts.push(': ', am('„' + insultText(ev, getLang()) + '“')); push(...parts); }
+      else if (ev.kind === 'clap' && ev.target >= 0) push(who(ev.by), ev.ironic ? tr(' ironično aplaudira ') : tr(' aplaudira '), who(ev.target));
       break;
     default: break;
   }
@@ -861,7 +869,7 @@ function pauseMenu(open) {
 }
 // the PAUZA board: who paused, his pauses left, NASTAVI (for the others a count until they may)
 const pauseBoard = el('div', 'off'); pauseBoard.id = 'pauseBoard'; hud.appendChild(pauseBoard);
-const pbTitle = el('div', 'pt', 'PAUZA'), pbWho = el('div', 'pw'), pbLeft = el('div', 'pl'), pbBtn = el('button', null, 'NASTAVI'); pbBtn.dataset.help = 'resume';
+const pbTitle = tel('div', 'pt', 'PAUZA'), pbWho = el('div', 'pw'), pbLeft = el('div', 'pl'), pbBtn = el('button', null, tr('NASTAVI')); pbBtn.dataset.help = 'resume';
 pauseBoard.append(pbTitle, pbWho, pbLeft, pbBtn);
 pbBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); if (pauseInfo().canResume) pauseToggle(); });
 function updatePauseBoard() {
@@ -869,14 +877,14 @@ function updatePauseBoard() {
   pauseBoard.classList.toggle('off', !i.paused);
   if (!i.paused) return;
   const mine = i.by === ses.me, pauser = s.seats[i.by];
-  const who = mine ? 'Pauzirao si ti' : `Pauzirao: ${nameOf(i.by)}`;
+  const who = mine ? tr('Pauzirao si ti') : tr('Pauzirao: {name}', { name: nameOf(i.by) });
   if (pbWho.textContent !== who) { pbWho.textContent = who; pbWho.style.setProperty('--tc', textColorOf(i.by)); }
   const n = pauser ? pauser.pauses : null;
-  const left = n == null ? '' : n > 0 ? `${mine ? 'Imaš' : 'Ima'} još ${n} ${n === 1 ? 'pauzu' : 'pauze'} u ovoj ruci` : `${mine ? 'Nemaš' : 'Nema'} više pauza u ovoj ruci`;
+  const left = n == null ? '' : n > 0 ? tr(mine ? 'Imaš još {n} {w} u ovoj ruci' : 'Ima još {n} {w} u ovoj ruci', { n, w: tr(n === 1 ? 'pauzu' : 'pauze') }) : tr(mine ? 'Nemaš više pauza u ovoj ruci' : 'Nema više pauza u ovoj ruci');
   if (pbLeft.textContent !== left) pbLeft.textContent = left;
   const key = typeof K !== 'undefined' && K.labelOf ? K.labelOf('pauza') : '';
-  const btn = i.canResume ? 'NASTAVI' : `NASTAVI ZA ${Math.ceil(i.resumeIn)} s`;
-  if (pbBtn.dataset.t !== btn + key) { pbBtn.dataset.t = btn + key; pbBtn.textContent = btn; if (key && i.canResume) pbBtn.appendChild(el('kbd', null, key)); }
+  const btn = i.canResume ? tr('NASTAVI') : tr('NASTAVI ZA {n} s', { n: Math.ceil(i.resumeIn) });
+  if (pbBtn.dataset.pbk !== btn + key) { pbBtn.dataset.pbk = btn + key; pbBtn.textContent = btn; if (key && i.canResume) pbBtn.appendChild(el('kbd', null, key)); }
   pbBtn.disabled = !i.canResume;
 }
 function updateHud() {
@@ -893,12 +901,12 @@ function updateHud() {
   let html = null, dl = null, span = E.TIMES.TURN;
   if (me && me.owes && me.owes.active && s.phase === 'play' && s.winner < 0) {
     const o = me.owes;
-    html = o.kind === 'diamonds' ? `VUČEŠ DO <span class="sym red">♦</span>${o.left > 1 ? ` <b>×${o.left}</b>` : ''}` : `VUČEŠ <b>${o.left}</b>`;
+    html = o.kind === 'diamonds' ? `${tr('VUČEŠ DO')} <span class="sym red">♦</span>${o.left > 1 ? ` <b>×${o.left}</b>` : ''}` : `${tr('VUČEŠ')} <b>${o.left}</b>`;
     if (o.deadline != null) { dl = o.deadline; span = o.drawn === 0 ? (o.kind === 'ten' ? E.TIMES.TEN_GRAB : E.TIMES.FIRST_GRAB) : E.TIMES.NEXT_GRAB; }
   } else if (s.phase === 'play' && s.winner < 0 && s.openAce && s.openAce.seat === ses.me) { // his ace lies open: cover it (drawing if he must)
-    html = 'POKRIJ KECA'; dl = s.openAce.deadline; span = s.openAce.mustDraw ? (s.openAce.drawn ? E.TIMES.NEXT_GRAB : E.TIMES.FIRST_GRAB) : E.TIMES.TURN;
-  } else if (s.phase === 'play' && s.winner < 0 && s.turn === ses.me && s.turnDeadline != null) { html = 'TVOJ RED'; dl = s.turnDeadline; span = E.TIMES.TURN; }
-  else if (s.phase === 'cut' && s.cutter === ses.me && s.cutDeadline != null) { html = 'SEČEŠ ŠPIL'; dl = s.cutDeadline; span = E.TIMES.CUT; }
+    html = tr('POKRIJ KECA'); dl = s.openAce.deadline; span = s.openAce.mustDraw ? (s.openAce.drawn ? E.TIMES.NEXT_GRAB : E.TIMES.FIRST_GRAB) : E.TIMES.TURN;
+  } else if (s.phase === 'play' && s.winner < 0 && s.turn === ses.me && s.turnDeadline != null) { html = tr('TVOJ RED'); dl = s.turnDeadline; span = E.TIMES.TURN; }
+  else if (s.phase === 'cut' && s.cutter === ses.me && s.cutDeadline != null) { html = tr('SEČEŠ ŠPIL'); dl = s.cutDeadline; span = E.TIMES.CUT; }
   cue.classList.toggle('off', html == null || realNow() < hitUntil); // the hit banner says it first
   cue.classList.toggle('low', dl != null && dl - now <= 3 && dl - now > -1); // the last 3 s: the plate goes red and throbs
   if (html != null && big.innerHTML !== html) big.innerHTML = html;
@@ -910,14 +918,14 @@ function updateHud() {
   picker.classList.toggle('off', !picking);
   if (picking && s.pickDeadline != null) picker.lastChild.firstChild.style.width = Math.max(0, Math.min(1, (s.pickDeadline - now) / E.TIMES.PICK)) * 100 + '%';
   const st = $('status');
-  const stText = s.phase === 'roundEnd' && s.nextRoundAt ? `sledeća ruka za ${Math.max(0, Math.ceil(s.nextRoundAt - now))}` : s.phase === 'lobby' ? 'čekamo da domaćin počne' : '';
+  const stText = s.phase === 'roundEnd' && s.nextRoundAt ? tr('sledeća ruka za {n}', { n: Math.max(0, Math.ceil(s.nextRoundAt - now)) }) : s.phase === 'lobby' ? tr('čekamo da domaćin počne') : '';
   if (st.textContent !== stText) st.textContent = stText;
   const end = $('end');
   if (s.phase === 'matchEnd' && end.classList.contains('off')) {
-    end.innerHTML = ''; end.appendChild(el('h2', null, 'KRAJ'));
+    end.innerHTML = ''; end.appendChild(el('h2', null, tr('KRAJ')));
     const CROWN = '<svg viewBox="0 0 24 16"><path d="M1 14 L3 3 L8 9 L12 1 L16 9 L21 3 L23 14 Z" fill="#ffd35a" stroke="#7a4f0a" stroke-width="1.4" stroke-linejoin="round"/></svg>';
     s.seats.slice().sort((a, b) => a.place - b.place).forEach((S) => { const r = el('div', 'r p' + S.place), nm = el('span', 'nm'); if (S.place === 1) nm.innerHTML = CROWN; nm.appendChild(document.createTextNode(S.name)); r.append(el('span', 'pl', String(S.place)), nm, el('span', 'sc', s.mode.scoring === 'points' ? `${S.points}` : `${S.wins}`)); end.appendChild(r); });
-    if (ses.mode !== 'friend') { const b = el('button', null, 'NOVA IGRA'); b.dataset.help = 'again'; b.addEventListener('click', () => { end.classList.add('off'); deliver(E.newMatch(ses.g, ses.runner.engineNow), E.snapshotFor(ses.g, ses.me)); if (ses.host) ses.host.send([], true); }); end.appendChild(b); }
+    if (ses.mode !== 'friend') { const b = el('button', null, tr('NOVA IGRA')); b.dataset.help = 'again'; b.addEventListener('click', () => { end.classList.add('off'); deliver(E.newMatch(ses.g, ses.runner.engineNow), E.snapshotFor(ses.g, ses.me)); if (ses.host) ses.host.send([], true); }); end.appendChild(b); }
     end.classList.remove('off');
   } else if (s.phase !== 'matchEnd') end.classList.add('off');
 }
@@ -993,6 +1001,14 @@ function setupFilm() {
 }
 
 // ---------------------------------------------------------------------------------------------
+// the language switch (SRPSKI / ENGLISH in the start menu and MENI): every text repaints now
+onLang(() => {
+  retext(); refreshChips(); layout();
+  if (wheel) { cancelPress(); closeWheel(false); }
+  if (!$('menuPanel').classList.contains('off')) fillMenuPanel();
+  refreshPauseHud(); updatePauseBoard();
+  if (view && view.setLanguage) view.setLanguage(getLang());
+});
 await loadView();
 window.__mm = { help: HELP, pointLinger: (sec) => { POINT_LINGER = sec; }, ses, E, view: () => view, snap: () => ses.snap, sendIntent, deliver, sound: () => sound, setPointing, openWheel, closeWheel, leanWheel, INSULTS, SIGNS, pauseToggle, pauseInfo, pauseMenu };
 if (FILM) setupFilm();

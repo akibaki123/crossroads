@@ -180,6 +180,7 @@ export function createHost({ runner, hostSeat = 0, now, castName = (c) => c, onC
       if (i.drop && typeof i.drop === 'object') intent.drop = { x: Number(i.drop.x) || 0, z: Number(i.drop.z) || 0, rot: Number(i.drop.rot) || 0 };
       for (const k of ['suit', 'kind', 'g', 'id']) if (typeof i[k] === 'string') intent[k] = i[k].slice(0, 12);
       if (typeof i.text === 'string') intent.text = E.cleanText(i.text.slice(0, 400)); // plain text, capped
+      if (Number.isInteger(i.line) && i.line >= 0 && i.line < 8) intent.line = i.line; // (an insult wheel line by its number)
       for (const k of ['target', 'at', 'v']) if (Number.isFinite(i[k])) intent[k] = i[k];
       if (i.type === 'hold' && Number.isFinite(i.ago)) intent.ago = Math.min(1.5, Math.max(0, i.ago)); // the card has been out of the fan this long already (the view tells it a moment late)
       runner.push(f.seat, intent, at);

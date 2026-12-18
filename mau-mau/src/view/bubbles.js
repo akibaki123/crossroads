@@ -1,6 +1,7 @@
 // Speech bubbles: what people say (lines.js, or the text a player typed), over their heads for a couple
 // of seconds. Plain text only, drawn on a canvas. Reactions read with the bubbles off; these are extra.
 import * as THREE from 'three';
+import { t as tr, onLang } from '../i18n.js';
 
 function wrap(x, text, max) {
   const words = String(text).split(/\s+/), lines = []; let cur = '';
@@ -68,13 +69,17 @@ const _r = new THREE.Vector3();
 export const POP = { big: 0.8, decay: 5, wobble: 11 };
 export const popScale = (t) => 1 + POP.big * Math.exp(-POP.decay * t) * Math.cos(POP.wobble * t);
 export class Bubbles {
-  constructor(scene, overlay = null) { this.scene = scene; this.overlay = overlay; this.list = []; this.last = new Map(); this.mine = null; }
+  constructor(scene, overlay = null) {
+    this.scene = scene; this.overlay = overlay; this.list = []; this.last = new Map(); this.mine = null;
+    // SRPSKI / ENGLISH (his 18 Dec 03:05): the clouds already up repaint in the new language
+    onLang(() => { const re = (c) => { if (!c || !c.s) return; const tex = plateTex(tr('POSLEDNJA KARTA!'), { finger: true }); c.s.material.map = tex; c.s.material.needsUpdate = true; if (c.h) c.w = c.h * tex.userData.aspect; }; for (const c of this.last.values()) re(c); re(this.mine); });
+  }
   // POSLEDNJA KARTA: a cloud over the head for as long as on is true (index.js: the snapshot's saidLast / saying); pops in, pops
   // away. o.pop: it was just said (the announcement: big, then settles); o.instant: it was there already (a rebuilt table)
   setLast(actor, on, o = {}) {
     let c = this.last.get(actor.seat);
     if (on && !c) {
-      const tex = plateTex('POSLEDNJA KARTA!', { finger: true }), s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false }));
+      const tex = plateTex(tr('POSLEDNJA KARTA!'), { finger: true }), s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false }));
       s.renderOrder = 22; this.scene.add(s); const h = 0.15;
       c = { a: actor, s, t: 0, on: true, k: 0, w: h * tex.userData.aspect, h, big: -1 }; this.last.set(actor.seat, c);
       if (o.instant && !o.pop) { c.k = 1; c.t = 9; }
@@ -87,7 +92,7 @@ export class Bubbles {
     if (!this.overlay) return;
     let c = this.mine;
     if (on && !c) {
-      const tex = plateTex('POSLEDNJA KARTA!', { finger: true }), s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false }));
+      const tex = plateTex(tr('POSLEDNJA KARTA!'), { finger: true }), s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false }));
       s.renderOrder = 40; this.overlay.add(s); const h = 0.03;
       c = this.mine = { s, t: 0, on: true, k: 0, w: h * tex.userData.aspect, h, big: -1, at: new THREE.Vector3() };
       if (o.instant && !o.pop) { c.k = 1; c.t = 9; }

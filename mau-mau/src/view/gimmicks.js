@@ -19,6 +19,7 @@ import { RH, blendSign } from './youhands.js';
 import { MAX_WRIST, TABLE_Y } from './rig.js';
 import { SPOTS, softTex } from './table-set.js';
 import { gimmickOf, ownerOf, isNear } from './shared-layout.js';
+import { getLang, onLang } from '../i18n.js';
 import { paintPhone } from './phone-screen.js';
 import { paintRadio, buttonAt, BUTTON_DIP } from './radio-face.js';
 import { Radio, VOLS } from '../radio.js';
@@ -44,6 +45,10 @@ export const MESSAGES = [ // (his 22:00: Lerdi and Mama reworded, Kum, Tiket, Ba
   ['NEPOZNAT', 'osvojili ste bubreg', '#555'], ['KOMŠIJA', 'pomeri auto', '#2a56c8'], ['OPERATER', '0 MB ostalo', '#c0281e'],
   ['ORTAK', 'jel imas 10 soma do utorka?? gori mi', '#d9a52a'], ['MURIJA', 'znamo de si', '#1d2a6b'],
 ];
+
+// the same nine messages in English (his rule: the interface follows the language switch; the senders keep their names). Index = MESSAGES index.
+export const MESSAGES_EN = ['where are you son', "what's the vibe? :)", 'balance: 12 din', 'WHERE ARE YOU I AM DYING OF WORRY', 'you have won a kidney', 'move your car', '0 MB left', 'do you have 10 grand till Tuesday?? I am on fire', 'we know where you are'];
+export const msgText = (m) => (getLang() === 'en' ? MESSAGES_EN[MESSAGES.indexOf(m)] ?? m[1] : m[1]);
 
 const _a = new V(), _b = new V(), _c = new V(), _d = new V(), _m = new THREE.Matrix4(), _q = new Q(), _q2 = new Q(), _e = new THREE.Euler();
 
@@ -872,7 +877,7 @@ Gimmicks.prototype.blowMine = function () {
 
 // the phone's screen: a message (who, text, colour) or the resting one
 Gimmicks.prototype.paintScreen = function (sc, m, t) {
-  sc.busy = !!m; paintPhone(sc.canvas.getContext('2d'), sc.canvas.width, sc.canvas.height, m ? { who: m[0], text: m[1], color: m[2] } : null, t, m ? undefined : (sc.kind || undefined)); sc.tex.needsUpdate = true; sc.flash = false;
+  sc.busy = !!m; paintPhone(sc.canvas.getContext('2d'), sc.canvas.width, sc.canvas.height, m ? { who: m[0], text: msgText(m), color: m[2] } : null, t, m ? undefined : (sc.kind || undefined)); sc.tex.needsUpdate = true; sc.flash = false;
 };
 
 // ---- the switched-off phone (his, or on every screen when somebody else taps it): it lights with an empty battery and 1%, blinks, and goes dark again
@@ -1053,7 +1058,7 @@ Gimmicks.prototype.stepRadio = function (dt) {
   const n = R ? Math.max(1, R.count) : 12, goal0 = R && R.on ? (R.st % n + 0.5) / n : rd.needle;
   const wob = mode === 'tune' ? 0.02 * Math.sin(rd.t * 41) : 0, goal = Math.max(0, Math.min(1, goal0 + wob)); rd.needle += (goal - rd.needle) * Math.min(1, dt * 9);
   const volShow = Math.max(0, Math.min(1, (rd.volUntil - this.T) / 0.25)), poke = Math.max(0, 1 - (this.T - rd.poke) / 0.6), vol = R ? R.vol : 3;
-  const key = mode + '|' + (R ? R.name : '') + '|' + Math.round(rd.needle * 300) + '|' + vol + '|' + Math.round(volShow * 8) + '|' + Math.round(poke * 8) + '|' + (mode === 'none' ? Math.floor(rd.t * 3) : 0);
+  const key = getLang() + mode + '|' + (R ? R.name : '') + '|' + Math.round(rd.needle * 300) + '|' + vol + '|' + Math.round(volShow * 8) + '|' + Math.round(poke * 8) + '|' + (mode === 'none' ? Math.floor(rd.t * 3) : 0);
   if (key === rd.key) return; rd.key = key;
   paintRadio(sc.canvas.getContext('2d'), sc.canvas.width, sc.canvas.height, { mode, name: R ? R.name : '', needle: rd.needle, t: rd.t, vol, volShow, poke }); sc.tex.needsUpdate = true;
 };
