@@ -24,6 +24,7 @@ import { paintPhone } from './phone-screen.js';
 import { paintRadio, buttonAt, BUTTON_DIP } from './radio-face.js';
 import { Radio, VOLS } from '../radio.js';
 import { PROP_ACTS, GIM_ACTS } from './acts.js';
+import { SMK_HAND, SMK_TURN } from './gimmick-acts.js';
 import { MOVES } from './moves.js';
 import { beerMethods, BEER_T } from './beer.js';
 
@@ -51,14 +52,36 @@ export const MESSAGES = [ // (his 22:00: Lerdi and Mama reworded, Kum, Tiket, Ba
 export const MESSAGES_EN = ['where are you son', "what's the vibe? :)", 'balance: 12 din', 'WHERE ARE YOU I AM DYING OF WORRY', 'you have won a kidney', 'move your car', '0 MB left', 'do you have 10 grand till Tuesday?? I am on fire', 'we know where you are'];
 export const msgText = (m) => (getLang() === 'en' ? MESSAGES_EN[MESSAGES.indexOf(m)] ?? m[1] : m[1]);
 
-const _a = new V(), _b = new V(), _c = new V(), _d = new V(), _m = new THREE.Matrix4(), _q = new Q(), _q2 = new Q(), _e = new THREE.Euler();
+const _a = new V(), _b = new V(), _c = new V(), _d = new V(), _m = new THREE.Matrix4(), _q = new Q(), _q2 = new Q(), _e = new THREE.Euler(), _sv = new V();   // (_sv: the smoke's own scratch: emit() used _a for its dice, and the caller's p was _a: every puff after the first started at the table's middle)
+
+// two textures for the smoke round (made without a canvas, so Node can build them too). softTex is black (it only gives alpha to its own shaders), so a glow made of it on an
+// additive sprite shows nothing: the ember's glow here is a white dot the sprite's own colour tints. The cloud is a puff with lobes, so a pile of them billows.
+let WDOT = null, CLOUD = null;
+function whiteDot() {
+  if (WDOT) return WDOT;
+  const n = 32, d = new Uint8Array(n * n * 4);
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const r = Math.hypot(x - n / 2 + 0.5, y - n / 2 + 0.5) / (n / 2), a = Math.max(0, 1 - r) ** 1.6; const i = (y * n + x) * 4; d[i] = d[i + 1] = d[i + 2] = 255; d[i + 3] = Math.round(255 * Math.min(1, a * 1.7)); }
+  WDOT = new THREE.DataTexture(d, n, n); WDOT.needsUpdate = true; return WDOT;
+}
+function cloudTex() {
+  if (CLOUD) return CLOUD;
+  const n = 96, d = new Uint8Array(n * n * 4), L = [[0, 0, 0.5, 1], [-0.34, -0.1, 0.36, 0.9], [0.32, -0.2, 0.38, 0.9], [0.22, 0.3, 0.34, 0.85], [-0.26, 0.28, 0.34, 0.85], [0.04, -0.46, 0.28, 0.8], [-0.5, 0.1, 0.24, 0.7], [0.5, 0.1, 0.26, 0.7], [0.0, 0.5, 0.24, 0.7]];   // x, y, radius, strength (of half the square)
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const u = (x + 0.5) / n * 2 - 1, v = (y + 0.5) / n * 2 - 1; let keep = 1;
+    for (const [cx, cy, r, k] of L) { const q = Math.hypot(u - cx, v - cy) / r; if (q < 1) keep *= 1 - k * (1 - q * q) ** 1.5 * 0.9; }
+    const rr = Math.hypot(u, v), edge = 1 - Math.min(1, Math.max(0, (rr - 0.72) / 0.28)) ** 1.5, a = (1 - keep) * edge, i = (y * n + x) * 4;
+    d[i] = d[i + 1] = d[i + 2] = 0; d[i + 3] = Math.round(255 * Math.min(1, a));
+  }
+  CLOUD = new THREE.DataTexture(d, n, n); CLOUD.needsUpdate = true; CLOUD.colorSpace = THREE.NoColorSpace; return CLOUD;
+}
 
 // ------------------------------------------------------------------------------------------------ small effects every screen draws
 // smoke: soft puffs that drift, widen and fade (the same sprite shader as the table's wisp)
 export class Smoke {
-  constructor(scene, tex, n = 48) {
+  constructor(scene, tex, n = 220) {
     this.n = n; this.p = new Float32Array(n * 3); this.col = new Float32Array(n * 4); this.size = new Float32Array(n);
     this.vel = Array.from({ length: n }, () => new V()); this.age = new Float32Array(n).fill(9); this.life = new Float32Array(n).fill(1); this.s0 = new Float32Array(n); this.s1 = new Float32Array(n); this.k = 0;
+    this.alp = new Float32Array(n).fill(0.34); this.up = new Float32Array(n).fill(0.05); this.dk = new Float32Array(n).fill(1.7); this.fo = new Float32Array(n).fill(-1);   // (per puff: its own alpha, its rise, its drag, where its fade-out starts)
     const g = this.geo = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(this.p, 3)); g.setAttribute('aCol', new THREE.BufferAttribute(this.col, 4)); g.setAttribute('size', new THREE.BufferAttribute(this.size, 1));
     this.mat = new THREE.ShaderMaterial({
@@ -69,14 +92,28 @@ export class Smoke {
     this.pts = new THREE.Points(g, this.mat); this.pts.frustumCulled = false; this.pts.renderOrder = 4; scene.add(this.pts); this.scene = scene;
   }
   // n puffs from p, going along dir at `speed` (m/s) with `spread`, living `life` s, as wide as `big` metres at the end
+  // (the smoke round: o.up = how fast it rises (m/s^2), o.drag, o.fade = where in its life it starts to thin out (default: from the start, as before), o.tint = [r, g, b])
   emit(p, dir, n, o = {}) {
+    const tint = o.tint || [0.9, 0.91, 0.94];
     for (let j = 0; j < n; j++) {
-      const i = this.k++ % this.n, sp = (o.speed ?? 0.5) * (0.7 + 0.6 * Math.random()), sd = o.spread ?? 0.3;
-      this.p[i * 3] = p.x + (Math.random() - 0.5) * 0.02; this.p[i * 3 + 1] = p.y + (Math.random() - 0.5) * 0.02; this.p[i * 3 + 2] = p.z + (Math.random() - 0.5) * 0.02;
-      this.vel[i].copy(dir).multiplyScalar(sp).add(_a.set((Math.random() - 0.5) * sd, (Math.random() - 0.3) * sd * 0.6, (Math.random() - 0.5) * sd).multiplyScalar(sp * 0.6));
+      const i = this.k++ % this.n, sp = (o.speed ?? 0.5) * (0.7 + 0.6 * Math.random()), sd = o.spread ?? 0.3, jit = o.jit ?? 0.02;
+      this.p[i * 3] = p.x + (Math.random() - 0.5) * jit; this.p[i * 3 + 1] = p.y + (Math.random() - 0.5) * jit; this.p[i * 3 + 2] = p.z + (Math.random() - 0.5) * jit;
+      this.vel[i].copy(dir).multiplyScalar(sp).add(_sv.set((Math.random() - 0.5) * sd, (Math.random() - 0.3) * sd * 0.6, (Math.random() - 0.5) * sd).multiplyScalar(sp * 0.6));
       this.age[i] = -(o.stagger ?? 0.12) * j * Math.random(); this.life[i] = (o.life ?? 2.8) * (0.8 + 0.4 * Math.random());
-      this.s0[i] = o.small ?? 0.03; this.s1[i] = (o.big ?? 0.3) * (0.7 + 0.6 * Math.random()); this.col[i * 4] = 0.9; this.col[i * 4 + 1] = 0.91; this.col[i * 4 + 2] = 0.94; this.col[i * 4 + 3] = 0;
-      this.alpha = o.alpha ?? 0.34;
+      this.s0[i] = o.small ?? 0.03; this.s1[i] = (o.big ?? 0.3) * (0.7 + 0.6 * Math.random()); this.col[i * 4] = tint[0]; this.col[i * 4 + 1] = tint[1]; this.col[i * 4 + 2] = tint[2]; this.col[i * 4 + 3] = 0;
+      this.alp[i] = o.alpha ?? 0.34; this.up[i] = o.up ?? 0.05; this.dk[i] = o.drag ?? 1.7; this.fo[i] = o.fade ?? -1;
+    }
+  }
+  // a ring of n puffs round the line p + dir, opening as it goes (a smoke ring): o.r0 the start radius, o.grow how fast it opens (m/s)
+  ring(p, dir, n, o = {}) {
+    const d = _b.copy(dir).normalize(), u = _c.set(0, 1, 0).addScaledVector(d, -d.y).normalize(); if (u.lengthSq() < 0.5) u.set(1, 0, 0); const w = _d.crossVectors(d, u), tint = o.tint || [0.9, 0.91, 0.94];
+    for (let j = 0; j < n; j++) {
+      const i = this.k++ % this.n, ang = (j / n) * TAU, cx = Math.cos(ang), sx = Math.sin(ang), r0 = o.r0 ?? 0.03;
+      this.p[i * 3] = p.x + (u.x * cx + w.x * sx) * r0; this.p[i * 3 + 1] = p.y + (u.y * cx + w.y * sx) * r0; this.p[i * 3 + 2] = p.z + (u.z * cx + w.z * sx) * r0;
+      this.vel[i].copy(d).multiplyScalar(o.speed ?? 0.45).addScaledVector(u, cx * (o.grow ?? 0.14)).addScaledVector(w, sx * (o.grow ?? 0.14));
+      this.age[i] = 0; this.life[i] = (o.life ?? 2.4) * (0.95 + 0.1 * Math.random()); this.s0[i] = o.small ?? 0.03; this.s1[i] = o.big ?? 0.1;
+      this.col[i * 4] = tint[0]; this.col[i * 4 + 1] = tint[1]; this.col[i * 4 + 2] = tint[2]; this.col[i * 4 + 3] = 0;
+      this.alp[i] = o.alpha ?? 0.4; this.up[i] = o.up ?? 0.08; this.dk[i] = o.drag ?? 0.7; this.fo[i] = o.fade ?? 0.5;
     }
   }
   update(dt) {
@@ -84,11 +121,11 @@ export class Smoke {
     for (let i = 0; i < this.n; i++) {
       this.age[i] += dt; const a = this.age[i];
       if (a < 0 || a > this.life[i]) { if (a > this.life[i]) { this.size[i] = 0; this.col[i * 4 + 3] = 0; } if (a < 0) { this.col[i * 4 + 3] = 0; live = true; } continue; }
-      live = true; const u = a / this.life[i], v = this.vel[i], drag = Math.exp(-dt * 1.7);
-      v.multiplyScalar(drag); v.y += dt * 0.05;
+      live = true; const u = a / this.life[i], v = this.vel[i], drag = Math.exp(-dt * this.dk[i]);
+      v.multiplyScalar(drag); v.y += dt * this.up[i];
       this.p[i * 3] += v.x * dt; this.p[i * 3 + 1] += v.y * dt; this.p[i * 3 + 2] += v.z * dt;
       this.size[i] = this.s0[i] + (this.s1[i] - this.s0[i]) * Math.sqrt(u);
-      this.col[i * 4 + 3] = sm(0, 0.08, u) * Math.pow(1 - u, 1.3) * (this.alpha ?? 0.34);
+      this.col[i * 4 + 3] = (this.fo[i] < 0 ? sm(0, 0.08, u) * Math.pow(1 - u, 1.3) : sm(0, 0.12, u) * (1 - sm(this.fo[i], 1, u))) * this.alp[i];
     }
     this.geo.attributes.position.needsUpdate = this.geo.attributes.aCol.needsUpdate = this.geo.attributes.size.needsUpdate = true;
     this.pts.visible = live;
@@ -134,7 +171,7 @@ export class Gimmicks {
   attach() {
     this.dispose(true); this.gim = SPOTS.gim || {}; this.cur = null; this.live = false;
     if (!this.v.scene) return;
-    this.smoke = new Smoke(this.v.scene, softTex()); if (this.rd) this.rd.key = null;
+    this.smoke = new Smoke(this.v.scene, softTex()); this.smokeR = new Smoke(this.v.scene, cloudTex(), 260); if (this.rd) this.rd.key = null;   // (smokeR: the others' smoke, puffs with lobes; his own cloud keeps the soft ones)
     { const R = this.gim.radio; this.rbtns = R && R.buttons ? R.buttons.map((b) => ({ name: b.id, btn: b, radio: R, k: 0, home: R.home, hit: { r: 0.02 } })) : []; }   // (the radio's five buttons: each a click of its own)
     this.bowl = SPOTS.seedBowl ? { name: 'bowl', home: { x: SPOTS.seedBowl[0], y: TABLE_Y, z: SPOTS.seedBowl[1] }, hit: { r: 0.105, h: 0.08 }, k: 0 } : null;
     for (const k in this.gim) { const e = this.gim[k]; e.k = 0; e.base = { x: e.home.x, y: e.home.y, z: e.home.z, yaw: e.home.yaw }; }
@@ -165,7 +202,7 @@ export class Gimmicks {
       if (s.t >= s.dur) { L.splice(i, 1); if (s.done) s.done(); }
     }
   }
-  dispose(keep) { this.beerDispose(); this.snuff(true); this.fid = null; if (!keep && this._radio) this._radio.stop(); if (this.rd) { this.rd.key = null; this.rd.dip = {}; } this.slides = []; this.pend = null; this.aimed = -1; if (this._aimSp) { this._aimSp.removeFromParent(); this._aimSp.material.dispose(); this._aimSp = null; } this.timers = []; if (this._chips) { for (const o of this._chips) { this.scene.remove(o.mesh); o.mesh.geometry.dispose(); o.mesh.material.dispose(); } this._chips = []; } if (this._heaps) { for (const m of this._heaps.values()) { this.scene.remove(m); m.geometry.dispose(); m.material.dispose(); } this._heaps = null; } if (this._hb) { this.scene.remove(this._hb); this._hb = null; } if (this._hp) { this.scene.remove(this._hp); this._hp = null; } if (this._flash) { this.scene.remove(this._flash); this._flash = null; } if (this.smoke) { this.smoke.dispose(); this.smoke = null; } for (const s of this.seeds) { this.scene.remove(s.mesh); s.mesh.material.dispose(); } this.seeds = []; for (const s of this.spins) if (s.own) { this.scene.remove(s.obj); } this.spins = []; for (const f of this.flames) f.removeFromParent(); this.flames = []; if (!keep) this.gim = null; }
+  dispose(keep) { this.beerDispose(); this.snuff(true); this.fid = null; if (!keep && this._radio) this._radio.stop(); if (this.rd) { this.rd.key = null; this.rd.dip = {}; } this.slides = []; this.pend = null; this.aimed = -1; if (this._aimSp) { this._aimSp.removeFromParent(); this._aimSp.material.dispose(); this._aimSp = null; } this.timers = []; if (this._chips) { for (const o of this._chips) { this.scene.remove(o.mesh); o.mesh.geometry.dispose(); o.mesh.material.dispose(); } this._chips = []; } if (this._heaps) { for (const m of this._heaps.values()) { this.scene.remove(m); m.geometry.dispose(); m.material.dispose(); } this._heaps = null; } this._sm = []; if (this._hp) { this.scene.remove(this._hp); this._hp = null; } if (this._flash) { this.scene.remove(this._flash); this._flash = null; } if (this.smoke) { this.smoke.dispose(); this.smoke = null; } if (this.smokeR) { this.smokeR.dispose(); this.smokeR = null; } for (const s of this.seeds) { this.scene.remove(s.mesh); s.mesh.material.dispose(); } this.seeds = []; for (const s of this.spins) if (s.own) { this.scene.remove(s.obj); } this.spins = []; for (const f of this.flames) f.removeFromParent(); this.flames = []; if (!keep) this.gim = null; }
 
   // ---------------------------------------------------------------- may a click be a gimmick right now?
   canClick() {
@@ -268,12 +305,12 @@ export class Gimmicks {
   update(dt) {
     this.T += dt;
     const cam = this.v.camera; this.inv.copy(cam.matrixWorld).invert();
-    if (this.smoke) { const h = this.v.renderer ? this.v.renderer.domElement.clientHeight : 720; this.smoke.mat.uniforms.scale.value = (h || 720) * 0.97; this.smoke.update(dt); }
+    if (this.smoke) { const h = this.v.renderer ? this.v.renderer.domElement.clientHeight : 720; this.smoke.mat.uniforms.scale.value = (h || 720) * 0.97; this.smoke.update(dt); if (this.smokeR) { this.smokeR.mat.uniforms.scale.value = (h || 720) * 0.97; this.smokeR.update(dt); } }
     // hover: the prop under the mouse lifts a hair and warms
     if (this.gim) for (const e of this.props()) {
       if (!e.group) continue;
       const want = this.hoverName === e.name && !this.cur ? 1 : 0; e.k += (want - e.k) * Math.min(1, dt * 14);
-      if (!(this.cur && this.cur.e === e) && !e.spinning && !e.flying) { e.group.position.y = e.home.y + 0.0035 * e.k; const hs = 1 + 0.03 * e.k, B = e.boost || 1; e.group.scale.set(B * hs, B * hs, hs); }   // (the radio: drawn bigger across the table, never deeper)
+      if (!(this.cur && this.cur.e === e) && !e.spinning && !e.flying && !e.held) { e.group.position.y = e.home.y + 0.0035 * e.k; const hs = 1 + 0.03 * e.k, B = e.boost || 1; e.group.scale.set(B * hs, B * hs, hs); }   // (the radio: drawn bigger across the table, never deeper)
       const w = 0.2 * e.k; for (const m of e.mats || []) m.emissive.setRGB(w * 1.0, w * 0.62, w * 0.2);
     }
     if (this.pend && !this.cur && this.v.T - this.pend.t0 > (this.pend.beer ? BEER_T.HOLD : 0.22)) { if (this.pend.beer) this.beerHoldBegin(); else this.holdBegin(); }
@@ -748,13 +785,42 @@ Gimmicks.prototype.startRemoteSpin = function (act, at, kind) {
   s.owner = o; this.sfx('gl_flick', { gain: 0.6, pan });
   return s;
 };
-// a puff of smoke from somebody's mouth, blown out over the table
-Gimmicks.prototype.blowSmoke = function (a, k = 1) {
-  if (!this.smoke) return; const B = a.B;
-  a.at('head', 0, B.headC.y - B.headR3.y * 0.3, B.headC.z + B.headR3.z + 0.03, _a);
-  _b.set(0, 0, 0).sub(_a); _b.y = 0; _b.normalize(); _b.y = 0.12;
-  this.smoke.emit(_a, _b, Math.round(16 * k), { speed: 0.55, spread: 0.35, life: 3.2, big: 0.34, small: 0.05, stagger: 0.5, alpha: 0.3 });
-  this.sfx('gl_exhale', { gain: 0.8, pan: this.panOf(a.seat) });
+// ---- somebody else's smoke (the smoke round, 19 Dec; his 00:06: "make the cloud smoked out much bigger for opponent to see", "it barely reads as you smoked")
+// His mouth, as the puff leaves it: where, and which way (toward where his face is turned, which is the viewer's seat, and a little toward the table's middle, rising)
+Gimmicks.prototype.mouthOf = function (a, out, dir) {
+  const B = a.B;
+  a.at('head', 0, B.headC.y - B.headR3.y * 0.34, B.headC.z + B.headR3.z + 0.02, out);
+  a.dv('head', 0, 0.1, 1, dir); _d.set(-out.x, 0, -out.z).normalize(); dir.multiplyScalar(0.6).addScaledVector(_d, 0.4); dir.y += 0.02; dir.normalize(); return out;
+};
+// the blow: called every frame of the act's exhale with u (0..1 through it) and dt (act seconds); the cloud is a stream of puffs, so it leaves his mouth, rises and spreads.
+// The joint: a big dense cloud of white; the cigar: a thin grey lazy plume (and a ring now and then: smokeRing)
+const EXH = {
+  toke: { rate: 55, speed: 1.0, spread: 1.1, life: 3.4, small: 0.1, big: 0.55, alpha: 0.13, up: 0.07, drag: 1.4, fade: 0.35, tint: [0.86, 0.9, 0.88], haze: 0.25 },
+  puff: { rate: 20, speed: 0.65, spread: 0.7, life: 3.6, small: 0.07, big: 0.42, alpha: 0.2, up: 0.06, drag: 1.1, fade: 0.5, tint: [0.7, 0.72, 0.8], haze: 0.2 },
+};
+Gimmicks.prototype.exhale = function (a, kind, u, dt) {
+  if (!this.smokeR || !(dt > 0)) return;
+  const X = EXH[kind] || EXH.toke, prof = Math.min(1, u * 5) * (1 - 0.55 * u * u);    // opens fast, thins toward the end
+  this._xacc = (this._xacc || 0) + X.rate * prof * dt; const n = Math.floor(this._xacc); if (n < 1) return; this._xacc -= n;
+  const p = this.mouthOf(a, _a, _b);
+  this.smokeR.emit(p, _b, n, { ...X, stagger: 0.04, jit: 0.04 });
+  const m = Math.round(n * X.haze * 2); if (m > 0) this.smokeR.emit(p, _b, m, { ...X, speed: X.speed * 0.7, small: X.small * 2, big: X.big * 1.6, alpha: X.alpha * 0.5, life: X.life * 1.1, stagger: 0.05, jit: 0.05 });
+};
+// a ring from the cigar: a ring of small puffs that opens as it goes
+Gimmicks.prototype.smokeRing = function (a) {
+  if (!this.smokeR) return; const p = this.mouthOf(a, _a, _b); this.smokeR.ring(p, _b, 40, { speed: 0.42, grow: 0.13, r0: 0.03, small: 0.05, big: 0.1, life: 2.6, alpha: 0.3, tint: [0.82, 0.84, 0.9] });
+};
+// the beats of the act that are the table's: the lighter, the breath in, the breath out, the cough, a ring
+Gimmicks.prototype.smokeBeat = function (act, name) {
+  const a = act.a, pan = this.panOf(a.seat), J = act.kind === 'toke';
+  if (name === 'lighter') this.sfx('gl_lighter', { gain: 0.5, pan });
+  else if (name === 'inhale') this.sfx('gl_inhale', { gain: 0.8, pan });
+  else if (name === 'out') this.sfx('gl_exhale', { gain: J ? 1 : 0.8, pan });
+  else if (name === 'ring') this.smokeRing(a);
+  else if (name === 'cough') {
+    this.sfx('gl_cough', { gain: 0.75, pan });
+    for (const d of [0, 0.2, 0.38]) this.later(d, () => { if (!this.smokeR || a.act !== act) return; const p = this.mouthOf(a, _a, _b); this.smokeR.emit(p, _b, 6, { speed: 0.5, spread: 0.8, life: 2.6, small: 0.05, big: 0.3, alpha: 0.26, up: 0.25, drag: 1.2, fade: 0.5, tint: [0.95, 0.98, 0.95], stagger: 0.04 }); });
+  }
 };
 
 // the event `prop` from somebody else: play his character doing it, and let the table notice
@@ -813,18 +879,19 @@ Gimmicks.prototype.remote = function (ev) {
     this.later(0.4, () => this.sfx('gl_buzz', { gain: 0.6, pan })); this.later(0.6, () => this.sfx('gl_ping', { gain: 0.5, pan }));
     snicker(1, 1.6, 'gim_phone', 0.6);
     this.later(1.4, () => { if (r() < 0.5) R.say(a, 'gim_phone_self', 1, { name: R.nameOf(ev.by) }, r, 1); });
-  } else if (g === 'toke' || g === 'puff') { // (toke: the white joint; puff: the cigar: the same act, the other prop in his hand)
+  } else if (g === 'toke' || g === 'puff') { // (toke: the white joint; puff: the cigar: the same act, the other prop in his fingers)
     const e = this.entry(ev.id) || (this.gim && this.gim[g === 'puff' ? 'blunt' : 'joint']), far = e && e.group && this.farFrom(e, ev.by);
-    // across the table the prop slides over the cloth to him first, and goes back after (the shared round); near, it is already by him
+    // across the table the prop slides over the cloth to him first, and goes back after (the shared round); near, it is already by him. The prop itself is what he
+    // picks up, takes to his lips and puts back (smokeStart / smokeCarry): there is never a second one, and it is not on the cloth while it is in his hand
     const go = () => {
-      const act = new GIM_ACTS.GToke(a, { gm: this, gesture: human, seed });
-      if (!put(act, 2.5)) { if (far) { e.group.visible = true; this.slideTo(e, e.base.x, e.base.z, 0.6); } return; }
-      this.heldBlunt(a, act, g);
-      if (far) { e.group.visible = false; this.later(act.dur, () => { e.group.visible = true; this.slideTo(e, e.base.x, e.base.z, 0.6, () => { if (e.hideWisp !== undefined) e.hideWisp = false; }); }); }
-      this.later(0.7, () => this.sfx('gl_lighter', { gain: 0.5, pan }));
-      this.later(0.95, () => this.sfx('gl_inhale', { gain: 0.8, pan }));
-      snicker(1, 2.2, 'gim_toke', 0.6);
-      this.later(2.3, () => { if (r() < 0.5) R.say(a, 'gim_toke_self', 1, { name: R.nameOf(ev.by) }, r, 1); });
+      const cough = g === 'toke' && r() < 0.5, ring = g === 'puff' && r() < 0.5, mine = e && e.group && !e.held && !(this.cur && this.cur.e === e) && !e.spinning;
+      const onBeat = (name) => {
+        if (name === 'out') snicker(1, 0.5, 'gim_toke', 0.6);
+        if (name === 'say') { if (r() < 0.5) R.say(a, 'gim_toke_self', 1, { name: R.nameOf(ev.by) }, r, 1); }
+      };
+      const act = new GIM_ACTS.GToke(a, { gm: this, kind: g, gesture: human, seed, cough, ring, rest: mine ? this.smokeRest(e, g) : null, onBeat });
+      if (!put(act, 2.5)) { if (far) { this.slideTo(e, e.base.x, e.base.z, 0.6, () => { if (e.hideWisp !== undefined) e.hideWisp = false; }); } return; }
+      this.smokeStart(act, a, e, g, !!far);
     };
     if (far) {
       const q = a.at('seat', -0.2, TABLE_Y + 0.003, a.edge + 0.25, new V());
@@ -855,28 +922,60 @@ Gimmicks.prototype.heapAt = function (a, p) {
   const geo = new THREE.SphereGeometry(0.036, 12, 7); geo.scale(1, 0.34, 1);
   const m = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color: 0x302a26 })); m.position.set(p.x, TABLE_Y + 0.004, p.z); this.scene.add(m); this._heaps.set(a, m);
 };
-// the blunt in somebody's hand while his toke plays: a small cigar mesh that follows the grip (update() moves it)
-Gimmicks.prototype.heldBlunt = function (a, act, kind) {
-  if (!this._hb) {
-    const grp = new THREE.Group(), body = new THREE.Mesh(new THREE.CylinderGeometry(0.0085, 0.0075, 0.115, 8), new THREE.MeshLambertMaterial({ color: 0x8a7a4e })); body.rotation.z = Math.PI / 2; grp.add(body); grp.bodyM = body.material;
-    const tip = new THREE.Mesh(new THREE.CylinderGeometry(0.0078, 0.0078, 0.012, 8), new THREE.MeshLambertMaterial({ color: 0x3a3430 })); tip.rotation.z = Math.PI / 2; tip.position.x = 0.0575; grp.add(tip); grp.tipM = tip.material;
-    const ember = new THREE.Sprite(new THREE.SpriteMaterial({ map: softTex(), color: 0xff7a1a, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); ember.scale.set(0.035, 0.035, 1); ember.position.x = 0.063; grp.add(ember); grp.ember = ember;
-    grp.visible = false; this.scene.add(grp); this._hb = grp;
+// ---- the prop in somebody's fingers while his toke or puff plays (the smoke round). It is the table's own prop, picked up where it lies, taken to his lips and put back where
+// it lay: while he has it, it is not on the cloth, and when the act is over (or his hand is taken for a card) it is home again in that frame. (The lit end's glow is a sprite on it.)
+// the pose it lies in: where the pinch's spot is (a little in from the mouth end), which way the lit end points, and how to put it back exactly
+const SMK_HOLD = { toke: 0.062, puff: 0.055 };   // (metres from its middle toward the mouth end: the same spots the first-person hold uses)
+Gimmicks.prototype.smokeRest = function (e, g) {
+  const grp = e.group, axL = new V(...(e.axis || [1, 0, 0])).normalize(), hold = SMK_HOLD[g] || 0.06, quat = grp.quaternion.clone(), pos = grp.position.clone();
+  return { axL, quat, pos, hold, scale: grp.scale.x || 1, axis: axL.clone().applyQuaternion(quat), pinch: axL.clone().multiplyScalar(-hold).applyQuaternion(quat).add(pos) };
+};
+Gimmicks.prototype.smokeStart = function (act, a, e, g, far) {
+  const st = { act, a, e, g, far, glow: null };
+  if (e && act.rest) {
+    e.held = true; e.busy = true; e.hideWisp = true;
+    const gl = new THREE.Sprite(new THREE.SpriteMaterial({ map: whiteDot(), color: 0xff7a1a, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+    gl.renderOrder = 8; gl.visible = false; const em = e.ember || [0, 0, 0]; gl.position.set(em[0], em[1], em[2]); e.group.add(gl); st.glow = gl;
   }
-  { const j = kind === 'toke'; this._hb.bodyM.color.setHex(j ? 0xeeeadc : 0x6a4220); this._hb.tipM.color.setHex(j ? 0xe2dcc8 : 0xb4b4aa); }  // (the joint is white paper, the cigar brown with grey ash)
-  this._hb.act = act; this._hb.a = a; this._hb.visible = false;
+  (this._sm || (this._sm = [])).push(st);
+};
+// back where it lay: the prop home, the glow out, the wisp back; a far prop slides back to its own place
+Gimmicks.prototype.smokeEnd = function (st) {
+  const e = st.e, R = st.act.rest; if (!e) return;
+  if (e.group && R) {
+    e.group.position.copy(R.pos); e.group.quaternion.copy(R.quat); e.group.scale.setScalar(R.scale);
+    if (st.glow) { st.glow.removeFromParent(); st.glow.material.dispose(); st.glow = null; }
+    e.held = false; e.busy = false;
+  }
+  const back = () => { e.hideWisp = false; };
+  if (st.far && e.base) this.slideTo(e, e.base.x, e.base.z, 0.6, back); else back();
+};
+// every frame: the prop follows the hand's pinch (the blend in as it is picked up, out as it is put down), and the ember follows the drag
+Gimmicks.prototype.smokeCarry = function (st) {
+  const act = st.act, a = st.a, e = st.e, R = act.rest, T = act.T, t = act.t, A = a.arms[1]; if (!e || !R || !e.group) return;
+  const grp = e.group, hold = A.mode === 'toke' && A.out && t >= T.pick - 0.02 && t < T.put, o = A.out;
+  const sm01 = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
+  const h = hold ? sm01((t - T.pick) / 0.18) * (1 - sm01((t - (T.put - 0.2)) / 0.2)) : 0, turn = hold ? sm01((t - T.pick) / 0.5) * (1 - sm01((t - (T.put - 0.7)) / 0.5)) : 0;
+  if (h <= 0) { grp.position.copy(R.pos); grp.quaternion.copy(R.quat); grp.scale.setScalar(R.scale); }
+  else {
+    const hs = a.B.handScale || 1, k = SMK_HAND[act.kind];
+    _a.copy(o.W).addScaledVector(o.X, k[0] * hs).addScaledVector(o.Y, k[1] * hs).addScaledVector(o.Z, k[2] * hs);   // the pinch, where the fingers really are
+    _c.copy(o.X).multiplyScalar(Math.cos(SMK_TURN)).addScaledVector(o.Z, Math.sin(SMK_TURN));                         // the lit end: along the thumb's side, turned toward the wrist
+    _q.setFromUnitVectors(R.axL, _c); _q2.copy(R.quat).slerp(_q, turn);                                              // (it turns in the fingers as it is lifted)
+    _b.copy(R.axL).multiplyScalar(R.hold).applyQuaternion(_q2).add(_a);                                              // its middle: the pinch + the way to the lit end
+    grp.position.lerpVectors(R.pos, _b, h); grp.quaternion.copy(R.quat).slerp(_q2, h); grp.scale.setScalar(R.scale);
+  }
+  if (st.glow) {
+    const d = Math.max(0, Math.min(1, (t - T.d0) / 0.3)) * (1 - Math.max(0, Math.min(1, (t - T.d1) / 0.45))), lit = hold && t > T.lighter - 0.05 ? 1 : 0, f = 0.85 + 0.15 * Math.sin(this.T * 23);
+    st.glow.visible = lit > 0; st.glow.material.opacity = (0.5 + 0.5 * d) * f; st.glow.scale.setScalar((0.045 + 0.075 * d) * f);
+  }
 };
 Gimmicks.prototype.stepRemote = function (dt) {
   this.runTimers();
-  const hb = this._hb;
-  if (hb && hb.act) {
-    const act = hb.act, A = hb.a.arms[1];
-    if (act.ended || act.t > act.dur - 0.05) { hb.visible = false; hb.act = null; }
-    else if (act.t >= 0.15 && A.mode === 'toke' && A.out) {
-      const o = A.out; hb.visible = true; _a.copy(o.G).addScaledVector(o.X, 0.0).addScaledVector(o.Y, 0.0);
-      hb.position.copy(_a); _q.setFromUnitVectors(_b.set(1, 0, 0), _c.copy(o.X).normalize()); hb.quaternion.copy(_q);
-      const t = act.t, drag = clamp((t - 0.55) / 0.7, 0, 1) * (1 - clamp((t - 1.3) / 0.1, 0, 1)); hb.ember.material.opacity = 0.45 + 0.55 * drag; hb.ember.scale.setScalar(0.03 + 0.04 * drag);
-    } else hb.visible = false;
+  if (this._sm && this._sm.length) for (let i = this._sm.length - 1; i >= 0; i--) {
+    const st = this._sm[i], act = st.act;
+    if (act.ended || st.a.act !== act || act.t > act.dur - 0.02) { this._sm.splice(i, 1); this.smokeEnd(st); continue; }
+    this.smokeCarry(st);
   }
   const hp = this._hp;
   if (hp && hp.act) {
