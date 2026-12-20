@@ -16,6 +16,18 @@ export const sortHand = (h) => h.slice().sort((a, b) => (SUIT_ORDER[a.suit] - SU
 
 const D = 0.6; // how far in front of the eye your hand is held
 export const HUD_FREE = { w: 0.27, h: 0.31 }; // the bottom-right corner belongs to the HUD's buttons
+// (the fan round, 19 Dec) his fan keeps every card's corner showing whole, at any size of hand:
+// FAN_MIN_STEP: the closest two cards of a row may stand, in card widths: the next card's left edge then clears the widest rank
+//   printed under it (cards.js drawFace: Q and K, 84 px Arial Black centred at 40 of 160, reach about 75), with a hair to spare
+//   (was: down to 0.29, which hid the right half of every rank from about 15 cards on).
+// FAN_MIN_K: a hand too long for full-size cards at that step shrinks its cards instead (all of them, the same), down to half
+//   size: a smaller fan covers less of the table than a second row would (the props near him stay clickable).
+// Past that (about 26 cards at 16:9) a second row stands behind, FAN_ROW_DY of a card's height higher, its cards FAN_ROWS_K of
+//   full size: the row in front leaves the rank and most of the suit of the row behind showing.
+// FAN_DIP: how far the ends of the arc dip (m at full size; was 0.02, which put two thirds of the end cards' suits below the
+//   screen's edge). FAN_SMALL_LIFT: smaller cards stand a little higher (in card heights, times how much smaller they are), so their suits
+//   clear the screen's edge too; their tops stay well below a full-size fan's, over the same props.
+export const FAN_MIN_STEP = 0.48, FAN_MIN_K = 0.5, FAN_ROWS_K = 0.55, FAN_ROW_DY = 0.66, FAN_DIP = 0.005, FAN_SMALL_LIFT = 0.1;
 const _m = new THREE.Matrix4(), _m2 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _s = new THREE.Vector3(1, 1, 1);
 // a card turned round to the table (the flip round, 17 Dec: "its turned the wrong way for you"): it spins half a turn
 // about its own long side where it sits, in FLIP_T seconds, rising a hair mid-spin; then he sees its back
@@ -23,7 +35,7 @@ export const FLIP_T = 0.32;
 const _rz = new THREE.Matrix4(), _lm = new THREE.Matrix4();
 export const flipEase = (u) => u * u * (3 - 2 * u);
 export function stepFlip(e, want, dt) { if (e.fl == null) e.fl = want; e.fl += clamp(want - e.fl, -dt / FLIP_T, dt / FLIP_T); return e.fl; }
-const _ray = new THREE.Ray(), _plane = new THREE.Plane(), _inv = new THREE.Matrix4(), _q2 = new THREE.Quaternion(), _s3 = new THREE.Vector3(), _s4 = new THREE.Vector3();
+const _sk = new THREE.Vector3(1, 1, 1), _ray = new THREE.Ray(), _plane = new THREE.Plane(), _inv = new THREE.Matrix4(), _q2 = new THREE.Quaternion(), _s3 = new THREE.Vector3(), _s4 = new THREE.Vector3();
 
 export class HandUI {
   constructor(view) {
@@ -40,7 +52,7 @@ export class HandUI {
     const next = [];
     for (const c of sorted) {
       let e = this.byId.get(c.id);
-      if (!e) { e = { id: c.id, card: c, lift: { x: 0, v: 0 }, x: { x: 0, v: 0 }, y: { x: -0.4, v: 0 }, rot: { x: 0, v: 0 }, tilt: { x: 0, v: 0 }, fresh: true }; this.byId.set(c.id, e); }
+      if (!e) { e = { id: c.id, card: c, lift: { x: 0, v: 0 }, x: { x: 0, v: 0 }, y: { x: -0.4, v: 0 }, rot: { x: 0, v: 0 }, tilt: { x: 0, v: 0 }, k: { x: 1, v: 0 }, fresh: true }; this.byId.set(c.id, e); }
       e.card = c; next.push(e);
       if (flyIn && flyIn.has(c.id)) e.fly = { t: 0, from: flyIn.get(c.id).clone(), via: this.v.youHands ? this.v.youHands.handW.clone() : null };
     }
@@ -53,22 +65,40 @@ export class HandUI {
     const L = this.v.hudLeftFrac || 0; // the left stack's corner (main.js measures it): the fan starts right of it
     const usable = w * (1 - HUD_FREE.w - L) - CARD_W * 0.3, cx = -w / 2 + w * L + CARD_W * 0.15 + usable / 2;
     const maxW = usable;
-    const rows = (maxW - CARD_W) / Math.max(1, n - 1) >= CARD_W * 0.29 ? 1 : 2;
-    const per = Math.ceil(n / rows), row = rows === 2 ? (i < per ? 1 : 0) : 0, j = rows === 2 ? (i < per ? i : i - per) : i, m = rows === 2 ? (row ? per : n - per) : n;
-    const step = Math.min(CARD_W * 0.72, (maxW - CARD_W) / Math.max(1, m - 1));
+    // one row of cards shrunk to fit (every rank whole), or rows of smaller cards when that would be less than half size
+    let rows = 1, kk = 1;
+    for (; ; rows++) {
+      kk = Math.min(1, maxW / (CARD_W * (1 + FAN_MIN_STEP * (Math.ceil(n / rows) - 1))));
+      if (rows > 1) kk = Math.min(kk, FAN_ROWS_K);
+      if (kk >= FAN_MIN_K || rows >= n) break;
+    }
+    const per = Math.ceil(n / rows), used = Math.ceil(n / per), k = Math.floor(i / per); // k: 0 the back row (the first cards)
+    const row = used - 1 - k, j = i - k * per, m = Math.min(per, n - k * per); // row: 0 the front (lowest) row
+    const cw = CARD_W * kk, step = Math.min(cw * 0.72, (maxW - cw) / Math.max(1, m - 1));
     const x0 = (j - (m - 1) / 2) * step, x = cx + x0;
     const span = Math.max(0.2, ((m - 1) * step) / 2);
     const bottom = -h / 2;
-    out.x = x; out.y = bottom + CARD_H * (this.v.handLift ?? 0.12) - (x0 / span) * (x0 / span) * 0.02 + row * 0.085;
-    out.z = -D - row * 0.01 + j * 0.0009 + (rows === 2 && !row ? 0.012 : 0);
+    const drop = (x0 / span) * (x0 / span) * FAN_DIP * kk; // the fan's ends dip a little (an arc)
+    out.x = x; out.y = bottom + CARD_H * kk * (this.v.handLift ?? 0.12) + CARD_H * (1 - kk) * FAN_SMALL_LIFT - drop + row * FAN_ROW_DY * CARD_H * kk;
+    // each card lies a hair in front of the one to its left, so the left one's corner shows. The cards lean back (tilt), so a card
+    // that dips also sinks behind the plane of its neighbour: at the arc's right end the dip outran the 0.9 mm step and every
+    // card there went BEHIND the one to its left, which then covered its corner (his 19 Dec 00:35: "this 2 cards on right cant
+    // see what they are"). The dip is paid back toward the eye, so every card stands the same 0.9 mm in front of its neighbour.
+    // A row behind is raised, which brings a leaning card forward by as much: it is set back by that and 8 mm more, so the
+    // row in front always covers it (the lower part only: its corner stands clear above).
+    const tilt = 0.2 + row * 0.04;
+    out.z = -D + j * 0.0009 + Math.tan(tilt) * drop - row * (FAN_ROW_DY * CARD_H * kk * Math.tan(tilt) + 0.008);
     out.rot = -x0 / Math.max(0.35, span * 1.6) * 0.3;
+    out.k = kk;
     out.row = row;
     return out;
   }
+  // the first card of the front (lowest) row: the one his left hand holds
+  frontFirst(n) { const s = {}; for (let i = 0; i < n; i++) if (this.layout(i, n, s).row === 0) return i; return 0; }
   // world matrix of a camera-space card pose
-  camMatrix(out, x, y, z, rot, tilt) {
+  camMatrix(out, x, y, z, rot, tilt, k = 1) {
     _e.set(tilt, 0, rot, 'XYZ'); _q.setFromEuler(_e);
-    _m.compose(_v.set(x, y, z), _q, _s).multiply(FAN_C);
+    _m.compose(_v.set(x, y, z), _q, _sk.set(k, k, k)).multiply(FAN_C);
     return out.multiplyMatrices(this.v.camera.matrixWorld, _m);
   }
   update(dt, cs) {
@@ -79,14 +109,14 @@ export class HandUI {
       this.layout(i, n, slot);
       const pi = this.picked.indexOf(e.id);
       const lift = pi >= 0 ? 0.045 : this.hover === e.id ? 0.022 : 0;
-      if (e.fresh) { e.x.x = slot.x; e.y.x = slot.y - 0.25; e.rot.x = slot.rot; e.fresh = false; }
-      spring(e.x, slot.x, 260, 26, dt); spring(e.y, slot.y, 260, 26, dt); spring(e.rot, slot.rot, 260, 26, dt); spring(e.lift, lift, 380, 26, dt);
+      if (e.fresh) { e.x.x = slot.x; e.y.x = slot.y - 0.25; e.rot.x = slot.rot; e.k.x = slot.k; e.fresh = false; }
+      spring(e.x, slot.x, 260, 26, dt); spring(e.y, slot.y, 260, 26, dt); spring(e.rot, slot.rot, 260, 26, dt); spring(e.lift, lift, 380, 26, dt); spring(e.k, slot.k, 260, 26, dt);
       e.z = slot.z + (pi >= 0 ? 0.004 : 0);
       const tilt = -0.2 - slot.row * 0.04;
       // the card rises along its own up (so a lifted card in a tilted fan rises out of the fan, not sideways)
       const ux = -Math.sin(e.rot.x), uy = Math.cos(e.rot.x);
       const fl = stepFlip(e, e.card && e.card.shown ? 1 : 0, dt), up = e.lift.x + Math.sin(Math.PI * fl) * 0.018;
-      this.camMatrix(cs.M[e.id], e.x.x + ux * up, e.y.x + uy * up, e.z, e.rot.x, tilt);
+      this.camMatrix(cs.M[e.id], e.x.x + ux * up, e.y.x + uy * up, e.z, e.rot.x, tilt, e.k.x);
       if (fl > 0) cs.M[e.id].multiply(_rz.makeRotationZ(Math.PI * flipEase(fl)));
       cs.layer[e.id] = 1; e.wm = cs.M[e.id];
       // a card coming in from the deck (or back from the cloth): it flies from there into its slot
@@ -102,7 +132,8 @@ export class HandUI {
       }
     }
     // the left hand grips the fan at its left end, from below (camera space)
-    if (n) { this.layout(0, n, slot); (this.leftGrip || (this.leftGrip = new THREE.Vector3())).set(slot.x + CARD_W * 0.05, slot.y - CARD_H * 0.16, slot.z + 0.035); } else this.leftGrip = null;
+    // (the first card of the front row, its size: a long hand's cards are smaller)
+    if (n) { this.layout(this.frontFirst(n), n, slot); this.leftK = slot.k; (this.leftGrip || (this.leftGrip = new THREE.Vector3())).set(slot.x + CARD_W * slot.k * 0.05, slot.y - CARD_H * slot.k * 0.16, slot.z + 0.035); } else this.leftGrip = null;
     // the dragged card(s): they hang from your right hand's fingers, tilting with its speed
     const YH = this.v.youHands;
     if (this.drag && YH && YH.pinchCam) {
@@ -112,9 +143,9 @@ export class HandUI {
         const sway = clamp(-d.vx.x * 0.35, -0.5, 0.5) + (k - (ids.length - 1) / 2) * 0.14;
         _e.set(-0.2, 0, sway, 'XYZ'); _q.setFromEuler(_e);
         const cx = P.x + Math.sin(sway) * CARD_H * 0.42 + k * 0.004, cy = P.y - Math.cos(sway) * CARD_H * 0.42, cz = P.z - 0.012 - k * 0.002;
-        _m.compose(_v.set(cx, cy, cz), _q, _s).multiply(FAN_C);
-        cs.M[id].multiplyMatrices(this.v.camera.matrixWorld, _m); cs.layer[id] = 1;
-        const e = this.byId.get(id); if (e && e.fl > 0) cs.M[id].multiply(_rz.makeRotationZ(Math.PI * flipEase(stepFlip(e, e.card && e.card.shown ? 1 : 0, dt)))); // (still turned in his fingers)
+        const e = this.byId.get(id), ek = e ? e.k : null; if (ek) spring(ek, 1, 260, 26, dt); // (a card out of a long hand's smaller fan grows back to full size in his fingers)
+        _m.compose(_v.set(cx, cy, cz), _q, ek ? _sk.set(ek.x, ek.x, ek.x) : _s).multiply(FAN_C);
+        cs.M[id].multiplyMatrices(this.v.camera.matrixWorld, _m); cs.layer[id] = 1; if (e && e.fl > 0) cs.M[id].multiply(_rz.makeRotationZ(Math.PI * flipEase(stepFlip(e, e.card && e.card.shown ? 1 : 0, dt)))); // (still turned in his fingers)
       });
     } else if (this.drag) {
       const d = this.drag, ids = d.ids;

@@ -21,7 +21,7 @@ import { buildTurn } from './turn.js';
 import { Readable } from './readable.js';
 import { lookOf } from './bodies.js';
 import { FAB_OF } from './fabric.js';
-import { TABLE_Y, TABLE_R, DECK, CARD_T, CARD_H, seatAngle, viewAngle, CAM, setTableFor, arrange, makeBuild } from './rig.js';
+import { TABLE_Y, TABLE_R, DECK, CARD_T, CARD_W, CARD_H, seatAngle, viewAngle, CAM, setTableFor, arrange, makeBuild } from './rig.js';
 import { spring, clamp } from './gfx.js';
 import { SPOTS } from './table-set.js';
 
@@ -205,6 +205,25 @@ export function createView(canvas, opts = {}) {
     _mw.set((_ms.x + _ms2.x) / 2, Math.max(_ms.y, _ms2.y) + CARD_H * 0.5 + 0.05, Math.max(_ms.z, _ms2.z) + 0.004);
     return _mw.applyMatrix4(camera.matrixWorld);
   }
+  // his own fan as drawn at rest, in px (CONTRACT.md "Optional, new": the page puts POSLEDNJA KARTA at its right end and DALJE above its
+  // middle, so neither sits on a row's corners once the fan takes two rows or more: the fan round, 19 Dec). The slots, not the cards
+  // themselves: a card under the mouse rises, and the buttons must not bob with it.
+  const _hb = {}, _hbm = new THREE.Matrix4(), _hbp = new THREE.Vector3();
+  view.handBox = function () {
+    const n = hand.cards.length; if (!n || !camera) return null;
+    const w = canvas.clientWidth || canvas.width, h = canvas.clientHeight || canvas.height;
+    camera.updateMatrixWorld();
+    let l = Infinity, r = -Infinity, t = Infinity, b = -Infinity;
+    for (let i = 0; i < n; i++) {
+      hand.layout(i, n, _hb); hand.camMatrix(_hbm, _hb.x, _hb.y, _hb.z, _hb.rot, -0.2 - _hb.row * 0.04, _hb.k);
+      for (const [cx, cz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+        _hbp.set(cx * CARD_W / 2, 0, cz * CARD_H / 2).applyMatrix4(_hbm).project(camera);
+        const px = (_hbp.x + 1) / 2 * w, py = (1 - _hbp.y) / 2 * h;
+        l = Math.min(l, px); r = Math.max(r, px); t = Math.min(t, py); b = Math.max(b, py);
+      }
+    }
+    return { left: Math.max(0, l), right: Math.min(w, r), top: Math.max(0, t), bottom: Math.min(h, b) };
+  };
   view.render = function () {
     if (!renderer) return;
     renderer.clear();

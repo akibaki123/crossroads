@@ -299,9 +299,10 @@ export class YouHands {
       const br = 0.003 * Math.sin(this.T * 1.6);
       const Z = _zl.set(0.9, 0.4, -0.16).normalize(), Y = _yl.set(0, -0.2, -0.98); Y.addScaledVector(Z, -Y.dot(Z)).normalize();
       const X = _xl.crossVectors(Y, Z).normalize(); Y.crossVectors(Z, X).normalize();
-      // the thumb's pad on the face of the first card, low and left on it
+      // the thumb's pad on the face of the first card, low and left on it, clear of its corner (the fan round, 19 Dec: at
+      // 0.22 W in and 0.3 H up it lay on the first card's suit and the foot of its rank)
       const th = this.thumbL;
-      const W = _w.set(L.x - CARD_W * 0.22, L.y + CARD_H * 0.3 + br, L.z - 0.035 + 0.007).addScaledVector(X, -th.x).addScaledVector(Y, -th.y).addScaledVector(Z, -th.z);
+      const kc = hand.leftK || 1, W = _w.set(L.x - CARD_W * (kc * 0.47 + 0.05), L.y + CARD_H * kc * 0.2 + br, L.z - 0.035 + 0.007).addScaledVector(X, -th.x).addScaledVector(Y, -th.y).addScaledVector(Z, -th.z);
       this.handL.matrix.makeBasis(X, Y, Z).setPosition(W); this.handL.matrixWorldNeedsUpdate = true;
       const E = _el.set(-0.62, -0.75, 0.25).normalize().multiplyScalar(RH.fore).add(W), S = _sl.set(-0.1, -0.25, 0.12).add(E);
       this.armL.set(S, E, W, X, Y); this.armL.shade(LIGHT.x, LIGHT.y, LIGHT.z); if (!this.shadedL) { this.handLL.shade(LIGHT.dot(X), LIGHT.dot(Y), LIGHT.dot(Z)); this.shadedL = true; }
