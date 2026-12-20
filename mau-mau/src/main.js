@@ -9,6 +9,7 @@ import { peerTransport, bcTransport } from './net/transports.js';
 import { createSoundDirector } from './sound-director.js';
 import { createMenu } from './menu.js';
 import { createHelp } from './help.js'; // the ? button's help: tags by everything clickable, a note by every button
+import { createHoldHint } from './hold-hint.js'; // (the glass fix) the hint by his hand while he holds a thing
 import { createRules } from './rules.js'; // the PRAVILA screen (from the start menu and from MENI)
 import * as K from './keys.js';
 import { t as tr, pick as pickLang, getLang, setLang, onLang, initLang } from './i18n.js'; // the one language of the whole interface (his 18 Dec 03:05)
@@ -91,7 +92,7 @@ function sendIntent(i) {
   if (!i || typeof i !== 'object') return;
   // (the beers) a throw the engine refuses comes back to his view, so his hand puts the bottle back (a friend's: the host's `no` message)
   // (the phones too: a grab is shown only once the engine takes it; refused, his hand gives the "not now"; the things: a refused take, put or throw comes back the same way)
-  const beer = (i.type === 'prop' && (i.g === 'beer' || i.g === 'phone')) || i.type === 'thing', refused = (why) => { const f = view && (i.type === 'thing' ? view.thingRefused : i.g === 'phone' ? view.phoneRefused : view.beerRefused); if (f) f({ id: i.id, why }); };
+  const beer = (i.type === 'prop' && (i.g === 'beer' || i.g === 'phone')) || i.type === 'thing', refused = (why) => { const f = view && (i.type === 'thing' ? view.thingRefused : i.g === 'phone' ? view.phoneRefused : view.beerRefused); if (f) f({ id: i.id, act: i.act, why }); };
   if (ses.mode === 'friend') ses.guest.send(i);
   else if (beer && ses.runner && !(ses.host && ses.host.lobby)) ses.runner.push(ses.me, i, ses.mode === 'film' ? ses.clock : realNow(), { onRefuse: refused }); // (in a film too: the clips of his own throw)
   else if (ses.runner && ses.mode !== 'film' && !(ses.host && ses.host.lobby)) ses.runner.push(ses.me, i, realNow());
@@ -204,7 +205,7 @@ async function startFriend(id) {
   G.onSel = (seat, m) => { if (view && view.setSel) view.setSel(seat, m.ids, m.n); };
   G.onRefused = (m) => { if (view && view.beerRefused && m.g === 'beer') view.beerRefused({ id: m.id, why: m.why }); if (view && view.phoneRefused && m.g === 'phone') view.phoneRefused({ id: m.id, why: m.why }); }; // (the beers: the host refused his throw; the phones: his grab)
   G.onThings = (m) => { if (view && view.thingPoses) view.thingPoses(m); }; // (the things: the host's stream of the moving ones)
-  { const o = G.onRefused; G.onRefused = (m) => { o(m); if (view && view.thingRefused && m.g === 'thing') view.thingRefused({ id: m.id, why: m.why }); }; } // (the things: a refused take, put or throw)
+  { const o = G.onRefused; G.onRefused = (m) => { o(m); if (view && view.thingRefused && m.g === 'thing') view.thingRefused({ id: m.id, act: m.act, why: m.why }); }; } // (the things: a refused take, put or throw)
   G.onState = (snap, events) => {
     if (ses.me < 0) return;
     deliver(events, snap);
@@ -226,6 +227,7 @@ function closeMenu() { menu.classList.add('off'); menu.innerHTML = ''; }
 // the PRAVILA screen: its own layer above the menu and the HUD; Esc / ZATVORI put him back where he was
 const RULES = createRules({ settings, save });
 window.__mmRules = RULES;
+const HOLD_HINT = createHoldHint(document.body);
 const HELP = createHelp({ layer: document.getElementById('help'), hudEl: document.getElementById('hud'), getView: () => view, getHandBox: () => handBox(), keys: K, settings });
 document.getElementById('helpBtn').addEventListener('click', () => HELP.toggle()); // (the checks open and read it)
 // what its top strip says: nothing from the start menu; paused (solo, MENI had paused the game); or, with the game running
@@ -571,17 +573,27 @@ function digitPick(d) {
   cancelPress(); // (the held key's release must not also send a tap)
   if (wheel) { wheel.pick = d; closeWheel(true); } else sendOption(kind, d);
 }
-window.addEventListener('pointerdown', (e) => {
-  if (e.button !== 2 || !hudLive(e)) return;
-  e.preventDefault(); e.stopPropagation(); // the right button: no insult wheel any more (his call: it was UVREDA); it closes an open wheel, else turns a card of his, else squares the pile
-  if (wheel) { cancelPress(); closeWheel(false); return; }
+// the right button (pointer events give a down only for the first button pressed: a right press or let-go while the left one holds a thing
+// comes as a move, so its edges are read from e.buttons on every pointer event; the glass fix, 20 Dec)
+let rightHeld = false;
+function rightEdge(e) {
+  const now = e.buttons != null ? !!(e.buttons & 2) : e.type === 'pointerdown' ? e.button === 2 : rightHeld;
+  if (now === rightHeld) return false;
+  rightHeld = now;
+  if (!now) { if (view && view.thingRight) view.thingRight(e.clientX, e.clientY, false); return true; }   // (let go: the arm comes down)
+  if (!hudLive(e)) return true;
+  e.preventDefault(); e.stopPropagation(); // the right button: no insult wheel any more (his call: it was UVREDA); it closes an open wheel; with a thing in his hand it drinks (held) or works the radio; else turns a card of his, flicks a glass over or squares the pile
+  if (wheel) { cancelPress(); closeWheel(false); return true; }
+  if (view && view.things && view.things.holding()) { view.thingRight(e.clientX, e.clientY, true); return true; } // (the glass fix: his hand is busy: card play waits)
   // on one of his own cards: turns it round to the table, or back (the flip round; his words of 17 Dec 16:06: "pressing
   // right click on a card you are holding should turn it around"). Not while a card of his is dragged or landing.
-  if (view && view.thingThrow && view.thingThrow(e.clientX, e.clientY)) return; // (the things round: what he holds is thrown where he aims, ahead of turning a card or tidying the pile)
   const id = view && view.cardAt ? view.cardAt(e.clientX, e.clientY) : -1;
-  if (id >= 0 && ses.snap && ses.snap.you && ses.snap.you.hand.some((c) => c.id === id)) { sendIntent({ type: 'flip', cards: [id] }); return; }
+  if (id >= 0 && ses.snap && ses.snap.you && ses.snap.you.hand.some((c) => c.id === id)) { sendIntent({ type: 'flip', cards: [id] }); return true; }
+  if (view && view.thingRight && view.thingRight(e.clientX, e.clientY, true)) return true; // (the glass fix: a standing glass or bottle flicked over, away from him)
   if (view && view.pileRight) view.pileRight(e.clientX, e.clientY); // on the pile: his hand squares it (the pile round, 17 Dec; the engine's tidy)
-}, true);
+  return true;
+}
+for (const t of ['pointerdown', 'pointermove', 'pointerup']) window.addEventListener(t, rightEdge, true);
 window.addEventListener('pointerup', (e) => {
   if (e.button === 0 && press && press.how.startsWith('plate:')) pressEnd(press.how);
 }, true);
@@ -660,7 +672,6 @@ window.addEventListener('keydown', (e) => {
   else if (act === 'dalje') { if (mayPass()) sendIntent({ type: 'pass' }); }
   else if (act === 'pauza') { typeof pauseToggle === 'function' && pauseToggle(); }
   else if (act === 'spusti') toggleDown(); // (the down round) his cards face down on the table, or back into his hand
-  else if (act === 'ostavi') { if (view && view.thingPut) view.thingPut(); } // (the things round: what he holds goes down where he points)
 });
 // (the down round, 20 Dec) C: the 3D view lays his fan down (and waits for a drag to finish); the plain view just sends it
 function toggleDown() {
@@ -767,7 +778,8 @@ function fillKeysPanel(p) {
   reset.addEventListener('click', () => { binding = null; bindNote = ''; K.reset(); fillMenuPanel(); });
   back.addEventListener('click', () => { panelView = 'main'; binding = null; bindNote = ''; fillMenuPanel(); });
   r.append(back, reset);
-  p.append(list, el('div', 'knote', bindNote || (binding ? tr('Esc odustaje') : tr('klikni red, pa pritisni taster'))), r);
+  const mouse = el('div', 'kmouse'); for (const t of ['MIŠ', 'drži levi na čaši, flaši ili radiju = u ruci je, pusti = spustiš', 'uz to drži desni = piješ', 'zamahni i pusti = baciš', 'desni na čašu = obori je']) mouse.append(el(t === 'MIŠ' ? 'b' : 'div', null, tr(t))); // (the glass fix: the things' mouse, under the keys)
+  p.append(list, mouse, el('div', 'knote', bindNote || (binding ? tr('Esc odustaje') : tr('klikni red, pa pritisni taster'))), r);
 }
 // the key a waiting row gets: the next key press (before the game sees it)
 window.addEventListener('keydown', (e) => {
@@ -1057,6 +1069,7 @@ function frame() {
   const paused = !!(ses.snap && ses.snap.pause), freeze = paused && ses.snap.pauseLimit == null;
   if (view && ses.mode !== 'film') { if (freeze) view.frame(0); else if (CAP_CLOCK) view.frame(Math.min(STEP, dt)); else stepView(dt); }
   if (HELP.isOpen()) HELP.update();
+  { const h = view && view.thingHint && menu.classList.contains('off') ? view.thingHint() : null; let x = null, y = null; if (h && h.at && view.renderer) { const r = view.renderer.domElement.getBoundingClientRect(); x = r.left + (h.at.x + 1) / 2 * r.width; y = r.top + (1 - h.at.y) / 2 * r.height; } HOLD_HINT.update(h, x, y); } // (the glass fix: what his hand can do with what it holds)
   if (view && view.audio && view.audio.setPaused && ses.mode !== 'film') view.audio.setPaused(paused);
   if (sound && ses.mode !== 'film') sound.frame(ses.snap, engineNow());
   lastEnd = realNow();

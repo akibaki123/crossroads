@@ -271,7 +271,7 @@ export function createMenu(ctx) {
       const it = el('span', 'mm-k'); it.append(el('kbd', null, K.labelOf(id)), el('b', null, a.name)); if (a.note) it.append(el('i', null, a.note)); row.append(it);
     }
     const mouse = el('div', 'mm-krow mouse');
-    for (const t of ['MIŠ', 'prevuci kartu iz ruke na gomilu', 'klik na špil = vučeš', 'zadrži miš na igraču = pokazuješ na njega (Esc skida)', 'u izboru brojevi 1–8 biraju', 'Esc = MENI (tu menjaš tastere)']) {
+    for (const t of ['MIŠ', 'prevuci kartu iz ruke na gomilu', 'klik na špil = vučeš', 'zadrži miš na igraču = pokazuješ na njega (Esc skida)', 'drži levi na čaši, flaši ili radiju = u ruci je, pusti = spustiš', 'uz to drži desni = piješ', 'desni na čašu = obori je', 'u izboru brojevi 1–8 biraju', 'Esc = MENI (tu menjaš tastere)']) {
       mouse.append(el(t === 'MIŠ' ? 'b' : 'span', t === 'MIŠ' ? 'mm-mlab' : 'mm-m', t));
     }
     box.append(row, mouse);

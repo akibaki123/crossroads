@@ -17,9 +17,9 @@ export const ACTIONS = [
   { id: 'dalje', name: 'DALJE', note: 'posle vučenja' },
   { id: 'pauza', name: 'PAUZA', note: '' },
   { id: 'spusti', name: 'SPUSTI KARTE', note: 'licem dole, opet: uzmi' }, // (the down round, 20 Dec: his cards face down on the table, both hands free)
-  { id: 'ostavi', name: 'OSTAVI', note: 'ono što držiš, gde pokazuješ' },   // (the things round: what he holds goes down where he points)
+  // (the glass fix, 20 Dec: OSTAVI on F went: a thing is held only while his left button is down, so letting go puts it down)
 ];
-export const DEFAULTS = { znak: 'KeyG', uvreda: 'KeyY', smeh: 'KeyH', aplauz: 'KeyU', last: 'KeyQ', nisi: 'KeyE', dalje: 'Space', pauza: 'KeyP', spusti: 'KeyC', ostavi: 'KeyF' };
+export const DEFAULTS = { znak: 'KeyG', uvreda: 'KeyY', smeh: 'KeyH', aplauz: 'KeyU', last: 'KeyQ', nisi: 'KeyE', dalje: 'Space', pauza: 'KeyP', spusti: 'KeyC' };
 
 const IDS = ACTIONS.map((a) => a.id);
 let map = { ...DEFAULTS };

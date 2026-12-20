@@ -24,7 +24,7 @@
 import * as E from '../engine.js';
 import { homes } from '../things/table.js';
 
-export const PROTO = 7; // 7: the things (intent `thing`, its `no`, the things' places on the unordered channel `tp`; the things round, 20 Dec); // 2: a hand over a person carries his seat (`to`), not a point of the sender's own picture (the hands round, 18 Dec); 3: the beers (`no`, prop g 'beer'); 4: the phones (a grab shown only once the host takes it, `no` for g 'phone', snapshot `phones`); 5: cards laid face down (the down round: intents down/up, events down/up/flight); 6: the phones and the cards face down together
+export const PROTO = 8; // 8: the glass fix (a thing's 'drink' { on }, a throw's 'fall', the snapshot's things[id].dr, a 'no' carries its act; 20 Dec); 7: the things (intent `thing`, its `no`, the things' places on the unordered channel `tp`; the things round, 20 Dec); // 2: a hand over a person carries his seat (`to`), not a point of the sender's own picture (the hands round, 18 Dec); 3: the beers (`no`, prop g 'beer'); 4: the phones (a grab shown only once the host takes it, `no` for g 'phone', snapshot `phones`); 5: cards laid face down (the down round: intents down/up, events down/up/flight); 6: the phones and the cards face down together
 // a right hand (CONTRACT.md "Everyone's right hand, online"): cleaned on the way in, never a card's face
 const WHERE = new Set(['fan', 'table', 'deck', 'air', 'free']), SHAPE = new Set(['open', 'pinch', 'point']);
 const fin = (v, lo, hi) => (Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : 0);
@@ -208,9 +208,11 @@ export function createHost({ runner, hostSeat = 0, now, castName = (c) => c, onC
       if (typeof i.text === 'string') intent.text = E.cleanText(i.text.slice(0, 400)); // plain text, capped
       if (Number.isInteger(i.line) && i.line >= 0 && i.line < 8) intent.line = i.line; // (an insult wheel line by its number)
       for (const k of ['target', 'at', 'v', 'sp']) if (Number.isFinite(i[k])) intent[k] = i[k];
+      if (typeof i.on === 'boolean') intent.on = i.on; // (the glass fix: a thing's 'drink', his right button held or let go)
+      if (i.fall === true) intent.fall = true; // (the glass fix: a thing let fall from his fist)
       if (i.type === 'hold' && Number.isFinite(i.ago)) intent.ago = Math.min(1.5, Math.max(0, i.ago)); // the card has been out of the fan this long already (the view tells it a moment late)
       if (intent.type === 'thing') { // a thing taken, put, thrown or knocked: if the host's engine refuses it, his screen is told at once (his hand gives it back)
-        const no = (why) => { if (!f.link.closed) f.link.sendCtl({ t: 'no', g: 'thing', id: intent.id ?? null, why: String(why || 'no').slice(0, 12) }); };
+        const no = (why) => { if (!f.link.closed) f.link.sendCtl({ t: 'no', g: 'thing', id: intent.id ?? null, act: intent.act ?? null, why: String(why || 'no').slice(0, 12) }); };
         if (H.lobby) { no('phase'); return; }
         runner.push(f.seat, intent, at, { onRefuse: no }); return;
       }

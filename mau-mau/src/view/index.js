@@ -202,10 +202,11 @@ export function createView(canvas, opts = {}) {
   view.kick = (k) => { shake.v += k * 6; };
   view.beerRefused = (m) => gimmicks.beerRefused(m); // (the page: the engine refused his throw; his hand puts the bottle back)
   view.phoneRefused = (m) => gimmicks.phoneRefused(m); // (the page: the engine refused his grab of a phone; his knuckle's "not now")
-  // the things (CONTRACT.md "Things"): the right button throws what he holds where he aims (false: he holds nothing), F puts it down where he
-  // points, the host's world or a friend's stream of the moving things, a refusal from the host
-  view.thingThrow = (cx, cy) => { if (!things.holding()) return false; toNdc({ clientX: cx, clientY: cy }); let seat = view.seatAt(cx, cy); toNdc({ clientX: cx, clientY: cy }); if (seat < 0 && hand.overSeat >= 0 && Math.hypot(hand.mouse.x - ndc.x, hand.mouse.y - ndc.y) < 0.01) seat = hand.overSeat; return things.throwAt(ndc.clone(), seat); }; // (the person the hand is over, if the click is where the hand is)
-  view.thingPut = () => things.putKey();
+  // the things (CONTRACT.md "Things"; the glass fix): the right button pressed (down) or let go: while he holds something it drinks (held) or turns
+  // the radio on/off; with his hand empty it flicks a standing glass or bottle over (false: not the things': a card turns, the pile is squared);
+  // the hint by his hand; the host's world or a friend's stream of the moving things, a refusal from the host
+  view.thingRight = (cx, cy, isDown) => { if (!isDown) { things.rightUp(); return !!things.holding(); } if (things.holding()) return things.rightDown(); toNdc({ clientX: cx, clientY: cy }); if (hand.pick(ndc) >= 0 || (flow && flow.deckHit(ndc))) return false; return things.flickAt(ndc.clone()); };
+  view.thingHint = () => things.hint();
   view.thingPoses = (m) => things.poses(m);
   view.thingRefused = (m) => things.refused(m);
   view.setThingsWorld = (W) => things.setWorld(W);
@@ -280,10 +281,12 @@ export function createView(canvas, opts = {}) {
     if (!hand.drag) hand.hover = hand.pick(ndc);
     if (flow) { flow.hoverDeck(ndc); hand.overDeck = hand.hover < 0 && !hand.drag && flow.deckHit(ndc); }
     hand.overSeat = hand.hover < 0 && !hand.drag ? view.seatAt(e.clientX, e.clientY) : -1;
-    things.move(e.clientX, e.clientY); things.hover(hand.hover < 0 && !hand.overDeck ? ndc : { x: 9, y: 9 });
+    things.move(e.clientX, e.clientY, ndc, e.timeStamp); things.hover(hand.hover < 0 && !hand.overDeck ? ndc : { x: 9, y: 9 });
     gimmicks.hoverAt(hand.hover < 0 && !hand.overDeck ? ndc : { x: 9, y: 9 }); // a prop under the mouse lifts a hair (never over a card or the deck)
     hand.overPerson = hand.overSeat >= 0;
-    if (gimmicks.pend) gimmicks.aim(hand.overSeat); // (a seed held in his hand: the person under the mouse is the one it is aimed at)
+    if (gimmicks.pend || things.press) gimmicks.aim(hand.overSeat); // (a seed held in his hand, or a thing (the glass fix): the person under the mouse is the one it is aimed at)
+    // (the glass fix) the left button pressed or let go while the right one is down comes as a move (pointer events: only the first button is a down)
+    if (e.button === 0 && e.buttons != null) { if (e.buttons & 1) onDown(e); else onUp(e); }
   }
   function onDown(e) {
     if (e.button !== 0) return;
@@ -304,7 +307,7 @@ export function createView(canvas, opts = {}) {
   function onUp(e) {
     if (e.button != null && e.button !== 0) return; // (the right button's own handler is the page's: throw, flip, tidy)
     hand.pressing = false;
-    if (things.press) { toNdc(e); things.up(ndc, e.timeStamp); return; }
+    if (things.press) { toNdc(e); let seat = e.clientX != null ? view.seatAt(e.clientX, e.clientY) : -1; toNdc(e); if (seat < 0) seat = hand.overSeat; things.up(ndc, e.timeStamp, seat); return; } // (the glass fix: let go, it drops, or flies the way he swung; onto a person: at him)
     if (gimmicks.pend) { toNdc(e); gimmicks.release(); return; } // (the bowl: a quick click or a held seed let go)
     if (!down) return;
     if (down.peek !== undefined) { if (down.peek && flow && flow.fx) flow.fx.mineUp(); down = null; return; } // (the peek ends the moment he lets go)
@@ -321,18 +324,18 @@ export function createView(canvas, opts = {}) {
     }
     down = null;
   }
-  // a pretend mouse (for filming): type 'move' | 'down' | 'up' at ndc x, y
+  // a pretend mouse (for filming): type 'move' | 'down' | 'up' | 'rdown' | 'rup' at ndc x, y
   view.simPointer = (type, x, y) => {
     const r = canvas.getBoundingClientRect();
     const e = { clientX: r.left + (x + 1) / 2 * r.width, clientY: r.top + (1 - y) / 2 * r.height, button: 0, pointerId: 1 };
-    if (type === 'move') onMove(e); else if (type === 'down') { onMove(e); onDown(e); } else { onMove(e); onUp(e); }
+    if (type === 'move') onMove(e); else if (type === 'down') { onMove(e); onDown(e); } else if (type === 'rdown' || type === 'rup') { onMove(e); return view.thingRight(e.clientX, e.clientY, type === 'rdown'); } else { onMove(e); onUp(e); } // (rdown, rup: the right button, as the page's handler sends it to the things)
   };
   canvas.addEventListener('pointermove', onMove);
   canvas.addEventListener('pointerdown', onDown);
   canvas.addEventListener('pointerup', onUp);
   canvas.addEventListener('pointerleave', () => { hand.mouseIn = false; hand.hover = -1; });
-  canvas.addEventListener('pointercancel', () => { if (down && down.peek && flow && flow.fx) flow.fx.mineUp(); down = null; hand.pressing = false; });
-  const onBlur = () => { if (flow && flow.fx && flow.fx.peeking) { flow.fx.mineUp(); down = null; } }; // (the release would never come)
+  canvas.addEventListener('pointercancel', () => { if (down && down.peek && flow && flow.fx) flow.fx.mineUp(); down = null; hand.pressing = false; if (things.press) things.up(hand.mouse.clone(), performance.now()); });
+  const onBlur = () => { if (flow && flow.fx && flow.fx.peeking) { flow.fx.mineUp(); down = null; } if (things.press) { things.rightUp(); things.up(hand.mouse.clone(), performance.now()); } }; // (the release would never come: what he holds goes down where his hand is)
   if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') window.addEventListener('blur', onBlur); // (headless checks have no window events)
   // the right button on the pile tidies it (main.js's right-button handler calls this; false when the click was on something else)
   view.pileRight = function (cx, cy) {

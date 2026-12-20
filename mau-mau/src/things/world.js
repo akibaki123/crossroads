@@ -13,6 +13,7 @@ import { CLOTH_Y, tableR, homes, headOf, bodyOf, BODY, solidProps } from './tabl
 import { thingIds } from '../engine.js';
 
 const G = 9.81, DT = 1 / 60;
+export const KNOCK_WOBBLE = { TIP: 0.22, DV: 0.2 };   // (the glass fix: a flick rocks it DV m/s back toward the flicker, and TIP s later tips it over away from him)
 // the other props, as fixed shapes on the even table: how tall each kind stands (the round ones and the rectangles come from shared-layout)
 // quaternion helpers [x, y, z, w]
 const qMul = (a, b) => [a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1], a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0], a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3], a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2]];
@@ -53,12 +54,12 @@ export function createWorld({ n, R = null, ids = thingIds(n) }) {
   const B = (id) => bodies[id];
   const readPose = (T) => { const b = B(T.id); if (!b) return T.pose; const t = b.translation(), q = b.rotation(); T.pose = [t.x, t.y, t.z, q.x, q.y, q.z, q.w]; return T.pose; };
   function place(T, pose, vel = null, ang = null) {
-    T.pose = pose.slice(); T.on = true; T.still = 0; T.awake = true;
+    T.pose = pose.slice(); T.on = true; T.still = 0; T.awake = true; T.knock = null;
     const b = B(T.id); if (!b) return;
     b.setEnabled(true); b.setTranslation({ x: pose[0], y: pose[1], z: pose[2] }, true); b.setRotation({ x: pose[3], y: pose[4], z: pose[5], w: pose[6] }, true);
     b.setLinvel(vel ? { x: vel[0], y: vel[1], z: vel[2] } : { x: 0, y: 0, z: 0 }, true); b.setAngvel(ang ? { x: ang[0], y: ang[1], z: ang[2] } : { x: 0, y: 0, z: 0 }, true); b.wakeUp();
   }
-  function off(T) { T.on = false; T.awake = false; T.fly = null; const b = B(T.id); if (b) b.setEnabled(false); }
+  function off(T) { T.on = false; T.awake = false; T.fly = null; T.knock = null; const b = B(T.id); if (b) b.setEnabled(false); }
   W.pose = (id) => { const T = W.things[id]; return T && T.on ? (B(id) ? readPose(T) : T.pose).slice() : null; };
   W.home = (id) => homePose(id);
   W.upright = (id) => { const T = W.things[id]; if (!T) return false; const p = W.pose(id); return !!p && upOf(p.slice(3))[1] > 0.9 && p[1] > CLOTH_Y - 0.05; };
@@ -81,19 +82,24 @@ export function createWorld({ n, R = null, ids = thingIds(n) }) {
     if (ev.act === 'throw') {
       T.held = -1; T.by = ev.by; T.bumped = false; T.target = ev.target;
       const p0 = ev.from, p1 = ev.to.slice(); if (ev.target < 0 && p1[1] < CLOTH_Y + 0.05 && Math.hypot(p1[0], p1[2]) < TR) p1[1] = CLOTH_Y + T.K.r + 0.01; // (aimed at the cloth: its middle comes down a radius above it)
-      const Tf = flightTime(p0, p1), v = launchVel(p0, p1, Tf), hd = Math.hypot(v[0], v[2]) || 1, sp = T.K.spin;
+      const Tf = flightTime(p0, p1), v = ev.fall ? [0, 0, 0] : launchVel(p0, p1, Tf), hd = Math.hypot(v[0], v[2]) || 1, sp = ev.fall ? 0 : T.K.spin;   // (fall: let go from his fist, it only drops)
       place(T, [p0[0], p0[1], p0[2], 0, 0, 0, 1], v, [-v[2] / hd * sp, 0, v[0] / hd * sp]);
-      if (!R) T.fly = { p0: p0.slice(), p1, t: 0, T: Tf, v, target: ev.target };
+      if (!R) T.fly = { p0: p0.slice(), p1, t: 0, T: ev.fall ? Math.sqrt(Math.max(0, 2 * (p0[1] - p1[1])) / G) || 0.05 : Tf, v, target: ev.target };
       return;
     }
-    if (ev.act === 'knock') {
+    if (ev.act === 'knock') { // (the glass fix: a flick of his finger, on purpose) a short wobble first, then it tips over, away from him
       if (T.held >= 0 || !T.on) return;
-      const sp = Math.min(6, ev.sp || 0), d = ev.dir || [1, 0], L = Math.hypot(d[0], d[1]) || 1, dx = d[0] / L, dz = d[1] / L, k = sp / T.K.tip;
-      T.by = ev.by; T.bumped = true;
-      if (R) { const b = B(T.id), t = b.translation(), m = T.K.mass, dv = Math.min(0.8, Math.max(0.4, 0.2 * sp)); b.wakeUp(); T.awake = true; T.still = 0; b.applyImpulseAtPoint({ x: dx * m * dv, y: m * 0.25, z: dz * m * dv }, { x: t.x, y: t.y + T.K.h * 0.4, z: t.z }, true); }   // (a hand tips it over and it slides a little: never launched across the table, however fast the hand)
-      else if (k > 0.8) { const p = W.pose(T.id), lie = qAxis(dz, 0, -dx, Math.PI / 2); T.pose = [p[0] + dx * T.K.h * 0.5, CLOTH_Y + T.K.r, p[2] + dz * T.K.h * 0.5, ...lie]; W.rested.push(T.id); }
+      const sp = Math.min(6, ev.sp || 0), d = ev.dir || [1, 0], L = Math.hypot(d[0], d[1]) || 1;
+      T.by = ev.by; T.bumped = true; T.knock = { at: W.T + KNOCK_WOBBLE.TIP, sp, dx: d[0] / L, dz: d[1] / L };
+      if (R) { const b = B(T.id), t = b.translation(), m = T.K.mass; b.wakeUp(); T.awake = true; T.still = 0; b.applyImpulseAtPoint({ x: -T.knock.dx * m * KNOCK_WOBBLE.DV, y: 0, z: -T.knock.dz * m * KNOCK_WOBBLE.DV }, { x: t.x, y: t.y + T.K.h * 0.45, z: t.z }, true); }   // (the wobble: it rocks back toward him a hair)
     }
   };
+  // the tip itself, KNOCK_WOBBLE.TIP s after the flick
+  function tipNow(T) {
+    const K = T.knock; T.knock = null; if (T.held >= 0 || !T.on) return;
+    if (B(T.id)) { const b = B(T.id), t = b.translation(), m = T.K.mass, dv = Math.min(0.8, Math.max(0.4, 0.2 * K.sp)); b.wakeUp(); T.awake = true; T.still = 0; b.applyImpulseAtPoint({ x: K.dx * m * dv, y: m * 0.25, z: K.dz * m * dv }, { x: t.x, y: t.y + T.K.h * 0.4, z: t.z }, true); }   // (it tips over and slides a little: never launched across the table)
+    else if (K.sp / T.K.tip > 0.8) { const p = W.pose(T.id), lie = qAxis(K.dz, 0, -K.dx, Math.PI / 2); T.pose = [p[0] + K.dx * T.K.h * 0.5, CLOTH_Y + T.K.r, p[2] + K.dz * T.K.h * 0.5, ...lie]; W.rested.push(T.id); }
+  }
   function settle(T) { T.awake = false; T.still = 0; W.rested.push(T.id); }
   // ---------------------------------------------------------------------------------------------- the clock
   W.step = (dt) => {
@@ -101,6 +107,7 @@ export function createWorld({ n, R = null, ids = thingIds(n) }) {
     while (W.acc >= DT - 1e-9) { W.acc -= DT; W.T += DT; tick(); }
   };
   function tick() {
+    for (const id in W.things) { const T = W.things[id]; if (T.knock && W.T >= T.knock.at) tipNow(T); }
     if (world) {
       world.step(eq);
       eq.drainCollisionEvents((h1, h2, started) => {
@@ -114,7 +121,7 @@ export function createWorld({ n, R = null, ids = thingIds(n) }) {
         const b = B(id), v = b.linvel(), w = b.angvel();
         { const t0 = b.translation(), low = t0.y < (Math.hypot(t0.x, t0.z) < TR ? CLOTH_Y : 0) + T.K.r + 0.012; if (low !== T.low) { T.low = low; b.setLinearDamping(low ? 1.2 : 0.05); b.setAngularDamping(low ? 4 : 0.35); } } // (lying on the cloth or the grass it rolls to a stop, as on a real cloth; in the air it flies free)
         if (b.isSleeping()) { T.awake = false; readPose(T); W.rested.push(id); continue; }
-        if (Math.hypot(v.x, v.y, v.z) < 0.03 && Math.hypot(w.x, w.y, w.z) < 0.08) { if ((T.still += DT) > 0.4) { T.awake = false; readPose(T); W.rested.push(id); } } else T.still = 0;   // (rested: Rapier puts it to sleep by itself; putting it to sleep by hand let it sink into the cloth and slide aside)
+        if (Math.hypot(v.x, v.y, v.z) < 0.03 && Math.hypot(w.x, w.y, w.z) < 0.08 && !T.knock) { if ((T.still += DT) > 0.4) { T.awake = false; readPose(T); W.rested.push(id); } } else T.still = 0;   // (rested: Rapier puts it to sleep by itself; putting it to sleep by hand let it sink into the cloth and slide aside)
         const t = b.translation(); if (t.y < -1 || Math.hypot(t.x, t.z) > 12) { place(T, homePose(id)); settle(T); }   // (fell through the world: home)
       }
       return;
@@ -127,7 +134,7 @@ export function createWorld({ n, R = null, ids = thingIds(n) }) {
       if (u >= 1) {
         T.fly = null;
         if (F.target >= 0 && !T.bumped) { T.bumped = true; W.bumps.push({ id, seat: F.target, by: T.by }); const [bx, bz] = bodyOf(F.target, n), L = Math.hypot(bx, bz); F.p1 = [bx / L * (TR - 0.08), CLOTH_Y, bz / L * (TR - 0.08)]; }
-        const onCloth = Math.hypot(F.p1[0], F.p1[2]) < TR - 0.02, hd = Math.hypot(F.v[0], F.v[2]) || 1, lie = T.K.tip > 2 ? ID_Q : qAxis(F.v[2] / hd, 0, -F.v[0] / hd, Math.PI / 2), r = T.K.tip > 2 ? T.K.h / 2 : T.K.r;
+        const onCloth = Math.hypot(F.p1[0], F.p1[2]) < TR - 0.02, hd0 = Math.hypot(F.v[0], F.v[2]), hd = hd0 || 1, up = T.K.tip > 2 || hd0 < 1e-6, lie = up ? ID_Q : qAxis(F.v[2] / hd, 0, -F.v[0] / hd, Math.PI / 2), r = up ? T.K.h / 2 : T.K.r;   // (a plain fall lands standing)
         T.pose = [F.p1[0], (onCloth ? CLOTH_Y : 0) + r, F.p1[2], ...lie]; W.rested.push(id);
       }
     }

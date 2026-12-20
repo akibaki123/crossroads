@@ -39,7 +39,7 @@ export const RADIO_G = new Set(['radio', 'rtune', 'rvol']);
 // (the shared round) which gimmick a prop does comes from its id (shared-layout.js gimmickOf: 'shot2' swig, 'cc1' spin, 'cl0' light ...)
 export const PROP_OF = new Proxy({}, { get: (t, k) => (typeof k === 'string' ? gimmickOf(k) : undefined) });
 // how long each takes of his hand (seconds), and how long before another may start (a card click ends it at once)
-export const DUR = { carry: 1e9, glug: 1.5, swig: 1.5, seed: 1.05, spin: 1.25, toke: 1.5, phone: 1.5, puff: 1.5, light: 1.1, fidget: 0.45, dead: 0.45, radio: 0.3, rtune: 0.3, rvol: 0.3, beerno: 0.62, beertap: 0.35 };
+export const DUR = { carry: 1e9, flick: 0.45, glug: 1.5, swig: 1.5, seed: 1.05, spin: 1.25, toke: 1.5, phone: 1.5, puff: 1.5, light: 1.1, fidget: 0.45, dead: 0.45, radio: 0.3, rtune: 0.3, rvol: 0.3, beerno: 0.62, beertap: 0.35 };
 DUR.phone = PHONE.HOLD; // 3.4 (his 18 Dec 01:02: "when you click the phone it should hold for 2.5 sec": up by 0.55 s, the message 2.5 s, down by 3.4 s; engine.js PHONE, phones.js)
 // what the phone says (the owner's tone: stupid, a little rude)
 export const MESSAGES = [ // (his 22:00: Lerdi and Mama reworded, Kum, Tiket, Baja, Cika and Picerija out, Ortak and Murija in)
@@ -326,7 +326,8 @@ export class Gimmicks {
 
   // a soft warm glow behind the head of the one a held seed is aimed at
   stepAim(dt) {
-    const on = this.cur && (this.cur.g === 'seedhold' || (this.cur.g === 'beerhold' && this.cur.phase === 'hold')) && this.aimed >= 0, a = on ? this.v.actors[this.aimed] : null;
+    const carried = this.cur && this.cur.g === 'carry' && this.v.things && this.v.things.press;   // (the glass fix: a thing held over a person: let go and it goes at him; a beer is the beer at him)
+    const on = this.cur && (this.cur.g === 'seedhold' || (this.cur.g === 'beerhold' && this.cur.phase === 'hold') || carried) && this.aimed >= 0, a = on ? this.v.actors[this.aimed] : null;
     let sp = this._aimSp;
     if (!sp && on) { sp = this._aimSp = new THREE.Sprite(new THREE.SpriteMaterial({ map: softTex(), color: 0xffc860, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0 })); sp.renderOrder = 6; this.v.scene.add(sp); }
     if (!sp) return;
@@ -742,12 +743,15 @@ export const CARRY_S = 0.8;   // (how big a carried thing is drawn in the small 
 SETUPS.carry = (gm, P, e) => {
   P.shape = 'cup'; gm.carry(P, true);
   const at = LV(0.031, -0.069, 0.075), fr = { X: new V(), Y: new V(), Z: new V(), W: new V() }, gp = { S: new V(), E: new V(), W: new V(), F: new V(), X: new V(), Y: new V(), Z: new V() };
-  const G = new V(), a0 = new V(), pos = new V(), zf = new V(), xf = new V(), quat = new Q(), K = P.K;
-  P.mini = new V();
+  const G = new V(), a0 = new V(), pos = new V(), zf = new V(), xf = new V(), quat = new Q(), zh = new V(), K = P.K;
+  P.mini = new V(); P.dk = 0;
   P.nudgeOnly = (g, o, P2, ax) => {
     G.copy(o.W).addScaledVector(o.X, at.x).addScaledVector(o.Y, at.y).addScaledVector(o.Z, at.z).addScaledVector(ax.up, (P2.lift ?? (K.grip * 0.7 + 0.02)) * MINI);
-    a0.copy(ax.up).addScaledVector(ax.fw, 0.1).normalize();
-    gripFrame(g, fr, G, a0, o.Z, at);
+    a0.copy(ax.up).addScaledVector(ax.fw, 0.1).normalize(); zh.copy(o.Z);
+    // (the glass fix: his right button held) the arm brings it to his mouth and tips it, as the shot and the swig did (SETUPS.swig's hold at the lips)
+    const dk = ease(0, 1, P2.dk || 0);
+    if (dk > 0) { G.lerp(DRINK.G, dk); a0.lerp(DRINK.a, dk).normalize(); zh.lerp(DRINK.z, dk).normalize(); }
+    gripFrame(g, fr, G, a0, zh, at);
     g.poseFrom(gp, { W: fr.W, Zd: fr.Z, Yd: fr.Y }, g.v.youHands);
     blendSign(o, gp, 1);
     G.copy(o.W).addScaledVector(o.X, at.x).addScaledVector(o.Y, at.y).addScaledVector(o.Z, at.z);   // (the grip where the hand really is: a far reach is clamped)
@@ -757,6 +761,11 @@ SETUPS.carry = (gm, P, e) => {
     gm.setCarried(P2, pos, quat, S2); P2.mini.copy(pos); P2.up = up;
   };
 };
+// at his lips (the small copy's camera space): the grip, the thing's axis (its mouth toward his lips, the foot up), his fingers' way (SETUPS.swig's)
+const DRINK = { G: LV(0.03, -0.075, -0.3), a: LV(0.1, -0.5, 0.86).normalize(), z: LV(-0.95, 0.2, -0.15).normalize() };
+// (the glass fix) the right button on a standing glass or bottle with his hand empty: the fingernail's flick that knocks it over (the fidget's flick)
+SETUPS.flick = (gm, P, e) => SETUPS.fidget(gm, P, e);
+STEPS.flick = (gm, P, dt) => { if (P.t > 0.18 && !P.fired.go) { P.fired.go = 1; gm.sfx('gl_flick', { gain: 0.7 }); } };
 ENDS.carry = (gm, P, cancelled) => { if (gm.onCarryEnd) gm.onCarryEnd(P, cancelled); };
 SETUPS.glug = SETUPS.swig; STEPS.glug = STEPS.swig;
 ENDS.beerhold = (gm, P) => { P.e.busy = false; }; // (back where it stood: finish() takes it out of his hand; a throw that goes sets it busy again as it flies)
@@ -1139,6 +1148,14 @@ Gimmicks.prototype.radioSet = function (state, o = {}) {
   if (ch.power === 'on' || ch.tuned) this.sfx('gl_static', { gain: 0.85 * (0.35 + 0.65 * R.k), pan: rd.pan });
   if (ch.power) rd.volUntil = -9; else if (ch.vol || o.vol) rd.volUntil = this.T + 1.4;
   return ch;
+};
+// (the glass fix) the radio in his hand: a right click turns it on or off (the power button goes in, as a press of it)
+Gimmicks.prototype.radioToggleHeld = function () {
+  const b = this.radioBtnFor('radio'); if (!b) return false;
+  const plan = this.radioPlan('pow'), rd = this.radioView(); this.radioDip(b, !plan); if (!plan) return true;
+  rd.busyUntil = this.T + 1.5; this.radioSet(plan.state);
+  this.v.onIntent({ type: 'prop', g: plan.g, id: b.name, target: -1, v: plan.v }); this.log.push({ T: this.v.T, g: 'radio', prop: b.name, held: true });
+  return true;
 };
 // a friend's press: his character reaches to the radio, the button goes in, the radio does it, and the others glance at it
 Gimmicks.prototype.radioRemote = function (ev) {

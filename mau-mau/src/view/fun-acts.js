@@ -248,6 +248,31 @@ class Swig extends Act {
     this.face(tip > 0.3 ? 'kiss' : 'smile', { lift: 0.3, open: 0.3 });
   }
 }
+// (the glass fix, 20 Dec) somebody drinks from what he holds for as long as his right button is down: his fist goes to his mouth (the swig move,
+// 0.5 to 0.9), tips it (0.9 to 1.15) and holds it there; stop() (he let go) brings it down at once (1.6 to 2.2) and the act ends. o.bottle: where
+// it is in his hand when he starts
+class DrinkHold extends Act {
+  constructor(a, o) { super(a, o, 1e6); this.tag = 'drink'; this.peak = null; this.bottle = o.bottle || null; this.stopAt = -1; }
+  stop() { if (this.stopAt < 0) { this.stopAt = Math.max(0, this.t); this.dur = this.stopAt + 0.62; } }
+  tau(t) { return this.stopAt < 0 ? 0.5 + Math.min(t, 0.4) + Math.min(Math.max(0, t - 0.4), 0.25) : 1.6 + Math.min(0.6, t - this.stopAt); }
+  run(t, add) {
+    const a = this.a, u = this.tau(t), tip = this.stopAt < 0 ? ease((t - 0.4) / 0.2) : 1 - ease((t - this.stopAt) / 0.25);
+    this.aim(add, -1, { k: 0.6 * (this.stopAt < 0 ? ease(t / 0.3) : 1 - ease((t - this.stopAt) / 0.5)), kb: 0, open: 0.4, pitch: -0.45 * tip });
+    a.look('pile', -1, 0.3, 0.2); a.squeeze = tip > 0.5 ? 1 : 0;
+    add.lean -= 0.06 * tip;
+    if (this.bottle && this.arm(-1, 'swig', 'dr', { at: this.bottle })) a.arms[1].t = u;
+    this.face(tip > 0.3 ? 'kiss' : 'smile', { lift: 0.3, open: 0.3 });
+  }
+}
+// (the glass fix) somebody's flick at a standing glass or bottle (o.at): his hand drops onto it and the finger snaps it over (the chip's flick)
+class FlickAt extends Act {
+  constructor(a, o) { super(a, o, 1.0); this.tag = 'flick'; this.peak = null; this.spot = o.at || null; }
+  run(t, add) {
+    const a = this.a; if (this.spot) a.look('point', -1, 0.2, 0, this.spot);
+    if (this.spot && t < 0.95) this.arm(-1, 'chipFlick', 'fk', { at: this.spot });
+    this.face(t < 0.5 ? 'smirk' : 'grin', { lift: 0.4, open: 0.3 });
+  }
+}
 // a seed from the bowl, flicked at the one who is eating (social.js flies the seed)
 class Seed extends Act {
   constructor(a, o) { super(a, o, 1.7); this.tag = 'seed'; this.peak = [0.8, 1.5]; this.bowl = o.bowl || null; }
@@ -295,6 +320,8 @@ const NEW = {
 // the ones that need a prop or a spot only run where they are given one (the checks give none: skipped)
 const PROPS = {
   swig: { sizes: [1], needs: 'swig', make: (a, o) => new Swig(a, o) },
+  drinkHold: { sizes: [1], needs: 'swig', make: (a, o) => new DrinkHold(a, o) },   // (the glass fix: held while his right button is)
+  flickAt: { sizes: [1], needs: 'chipFlick', make: (a, o) => new FlickAt(a, o) },   // (the glass fix: a glass flicked over)
   seed: { sizes: [1], needs: 'seedFlick', make: (a, o) => new Seed(a, o) },
   pat: { sizes: [1], needs: 'shoulderPat', make: (a, o) => new Pat(a, o) },
 };

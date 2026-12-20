@@ -121,16 +121,21 @@ const radioTokens = (g, S) => Math.min(RADIO.BURST, S.radioTok + Math.max(0, g.n
 // it somewhere else"; 14:30 "left click you take a sip of it and right click you throw where you aimed"; CONTRACT.md "Things"). The engine keeps
 // who holds what and judges every take, put, throw and knock; where a thing lies is the host page's physics (src/things/world.js), which tells
 // the engine where things came to rest (thingRest) so a snapshot carries the table as it is. Ids: bottleA, bottleB, shot<seat>, radio.
-export const THING = { BURST: 4, RATE: 2.5, PAUSE_MAX: 60, ACTS: ['take', 'put', 'throw', 'knock'], MAX_SP: 6 };
+export const THING = { BURST: 4, RATE: 2.5, PAUSE_MAX: 60, ACTS: ['take', 'put', 'throw', 'knock', 'drink'], MAX_SP: 6 };
+// (the glass fix, 20 Dec; his 20:11 "left click hold you hold. you release the item drops"; "holding left and right click drinks if you stop right click
+// the arm stops doing it") a thing is held while his left button is down; 'drink' { on } is his right button held (true) and let go (false) while he
+// holds a glass of his own or a beer: everyone's screen brings his arm to his mouth and down at those moments. A knock is now his right click on a
+// standing glass or bottle with an empty hand (a flick, away from him); his hand passing through one no longer knocks anything.
 export const thingIds = (n) => ['bottleA', 'bottleB', ...Array.from({ length: n }, (_, s) => 'shot' + s), 'radio'];
 export const thingKind = (id) => (id === 'radio' ? 'radio' : /^bottle[AB]$/.test(id) ? 'bottle' : /^shot\d$/.test(id) ? 'glass' : null);
-const freshThings = (n) => Object.fromEntries(thingIds(n).map((id) => [id, { by: -1, p: null }]));
+const freshThings = (n) => Object.fromEntries(thingIds(n).map((id) => [id, { by: -1, p: null, dr: false }]));   // (dr: its holder is drinking from it now)
 const vec3 = (a, lo = -4, hi = 4) => Array.isArray(a) && a.length >= 3 && a.slice(0, 3).every(Number.isFinite) ? a.slice(0, 3).map((x) => Math.max(lo, Math.min(hi, x))) : null;
 const thingTokens = (g, S) => Math.min(THING.BURST, S.thingTok + Math.max(0, g.now - S.thingAt) * THING.RATE);
 export function thingWhy(g, seat, intent) {
   const S = g.seats[seat], T = g.things && g.things[intent.id];
   if (!T || !THING.ACTS.includes(intent.act)) return 'id';
   if (g.phase === 'lobby') return 'phase';
+  if (intent.act === 'drink' && intent.on === false && T.by === seat) return '';   // (letting go of the right button always goes through, whatever the rate: no arm is left up)
   if (g.pause ? S.thingPaused >= THING.PAUSE_MAX : thingTokens(g, S) < 1) return 'busy';
   if (BEER.IDS.includes(intent.id) && !g.beers[intent.id]) return 'gone';
   const mine = Object.keys(g.things).find((k) => g.things[k].by === seat);
@@ -145,19 +150,28 @@ export function thingWhy(g, seat, intent) {
       if (thingKind(intent.id) === 'bottle' && tg >= 0) return beerWhy(g, seat, { id: intent.id, target: tg }); // (a beer at a person: today's beer, his gap and the deal's two)
       return '';
     }
+    case 'drink': {
+      if (T.by !== seat) return 'not';
+      const k = thingKind(intent.id); if (k === 'radio') return 'kind';
+      if (k === 'glass' && ownerOf(intent.id) !== seat) return 'mine';   // (another's glass: never drunk, his 17 Dec 20:14)
+      return typeof intent.on === 'boolean' ? '' : 'bad';
+    }
     case 'knock': return T.by >= 0 ? 'held' : Array.isArray(intent.dir) && intent.dir.length >= 2 && intent.dir.slice(0, 2).every(Number.isFinite) && Number.isFinite(intent.sp) ? '' : 'bad';
     default: return 'id';
   }
 }
 function applyThing(g, seat, intent) {
   const S = g.seats[seat], T = g.things[intent.id];
-  if (g.pause) S.thingPaused++; else { S.thingTok = thingTokens(g, S) - 1; S.thingAt = g.now; }
   const ev = { by: seat, act: intent.act, id: intent.id };
+  if (intent.act === 'drink') { if (intent.on) { if (g.pause) S.thingPaused++; else { S.thingTok = thingTokens(g, S) - 1; S.thingAt = g.now; } } T.dr = !!intent.on; ev.on = T.dr; emit(g, 'thing', ev); return; } // (only the start costs: the stop is free)
+  if (g.pause) S.thingPaused++; else { S.thingTok = thingTokens(g, S) - 1; S.thingAt = g.now; }
+  T.dr = false;   // (taken, put, thrown or knocked: nobody drinks from it now)
   if (intent.act === 'take') T.by = seat;
   else if (intent.act === 'put') { T.by = -1; ev.at = vec3(intent.at); }
   else if (intent.act === 'knock') { ev.dir = [intent.dir[0], intent.dir[1]]; ev.sp = Math.max(0, Math.min(THING.MAX_SP, intent.sp)); }
   else { // throw
     T.by = -1; ev.from = vec3(intent.from); ev.to = vec3(intent.to, -9, 9); ev.target = Number.isInteger(intent.target) ? intent.target : -1;
+    if (intent.fall === true && ev.target < 0) ev.fall = true;   // (the glass fix: let go from up high or over the grass: it falls from his fist, no throw in it)
     if (thingKind(intent.id) === 'bottle' && ev.target >= 0) { // today's beer: gone for the deal, his gap starts, today's event (with where it left his hand)
       g.beers[intent.id] = 0; S.beerAt = g.now; T.p = null;
       emit(g, 'prop', { by: seat, g: 'beer', id: intent.id, target: ev.target, v: 0, beers: { ...g.beers }, from: ev.from }); return;
@@ -1155,7 +1169,7 @@ export function snapshotFor(g, seat = -1) {
     radio: g.radio ? { ...g.radio } : null,
     beers: { ...(g.beers || freshBeers()) },
     phones: Object.fromEntries(PHONE.IDS.map((id) => { const h = phoneHeld(g, id); return [id, h ? { by: h.by, at: h.at, v: h.v, until: phoneFrozen(g) ? at(h.until) : h.until } : null]; })),
-    things: Object.fromEntries(Object.entries(g.things || {}).map(([id, T]) => [id, { by: T.by, p: T.p ? T.p.slice() : null }])),
+    things: Object.fromEntries(Object.entries(g.things || {}).map(([id, T]) => [id, { by: T.by, p: T.p ? T.p.slice() : null, dr: !!T.dr }])),
   };
 }
 // an event as one seat may see it: the faces of cards drawn into another hand are stripped
