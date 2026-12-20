@@ -174,6 +174,8 @@ export function solveRightHand(ndc0, cf, q = {}, out = {}) {
 }
 
 // ------------------------------------------------------------------------------------------------
+const DOWN_HAND = { back: 0.06, up: 0.012 }; // (the down round) the left hand on his stack: the wrist this far behind its top, the palm this far over it (m)
+const _dt = new V();
 const _m = new THREE.Matrix4(), _w = new V(), _g = new V(), _zl = new V(), _yl = new V(), _xl = new V(), _el = new V(), _sl = new V();
 export class YouHands {
   constructor(view, overlay, scene) {
@@ -295,7 +297,25 @@ export class YouHands {
       this.ringParts[0].material.opacity = 0.55 * show; this.ringParts[1].material.opacity = show; this.ringParts[2].material.opacity = show; }
     // ---- the left hand: holds the fan from below at its left end, the thumb in front on the first card
     const L = hand.leftGrip;
-    if (L && hand.cards.length > 0) {
+    const dTop = !(L && hand.cards.length > 0) && v.flow && v.flow.mineDown && v.flow.mineDown() ? v.flow.downTop(v.you, _dt) : null;
+    if (dTop) { // (the down round) his cards lie face down in front of him: his left hand rests flat on them (a guard against a snatch)
+      if (this.leftShape !== 'flat') { this.leftShape = 'flat'; this.shadedL = false; }
+      this.handLL.toward('flat', dt, 14).apply();
+      cam.matrixWorldInverse.copy(cam.matrixWorld).invert();
+      const P = dTop.applyMatrix4(cam.matrixWorldInverse);
+      // the hand's frame (youarm.js): Z wrist to knuckles, Y the back of the hand, X = Y x Z. Flat on the cards: the back up, the fingers
+      // forward along the cloth, the wrist behind the stack's middle, the elbow back toward him and out to his left
+      const Y = _yl.set(0, 1, 0).transformDirection(cam.matrixWorldInverse); // world up, in camera space
+      const Z = _zl.set(0, 0, -1); Z.addScaledVector(Y, -Z.dot(Y)).normalize(); // forward along the cloth
+      const X = _xl.crossVectors(Y, Z).normalize(); Y.crossVectors(Z, X).normalize();
+      const br = 0.002 * Math.sin(this.T * 1.6);
+      const W = _w.copy(P).addScaledVector(Z, -DOWN_HAND.back).addScaledVector(Y, DOWN_HAND.up + br);
+      this.handL.matrix.makeBasis(X, Y, Z).setPosition(W); this.handL.matrixWorldNeedsUpdate = true;
+      const E = _el.set(0, 0, 0).addScaledVector(Z, -0.85).addScaledVector(Y, -0.3).addScaledVector(X, 0.35).normalize().multiplyScalar(RH.fore).add(W), S = _sl.set(-0.1, -0.25, 0.12).add(E);
+      this.armL.set(S, E, W, X, Y); this.armL.shade(LIGHT.x, LIGHT.y, LIGHT.z); if (!this.shadedL) { this.handLL.shade(LIGHT.dot(X), LIGHT.dot(Y), LIGHT.dot(Z)); this.shadedL = true; }
+      this.handL.visible = this.armL.mesh.visible = true;
+    } else if (L && hand.cards.length > 0) {
+      if (this.leftShape === 'flat') { this.leftShape = 'fanYou'; this.handLL.toward('fanYou', 0, 0).apply(); this.shadedL = false; }
       const br = 0.003 * Math.sin(this.T * 1.6);
       const Z = _zl.set(0.9, 0.4, -0.16).normalize(), Y = _yl.set(0, -0.2, -0.98); Y.addScaledVector(Z, -Y.dot(Z)).normalize();
       const X = _xl.crossVectors(Y, Z).normalize(); Y.crossVectors(Z, X).normalize();

@@ -115,6 +115,46 @@ export const PILE_HAND = {
 };
 
 // ---------------------------------------------------------------------------------------------
+// EVERY PLACE A CARD CAN BE (the down round, 20 Dec; his 13:53 "build something that doesnt need rewriting everything if tomorrow
+// i was to add to"). A declaration: where each place keeps its ids, whether it is a place of its own ('own') or a part of a hand
+// ('part': its cards are still in seats[s].hand for every rule), and who may see the faces of its cards. snapshotFor gives a face
+// only where this lets that screen see it (visibleTo), eventFor strips what MOMENTS says, and the leak test (test/leak-check.mjs)
+// checks every face that goes to any screen against both. A card is seen by a screen when ANY place holding it lets it (a part
+// only ever widens who sees). A cheat later (under the table, between the legs, up a sleeve, snatched, two stuck together) takes the
+// card OUT of the hand into a place of its own: one more line here, with its `ids` and `sees`.
+//   ids(g, s)        the ids in that place (per seat for a seat's places: s is the seat)
+//   sees(g, s, v)    may screen v (a seat, or -1: a spectator) see the faces of that place's cards
+const ownerOrRevealed = (g, s, v) => v === s || !!g.reveal;
+export const PLACES = [
+  { name: 'deck', kind: 'own', keep: 'g.deck below its seen top (bottom first)', ids: (g) => g.deck.slice(0, g.deck.length - g.seenTop), sees: () => false },
+  { name: 'deckSeen', kind: 'own', keep: 'the top g.seenTop ids of g.deck (put back after a 2 of diamonds hunt, face up)', ids: (g) => g.deck.slice(g.deck.length - g.seenTop), sees: () => true },
+  { name: 'pile', kind: 'own', keep: 'g.pile (an open ace included)', ids: (g) => g.pile.map((p) => p.id), sees: () => true },
+  { name: 'hand', kind: 'own', perSeat: true, keep: 'seats[s].hand', ids: (g, s) => g.seats[s].hand, sees: ownerOrRevealed },
+  { name: 'hold', kind: 'part', of: 'hand', perSeat: true, keep: 'seats[s].hold.ids (held out ready; shown after TIMES.HOLD_SHOW)', ids: (g, s) => (g.seats[s].hold ? g.seats[s].hold.ids : []), sees: (g, s, v) => v === s || !!(g.seats[s].hold && g.seats[s].hold.shown) },
+  { name: 'shown', kind: 'part', of: 'hand', perSeat: true, keep: 'seats[s].shown (turned round to the table)', ids: (g, s) => g.seats[s].shown, sees: () => true },
+  { name: 'down', kind: 'part', of: 'hand', perSeat: true, keep: 'seats[s].down (laid face down in front of him; key C)', ids: (g, s) => g.seats[s].down, sees: ownerOrRevealed },
+];
+// the ids whose faces screen v may know right now (a Uint8Array of 160: 1 = may see)
+export function visibleTo(g, v) {
+  const out = new Uint8Array(g.cards.length);
+  for (const P of PLACES) {
+    if (P.perSeat) { for (let s = 0; s < g.n; s++) if (P.sees(g, s, v)) for (const id of P.ids(g, s)) out[id] = 1; }
+    else if (P.sees(g, -1, v)) for (const id of P.ids(g)) out[id] = 1;
+  }
+  return out;
+}
+// MOMENTS: a card moving between places is seen (in the event that moves it) by 'all' or by the event's seat only ('owner').
+// A function decides per event. An event type not listed here has its faces stripped for every screen but its seat's owner.
+export const MOMENTS = {
+  cut: 'all', start: 'all', play: 'all', putback: 'all', revealed: 'all', flip: 'all', reveal: 'all', flight: 'all',
+  // a card thrown wrong lands face up on the pile before it goes back (real life; the feed names it): everyone saw it
+  bounce: 'all',
+  draw: (ev) => (ev.shown ? 'all' : 'owner'), dealt: 'owner',
+  // a bot's swipe: its cards are in the air from `from` (picked up in its fan before that, ids only): faces then come in `flight`
+  reach: (ev) => (ev.from != null && ev.from > ev.t ? 'owner' : 'all'),
+};
+
+// ---------------------------------------------------------------------------------------------
 // randomness: mulberry32, its state kept in the game (so a game is a plain object, copyable)
 export function mulberry(seed) {
   let a = seed >>> 0;
@@ -161,7 +201,7 @@ export function createGame(opts = {}) {
     cards: [], deck: [], seenTop: 0, pile: [],
     seats: list.map((s, i) => ({
       seat: i, name: String(s.name ?? 'Seat ' + (i + 1)), cast: s.cast || null, human: !!s.human, connected: s.connected !== false,
-      hand: [], debts: [], wins: 0, points: 0, place: 1, streak: 0, said: false, missed: false, accusedAt: -1, tauntUntil: -1, propUntil: -1, propsPaused: 0, radioTok: RADIO.BURST, radioAt: -Infinity, radioPaused: 0, beerAt: -Infinity, pointing: -1, hold: null, shown: [],
+      hand: [], debts: [], wins: 0, points: 0, place: 1, streak: 0, said: false, missed: false, accusedAt: -1, tauntUntil: -1, propUntil: -1, propsPaused: 0, radioTok: RADIO.BURST, radioAt: -Infinity, radioPaused: 0, beerAt: -Infinity, pointing: -1, hold: null, shown: [], down: [],
       graceUntil: -Infinity, reach: null, carry: null, pausesUsed: 0,
     })),
     phase: 'cut', dir: 1, turn: -1, dealer: 0, cutter: 0, first: 0,
@@ -230,7 +270,8 @@ function reshuffle(g) {
   shuffleInto(g, g.deck.concat(moved));
   emit(g, 'reshuffle', { ids: moved, deckCount: g.deck.length });
 }
-function giveCards(g, seat, ids) { const S = g.seats[seat]; for (const id of ids) S.hand.push(id); if (S.hand.length !== 1) { S.missed = false; S.saidLast = false; } }
+function giveCards(g, seat, ids) { const S = g.seats[seat]; for (const id of ids) { S.hand.push(id); if (S.down.length) S.down.push(id); } // (laid down: a card the game gives him joins the stack)
+  if (S.hand.length !== 1) { S.missed = false; S.saidLast = false; } }
 
 // ---------------------------------------------------------------------------------------------
 // clocks: what step() does next
@@ -305,7 +346,7 @@ function dealOne(g) {
   const D = g.deal;
   const seat = (g.first + (D.k % g.n)) % g.n; // one at a time, going round from the first player (dir 1)
   const id = drawTop(g);
-  if (id >= 0) { g.seats[seat].hand.push(id); emit(g, 'dealt', { seat, id, card: pub(g.cards[id]) }); }
+  if (id >= 0) { g.seats[seat].hand.push(id); if (g.seats[seat].down.length) g.seats[seat].down.push(id); emit(g, 'dealt', { seat, id, card: pub(g.cards[id]) }); }
   D.k++;
   if (D.k >= D.total) { g.deal = null; startPlay(g); } else D.at = g.now + TIMES.DEAL_GAP;
 }
@@ -578,6 +619,7 @@ export function act(g, seat, intent, now) {
     g.now = Math.max(g.now, now);
     if (intent && intent.carried && g.seats[seat]) g.seats[seat].reach = null; // the bot's card has come down (or back)
     r = validate(g, seat, intent);
+    if ((r.ok || r.bounce) && UP_FIRST.has(intent.type) && g.seats[seat].down.length) pickUp(g, seat, intent.type);
     if (r.ok) apply(g, seat, intent, r);
     else if (r.bounce) emit(g, 'bounce', { seat, cards: r.cards.map(pub), why: intent.carried ? 'beaten' : r.why }); // a bot's card that was in the air when the table changed
   } finally { g.out = prev; }
@@ -644,6 +686,9 @@ function validate(g, seat, intent) {
       const ids = intent.cards;
       return Array.isArray(ids) && ids.length === 1 && S.hand.includes(ids[0]) ? { ok: true } : no('bad');
     }
+    // laid face down in front of him / picked up (the down round, key C): any moment of a deal or play, a pause too (like flip); people only
+    case 'down': if (g.phase !== 'deal' && g.phase !== 'play') return no('phase'); if (!S.human) return no('bot'); return S.hand.length && !S.down.length ? { ok: true } : no(S.down.length ? 'down' : 'none');
+    case 'up': return S.down.length ? { ok: true } : no('none');
     case 'play': return validatePlay(g, seat, intent.cards);
     default: return no('bad');
   }
@@ -806,15 +851,36 @@ function apply(g, seat, intent, r) {
       emit(g, 'flip', { seat, card: on ? pub(g.cards[id]) : { id }, on });
       return;
     }
+    case 'down': return layDown(g, seat);
+    case 'up': return pickUp(g, seat, 'up');
     case 'play': return applyPlay(g, seat, r, intent.drop);
   }
 }
+// LAID FACE DOWN (the down round, 20 Dec; his 14:30 "put cards on the table facing down while you do some of these stuff"). His whole hand
+// goes onto the cloth in front of him, face down; it is still his hand for every rule (PLACES: down, a part of the hand). A card held out
+// goes back first, a card turned round turns back. Cards the game gives him meanwhile join the stack (giveCards, dealOne).
+function layDown(g, seat) {
+  const S = g.seats[seat];
+  if (S.hold) { S.hold = null; emit(g, 'unhold', { seat }); }
+  for (const id of S.shown) emit(g, 'flip', { seat, card: { id }, on: false });
+  S.shown = [];
+  S.down = S.hand.slice().sort((a, b) => fanOrder(g.cards[a], g.cards[b]));
+  emit(g, 'down', { seat, n: S.down.length });
+}
+function pickUp(g, seat, why) {
+  const S = g.seats[seat], n = S.down.length;
+  S.down = [];
+  emit(g, 'up', { seat, n, why });
+}
+// a play, a hold, a turn of a card or his own draw while his cards lie down picks them up first: card play always wins
+const UP_FIRST = new Set(['play', 'hold', 'flip', 'draw']);
 
 function applyPlay(g, seat, r, drop, auto = false) {
   const S = g.seats[seat], ids = r.cards.map((c) => c.id), before = S.hand.length;
   S.hold = null; // a play ends any hold
   if (S.shown.length) S.shown = S.shown.filter((id) => !r.cards.some((c) => c.id === id)); // a turned card played lands face up as any other
   S.hand = S.hand.filter((id) => !ids.includes(id));
+  if (S.down.length) S.down = S.down.filter((id) => !ids.includes(id));
   // where it lies: where the hand let it go, pulled in to the heap
   let x = Number(drop && drop.x) || 0, z = Number(drop && drop.z) || 0, rot = Number(drop && drop.rot) || 0;
   const d0 = Math.hypot(x, z); if (d0 > PILE_R) { x *= PILE_R / d0; z *= PILE_R / d0; }
@@ -898,7 +964,7 @@ function finalGrab(g) {
 }
 function finishRound(g) {
   g.final = null;
-  for (const S of g.seats) S.hold = null;
+  for (const S of g.seats) { S.hold = null; S.down = []; } // (the reveal turns every hand up)
   const w = g.winner;
   const reveal = g.seats.map((S) => ({ seat: S.seat, hand: S.hand.map((id) => pub(g.cards[id])), points: S.seat === w ? -20 : S.hand.reduce((a, id) => a + cardValue(g.cards[id]), 0) }));
   g.reveal = reveal;
@@ -924,7 +990,7 @@ function placeSeats(g) {
 }
 function newRound(g) {
   const all = [];
-  for (const S of g.seats) { all.push(...S.hand); S.hand = []; S.debts = []; S.said = false; S.missed = false; S.saidLast = false; S.accusedAt = -1; S.hold = null; S.shown = []; S.graceUntil = -Infinity; S.reach = null; S.carry = null; S.pausesUsed = 0; S.beerAt = -Infinity; }
+  for (const S of g.seats) { all.push(...S.hand); S.hand = []; S.debts = []; S.said = false; S.missed = false; S.saidLast = false; S.accusedAt = -1; S.hold = null; S.shown = []; S.down = []; S.graceUntil = -Infinity; S.reach = null; S.carry = null; S.pausesUsed = 0; S.beerAt = -Infinity; }
   g.held = []; g.beers = freshBeers(); // (the two beers stand again, nobody's gap runs)
   for (const p of g.pile) all.push(p.id);
   all.push(...g.deck);
@@ -965,15 +1031,17 @@ export function snapshotFor(g, seat = -1) {
   // in a pause every deadline is given as it will be if the pause ended now, so deadline - now stays the same
   const sh = g.pause ? g.now - g.pause.since : 0, at = (t) => (t == null ? t : t + sh);
   const lim = pauseLimited(g);
+  // every face goes through the places' word (PLACES): a card this screen may not see where it lies is its id only
+  const vis = visibleTo(g, seat), F = (id) => (vis[id] ? pub(g.cards[id]) : { id });
   return {
     phase: g.phase,
     mode: { ...g.mode },
     now: g.now,
     dir: g.dir, turn: g.turn, dealer: g.dealer, cutter: g.cutter, first: g.first,
     top: top ? pub(top) : null, wantSuit: g.wantSuit, pickingSuit: g.pick ? g.pick.seat : -1, pickDeadline: g.pick ? at(g.pick.deadline) : null,
-    pile: g.pile.map((p) => ({ ...pub(g.cards[p.id]), x: p.x, z: p.z, rot: p.rot, by: p.by })),
+    pile: g.pile.map((p) => ({ ...F(p.id), x: p.x, z: p.z, rot: p.rot, by: p.by })),
     deckCount: g.deck.length,
-    deckSeen: g.deck.slice(g.deck.length - g.seenTop).reverse().map((id) => pub(g.cards[id])),
+    deckSeen: g.deck.slice(g.deck.length - g.seenTop).reverse().map(F),
     seats: g.seats.map((S) => {
       const d = S.debts[0];
       return {
@@ -984,9 +1052,10 @@ export function snapshotFor(g, seat = -1) {
         saidLast: !!S.saidLast && S.hand.length === 1,
         saying: !!S.said, // he said POSLEDNJA KARTA and the call waits for his next play (public: everyone heard it; the cloud, CONTRACT.md)
         pauses: S.human && lim ? TIMES.PAUSES - S.pausesUsed : null,
+        down: S.down.filter((id) => S.hand.includes(id)).length, // how many of his cards lie face down in front of him (a count only: the down round)
         beerAt: Number.isFinite(S.beerAt) ? at(S.beerAt) : null, // his last beer thrown this deal (host seconds; in a pause as if it ended now)
-        shown: S.shown.filter((id) => S.hand.includes(id)).map((id) => pub(g.cards[id])), // turned round to the table: every screen sees them (the flip round)
-        holding: S.hold ? { n: S.hold.ids.length, since: at(S.hold.since), ...(g.now - S.hold.since > TIMES.HOLD_SHOW - 1e-9 && S.hold.shown ? { faces: S.hold.ids.map((id) => pub(g.cards[id])) } : {}) } : null,
+        shown: S.shown.filter((id) => S.hand.includes(id)).map(F), // turned round to the table: every screen sees them (the flip round)
+        holding: S.hold ? { n: S.hold.ids.length, since: at(S.hold.since), ...(g.now - S.hold.since > TIMES.HOLD_SHOW - 1e-9 && S.hold.shown ? { faces: S.hold.ids.map(F) } : {}) } : null,
       };
     }),
     debt: chainInfo(),
@@ -1001,10 +1070,17 @@ export function snapshotFor(g, seat = -1) {
   };
 }
 // an event as one seat may see it: the faces of cards drawn into another hand are stripped
+// (the down round) who sees an event's faces is MOMENTS' word: 'all', or 'owner' (the event's seat); an event type MOMENTS does not
+// list is 'owner' too, so a new event never leaks by being forgotten. Stripped: `cards` become ids, `card` goes (as `dealt` always did)
 export function eventFor(ev, seat) {
-  if (ev.type === 'draw' && ev.seat !== seat && !ev.shown) return { ...ev, cards: ev.cards.map((c) => ({ id: c.id })) };
-  if (ev.type === 'dealt' && ev.seat !== seat) { const { card, ...rest } = ev; void card; return rest; }
-  return ev;
+  const m = MOMENTS[ev.type], who = typeof m === 'function' ? m(ev) : m || 'owner';
+  if (who === 'all' || ev.seat === seat) return ev;
+  if (!ev.cards && !ev.card && !ev.hands) return ev;
+  const out = { ...ev };
+  if (Array.isArray(ev.cards)) out.cards = ev.cards.map((c) => ({ id: c.id }));
+  if (ev.card) delete out.card;
+  if (ev.hands) delete out.hands;
+  return out;
 }
 // TIDY: every landed card is squared toward a neat stack, each keeping a little of its own mess (so it never looks like a
 // machine did it) and the order untouched: x and z toward the heap's middle (and a hair of a per-card offset), the heading

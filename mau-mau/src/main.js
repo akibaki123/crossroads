@@ -599,7 +599,14 @@ window.addEventListener('keydown', (e) => {
   else if (act === 'last') sendIntent({ type: 'lastcard' });
   else if (act === 'dalje') { if (mayPass()) sendIntent({ type: 'pass' }); }
   else if (act === 'pauza') { typeof pauseToggle === 'function' && pauseToggle(); }
+  else if (act === 'spusti') toggleDown(); // (the down round) his cards face down on the table, or back into his hand
 });
+// (the down round, 20 Dec) C: the 3D view lays his fan down (and waits for a drag to finish); the plain view just sends it
+function toggleDown() {
+  if (view && view.toggleDown) { view.toggleDown(); return; }
+  const me = ses.snap && ses.snap.seats && ses.snap.seats[ses.me];
+  sendIntent({ type: me && me.down > 0 ? 'up' : 'down' });
+}
 window.addEventListener('keyup', (e) => { if (press && press.code === e.code && press.how.startsWith('key:')) pressEnd(press.how); });
 
 // ---- MENI (the button, or Esc): sound on or off, its volume (saved), PAUZA (when the pause exists), KONTROLE (his keys), leaving

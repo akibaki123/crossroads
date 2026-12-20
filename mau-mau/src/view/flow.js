@@ -82,6 +82,7 @@ const PILE_R = 0.16; // the engine's: a card let go further out is pulled in to 
 const PI = Math.PI;
 const _p3 = new THREE.Vector3(), _p4 = new THREE.Vector3(), _p5 = new THREE.Vector3(), _p6 = new THREE.Vector3(), _p7 = new THREE.Vector3(), _v4 = new THREE.Vector3(), _v5 = new THREE.Vector3(), _v6 = new THREE.Vector3(), _v7 = new THREE.Vector3(), _v8 = new THREE.Vector3(), _q3 = new THREE.Quaternion(), _q4 = new THREE.Quaternion(), _q5 = new THREE.Quaternion(), _s3 = new THREE.Vector3();
 const DECK_HOME = { x: DECK.x, z: DECK.z };
+const DOWN_REST = { tap: false }; // (the down round) the left hand's rest by his stack
 const _spot = { x: 0, z: 0, y: 0, rot: 0 };
 const ease = (u) => u * u * (3 - 2 * u);
 const _m = new THREE.Matrix4(), _m2 = new THREE.Matrix4(), _p = new THREE.Vector3(), _p2 = new THREE.Vector3(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _s = new THREE.Vector3(1, 1, 1), _e = new THREE.Euler();
@@ -106,6 +107,55 @@ export class Flow {
     this.cut = null; // the cut, while it is shown: { t, ids (the lifted block, bottom card = the start card), seat, ... }
     this.dealQ = []; // dealt cards waiting for the dealer's hand (they fly one at a time once the cut is shown)
     this.dealT = 0; this.splitAt = -1;
+    this.downs = []; // (the down round) per seat: the ids lying face down in front of him (in his fan's order), or null
+    this.myDown = null; // his own C, before the engine's word: { on, t } (the snapshot wins once it agrees, or after 1.5 s)
+  }
+  // ---- LAID FACE DOWN (the down round, 20 Dec; his 14:30 "put cards on the table facing down while you do some of these stuff").
+  // A seat's cards lying face down on the cloth in front of him, a little loose: where his left hand rests (an actor's 'rest' pose).
+  // Is his own stack down: his own C first (shown at once), then the engine's word
+  mineDown(s = this.snap) {
+    const st = s && s.seats && s.seats[this.v.you], eng = !!(st && st.down > 0);
+    const m = this.myDown;
+    if (m && (m.on === eng || this.v.T - m.t > 1.5)) this.myDown = null;
+    return this.myDown ? this.myDown.on : eng;
+  }
+  // his C (or a click on the stack, or a deck click while down): the picture now, the intent to the engine
+  setMyDown(on) {
+    if (on === this.mineDown()) return false;
+    const s = this.snap; if (!s || !s.you || (on && !(s.you.hand || []).length)) return false;
+    if (on && !(s.phase === 'deal' || s.phase === 'play')) return false;
+    this.myDown = { on, t: this.v.T };
+    this.v.onIntent({ type: on ? 'down' : 'up' });
+    this.apply(s);
+    return true;
+  }
+  // where a seat's stack lies (world x, z) and which way it is turned
+  downSpot(seat, out) {
+    const a = this.v.actors[seat], ang = seat === this.v.you || !a ? this.v.camYaw : a.angle;
+    // inside the props' ring (shared-layout.js: nothing nearer the middle than 0.53), between it and the pile, straight in front of his
+    // seat, so it reads from every chair; the dealer's goes a little to his left of the deck, which lies in front of him
+    const r = 0.41, dealer = this.snap && this.snap.dealer === seat, side = dealer ? 0.15 : 0, lx = -Math.cos(ang), lz = Math.sin(ang);
+    out.x = Math.sin(ang) * r + lx * side; out.z = Math.cos(ang) * r + lz * side; out.rot = ang + 0.3;
+    return out;
+  }
+  downMatrix(c, out) {
+    const sp = this.downSpot(c.seat, _spot), k = c.i || 0;
+    // loose, as a real stack put down by hand: each card a little off (its edge shows, so the stack reads as so many cards)
+    const j = ((c.id * 7919) % 97) / 97 - 0.5, j2 = ((c.id * 104729) % 89) / 89 - 0.5;
+    return flatMatrix(out, sp.x + j * 0.022, CLOTH_TOP + LIE_T / 2 + 0.0004 + k * STEP, sp.z + j2 * 0.022, sp.rot + j * 0.35, true, 0, 0, _lieS);
+  }
+  // the top of a seat's stack (world), for the hand that rests on it and the click that picks it up; null when nothing lies there
+  downTop(seat, out) {
+    const ids = this.downs[seat]; if (!ids || !ids.length) return null;
+    const sp = this.downSpot(seat, _spot);
+    return out.set(sp.x, CLOTH_TOP + ids.length * STEP + LIE_T, sp.z);
+  }
+  downHit(ndc) {
+    const top = this.downTop(this.v.you, _p4); if (!top) return false;
+    const r = new THREE.Raycaster(); r.setFromCamera(ndc, this.v.camera);
+    const R = CARD_H * TABLE_SCALE * 0.6 + 0.01;
+    const box = new THREE.Box3(new THREE.Vector3(top.x - R, TABLE_Y, top.z - R), new THREE.Vector3(top.x + R, top.y + 0.01, top.z + R));
+    return !!r.ray.intersectBox(box, _p5);
   }
 
   // ------------------------------------------------------------------------------------------------
@@ -116,6 +166,9 @@ export class Flow {
     (s.pile || []).forEach((c, i) => { want.set(c.id, { kind: 'pile', i, x: c.x, z: c.z, rot: c.rot }); C[c.id].card = c; });
     for (const st of s.seats || []) {
       if (st.seat === this.v.you) continue;
+      // (the down round) laid face down in front of him: his cards are a stack on the cloth, his fan empty
+      if (st.down > 0) { const ids = (st.ids || []).slice(); ids.forEach((id, i) => want.set(id, { kind: 'down', seat: st.seat, i })); this.downs[st.seat] = ids; this.fans[st.seat] = []; continue; }
+      this.downs[st.seat] = null;
       (st.ids || []).forEach((id, i) => want.set(id, { kind: 'fan', seat: st.seat, i }));
       const ids = (st.ids || []).slice();
       // a card a hand is about to take out of this fan stays in it (at its old spot) until pinched
@@ -125,8 +178,16 @@ export class Flow {
     // cards turned round to the table in other hands (the flip round): their faces are public now
     this.shown = new Set();
     for (const st of s.seats || []) if (st.seat !== this.v.you) for (const c of st.shown || []) { this.shown.add(c.id); C[c.id].card = c; this.cs.setFace(c.id, faceIndex(c)); }
-    if (s.you && s.you.hand) {
+    const myDn = s.you && s.you.hand ? this.mineDown(s) : false;
+    this.downs[this.v.you] = myDn ? s.you.hand.map((c) => c.id) : null;
+    if (s.you && s.you.hand && myDn) { // (the down round) his own cards lying face down: the fan is empty, they are a stack in front of him
+      s.you.hand.forEach((c, i) => { want.set(c.id, { kind: 'down', seat: this.v.you, i }); C[c.id].card = c; });
+      for (const [id] of this.pending) if (!s.you.hand.some((c) => c.id === id) || this.v.T - this.pending.get(id).t > 4) this.pending.delete(id);
+      this.hand.set([], null); this.hand.picked = []; this.flyIn.clear();
+    } else if (s.you && s.you.hand) {
       for (const c of s.you.hand) { want.set(c.id, { kind: 'you' }); C[c.id].card = c; }
+      // (the down round) picked up: each card flies from where it lay on the cloth into its slot (the hand's own fly-in)
+      for (const c of s.you.hand) { const k = C[c.id]; if (k.kind === 'down' && !k.task) { this.flyIn.set(c.id, this.cs.M[c.id].clone()); k.kind = 'you'; k.seat = -1; k.mv = null; } }
       // cards you let go stay on the cloth until the engine answers (a play lands them, a bounce returns them)
       for (const [id, p] of this.pending) if (!s.you.hand.some((c) => c.id === id) || this.v.T - p.t > 4) { this.pending.delete(id); if (!s.you.hand.some((c) => c.id === id)) C[id].fromHand = true; }
       this.hand.set(s.you.hand.filter((c) => !this.pending.has(c.id)), this.flyIn);
@@ -241,6 +302,8 @@ export class Flow {
     const v = this.v, C = this.C;
     this.fx.event(ev);
     if (ev.type === 'reach') { this.reachStart(ev); return; }
+    // (the down round) a bot's picked-out cards leave its fan: their faces come now, so they read in the air (engine.js MOMENTS)
+    if (ev.type === 'flight') { const t = this.reaching[ev.seat]; for (const c of ev.cards || []) if (c.rank && this.C[c.id].task) this.cs.setFace(c.id, faceIndex(c)); else if (c.rank && t && t.ids.length === (ev.cards || []).length) this.cs.setFace(t.ids[(ev.cards || []).indexOf(c)], faceIndex(c)); return; }
     if (ev.type === 'cut') { this.cutStart(ev); return; }
     if (ev.type === 'hold') { this.holdStart(ev.seat, ev.n || 1, ev.shown); return; }
     if (ev.type === 'revealed') { this.holdReveal(ev.seat, ev.cards || []); return; }
@@ -665,6 +728,10 @@ export class Flow {
       const ids = this.fans[a.seat] || [];
       let n = 0; for (const id of ids) if (this.inFan(id)) n++;
       a.setCount(n);
+      // (the down round) his cards lie face down in front of him: the left hand leaves the fan and rests on the table, by the stack
+      const dn = !!(this.downs[a.seat] && this.downs[a.seat].length), L = a.arms[0];
+      if (dn && L.mode === 'hold') { a.setMove(1, 'rest', DOWN_REST, 0.2); a.downRest = true; }
+      else if (!dn && a.downRest) { a.downRest = false; if (L.mode === 'rest') a.setMove(1, 'hold', {}, 0.2); }
     }
     // where the pile's top is (everyone looks at it)
     const top = this.pile.length ? this.pile[this.pile.length - 1] : -1;
@@ -718,6 +785,7 @@ export class Flow {
         return out;
       }
       case 'you': return out; // the hand UI writes it
+      case 'down': return this.downMatrix(c, out); // (the down round) face down on the cloth in front of his seat
       case 'open': return flatMatrix(out, c.ox, this.pileTop() + LIE_T / 2 + 0.0004 + (c.oi || 0) * STEP, c.oz, c.orot, false, 0, 0, _lieS);
       case 'dealwait': { // dealt but not yet flicked: on top of the deck
         const q = this.dealQ.indexOf(id);
@@ -747,7 +815,7 @@ export class Flow {
     // (measured 18 Dec: from the second round on, opponents' fans showed old, wrong faces).
     for (const c of this.C) {
       if (c.task || !(cs.face[c.id] >= 0)) continue;
-      if (c.kind === 'fan' ? c.seat !== this.v.you && !(this.shown && this.shown.has(c.id))
+      if (c.kind === 'down' ? c.seat !== this.v.you : c.kind === 'fan' ? c.seat !== this.v.you && !(this.shown && this.shown.has(c.id))
         : c.kind === 'deck' && !this.seenUp.has(c.id) && !(this.cut && this.cut.ids && this.cut.ids.includes(c.id))) cs.setFace(c.id, -1);
     }
     this.topSix = new Set(this.pile.slice(-6)); // (the cards that may lift for one still coming in under them)

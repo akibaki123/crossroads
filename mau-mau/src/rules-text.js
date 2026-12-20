@@ -375,6 +375,7 @@ export const SECTIONS = () => [
         ['nisi', 'Optužiš onoga na koga pokazuješ: NISI REKAO.', 'Accuse whoever you point at: NISI REKAO.'],
         ['dalje', 'Dalje: preskoči posle vučenja.', 'DALJE: pass after drawing.'],
         ['pauza', 'Pauza i nastavak.', 'Pause and resume.'],
+        ['spusti', 'Spustiš karte licem dole na sto ispred sebe, obe ruke su ti slobodne; isti taster (ili klik na njih) ih vraća u ruku, istim redom. Klik na špil ih uzme i vuče.', 'Lay your cards face down on the table in front of you, both hands free; the same key (or a click on them) takes them back, in the same order. A click on the deck picks them up and draws.'],
       ], fixed: [
         ['ESC', 'Spušta ruku (ako pokazuješ) ili zatvara točak; sledeći put otvara MENI. Kad je MENI otvoren, zatvara ga.', 'Lowers your hand (if you are pointing) or closes a wheel; the next time it opens MENI. With MENI open, it closes it.'],
         ['1–8', 'Biraju opciju u otvorenom točku.', 'Pick an option in an open wheel.'],

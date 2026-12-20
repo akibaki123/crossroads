@@ -186,7 +186,7 @@ export function createView(canvas, opts = {}) {
     if (view.readable) view.readable.update(dt);
     if (flow) flow.update(dt, W);
     gimmicks.update(dt); if (!opts.headless) tipsy.update(dt);
-    sendHoldOut();
+    sendHoldOut(); runDownWait();
     youHands.update(dt);
     hand.update(dt, cs);
     cs.commit();
@@ -200,7 +200,8 @@ export function createView(canvas, opts = {}) {
   // his own POSLEDNJA KARTA plate: over the top edge of the middle of his own fan (camera space -> world), clear of the buttons
   const _ms = {}, _ms2 = {}, _mw = new THREE.Vector3();
   function mineAt() {
-    const n = hand.cards.length; if (!n || !camera) return null;
+    const n = hand.cards.length; if (!camera) return null;
+    if (!n) { const t = flow && flow.mineDown() ? flow.downTop(view.you, _mw) : null; if (t) t.y += 0.09; return t; } // (the down round) over his stack while his cards lie down
     hand.layout(Math.floor((n - 1) / 2), n, _ms); hand.layout(Math.ceil((n - 1) / 2), n, _ms2);
     _mw.set((_ms.x + _ms2.x) / 2, Math.max(_ms.y, _ms2.y) + CARD_H * 0.5 + 0.05, Math.max(_ms.z, _ms2.z) + 0.004);
     return _mw.applyMatrix4(camera.matrixWorld);
@@ -275,8 +276,12 @@ export function createView(canvas, opts = {}) {
     if (e.button !== 0) return;
     toNdc(e);
     const id = hand.pick(ndc);
+    // (the down round) his cards lying face down: a click on them picks them up (before any prop: the stack lies nearer)
+    if (id < 0 && flow && flow.mineDown() && flow.downHit(ndc)) { if (gimmicks.cur) gimmicks.cancel(); flow.setMyDown(false); return; }
+    // a click on the deck while they are down picks them up and the draw goes on
     if (gimmicks.cur && (id >= 0 || (flow && flow.deckHit(ndc)))) gimmicks.cancel(); // a card or the deck: the hand is the game's again
     else if (id < 0 && !(flow && flow.deckHit(ndc)) && gimmicks.click(ndc)) { try { canvas.setPointerCapture && e.pointerId != null && canvas.setPointerCapture(e.pointerId); } catch (err) { /* a pretend mouse */ } return; } // a prop on the table: a gimmick (never over a card or the deck; a prop is nearer than the person behind it)
+    if (id < 0 && flow && flow.mineDown() && flow.deckHit(ndc) && flow.cutAt(ndc) === null) flow.setMyDown(false);
     down = { x: e.clientX, y: e.clientY, id }; hand.pressing = id >= 0;
     if (id < 0 && flow && flow.deckHit(ndc)) { const at = flow.cutAt(ndc); if (at !== null) onIntent({ type: 'cut', at }); else onIntent({ type: 'draw' }); down = null; }
     else if (id < 0 && flow && flow.fx && !hand.drag && hand.picked.length === 0 && flow.fx.pileHit(ndc)) { down.peek = flow.fx.mineDown(); } // the pile, with nothing of his picked: a peek while held (the pile round)
@@ -484,6 +489,17 @@ export function createView(canvas, opts = {}) {
     const r = canvas.getBoundingClientRect();
     return hand.pick(new THREE.Vector2(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1));
   };
+  // (the down round) his key C: his cards go face down on the cloth in front of him, or come back into his hand. A drag or a card on its
+  // way down finishes first (card play always wins): the key waits for it. Returns what it did ('down' | 'up' | 'wait' | null)
+  let downWait = false;
+  view.toggleDown = function () {
+    if (!flow || !view.snap) return null;
+    if (hand.drag || hand.landing.length || hand.pressing) { downWait = true; return 'wait'; }
+    const on = !flow.mineDown();
+    return flow.setMyDown(on) ? (on ? 'down' : 'up') : null;
+  };
+  view.isDown = () => !!(flow && flow.mineDown());
+  const runDownWait = () => { if (downWait && !hand.drag && !hand.landing.length && !hand.pressing) { downWait = false; view.toggleDown(); } };
   view.setSelecting = (k) => { view.selecting = k; canvas.style.cursor = k ? 'crosshair' : ''; };
   view.dispose = function () {
     window.removeEventListener('blur', onBlur);

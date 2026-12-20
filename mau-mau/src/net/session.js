@@ -23,7 +23,7 @@
 // intent is judged in the order it was made: the host has no head start.
 import * as E from '../engine.js';
 
-export const PROTO = 3; // 2: a hand over a person carries his seat (`to`), not a point of the sender's own picture (the hands round, 18 Dec); 3: the beers (`no`, prop g 'beer')
+export const PROTO = 5; // 5: cards laid face down (the down round: intents down/up, events down/up/flight; 4 is the phones round's);  2: a hand over a person carries his seat (`to`), not a point of the sender's own picture (the hands round, 18 Dec); 3: the beers (`no`, prop g 'beer')
 // a right hand (CONTRACT.md "Everyone's right hand, online"): cleaned on the way in, never a card's face
 const WHERE = new Set(['fan', 'table', 'deck', 'air', 'free']), SHAPE = new Set(['open', 'pinch', 'point']);
 const fin = (v, lo, hi) => (Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : 0);
@@ -48,7 +48,8 @@ const readSel = (d) => { try { const m = typeof d === 'string' ? JSON.parse(d) :
 export const MAX_WAIT = 0.15;
 const cleanName = (s, d) => { const t = String(s ?? '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 16); return t || d; };
 const INTENTS = new Set(['play', 'draw', 'pass', 'suit', 'lastcard', 'accuse', 'taunt', 'prop', 'cut', 'point', 'hold', 'unhold', 'pause', 'resume', 'flip']);
-for (const t of ['tidy', 'peek']) INTENTS.add(t); // handling the pile (the pile round, 17 Dec): a friend's tidy and peek go to the host's engine like a taunt
+for (const t of ['tidy', 'peek']) INTENTS.add(t);
+for (const t of ['down', 'up']) INTENTS.add(t); // (the down round) his cards laid face down in front of him (key C), and picked up // handling the pile (the pile round, 17 Dec): a friend's tidy and peek go to the host's engine like a taunt
 
 // ---------------------------------------------------------------------------------------------
 // The table runner (solo and host): an ordered queue of intents in front of the engine, and the bots.
@@ -56,7 +57,19 @@ for (const t of ['tidy', 'peek']) INTENTS.add(t); // handling the pile (the pile
 // clocks and the bots run, and returns every event (unfiltered: the host's own and its friends' copies
 // are cut from it by eventFor).
 export function createRunner({ game, bots = null, wait = () => 0 }) {
-  const R = { g: game, bots, q: [], n: 0, engineNow: game.now };
+  const R = { g: game, bots, q: [], n: 0, engineNow: game.now, flights: [] };
+  // (the down round) a bot's picked-out cards set off from its fan at `at`: the event `flight` with their faces, sent then. It never moves
+  // the engine's clock (a pinned seed plays the same game with it as without)
+  function flights(target, out) {
+    for (let i = 0; i < R.flights.length; i++) {
+      const f = R.flights[i]; if (f.at > target) continue;
+      R.flights.splice(i--, 1);
+      if (R.g.pause) continue; // (frozen: the hand never sets off; its card comes back as 'beaten' when it was due to land)
+      const S = R.g.seats[f.seat], ids = f.ids.filter((id) => S.hand.includes(id)); if (!ids.length) continue;
+      const ev = { type: 'flight', t: f.at, seat: f.seat, cards: ids.map((id) => ({ id, rank: R.g.cards[id].rank, suit: R.g.cards[id].suit })) };
+      out.push(ev);
+    }
+  }
   R.push = (seat, intent, at, o = null) => { R.q.push({ seat, intent, at: Number.isFinite(at) ? at : R.engineNow, n: R.n++, ...(o || {}) }); };
   // (the mpfix round, 18 Dec) a bot's POSLEDNJA KARTA timed inside its 2 s grace, falling due in a pause: the engine refuses
   // everything said in a pause, so it was lost and the bot was caught after it. A pause stops its clock like the grace's: it is
@@ -80,6 +93,7 @@ export function createRunner({ game, bots = null, wait = () => 0 }) {
           intent.carried = true;
           out.push(E.reach(R.g, x.seat, { type: 'reach', t, seat: x.seat, n: intent.cards.length, drop: intent.drop || { x: 0, z: 0, rot: 0 }, lands, shown: E.shownOf(R.g, x.seat, intent.cards), ...(beat ? { from, ids: intent.cards.slice() } : {}), cards: intent.cards.map((id) => ({ id, rank: R.g.cards[id].rank, suit: R.g.cards[id].suit })) }));
           R.push(x.seat, intent, lands);
+          if (beat) R.flights.push({ seat: x.seat, ids: intent.cards.slice(), at: from }); // (the down round) the faces go to every screen when the hand sets off (engine.js MOMENTS: reach, flight)
           if (sayAfter > 0) R.push(x.seat, { type: 'lastcard' }, lands + sayAfter, { later: true }); // POSLEDNJA KARTA just after it lands (inside the 2 s grace)
         } else {
           const { sayAfter, ...intent } = x.intent;
@@ -104,6 +118,7 @@ export function createRunner({ game, bots = null, wait = () => 0 }) {
       unholdSays();
     }
     out.push(...E.step(R.g, target)); R.engineNow = target;
+    flights(target, out);
     runBots(target, out);
     out.push(...E.step(R.g, target));
     return out;

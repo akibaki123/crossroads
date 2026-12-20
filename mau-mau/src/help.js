@@ -23,6 +23,7 @@ export const THINGS = {
     L('levi + vuci', 'drag', 'na sto: odigraj', 'onto the table: play'),
     L('drži iznad stola', 'hold over the table', 'ostali je vide', 'the others see it'),
     L(RIGHT[0], RIGHT[1], 'okreni kartu', 'turn the card'),
+    { ...L('taster C', 'key C', 'spusti ih licem dole na sto; isti taster ili klik na njih: uzmi', 'lay them face down on the table; the same key or a click on them: pick up'), act: 'spusti' }, // (act: the key's letter follows a rebind)
   ] },
   deck: { title: ['ŠPIL', 'DECK'], lines: [
     l1('vuci kartu', 'draw a card'),
@@ -106,7 +107,7 @@ export function createHelp({ layer, lines, getView, getHandBox, keys, settings, 
       layer.appendChild(d); tags.push({ id, kind, el: d, w: 0, h: 0 });
     };
     for (const k of HELP_THINGS) {
-      const T = THINGS[k], rows = T.lines.map((ln) => { const r = mk('div', 'hp-l'); r.append(mk('b', null, ln.i[g] + ': '), document.createTextNode(ln.t[g])); return r; });
+      const T = THINGS[k], rows = T.lines.map((ln) => { const r = mk('div', 'hp-l'); r.append(mk('b', null, (ln.act && keys && keys.labelOf ? ['taster ', 'key '][g] + keys.labelOf(ln.act) : ln.i[g]) + ': '), document.createTextNode(ln.t[g])); return r; });
       add(k, 'thing', T.title[g], rows);
     }
     for (const H of HUD) {

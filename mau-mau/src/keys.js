@@ -16,8 +16,9 @@ export const ACTIONS = [
   { id: 'nisi', name: 'NISI REKAO', note: 'onome na koga pokazuješ' },
   { id: 'dalje', name: 'DALJE', note: 'posle vučenja' },
   { id: 'pauza', name: 'PAUZA', note: '' },
+  { id: 'spusti', name: 'SPUSTI KARTE', note: 'licem dole, opet: uzmi' }, // (the down round, 20 Dec: his cards face down on the table, both hands free)
 ];
-export const DEFAULTS = { znak: 'KeyG', uvreda: 'KeyY', smeh: 'KeyH', aplauz: 'KeyU', last: 'KeyQ', nisi: 'KeyE', dalje: 'Space', pauza: 'KeyP' };
+export const DEFAULTS = { znak: 'KeyG', uvreda: 'KeyY', smeh: 'KeyH', aplauz: 'KeyU', last: 'KeyQ', nisi: 'KeyE', dalje: 'Space', pauza: 'KeyP', spusti: 'KeyC' };
 
 const IDS = ACTIONS.map((a) => a.id);
 let map = { ...DEFAULTS };
