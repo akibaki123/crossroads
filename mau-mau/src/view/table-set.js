@@ -52,7 +52,7 @@ function leafPath(x, cx, cy, S) { // the seven-fingered leaf, serrated, pointing
   }
   x.beginPath(); x.rect(cx - S * 0.035, cy - S * 0.02, S * 0.07, S * 0.3); x.fill(); // the stem
 }
-function atlas() {
+export function atlas() {
   if (ATLAS) return ATLAS;
   ATLAS = canvasTex(1024, 128, (x, w, h) => {
     x.fillStyle = '#e6dcc0'; x.fillRect(0, 0, 1024, 128);
@@ -123,7 +123,7 @@ export function softTex() {
   });
   return SOFT;
 }
-const remapUV = (geo, tile) => { const uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, (uv.getX(i) + tile) / 8); return geo; };
+export const remapUV = (geo, tile) => { const uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, (uv.getX(i) + tile) / 8); return geo; };
 
 // ------------------------------------------------------------------------------------------------
 // where things stand, for the people who use them (social.js: a seed from the bowl), set by buildTableSet
@@ -275,7 +275,8 @@ export function buildTableSet(root, n, you) {
     const mg = new THREE.CircleGeometry(0.056, 28); mg.rotateX(-PI / 2); remapUV(mg, mat);
     f.add(F, mg, { y: 0.0049, color: 0xffffff, grad: 0 });   // (0.4 mm over the mat's top: the two at one height flickered)
     f.cyl(M, 0.056, 0.056, 0.0045, 28, { y: 0.00225, color: amber ? 0xe8dcc0 : 0xdce8d0, grad: 0 });
-    solo(amber ? 'bottleA' : 'bottleB', x, Y0, z, 0, () => bottleBody(u, v, kind), { r: 0.055, h: 0.3, cy: 0.14 });
+    // (the things round, 20 Dec) the bottle itself is a thing now: drawn where it is by src/view/things.js from its look (thing-looks.js); its mat stays here
+    void bottleBody;
   }
   function bottleBody(u, v, kind) {
     const [x, z] = at(u, v), f = frame(x, z, 0), amber = kind === 0;
@@ -596,13 +597,13 @@ export function buildTableSet(root, n, you) {
   const PLACED = {}; SPOTS.shots = {}; SPOTS.items = PLACED;
   const LCOL = [0x2f6fd0, 0xd33a2c, 0x2aa04a, 0xf0b020, 0x8a4ad0, 0x20b8c0];
   // the radio on this screen first (shared-layout.js radioSpot): where it stands, and the one bottle that stands aside here if it would hide it
-  const RSPOT = radioSpot(n, thetaOf, VTX * 1.25, VTZ * 1.25, R0), SHIFT = RSPOT && RSPOT.shift;
+  const RSPOT = null, SHIFT = null; void radioSpot; // (the things round: the radio and the bottles are things now, each in its one shared place; no per-screen nudge)
   for (const it of LAY.items) {
     const p = shiftedPlace(it, n, thetaOf, SHIFT), rho = p.rho; setAnchor(p.ang);
     const [wx, wz] = at(0, rho), yw = (it.row === undefined ? 0 : 0.25 * (((it.id.length * 7 + n) % 5) - 2));
     PLACED[it.id] = { x: wx, z: wz, ang: p.ang, rho, seat: it.s, kind: it.kind, mode: it.mode };
     switch (it.kind) {
-      case 'shot': SPOTS.shots[it.s] = [wx, wz]; if (it.s === you) shot(0, rho, 'shot' + it.s); break;      // (the others' glasses are Social's, drawn at these places)
+      case 'shot': SPOTS.shots[it.s] = [wx, wz]; void shot; break;      // (the things round: every glass is a thing, drawn by things.js; this is only its home on this screen)
       case 'cc': seatCoin('cc' + it.s, 0, rho); break;
       case 'cl': seatLighter('cl' + it.s, 0, rho, p.yaw, LCOL[it.s % LCOL.length]); break;
       case 'scen': scenery(it.pick, 0, rho, 0.35 * (it.s + 1)); break;
@@ -617,7 +618,7 @@ export function buildTableSet(root, n, you) {
       case 'phone': phone(0, rho, phoneTurn(it, n), 'phone', null); break;
       case 'phoneB': phone(0, rho, phoneTurn(it, n), 'phoneB', 'alert'); break;
       case 'phoneC': phone(0, rho, phoneTurn(it, n), 'phoneC', 'off'); break;
-      case 'radio': radio(); break;
+      case 'radio': PLACED.radio = { ...PLACED.radio }; void radio; break;   // (the things round: the radio is a thing, drawn by things.js)
       case 'chipBlue': case 'chipRed': case 'coin': looseChip(it.kind, 0, rho); break;
       default: break;
     }

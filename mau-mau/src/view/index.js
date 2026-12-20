@@ -16,6 +16,8 @@ import { Bubbles } from './bubbles.js';
 import { YouHands } from './youhands.js';
 import { Tipsy } from './tipsy.js';
 import { Gimmicks } from './gimmicks.js';
+import { Things } from './things.js'; // the things you take, carry, throw and knock over (the things round)
+export { loadGlbLooks } from './thing-looks.js'; // (?things=glb: the swap proof)
 import { buildLook } from './look.js';
 import { buildTurn } from './turn.js';
 import { Readable } from './readable.js';
@@ -66,7 +68,7 @@ export function createView(canvas, opts = {}) {
   const popNext = new Set(), cloudHold = {}, cloudCount = {}; let cloudFresh = false;
   const look = buildLook(scene, renderer, camera, overlay); view.lookFx = look;
   const youHands = new YouHands(view, overlay, scene); view.youHands = youHands;
-  const gimmicks = new Gimmicks(view); view.gimmicks = gimmicks; const tipsy = new Tipsy(canvas, opts.audio); view.tipsy = tipsy; youHands.gimmick = gimmicks; // the props on the table that his hand plays with
+  const gimmicks = new Gimmicks(view); view.gimmicks = gimmicks; const things = new Things(view); view.things = things; gimmicks.onCarryEnd = (P, c) => things.onCarryEnd(P, c); const tipsy = new Tipsy(canvas, opts.audio); view.tipsy = tipsy; youHands.gimmick = gimmicks; // the props on the table that his hand plays with
   view.hand = hand;
 
   // ------------------------------------------------------------------------------------------------
@@ -104,6 +106,7 @@ export function createView(canvas, opts = {}) {
     W.props = [a - PI * 0.4, a + PI * 0.4].map((b) => ({ x: Math.sin(b) * 0.5, z: Math.cos(b) * 0.5, r: 0.1 }));
     view.look = new THREE.Vector3(Math.sin(a) * (CAM.back - (CAM.up - TABLE_Y) / Math.tan(CAM.down)), TABLE_Y, Math.cos(a) * (CAM.back - (CAM.up - TABLE_Y) / Math.tan(CAM.down)));
     stadium.orient(a);
+    things.attach(); // (before the gimmicks: the bottles and the radio are its entries)
     gimmicks.attach();
     const oldFlow = flow;
     flow = new Flow(view, cs, hand);
@@ -117,7 +120,7 @@ export function createView(canvas, opts = {}) {
     resize();
   };
 
-  view.apply = function (snap) { view.snap = snap; if (view.turnFx) view.turnFx.applied(); gimmicks.beerApply(snap); gimmicks.phoneApply(snap); // (the beers: which bottles stand, his own last throw; the phones: one held that this screen never saw taken)
+  view.apply = function (snap) { view.snap = snap; things.apply(snap); if (view.turnFx) view.turnFx.applied(); gimmicks.beerApply(snap); gimmicks.phoneApply(snap); // (the beers: which bottles stand, his own last throw; the phones: one held that this screen never saw taken)
     if (snap && snap.seats) clouds(snap); if (flow) flow.apply(snap); if (reactions) reactions.apply(snap); if (view.readable) view.readable.apply(snap); };
   // the cloud over everyone who said it, on every screen (CONTRACT.md "The cloud"): said and on 1 card (saidLast), or said and his
   // play still to come (saying, 2 or more cards); only during play (at the round's end it would cover the winner's name on the big
@@ -141,6 +144,7 @@ export function createView(canvas, opts = {}) {
   }
   view.event = function (ev) {
     if (ev.type === 'point' && ev.by === view.you) youHands.point(ev.target ?? -1);
+    things.event(ev); // (first: a glass a bot is about to drink from is stood up where the bot's arm will go)
     if (ev.type === 'prop') gimmicks.event(ev);
     // your own card that came back (a bounce) ends the hold your drag started (sendHoldOut below); a play ends it by itself
     if (ev.seat === view.you && (ev.type === 'bounce' || ev.type === 'play')) { if (ev.type === 'bounce' && holdOut) onIntent({ type: 'unhold' }); holdOut = false; }
@@ -185,7 +189,7 @@ export function createView(canvas, opts = {}) {
     view.bubbles.cam = camera; view.bubbles.update(dt, view.persons); view.bubbles.updateMine(dt, mineAt());
     if (view.readable) view.readable.update(dt);
     if (flow) flow.update(dt, W);
-    gimmicks.update(dt); if (!opts.headless) tipsy.update(dt);
+    things.update(dt); gimmicks.update(dt); if (!opts.headless) tipsy.update(dt);
     sendHoldOut(); runDownWait();
     youHands.update(dt);
     hand.update(dt, cs);
@@ -198,6 +202,13 @@ export function createView(canvas, opts = {}) {
   view.kick = (k) => { shake.v += k * 6; };
   view.beerRefused = (m) => gimmicks.beerRefused(m); // (the page: the engine refused his throw; his hand puts the bottle back)
   view.phoneRefused = (m) => gimmicks.phoneRefused(m); // (the page: the engine refused his grab of a phone; his knuckle's "not now")
+  // the things (CONTRACT.md "Things"): the right button throws what he holds where he aims (false: he holds nothing), F puts it down where he
+  // points, the host's world or a friend's stream of the moving things, a refusal from the host
+  view.thingThrow = (cx, cy) => { if (!things.holding()) return false; toNdc({ clientX: cx, clientY: cy }); let seat = view.seatAt(cx, cy); toNdc({ clientX: cx, clientY: cy }); if (seat < 0 && hand.overSeat >= 0 && Math.hypot(hand.mouse.x - ndc.x, hand.mouse.y - ndc.y) < 0.01) seat = hand.overSeat; return things.throwAt(ndc.clone(), seat); }; // (the person the hand is over, if the click is where the hand is)
+  view.thingPut = () => things.putKey();
+  view.thingPoses = (m) => things.poses(m);
+  view.thingRefused = (m) => things.refused(m);
+  view.setThingsWorld = (W) => things.setWorld(W);
   // his own POSLEDNJA KARTA plate: over the top edge of the middle of his own fan (camera space -> world), clear of the buttons
   const _ms = {}, _ms2 = {}, _mw = new THREE.Vector3();
   function mineAt() {
@@ -269,6 +280,7 @@ export function createView(canvas, opts = {}) {
     if (!hand.drag) hand.hover = hand.pick(ndc);
     if (flow) { flow.hoverDeck(ndc); hand.overDeck = hand.hover < 0 && !hand.drag && flow.deckHit(ndc); }
     hand.overSeat = hand.hover < 0 && !hand.drag ? view.seatAt(e.clientX, e.clientY) : -1;
+    things.move(e.clientX, e.clientY); things.hover(hand.hover < 0 && !hand.overDeck ? ndc : { x: 9, y: 9 });
     gimmicks.hoverAt(hand.hover < 0 && !hand.overDeck ? ndc : { x: 9, y: 9 }); // a prop under the mouse lifts a hair (never over a card or the deck)
     hand.overPerson = hand.overSeat >= 0;
     if (gimmicks.pend) gimmicks.aim(hand.overSeat); // (a seed held in his hand: the person under the mouse is the one it is aimed at)
@@ -281,6 +293,7 @@ export function createView(canvas, opts = {}) {
     if (id < 0 && flow && flow.mineDown() && flow.downHit(ndc)) { if (gimmicks.cur) gimmicks.cancel(); flow.setMyDown(false); return; }
     // a click on the deck while they are down picks them up and the draw goes on
     if (gimmicks.cur && (id >= 0 || (flow && flow.deckHit(ndc)))) gimmicks.cancel(); // a card or the deck: the hand is the game's again
+    else if (id < 0 && !(flow && flow.deckHit(ndc)) && things.down(ndc, e.clientX, e.clientY, e.timeStamp)) { try { canvas.setPointerCapture && e.pointerId != null && canvas.setPointerCapture(e.pointerId); } catch (err) { /* a pretend mouse */ } return; } // a thing on the table: taken (or, while he holds one, its use or a drag to set it down)
     else if (id < 0 && !(flow && flow.deckHit(ndc)) && gimmicks.click(ndc)) { try { canvas.setPointerCapture && e.pointerId != null && canvas.setPointerCapture(e.pointerId); } catch (err) { /* a pretend mouse */ } return; } // a prop on the table: a gimmick (never over a card or the deck; a prop is nearer than the person behind it)
     if (id < 0 && flow && flow.mineDown() && flow.deckHit(ndc) && flow.cutAt(ndc) === null) flow.setMyDown(false);
     down = { x: e.clientX, y: e.clientY, id }; hand.pressing = id >= 0;
@@ -289,7 +302,9 @@ export function createView(canvas, opts = {}) {
     try { canvas.setPointerCapture && e.pointerId != null && canvas.setPointerCapture(e.pointerId); } catch (err) { /* a pretend mouse */ }
   }
   function onUp(e) {
+    if (e.button != null && e.button !== 0) return; // (the right button's own handler is the page's: throw, flip, tidy)
     hand.pressing = false;
+    if (things.press) { toNdc(e); things.up(ndc, e.timeStamp); return; }
     if (gimmicks.pend) { toNdc(e); gimmicks.release(); return; } // (the bowl: a quick click or a held seed let go)
     if (!down) return;
     if (down.peek !== undefined) { if (down.peek && flow && flow.fx) flow.fx.mineUp(); down = null; return; } // (the peek ends the moment he lets go)
@@ -297,7 +312,7 @@ export function createView(canvas, opts = {}) {
     if (hand.drag) {
       const d = hand.drag; hand.drag = null;
       const p = hand.tablePoint(ndc, TABLE_Y, new THREE.Vector3());
-      if (p && Math.hypot(p.x, p.z) < TABLE_R + 0.35 && ndc.y > -0.55) { flow.dropYours(d.ids, p); youHands.slapNow(); }
+      if (p && Math.hypot(p.x, p.z) < TABLE_R + 0.35 && ndc.y > -0.55) { flow.dropYours(d.ids, p); youHands.slapNow(); things.cardPlayed(); }
       else { /* back into the hand: the springs carry it */ if (d.holdSent) { onIntent({ type: 'unhold' }); holdOut = false; } }
       hand.picked = [];
     } else if (down.id >= 0) {

@@ -129,6 +129,7 @@ export const beerMethods = {
     for (const id of BEER_IDS) {
       const e = this.gim && this.gim[id]; if (!e || !e.group) continue;
       e.gone = !!(snap.beers && !snap.beers[id]);
+      if (e.thing) continue; // (the things round: things.js draws it where it is)
       if (!e.busy) { e.group.visible = !e.gone; if (!e.gone) this.restore(e); }
     }
   },
@@ -180,6 +181,7 @@ export const beerMethods = {
     const e = this.entry(ev.id); if (!e) return;
     const P = this.cur;
     if (P && P.g === 'beerhold' && P.e === e) { P.phase = 'throw'; P.tt = 0; P.target = ev.target; P.ev = ev; return; }
+    if (P && P.g === 'carry' && P.e === e) { const from = new V(); e.group.getWorldPosition(from); from.applyMatrix4(this.inv); this.fromMini(from, from); from.y += 0.12; P.thrown = true; this.finish(false); this.cool = this.v.T + 0.3; this.beerFly(e, from, ev.target, ev.by, { scale0: 1 }); return; } // (the things round: from his fist)
     this.beerFly(e, null, ev.target, ev.by, {});
   },
   // the frame of his hold (STEPS.beerhold)

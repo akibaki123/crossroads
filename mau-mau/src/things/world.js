@@ -1,0 +1,141 @@
+// THE THINGS' WORLD (the things round; CONTRACT.md "Things"): where every thing is, run on the host's page only (never in the engine).
+// With Rapier (vendor/rapier, passed in as R) it is real physics on the even table: the cloth, the grass, the other props as fixed cylinders,
+// every seat's body as a capsule; a held thing is out of the world. Without it (Rapier did not start) the same moves play plain: a put stands,
+// a throw flies an arc and lies where it lands, a knock lays it down. Either way the engine's events drive it:
+//   world.event(ev)   'thing' take/put/throw/knock, 'prop' beer (a bottle leaves for a person: out of the world till the next deal), 'prop'
+//                     swig by someone whose glass is down (it is stood up first), 'newround' (the grass and the spent beers go home)
+//   world.step(dt)    fixed steps of 1/60 s; world.rested (ids that came to rest this step), world.bumps ([{ id, seat, by }])
+//   world.pose(id)    [x, y, z, qx, qy, qz, qw] of the cylinder's middle, or null (held, or a beer spent)
+//   world.moving()    [[id, ...pose]] of everything awake
+// Pure: no DOM, no three.js. Node runs it with and without Rapier.
+import { KINDS, kindOf } from './kinds.js';
+import { CLOTH_Y, tableR, homes, headOf, bodyOf, BODY, solidProps } from './table.js';
+import { thingIds } from '../engine.js';
+
+const G = 9.81, DT = 1 / 60;
+// the other props, as fixed shapes on the even table: how tall each kind stands (the round ones and the rectangles come from shared-layout)
+// quaternion helpers [x, y, z, w]
+const qMul = (a, b) => [a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1], a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0], a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3], a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2]];
+const qAxis = (x, y, z, ang) => { const L = Math.hypot(x, y, z) || 1, s = Math.sin(ang / 2); return [x / L * s, y / L * s, z / L * s, Math.cos(ang / 2)]; };
+export const upOf = (q) => [2 * (q[0] * q[1] - q[3] * q[2]), 1 - 2 * (q[0] * q[0] + q[2] * q[2]), 2 * (q[1] * q[2] + q[3] * q[0])];   // (the body's +y in the world)
+const ID_Q = [0, 0, 0, 1];
+// a launch from p0 that reaches p1 in T seconds under gravity
+export function launchVel(p0, p1, T) { return [(p1[0] - p0[0]) / T, (p1[1] - p0[1]) / T + 0.5 * G * T, (p1[2] - p0[2]) / T]; }
+export const flightTime = (p0, p1) => Math.max(0.3, Math.min(0.8, 0.24 + 0.24 * Math.hypot(p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2])));
+
+export function createWorld({ n, R = null, ids = thingIds(n) }) {
+  const W = { n, rapier: !!R, rested: [], bumps: [], T: 0, acc: 0, things: {} };
+  const H = homes(n), TR = tableR(n);
+  const homePose = (id) => { const K = KINDS[kindOf(id)], h = H[id] || [0, 0]; return [h[0], CLOTH_Y + K.h / 2 + 0.003, h[1], 0, 0, 0, 1]; };   // (3 mm up: a tall cylinder set exactly on the cloth got a bad first contact, measured: it dropped 5 cm and slid 2)
+  for (const id of ids) W.things[id] = { id, K: KINDS[kindOf(id)], on: true, held: -1, spent: false, by: -1, flying: 0, still: 0, awake: false, pose: homePose(id), bumped: false };
+  // ---------------------------------------------------------------------------------------------- Rapier
+  let world = null, eq = null; const byHandle = new Map(), bodies = {};
+  if (R) {
+    world = new R.World({ x: 0, y: -G, z: 0 }); world.timestep = DT; eq = new R.EventQueue(true);
+    const fixed = (desc, tag) => { const c = world.createCollider(desc); if (tag) byHandle.set(c.handle, tag); return c; };
+    fixed(R.ColliderDesc.cylinder(0.02, TR).setTranslation(0, CLOTH_Y - 0.02, 0).setFriction(0.7).setRestitution(0.15));          // the cloth
+    fixed(R.ColliderDesc.cuboid(30, 0.1, 30).setTranslation(0, -0.1, 0).setFriction(0.9).setRestitution(0.1));                      // the grass
+    fixed(R.ColliderDesc.cylinder(0.36, 0.05).setTranslation(0, 0.37, 0));                                                          // the table's leg
+    // the other props that stand 2 cm or more, as fixed shapes where the layout puts them on the even table (table.js solidProps)
+    for (const S of solidProps(n)) {
+      if (S.r !== undefined) fixed(R.ColliderDesc.cylinder(S.h / 2, S.r).setTranslation(S.x, CLOTH_Y + S.h / 2, S.z).setFriction(0.6));
+      else fixed(R.ColliderDesc.cuboid(S.hx, S.h / 2, S.hz).setTranslation(S.x, CLOTH_Y + S.h / 2, S.z).setRotation({ x: 0, y: Math.sin(-S.yaw / 2), z: 0, w: Math.cos(-S.yaw / 2) }).setFriction(0.6));
+    }
+    // every seat's body: a thrown thing bounces off him (and he flinches: bumps)
+    for (let s = 0; s < n; s++) { const [x, z] = bodyOf(s, n), hh = (BODY.y1 - BODY.y0) / 2; fixed(R.ColliderDesc.capsule(hh, BODY.r).setTranslation(x, BODY.y0 + hh, z).setRestitution(0.3).setActiveEvents(R.ActiveEvents.COLLISION_EVENTS), { seat: s }); }
+    for (const id of ids) {
+      const T = W.things[id], K = T.K, p = T.pose;
+      const b = world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(p[0], p[1], p[2]).setCcdEnabled(true).setLinearDamping(0.05).setAngularDamping(0.35).setCanSleep(true));
+      const c = world.createCollider(R.ColliderDesc.cylinder(K.h / 2, K.r).setMass(K.mass).setRestitution(K.bounce).setFriction(K.friction).setActiveEvents(R.ActiveEvents.COLLISION_EVENTS), b);
+      byHandle.set(c.handle, { id }); bodies[id] = b;
+    }
+  }
+  const B = (id) => bodies[id];
+  const readPose = (T) => { const b = B(T.id); if (!b) return T.pose; const t = b.translation(), q = b.rotation(); T.pose = [t.x, t.y, t.z, q.x, q.y, q.z, q.w]; return T.pose; };
+  function place(T, pose, vel = null, ang = null) {
+    T.pose = pose.slice(); T.on = true; T.still = 0; T.awake = true;
+    const b = B(T.id); if (!b) return;
+    b.setEnabled(true); b.setTranslation({ x: pose[0], y: pose[1], z: pose[2] }, true); b.setRotation({ x: pose[3], y: pose[4], z: pose[5], w: pose[6] }, true);
+    b.setLinvel(vel ? { x: vel[0], y: vel[1], z: vel[2] } : { x: 0, y: 0, z: 0 }, true); b.setAngvel(ang ? { x: ang[0], y: ang[1], z: ang[2] } : { x: 0, y: 0, z: 0 }, true); b.wakeUp();
+  }
+  function off(T) { T.on = false; T.awake = false; T.fly = null; const b = B(T.id); if (b) b.setEnabled(false); }
+  W.pose = (id) => { const T = W.things[id]; return T && T.on ? (B(id) ? readPose(T) : T.pose).slice() : null; };
+  W.home = (id) => homePose(id);
+  W.upright = (id) => { const T = W.things[id]; if (!T) return false; const p = W.pose(id); return !!p && upOf(p.slice(3))[1] > 0.9 && p[1] > CLOTH_Y - 0.05; };
+  // set from a rest pose the engine knows (a host whose page was reloaded never needs it; the tests use it)
+  W.set = (id, pose) => { const T = W.things[id]; if (T) { place(T, pose || homePose(id)); T.awake = false; } };
+  // ---------------------------------------------------------------------------------------------- the engine's events
+  W.event = (ev) => {
+    if (!ev) return;
+    if (ev.type === 'newround') { for (const id in W.things) { const T = W.things[id]; if (T.held >= 0) continue; const p = W.pose(id); if (T.spent || !p || p[1] < 0.5) { T.spent = false; place(T, homePose(id)); settle(T); } } return; }
+    if (ev.type === 'prop' && ev.g === 'beer') { const T = W.things[ev.id]; if (T) { T.held = -1; T.spent = true; off(T); } return; }
+    if (ev.type === 'prop' && ev.g === 'swig' && /^shot\d$/.test(ev.id || '')) { // his glass is down or gone off the cloth: it is stood up first (on the cloth where it lies, else at home)
+      const T = W.things[ev.id]; if (!T || T.held >= 0 || W.upright(ev.id)) return;
+      const p = W.pose(ev.id), onCloth = p && p[1] > CLOTH_Y - 0.05 && Math.hypot(p[0], p[2]) < TR - 0.04;
+      place(T, onCloth ? [p[0], CLOTH_Y + T.K.h / 2 + 0.003, p[2], 0, 0, 0, 1] : homePose(ev.id)); settle(T); return;
+    }
+    if (ev.type !== 'thing') return;
+    const T = W.things[ev.id]; if (!T) return;
+    if (ev.act === 'take') { T.held = ev.by; off(T); return; }
+    if (ev.act === 'put') { T.held = -1; const a = ev.at || [0, CLOTH_Y, 0]; place(T, [a[0], Math.max(a[1], 0) + T.K.h / 2 + 0.003, a[2], 0, 0, 0, 1]); W.rested.push(ev.id); if (!R) settle(T); return; }
+    if (ev.act === 'throw') {
+      T.held = -1; T.by = ev.by; T.bumped = false; T.target = ev.target;
+      const p0 = ev.from, p1 = ev.to.slice(); if (ev.target < 0 && p1[1] < CLOTH_Y + 0.05 && Math.hypot(p1[0], p1[2]) < TR) p1[1] = CLOTH_Y + T.K.r + 0.01; // (aimed at the cloth: its middle comes down a radius above it)
+      const Tf = flightTime(p0, p1), v = launchVel(p0, p1, Tf), hd = Math.hypot(v[0], v[2]) || 1, sp = T.K.spin;
+      place(T, [p0[0], p0[1], p0[2], 0, 0, 0, 1], v, [-v[2] / hd * sp, 0, v[0] / hd * sp]);
+      if (!R) T.fly = { p0: p0.slice(), p1, t: 0, T: Tf, v, target: ev.target };
+      return;
+    }
+    if (ev.act === 'knock') {
+      if (T.held >= 0 || !T.on) return;
+      const sp = Math.min(6, ev.sp || 0), d = ev.dir || [1, 0], L = Math.hypot(d[0], d[1]) || 1, dx = d[0] / L, dz = d[1] / L, k = sp / T.K.tip;
+      T.by = ev.by; T.bumped = true;
+      if (R) { const b = B(T.id), t = b.translation(), m = T.K.mass, dv = Math.min(0.8, Math.max(0.4, 0.2 * sp)); b.wakeUp(); T.awake = true; T.still = 0; b.applyImpulseAtPoint({ x: dx * m * dv, y: m * 0.25, z: dz * m * dv }, { x: t.x, y: t.y + T.K.h * 0.4, z: t.z }, true); }   // (a hand tips it over and it slides a little: never launched across the table, however fast the hand)
+      else if (k > 0.8) { const p = W.pose(T.id), lie = qAxis(dz, 0, -dx, Math.PI / 2); T.pose = [p[0] + dx * T.K.h * 0.5, CLOTH_Y + T.K.r, p[2] + dz * T.K.h * 0.5, ...lie]; W.rested.push(T.id); }
+    }
+  };
+  function settle(T) { T.awake = false; T.still = 0; W.rested.push(T.id); }
+  // ---------------------------------------------------------------------------------------------- the clock
+  W.step = (dt) => {
+    W.acc = Math.min(W.acc + Math.max(0, dt), 2);   // (a slow host keeps real time: up to 2 s of steps in one frame, as the view's clock)
+    while (W.acc >= DT - 1e-9) { W.acc -= DT; W.T += DT; tick(); }
+  };
+  function tick() {
+    if (world) {
+      world.step(eq);
+      eq.drainCollisionEvents((h1, h2, started) => {
+        if (!started) return; const a = byHandle.get(h1), b = byHandle.get(h2); const th = a && a.id ? a : b && b.id ? b : null, ps = a && a.seat !== undefined ? a : b && b.seat !== undefined ? b : null;
+        if (!th || !ps) return; const T = W.things[th.id]; if (!T || T.bumped || T.by === ps.seat) return;
+        const v = B(T.id).linvel(); if (Math.hypot(v.x, v.y, v.z) < 0.8) return;
+        T.bumped = true; W.bumps.push({ id: T.id, seat: ps.seat, by: T.by });
+      });
+      for (const id in W.things) {
+        const T = W.things[id]; if (!T.on || !T.awake) continue;
+        const b = B(id), v = b.linvel(), w = b.angvel();
+        { const t0 = b.translation(), low = t0.y < (Math.hypot(t0.x, t0.z) < TR ? CLOTH_Y : 0) + T.K.r + 0.012; if (low !== T.low) { T.low = low; b.setLinearDamping(low ? 1.2 : 0.05); b.setAngularDamping(low ? 4 : 0.35); } } // (lying on the cloth or the grass it rolls to a stop, as on a real cloth; in the air it flies free)
+        if (b.isSleeping()) { T.awake = false; readPose(T); W.rested.push(id); continue; }
+        if (Math.hypot(v.x, v.y, v.z) < 0.03 && Math.hypot(w.x, w.y, w.z) < 0.08) { if ((T.still += DT) > 0.4) { T.awake = false; readPose(T); W.rested.push(id); } } else T.still = 0;   // (rested: Rapier puts it to sleep by itself; putting it to sleep by hand let it sink into the cloth and slide aside)
+        const t = b.translation(); if (t.y < -1 || Math.hypot(t.x, t.z) > 12) { place(T, homePose(id)); settle(T); }   // (fell through the world: home)
+      }
+      return;
+    }
+    // plain: an arc, then it lies where it lands (on the cloth, or on the grass past the rim); at a person it drops at his edge
+    for (const id in W.things) {
+      const T = W.things[id], F = T.fly; if (!F) continue;
+      F.t += DT; const u = Math.min(1, F.t / F.T);
+      T.pose = [F.p0[0] + F.v[0] * F.t, F.p0[1] + F.v[1] * F.t - 0.5 * G * F.t * F.t, F.p0[2] + F.v[2] * F.t, ...T.pose.slice(3)];
+      if (u >= 1) {
+        T.fly = null;
+        if (F.target >= 0 && !T.bumped) { T.bumped = true; W.bumps.push({ id, seat: F.target, by: T.by }); const [bx, bz] = bodyOf(F.target, n), L = Math.hypot(bx, bz); F.p1 = [bx / L * (TR - 0.08), CLOTH_Y, bz / L * (TR - 0.08)]; }
+        const onCloth = Math.hypot(F.p1[0], F.p1[2]) < TR - 0.02, hd = Math.hypot(F.v[0], F.v[2]) || 1, lie = T.K.tip > 2 ? ID_Q : qAxis(F.v[2] / hd, 0, -F.v[0] / hd, Math.PI / 2), r = T.K.tip > 2 ? T.K.h / 2 : T.K.r;
+        T.pose = [F.p1[0], (onCloth ? CLOTH_Y : 0) + r, F.p1[2], ...lie]; W.rested.push(id);
+      }
+    }
+  }
+  W.moving = () => { const out = []; for (const id in W.things) { const T = W.things[id]; if (T.on && (T.awake && (world || T.fly))) out.push([id, ...W.pose(id)]); } return out; };
+  W.isMoving = (id) => { const T = W.things[id]; return !!(T && T.on && T.awake && (world || T.fly)); };
+  W.drain = () => { const r = [...new Set(W.rested)], b = W.bumps; W.rested = []; W.bumps = []; return { rested: r, bumps: b }; };
+  W.dispose = () => { if (world) { world.free(); world = null; } if (eq) { eq.free(); eq = null; } };
+  return W;
+}
+export { headOf };

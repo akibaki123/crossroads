@@ -37,7 +37,15 @@ export const THINGS = {
   person: { title: ['LJUDI', 'PEOPLE'], lines: [
     L('miš miruje na njemu', 'rest the mouse on him', 'pokazuješ na njega (Esc skida)', 'you point at him (Esc stops)'),
   ] },
-  swig: { title: ['TVOJA RAKIJA', 'YOUR RAKIJA'], lines: [l1('popij', 'drink it')] },
+  // the things (the things round, 20 Dec): every glass, both beers and the radio are taken, carried, put down, thrown and knocked over
+  swig: { title: ['RAKIJA (svaka čaša)', 'RAKIJA (every glass)'], lines: [
+    l1('uzmi u ruku; svoju odmah i otpij', 'take it; your own, and a sip'),
+    L('levi dok je držiš', 'left while you hold it', 'popij (samo svoju)', 'drink (your own only)'),
+    L('levi + vuci', 'drag', 'premesti, pusti gde hoćeš', 'move it, let go where you want'),
+    L(RIGHT[0], RIGHT[1], 'baci gde ciljaš', 'throw it where you aim'),
+    { act: 'ostavi', i: ['taster', 'key'], t: ['spusti gde pokazuješ', 'put it down where you point'] },
+    L('brz zamah rukom', 'a fast sweep of the hand', 'obori je', 'knocks it over'),
+  ] },
   seed: { title: ['SEMENKE', 'SEEDS'], lines: [
     l1('baci semenku na onog na koga pokazuješ', 'flick a seed at whoever you point at'),
     L('drži levi + zamahni', 'hold left + swing', 'baci ga onom na koga zamahneš', 'throw it at whoever you swing to'),
@@ -53,9 +61,13 @@ export const THINGS = {
   dead: { title: ['ISKLJUČEN TELEFON', 'SWITCHED-OFF PHONE'], lines: [l1('BATERIJA PRAZNA na tren', 'BATTERY EMPTY for a moment')] },
   // the two beer bottles (the beer round, 18 Dec; src/view/beer.js): the deal's two throws
   beer: { title: ['PIVO (2 po deljenju)', 'BEER (2 a deal)'], lines: [
-    L('drži levi + zamahni', 'hold left + swing', 'baci flašu na onog na koga zamahneš', 'throw the bottle at whoever you swing to'),
-    L('pusti na prazno', 'let go on nobody', 'vrati se, ništa nije potrošeno', 'it goes back, nothing spent'),
+    l1('uzmi u ruku', 'take it'),
+    L('desni na čoveka', 'right on a person', 'baci flašu na njega', 'throw the bottle at him'),
     L('posle bacanja', 'after a throw', 'drugu tek za 5 s; obe se vrate sledeće deljenje', 'the other only after 5 s; both back next deal'),
+    L('desni na sto', 'right on the table', 'baci je tamo, ništa nije potrošeno', 'throw it there, nothing spent'),
+    L('levi dok je držiš', 'left while you hold it', 'gutljaj', 'a swig'),
+    L('levi + vuci', 'drag', 'premesti', 'move it'),
+    { act: 'ostavi', i: ['taster', 'key'], t: ['spusti gde pokazuješ', 'put it down where you point'] },
   ] },
   // the radio (src/view/radio-face.js: − ⏻ + over ◀◀ ▶▶): shown only when a radio prop exists in the layout; each button is a left click
   radio: { title: ['RADIO', 'RADIO'], lines: [
@@ -63,6 +75,9 @@ export const THINGS = {
     L('− i +', '− and +', 'jačina, 6 koraka', 'volume, 6 steps'),
     L('◀◀ i ▶▶', '◀◀ and ▶▶', 'prethodna / sledeća stanica (kruži)', 'previous / next station (wraps)'),
     L('isključen', 'while it is off', 'ostala četiri dugmeta ne rade', 'the other four buttons do nothing'),
+    L('levi na vrh', 'left on its top', 'uzmi ga; levi dok ga držiš: ⏻', 'take it; left while you hold it: ⏻'),
+    L('levi + vuci (za vrh)', 'drag (by its top)', 'premesti ga', 'move it'),
+    L(RIGHT[0], RIGHT[1] + ' (u ruci)', 'baci ga', 'throw it'),
   ] },
 };
 // which prop (its gimmick) is which tag

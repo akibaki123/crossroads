@@ -12,7 +12,8 @@ import { createHelp } from './help.js'; // the ? button's help: tags by everythi
 import { createRules } from './rules.js'; // the PRAVILA screen (from the start menu and from MENI)
 import * as K from './keys.js';
 import { t as tr, pick as pickLang, getLang, setLang, onLang, initLang } from './i18n.js'; // the one language of the whole interface (his 18 Dec 03:05)
-import { INSULTS, insultText } from './insults.js'; // the keymap (what sits on which key, the chip text)
+import { INSULTS, insultText } from './insults.js';
+import { createWorld } from './things/world.js'; // the things' physics, on the host's page (the things round) // the keymap (what sits on which key, the chip text)
 
 export const PUBLIC_URL = 'https://akibaki123.github.io/crossroads/mau-mau/';
 const KEY = 'game-review/mau-mau/settings';
@@ -45,6 +46,7 @@ async function loadView() {
   let lines = null, audio = null;
   try { lines = await import('./lines.js'); } catch { /* not there */ }
   try { const a = await import('./audio.js'); audio = a.createAudio(); } catch { /* not there */ }
+  if (params.get('things') === 'glb' && viewMod.loadGlbLooks) { try { console.info('[things] .glb looks:', (await viewMod.loadGlbLooks()).join(', ')); } catch (err) { console.warn('[things] the .glb looks did not load:', err); } } // (the things round's swap proof)
   view = viewMod.createView(canvas, { onIntent: (i) => sendIntent(i), lines, audio, film: FILM });
   // the clock his own plays are timed by (the host's real clock; a friend's estimate of it): a bot's swipe touches the pile on his
   // screen at the moment the engine counts it (flow.lateBy, the mpfix round)
@@ -59,6 +61,25 @@ async function loadView() {
   window.addEventListener('pointerdown', unlock, true);
   window.addEventListener('keydown', unlock, true);
 }
+// the things' physics (CONTRACT.md "Things"): Rapier from vendor/rapier through the import map; if it does not start, the things still take, carry,
+// put down and fly an arc (src/things/world.js without it), and this says why
+let RAPIER = null;
+async function loadRapier() {
+  if (params.has('nophys')) { console.info('[things] ?nophys: the things move without physics'); return; }
+  try { const m = await import('rapier'); const R = m.default || m; await R.init(); RAPIER = R; }
+  catch (err) { console.warn('[things] the physics (Rapier) did not start, so the things move without it:', err && err.message ? err.message : err); }
+}
+function newWorld(n) { try { ses.world = createWorld({ n, R: RAPIER }); } catch (err) { console.warn('[things] no physics world:', err); ses.world = createWorld({ n, R: null }); } if (view && view.setThingsWorld) view.setThingsWorld(ses.world); }
+// the host's world takes the engine's events, steps, and turns what came to rest and who got hit into the engine's events (to every screen)
+function thingsTick(evs, dt) {
+  const W = ses.world; if (!W || !ses.g) return [];
+  for (const ev of evs) W.event(ev);
+  W.step(dt);
+  const { rested, bumps } = W.drain(), out = [];
+  if (rested.length) { const ev = E.thingRest(ses.g, rested.map((id) => [id, W.pose(id)]).filter((r) => r[1])); if (ev) out.push(ev); }
+  for (const b of bumps) out.push(E.thingBump(ses.g, b.id, b.seat, b.by));
+  return out;
+}
 const castList = () => (view && view.cast) || (viewMod && viewMod.cast) || CAST_IDS.map((id) => ({ id, name: id[0].toUpperCase() + id.slice(1), color: '#999' }));
 const castName = (id) => { const c = castList().find((x) => x.id === id); return c ? c.name : id; };
 
@@ -68,8 +89,8 @@ const ses = { mode: 'menu', g: null, runner: null, bots: null, host: null, guest
 function sendIntent(i) {
   if (!i || typeof i !== 'object') return;
   // (the beers) a throw the engine refuses comes back to his view, so his hand puts the bottle back (a friend's: the host's `no` message)
-  // (the phones too: a grab is shown only once the engine takes it; refused, his hand gives the "not now")
-  const beer = i.type === 'prop' && (i.g === 'beer' || i.g === 'phone'), refused = (why) => { const f = view && (i.g === 'phone' ? view.phoneRefused : view.beerRefused); if (f) f({ id: i.id, why }); };
+  // (the phones too: a grab is shown only once the engine takes it; refused, his hand gives the "not now"; the things: a refused take, put or throw comes back the same way)
+  const beer = (i.type === 'prop' && (i.g === 'beer' || i.g === 'phone')) || i.type === 'thing', refused = (why) => { const f = view && (i.type === 'thing' ? view.thingRefused : i.g === 'phone' ? view.phoneRefused : view.beerRefused); if (f) f({ id: i.id, why }); };
   if (ses.mode === 'friend') ses.guest.send(i);
   else if (beer && ses.runner && !(ses.host && ses.host.lobby)) ses.runner.push(ses.me, i, ses.mode === 'film' ? ses.clock : realNow(), { onRefuse: refused }); // (in a film too: the clips of his own throw)
   else if (ses.runner && ses.mode !== 'film' && !(ses.host && ses.host.lobby)) ses.runner.push(ses.me, i, realNow());
@@ -109,7 +130,7 @@ function newTable(mode) {
   ses.g = g; ses.me = 0; ses.mode = mode; ses.ended = false; ses.snap = null;
   ses.bots = createBots(g, { seats: [...Array(n).keys()].filter((s) => s !== 0), seed: seed ^ 0x51ed });
   ses.runner = createRunner({ game: g, bots: ses.bots, wait: () => (ses.host ? ses.host.wait() : 0) });
-  setTable(tableOf(g));
+  setTable(tableOf(g)); newWorld(n);
   deliver([], E.snapshotFor(g, 0));
 }
 function startSolo() { closeMenu(); newTable('solo'); showHud(); }
@@ -160,7 +181,7 @@ async function copy(text, btn) {
 }
 // ---- online, a friend
 async function startFriend(id) {
-  ses.mode = 'friend'; ses.snap = null;
+  ses.mode = 'friend'; ses.snap = null; ses.world = null; if (view && view.setThingsWorld) view.setThingsWorld(null); // (a friend has no physics: the host's stream)
   if (ses.guest) { try { ses.guest.leave(); } catch { /* gone */ } ses.guest = null; }
   if (ses.syncTimer) clearInterval(ses.syncTimer);
   M.connecting();
@@ -179,6 +200,8 @@ async function startFriend(id) {
   G.onHand = (seat, h) => { if (view && view.setHand) view.setHand(seat, h); };
   G.onSel = (seat, m) => { if (view && view.setSel) view.setSel(seat, m.ids, m.n); };
   G.onRefused = (m) => { if (view && view.beerRefused && m.g === 'beer') view.beerRefused({ id: m.id, why: m.why }); if (view && view.phoneRefused && m.g === 'phone') view.phoneRefused({ id: m.id, why: m.why }); }; // (the beers: the host refused his throw; the phones: his grab)
+  G.onThings = (m) => { if (view && view.thingPoses) view.thingPoses(m); }; // (the things: the host's stream of the moving ones)
+  { const o = G.onRefused; G.onRefused = (m) => { o(m); if (view && view.thingRefused && m.g === 'thing') view.thingRefused({ id: m.id, why: m.why }); }; } // (the things: a refused take, put or throw)
   G.onState = (snap, events) => {
     if (ses.me < 0) return;
     deliver(events, snap);
@@ -519,6 +542,7 @@ window.addEventListener('pointerdown', (e) => {
   if (wheel) { cancelPress(); closeWheel(false); return; }
   // on one of his own cards: turns it round to the table, or back (the flip round; his words of 17 Dec 16:06: "pressing
   // right click on a card you are holding should turn it around"). Not while a card of his is dragged or landing.
+  if (view && view.thingThrow && view.thingThrow(e.clientX, e.clientY)) return; // (the things round: what he holds is thrown where he aims, ahead of turning a card or tidying the pile)
   const id = view && view.cardAt ? view.cardAt(e.clientX, e.clientY) : -1;
   if (id >= 0 && ses.snap && ses.snap.you && ses.snap.you.hand.some((c) => c.id === id)) { sendIntent({ type: 'flip', cards: [id] }); return; }
   if (view && view.pileRight) view.pileRight(e.clientX, e.clientY); // on the pile: his hand squares it (the pile round, 17 Dec; the engine's tidy)
@@ -601,6 +625,7 @@ window.addEventListener('keydown', (e) => {
   else if (act === 'dalje') { if (mayPass()) sendIntent({ type: 'pass' }); }
   else if (act === 'pauza') { typeof pauseToggle === 'function' && pauseToggle(); }
   else if (act === 'spusti') toggleDown(); // (the down round) his cards face down on the table, or back into his hand
+  else if (act === 'ostavi') { if (view && view.thingPut) view.thingPut(); } // (the things round: what he holds goes down where he points)
 });
 // (the down round, 20 Dec) C: the 3D view lays his fan down (and waits for a drag to finish); the plain view just sends it
 function toggleDown() {
@@ -947,7 +972,9 @@ function updateHud() {
 // the loop: the host's engine runs on the real clock (behind it by the wait while friends are in)
 function tickTable() {
   if ((ses.mode === 'solo' || ses.mode === 'host') && ses.runner && !(ses.host && ses.host.lobby)) {
-    const evs = ses.runner.tick(realNow());
+    const t = realNow(), dt = Math.min(2, Math.max(0, t - (ses.thingsAt || t))); ses.thingsAt = t; // (the things keep the host's real time, as the view does: 2 s a frame at most)
+    const evs0 = ses.runner.tick(t), frozen = !!(ses.g.pause && ses.g.pauseLimit == null) || !!(ses.snap && ses.snap.pause && ses.snap.pauseLimit == null);
+    const evs = evs0.concat(thingsTick(evs0, frozen ? 0 : dt)); // (alone and paused the things stand still too)
     if (evs.length) deliver(evs.map((e) => E.eventFor(e, ses.me)), E.snapshotFor(ses.g, ses.me));
     if (ses.host) ses.host.send(evs);
   }
@@ -995,6 +1022,7 @@ setInterval(() => {
     const key = sel.join(','), t = realNow();
     if (key !== lastSel || t - lastSelAt > 1) { lastSel = key; lastSelAt = t; selN++; if (ses.mode === 'host') ses.host.sendSel(sel, selN); else ses.guest.sendSel(sel, selN); }
   }
+  if (ses.mode === 'host' && ses.world) ses.host.sendThings(realNow(), ses.world.moving()); // (the things that move, 20 a second; nothing while they rest)
   let h = null; try { h = view.myHand(); } catch { h = null; }
   if (!h) return;
   const key = JSON.stringify([h.where, h.shape, h.holding, h.to ?? -1, Math.round((h.x || 0) * 1000), Math.round((h.z || 0) * 1000), Math.round((h.y || 0) * 1000)]);
@@ -1016,12 +1044,12 @@ function setupFilm() {
     ses.g = g; ses.me = me; ses.clock = 0;
     ses.bots = createBots(g, { seats: [...Array(n).keys()], seed: seed ^ 0x51ed });
     ses.runner = createRunner({ game: g, bots: ses.bots });
-    setTable(tableOf(g));
+    setTable(tableOf(g)); newWorld(n);
     deliver([], E.snapshotFor(g, me));
   };
   window.__film = {
     reset, get renderer() { return view.renderer; }, view: () => view, game: () => ses.g,
-    step(dt) { ses.clock += dt; const evs = ses.runner.tick(ses.clock); deliver(evs.map((e) => E.eventFor(e, ses.me)), evs.length ? E.snapshotFor(ses.g, ses.me) : null); view.frame(dt); return evs; },
+    step(dt) { ses.clock += dt; const ev0 = ses.runner.tick(ses.clock), evs = ev0.concat(thingsTick(ev0, dt)); deliver(evs.map((e) => E.eventFor(e, ses.me)), evs.length ? E.snapshotFor(ses.g, ses.me) : null); view.frame(dt); return evs; },
     render() { if (view.render) view.render(); else view.frame(0); },
   };
   reset(Number(params.get('seed')) || 1);
@@ -1036,7 +1064,7 @@ onLang(() => {
   refreshPauseHud(); updatePauseBoard();
   if (view && view.setLanguage) view.setLanguage(getLang());
 });
-await loadView();
+await Promise.all([loadView(), loadRapier()]);
 window.__mm = { help: HELP, pointLinger: (sec) => { POINT_LINGER = sec; }, ses, E, view: () => view, snap: () => ses.snap, sendIntent, deliver, sound: () => sound, setPointing, openWheel, closeWheel, leanWheel, INSULTS, SIGNS, pauseToggle, pauseInfo, pauseMenu };
 if (FILM) setupFilm();
 else if (params.has('join')) startFriend(params.get('join'));

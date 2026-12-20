@@ -38,7 +38,7 @@ export const EN = {
   'Domaćin je otišao': 'The host left', 'Sto je nestao · otvori novi link da opet igrate': 'The table is gone · open a fresh link to play again',
   // ---- the HUD
   'DALJE': 'NEXT', 'POSLEDNJA KARTA!': 'LAST CARD!', 'MENI': 'MENU', 'NISI REKAO!': 'YOU DIDN’T SAY IT!', 'LINK': 'LINK', 'SVI': 'ALL',
-  'ZNAK': 'SIGN', 'UVREDA': 'INSULT', 'SMEH': 'LAUGH', 'APLAUZ': 'CLAP', 'POSLEDNJA KARTA': 'LAST CARD', 'NISI REKAO': 'YOU DIDN’T SAY IT', 'PAUZA': 'PAUSE', 'SPUSTI KARTE': 'CARDS DOWN', 'licem dole, opet: uzmi': 'face down, again: pick up',
+  'ZNAK': 'SIGN', 'UVREDA': 'INSULT', 'SMEH': 'LAUGH', 'APLAUZ': 'CLAP', 'POSLEDNJA KARTA': 'LAST CARD', 'NISI REKAO': 'YOU DIDN’T SAY IT', 'PAUZA': 'PAUSE', 'SPUSTI KARTE': 'CARDS DOWN', 'licem dole, opet: uzmi': 'face down, again: pick up', 'OSTAVI': 'SET DOWN', 'ono što držiš, gde pokazuješ': 'what you hold, where you point',
   'drži za izbor': 'hold to choose', 'onome na koga pokazuješ': 'to the one you point at', 'posle vučenja': 'after drawing',
   'SREDNJI PRST': 'MIDDLE FINGER', 'MRTAV SI': 'YOU’RE DEAD', 'OK': 'OK', 'NE NE NE': 'NO NO NO',
   'napiši svoje…': 'write your own…', 'zatvara': 'closes', 'Enter šalje · Esc odustaje': 'Enter sends · Esc cancels',

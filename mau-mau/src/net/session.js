@@ -22,8 +22,9 @@
 // `wait` seconds behind its real clock (at most 150 ms, only while a friend is connected), so every
 // intent is judged in the order it was made: the host has no head start.
 import * as E from '../engine.js';
+import { homes } from '../things/table.js';
 
-export const PROTO = 6; // 2: a hand over a person carries his seat (`to`), not a point of the sender's own picture (the hands round, 18 Dec); 3: the beers (`no`, prop g 'beer'); 4: the phones (a grab shown only once the host takes it, `no` for g 'phone', snapshot `phones`); 5: cards laid face down (the down round: intents down/up, events down/up/flight); 6: the phones and the cards face down together
+export const PROTO = 7; // 7: the things (intent `thing`, its `no`, the things' places on the unordered channel `tp`; the things round, 20 Dec); // 2: a hand over a person carries his seat (`to`), not a point of the sender's own picture (the hands round, 18 Dec); 3: the beers (`no`, prop g 'beer'); 4: the phones (a grab shown only once the host takes it, `no` for g 'phone', snapshot `phones`); 5: cards laid face down (the down round: intents down/up, events down/up/flight); 6: the phones and the cards face down together
 // a right hand (CONTRACT.md "Everyone's right hand, online"): cleaned on the way in, never a card's face
 const WHERE = new Set(['fan', 'table', 'deck', 'air', 'free']), SHAPE = new Set(['open', 'pinch', 'point']);
 const fin = (v, lo, hi) => (Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : 0);
@@ -44,10 +45,17 @@ export function cleanSel(m, seat) {
   for (const x of m.ids) { const i = Number(x); if (Number.isInteger(i) && i >= 0 && i < 160 && !ids.includes(i)) ids.push(i); if (ids.length >= MAX_SEL) break; }
   return { t: 'sel', seat, n: Math.round(fin(Number(m.n), 0, 1e9)), ids };
 }
+// the things' places while they move (CONTRACT.md "Things"): host -> friends on the unordered channel; a lost one is simply replaced by the next
+const readTp = (d) => { try { const m = typeof d === 'string' ? JSON.parse(d) : d; return m && m.t === 'tp' && Array.isArray(m.b) ? m : null; } catch { return null; } };
+export function cleanTp(m) {
+  const b = [];
+  for (const r of (m && Array.isArray(m.b) ? m.b : []).slice(0, 24)) if (Array.isArray(r) && typeof r[0] === 'string' && r.length === 8 && r.slice(1).every(Number.isFinite)) b.push([r[0].slice(0, 12), ...r.slice(1, 4).map((x) => x / 1000), ...r.slice(4, 8).map((x) => x / 1000)]);
+  return { s: Number.isFinite(m && m.s) ? m.s : 0, b };
+}
 const readSel = (d) => { try { const m = typeof d === 'string' ? JSON.parse(d) : d; return m && m.t === 'sel' ? m : null; } catch { return null; } };
 export const MAX_WAIT = 0.15;
 const cleanName = (s, d) => { const t = String(s ?? '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 16); return t || d; };
-const INTENTS = new Set(['play', 'draw', 'pass', 'suit', 'lastcard', 'accuse', 'taunt', 'prop', 'cut', 'point', 'hold', 'unhold', 'pause', 'resume', 'flip']);
+const INTENTS = new Set(['play', 'draw', 'pass', 'suit', 'lastcard', 'accuse', 'taunt', 'prop', 'cut', 'point', 'hold', 'unhold', 'pause', 'resume', 'flip', 'thing']); // (thing: the things round)
 for (const t of ['tidy', 'peek']) INTENTS.add(t);
 for (const t of ['down', 'up']) INTENTS.add(t); // (the down round) his cards laid face down in front of him (key C), and picked up // handling the pile (the pile round, 17 Dec): a friend's tidy and peek go to the host's engine like a taunt
 
@@ -195,11 +203,17 @@ export function createHost({ runner, hostSeat = 0, now, castName = (c) => c, onC
       const i = m.i, intent = { type: i.type };
       if (Array.isArray(i.cards)) intent.cards = i.cards.slice(0, 8).map(Number);
       if (i.drop && typeof i.drop === 'object') intent.drop = { x: Number(i.drop.x) || 0, z: Number(i.drop.z) || 0, rot: Number(i.drop.rot) || 0 };
-      for (const k of ['suit', 'kind', 'g', 'id']) if (typeof i[k] === 'string') intent[k] = i[k].slice(0, 12);
+      for (const k of ['suit', 'kind', 'g', 'id', 'act']) if (typeof i[k] === 'string') intent[k] = i[k].slice(0, 12);
+      for (const k of ['from', 'to', 'at', 'dir']) if (Array.isArray(i[k])) intent[k] = i[k].slice(0, 3).map((x) => (Number.isFinite(Number(x)) ? Math.max(-9, Math.min(9, Number(x))) : 0)); // (the things: places on the even table)
       if (typeof i.text === 'string') intent.text = E.cleanText(i.text.slice(0, 400)); // plain text, capped
       if (Number.isInteger(i.line) && i.line >= 0 && i.line < 8) intent.line = i.line; // (an insult wheel line by its number)
-      for (const k of ['target', 'at', 'v']) if (Number.isFinite(i[k])) intent[k] = i[k];
+      for (const k of ['target', 'at', 'v', 'sp']) if (Number.isFinite(i[k])) intent[k] = i[k];
       if (i.type === 'hold' && Number.isFinite(i.ago)) intent.ago = Math.min(1.5, Math.max(0, i.ago)); // the card has been out of the fan this long already (the view tells it a moment late)
+      if (intent.type === 'thing') { // a thing taken, put, thrown or knocked: if the host's engine refuses it, his screen is told at once (his hand gives it back)
+        const no = (why) => { if (!f.link.closed) f.link.sendCtl({ t: 'no', g: 'thing', id: intent.id ?? null, why: String(why || 'no').slice(0, 12) }); };
+        if (H.lobby) { no('phase'); return; }
+        runner.push(f.seat, intent, at, { onRefuse: no }); return;
+      }
       if (intent.type === 'prop' && (intent.g === 'beer' || intent.g === 'phone')) { // a beer thrown, a phone grabbed: if the host's engine refuses it, his screen is told at once (his hand puts the bottle back; the phone's "not now")
         const no = (why) => { if (!f.link.closed) f.link.sendCtl({ t: 'no', g: intent.g, id: intent.id ?? null, why: String(why || 'no').slice(0, 12) }); };
         if (H.lobby) { no('phase'); return; }
@@ -217,6 +231,7 @@ export function createHost({ runner, hostSeat = 0, now, castName = (c) => c, onC
     if (f.seat >= 0) {
       const seat = f.seat; f.seat = -1;
       E.setSeat(g, seat, { human: false, name: castName(g.seats[seat].cast), connected: true }); // a bot plays on with his hand
+      for (const [id, T] of Object.entries(g.things || {})) if (T.by === seat) { const h = homes(g.n)[id] || [0, 0]; runner.push(seat, { type: 'thing', act: 'put', id, at: [h[0], 0.742, h[1]] }, now()); } // (what he held goes back to its own place: a bot never holds a thing)
       if (runner.bots) runner.bots.setSeats(botSeats());
       const ev = { type: 'leave', t: g.now, seat, name: f.name };
       g.log.push(ev);
@@ -238,6 +253,8 @@ export function createHost({ runner, hostSeat = 0, now, castName = (c) => c, onC
   H.seats = () => g.seats.map((S) => ({ seat: S.seat, name: S.name, cast: S.cast, human: S.human, friend: H.friends.some((f) => f.seat === S.seat), you: S.seat === hostSeat }));
   H.close = () => { H.closed = true; for (const f of [...H.friends]) { f.link.sendCtl({ t: 'closed' }); f.link.close(); } H.friends.length = 0; };
   H.botSeats = botSeats;
+  // the things' places while they move (the host's physics), to every friend: [[id, x, y, z, qx, qy, qz, qw]] in metres
+  H.sendThings = (s, list) => { if (!list.length) return; const m = { t: 'tp', s: +s.toFixed(3), b: list.map((r) => [r[0], ...r.slice(1).map((x) => Math.round(x * 1000))]) }; for (const f of seated()) sendHandOn(f.link, m); };
   // the host's own right hand, to every friend
   H.sendHand = (hand) => { const h = cleanHand(hand, hostSeat); if (!h) return; E.setCarry(g, hostSeat, h.holding); for (const f of seated()) sendHandOn(f.link, h); };
   // the host's own selection, to every friend
@@ -249,8 +266,9 @@ export function createHost({ runner, hostSeat = 0, now, castName = (c) => c, onC
 // A friend. nowLocal(): his own clock in seconds. Everything he sees comes in state messages.
 export function createGuest({ link, name, cast, nowLocal }) {
   const S = { link, name: cleanName(name, 'Friend'), cast, me: -1, table: null, welcome: null, snap: null, snapAt: 0, closed: false, full: false,
-    offset: null, rtt: -1, samples: [], onRefused: null, onWelcome: null, onSeat: null, onState: null, onTable: null, onClosed: null, onHand: null, onSel: null, received: [] };
+    offset: null, rtt: -1, samples: [], onRefused: null, onWelcome: null, onSeat: null, onState: null, onTable: null, onClosed: null, onHand: null, onSel: null, onThings: null, received: [] };
   link.onRt = (d) => {
+    const tp = readTp(d); if (tp) { if (S.onThings) S.onThings(cleanTp(tp)); return; }
     const sm = readSel(d);
     if (sm) { const c = cleanSel(sm, sm.seat); if (c && Number.isInteger(c.seat) && c.seat !== S.me && S.onSel) S.onSel(c.seat, c); return; }
     const m = readHand(d); if (m && Number.isInteger(m.seat) && m.seat !== S.me && S.onHand) S.onHand(m.seat, m);

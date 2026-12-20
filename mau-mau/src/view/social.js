@@ -67,15 +67,16 @@ export class Social {
   props() {
     const v = this.v, list = this.actors; if (!v.scene || !list.length) return;
     const mat = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x2a1400 });
-    this.bottles = new THREE.InstancedMesh(bottleGeo(), mat, list.length); this.bottles.frustumCulled = false; this.bottles.name = 'fun-bottles';
+    // (the things round, 20 Dec) every glass is a thing (src/view/things.js draws it, in his hand during a swig too); this keeps only where each stands
+    this.bottles = v.things ? null : new THREE.InstancedMesh(bottleGeo(), mat, list.length); if (this.bottles) { this.bottles.frustumCulled = false; this.bottles.name = 'fun-bottles'; }
     this.home = new Map();
     list.forEach((a, i) => {
       // (the shared round) his glass stands where the shared layout puts it (shared-layout.js), the same place on every screen
       const sp = SPOTS.shots && SPOTS.shots[a.seat], h = sp ? new THREE.Vector3(sp[0], TABLE_Y + 0.002, sp[1]) : a.at('seat', -0.43, TABLE_Y + 0.002, a.edge + 0.07, new THREE.Vector3()), r = Math.hypot(h.x, h.z), lim = TABLE_R - 0.05; if (r > lim) { h.x *= lim / r; h.z *= lim / r; }
       this.home.set(a, { i, p: h, sign: 1 });
-      _m.makeTranslation(h.x, h.y, h.z); this.bottles.setMatrixAt(i, _m);
+      if (this.bottles) { _m.makeTranslation(h.x, h.y, h.z); this.bottles.setMatrixAt(i, _m); }
     });
-    v.scene.add(this.bottles);
+    if (this.bottles) v.scene.add(this.bottles);
     if (!SEED_GEO) { SEED_GEO = new THREE.SphereGeometry(0.009, 6, 4); SEED_GEO.scale(0.6, 0.45, 1.25); }
     this.seed = new THREE.Mesh(SEED_GEO, new THREE.MeshLambertMaterial({ color: 0x2b2b2b })); this.seed.visible = false; v.scene.add(this.seed);
     this.flight = null;
