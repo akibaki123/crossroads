@@ -23,7 +23,7 @@
 // intent is judged in the order it was made: the host has no head start.
 import * as E from '../engine.js';
 
-export const PROTO = 5; // 5: cards laid face down (the down round: intents down/up, events down/up/flight; 4 is the phones round's);  2: a hand over a person carries his seat (`to`), not a point of the sender's own picture (the hands round, 18 Dec); 3: the beers (`no`, prop g 'beer')
+export const PROTO = 6; // 2: a hand over a person carries his seat (`to`), not a point of the sender's own picture (the hands round, 18 Dec); 3: the beers (`no`, prop g 'beer'); 4: the phones (a grab shown only once the host takes it, `no` for g 'phone', snapshot `phones`); 5: cards laid face down (the down round: intents down/up, events down/up/flight); 6: the phones and the cards face down together
 // a right hand (CONTRACT.md "Everyone's right hand, online"): cleaned on the way in, never a card's face
 const WHERE = new Set(['fan', 'table', 'deck', 'air', 'free']), SHAPE = new Set(['open', 'pinch', 'point']);
 const fin = (v, lo, hi) => (Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : 0);
@@ -200,8 +200,8 @@ export function createHost({ runner, hostSeat = 0, now, castName = (c) => c, onC
       if (Number.isInteger(i.line) && i.line >= 0 && i.line < 8) intent.line = i.line; // (an insult wheel line by its number)
       for (const k of ['target', 'at', 'v']) if (Number.isFinite(i[k])) intent[k] = i[k];
       if (i.type === 'hold' && Number.isFinite(i.ago)) intent.ago = Math.min(1.5, Math.max(0, i.ago)); // the card has been out of the fan this long already (the view tells it a moment late)
-      if (intent.type === 'prop' && intent.g === 'beer') { // a beer thrown: if the host's engine refuses it, his screen is told at once (his hand puts the bottle back)
-        const no = (why) => { if (!f.link.closed) f.link.sendCtl({ t: 'no', g: 'beer', id: intent.id ?? null, why: String(why || 'no').slice(0, 12) }); };
+      if (intent.type === 'prop' && (intent.g === 'beer' || intent.g === 'phone')) { // a beer thrown, a phone grabbed: if the host's engine refuses it, his screen is told at once (his hand puts the bottle back; the phone's "not now")
+        const no = (why) => { if (!f.link.closed) f.link.sendCtl({ t: 'no', g: intent.g, id: intent.id ?? null, why: String(why || 'no').slice(0, 12) }); };
         if (H.lobby) { no('phase'); return; }
         runner.push(f.seat, intent, at, { onRefuse: no }); return;
       }
@@ -268,7 +268,7 @@ export function createGuest({ link, name, cast, nowLocal }) {
       if (S.samples.length > 8) S.samples.shift();
       const best = S.samples.reduce((a, b) => (b.rtt < a.rtt ? b : a)); // the quickest round trip says the most
       S.offset = best.off; S.rtt = best.rtt;
-    } else if (m.t === 'no') { if (S.onRefused) S.onRefused({ g: m.g, id: m.id, why: m.why }); // (a beer of his the host refused)
+    } else if (m.t === 'no') { if (S.onRefused) S.onRefused({ g: m.g, id: m.id, why: m.why }); // (a beer or a phone grab of his the host refused)
     } else if (m.t === 'closed') { S.closed = true; if (S.onClosed) S.onClosed(m.why === 'version' ? 'version' : 'closed'); }
   };
   link.onClose = () => { if (!S.closed) { S.closed = true; if (S.onClosed) S.onClosed('gone'); } };

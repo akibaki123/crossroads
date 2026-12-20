@@ -12,7 +12,7 @@
 // for the same card and moment), never from a fresh random roll.
 import { idsForBot } from './view/shared-layout.js';
 import { PACE } from './pace.js';
-import { check, catchable, forgotLast, topCard, identical, cardName, cardValue, mulberry, lockedIds, TIMES, SUITS, BEER } from './engine.js';
+import { check, catchable, forgotLast, topCard, identical, cardName, cardValue, mulberry, lockedIds, TIMES, SUITS, BEER, PHONE } from './engine.js';
 
 // THE BOTS' TIMING, all in this one table (the director, 17 Dec: "bots play too fast to follow").
 // His calls of 17 Dec: every one about a third longer (01:09), then 2 s slower still (02:40: "add 2
@@ -74,6 +74,10 @@ function prnd(B) { B.ps = (Math.imul(B.ps === undefined ? (B.seat | 0) * 7919 + 
 function pbetween(B, [a, b]) { return a + (b - a) * prnd(B); }
 // a bot's beer (see beerBack): how big a penalty sets it off, the chance then (times 0.6 + its taunty), how long after
 export const BEER_BOT = { EATEN: 5, CHANCE: 0.2, AFTER: [1.4, 2.4] };
+// a bot picks up a phone that is not by it now and then (his 19 Dec 00:02 "other people can use other peoples phones"): this share of its phone grabs
+// take either lit phone, wherever it lies; the rest the one by it, as before. The engine refuses one in somebody's hand (check, below). (Decided by
+// a hash, not a draw of the props' stream, so every other prop a bot picks stays as it was.)
+export const BOT_PHONE_ANY = 0.4;
 const PROP_WEIGHTS = [['swig', 3], ['seed', 2], ['spin', 2], ['toke', 0.8], ['phone', 1.6], ['puff', 1], ['light', 0.9], ['fidget', 1.3]];
 // the rude ones: they flip the middle finger back rather than wag one
 const RUDE = new Set(['zoki', 'gaga', 'kum', 'zile', 'laki', 'mica']);
@@ -416,7 +420,7 @@ export function createBots(g, { seats = [], seed = 1 } = {}) {
           let r = prnd(B) * 10, gk = 'swig'; for (const [k, w] of PROP_WEIGHTS) { if ((r -= w) < 0) { gk = k; break; } }
           let target = -1;
           if (gk === 'seed') { const others = []; for (let t = 0; t < g.n; t++) if (t !== s) others.push(t); const humans = others.filter((t) => g.seats[t].human); const pool = humans.length && prnd(B) < 0.6 ? humans : others; target = pool[Math.floor(prnd(B) * pool.length)]; }
-          { const ids = idsForBot(gk, s, g.n); B.side.push({ at: now + 0.1, intent: { type: 'prop', g: gk, id: ids.length ? ids[Math.floor(prnd(B) * ids.length)] : undefined, target, v: Math.floor(prnd(B) * 12) } }); } // (the shared round: a bot reaches for the props near it)
+          { const ids = gk === 'phone' && hash(B.key, g.landings * 7 + g.round, 331) < BOT_PHONE_ANY ? PHONE.IDS : idsForBot(gk, s, g.n); B.side.push({ at: now + 0.1, intent: { type: 'prop', g: gk, id: ids.length ? ids[Math.floor(prnd(B) * ids.length)] : undefined, target, v: Math.floor(prnd(B) * 12) } }); } // (the shared round: a bot reaches for the props near it)
         }
       }
       for (let i = 0; i < B.side.length; i++) {

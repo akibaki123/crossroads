@@ -5,7 +5,7 @@
 //   seed    the bowl: a sunflower seed flicked at whoever he points at (a random one otherwise)       (1.0 s)
 //   spin    a chip or the gold coin: flicked, it spins on its edge and rattles flat, for everyone      (hand 1.25 s: it gets out of the way)
 //   toke    the blunt: lifted, a drag (the ember flares), blown out as a cloud over the table          (1.5 s)
-//   phone   the phone: up in front of his face, a stupid message pops on the screen                    (1.5 s)
+//   phone   a lit phone, his or anyone's: up in front of his face, a stupid message on it 2.5 s (one across the table slides over first; phones.js) (3.4 s)
 // Rules: a click on his cards, the deck or the pile is never a gimmick; a prop click while a card is picked or on its way does
 // nothing; a card click cancels a gimmick on the spot (the hand is his again); each is under 1.5 s of his hand.
 // Online: the click is an intent { type: 'prop', g, target, v }; the engine relays it as the event `prop`, and every OTHER
@@ -40,7 +40,7 @@ export const RADIO_G = new Set(['radio', 'rtune', 'rvol']);
 export const PROP_OF = new Proxy({}, { get: (t, k) => (typeof k === 'string' ? gimmickOf(k) : undefined) });
 // how long each takes of his hand (seconds), and how long before another may start (a card click ends it at once)
 export const DUR = { swig: 1.5, seed: 1.05, spin: 1.25, toke: 1.5, phone: 1.5, puff: 1.5, light: 1.1, fidget: 0.45, dead: 0.45, radio: 0.3, rtune: 0.3, rvol: 0.3, beerno: 0.62, beertap: 0.35 };
-DUR.phone = 3.4; // (his 18 Dec 01:02: "when you click the phone it should hold for 2.5 sec": up by 0.55 s, the message 2.5 s, down by 3.4 s)
+DUR.phone = PHONE.HOLD; // 3.4 (his 18 Dec 01:02: "when you click the phone it should hold for 2.5 sec": up by 0.55 s, the message 2.5 s, down by 3.4 s; engine.js PHONE, phones.js)
 // what the phone says (the owner's tone: stupid, a little rude)
 export const MESSAGES = [ // (his 22:00: Lerdi and Mama reworded, Kum, Tiket, Baja, Cika and Picerija out, Ortak and Murija in)
   ['VULE (7)', 'gde si sine', '#2f9a45'], ['LERDI', 'kakva je dzeja? :)', '#2a56c8'], ['BANKA', 'stanje: 12 din', '#c0281e'], ['MAMA (8)', 'GDE SI UMIREM OD BRIGE', '#2f9a45'],
@@ -202,7 +202,7 @@ export class Gimmicks {
       if (s.t >= s.dur) { L.splice(i, 1); if (s.done) s.done(); }
     }
   }
-  dispose(keep) { this.beerDispose(); this.snuff(true); this.fid = null; if (!keep && this._radio) this._radio.stop(); if (this.rd) { this.rd.key = null; this.rd.dip = {}; } this.slides = []; this.pend = null; this.aimed = -1; if (this._aimSp) { this._aimSp.removeFromParent(); this._aimSp.material.dispose(); this._aimSp = null; } this.timers = []; if (this._chips) { for (const o of this._chips) { this.scene.remove(o.mesh); o.mesh.geometry.dispose(); o.mesh.material.dispose(); } this._chips = []; } if (this._heaps) { for (const m of this._heaps.values()) { this.scene.remove(m); m.geometry.dispose(); m.material.dispose(); } this._heaps = null; } this._sm = []; if (this._hp) { this.scene.remove(this._hp); this._hp = null; } if (this._flash) { this.scene.remove(this._flash); this._flash = null; } if (this.smoke) { this.smoke.dispose(); this.smoke = null; } if (this.smokeR) { this.smokeR.dispose(); this.smokeR = null; } for (const s of this.seeds) { this.scene.remove(s.mesh); s.mesh.material.dispose(); } this.seeds = []; for (const s of this.spins) if (s.own) { this.scene.remove(s.obj); } this.spins = []; for (const f of this.flames) f.removeFromParent(); this.flames = []; if (!keep) this.gim = null; }
+  dispose(keep) { this.beerDispose(); this.snuff(true); this.fid = null; if (!keep && this._radio) this._radio.stop(); if (this.rd) { this.rd.key = null; this.rd.dip = {}; } this.slides = []; this.pend = null; this.aimed = -1; if (this._aimSp) { this._aimSp.removeFromParent(); this._aimSp.material.dispose(); this._aimSp = null; } this.timers = []; if (this._chips) { for (const o of this._chips) { this.scene.remove(o.mesh); o.mesh.geometry.dispose(); o.mesh.material.dispose(); } this._chips = []; } if (this._heaps) { for (const m of this._heaps.values()) { this.scene.remove(m); m.geometry.dispose(); m.material.dispose(); } this._heaps = null; } this._sm = []; if (this._flash) { this.scene.remove(this._flash); this._flash = null; } if (this.smoke) { this.smoke.dispose(); this.smoke = null; } if (this.smokeR) { this.smokeR.dispose(); this.smokeR = null; } for (const s of this.seeds) { this.scene.remove(s.mesh); s.mesh.material.dispose(); } this.seeds = []; for (const s of this.spins) if (s.own) { this.scene.remove(s.obj); } this.spins = []; for (const f of this.flames) f.removeFromParent(); this.flames = []; if (!keep) this.gim = null; }
 
   // ---------------------------------------------------------------- may a click be a gimmick right now?
   canClick() {
@@ -237,6 +237,7 @@ export class Gimmicks {
     const g = gimmickOf(e.name); if (!g) return false;
     if (g === 'swig' && ownerOf(e.name) !== this.v.you) { const S = this.v._funSocial; if (S && S.shake) S.shake(e.seat); this.sfx('gl_tick', { gain: 0.5, pitch: 0.8 }); this.cool = this.v.T + 0.3; return true; } // (somebody else's glass: it only shakes)
     if (g === 'beer') return this.beerClick(e); // (a bottle: held, it is lifted to throw at whoever he swings to; beer.js)
+    if (g === 'phone') return this.phoneClick(e); // (a lit phone, his or anyone's: shown once the engine takes it; phones.js)
     if (g === 'seed') { this.pend = { t0: this.v.T, e }; return true; } // (the bowl: a quick click flicks, held it takes a seed to throw at whoever he swings to)
     return this.start(g, e);
   }
@@ -396,6 +397,7 @@ export class Gimmicks {
   event(ev) {
     if (!ev) return;
     if (ev.g === 'beer') { try { if (ev.by === this.v.you) this.beerMine(ev); else this.beerRemote(ev); } catch (e) { if (typeof console !== 'undefined') console.warn('beer', e); } return; } // (beer.js: his own comes back too: the engine took it, now it flies)
+    if (ev.g === 'phone') { try { if (ev.by === this.v.you) this.phoneMine(ev); else this.phoneRemote(ev); } catch (e) { if (typeof console !== 'undefined') console.warn('phone', e); } return; } // (phones.js: his own comes back too: the engine took it, now his hand does)
     if (ev.by === this.v.you) return;
     try { this.remote(ev); } catch (e) { if (typeof console !== 'undefined') console.warn('gimmick', e); }
   }
@@ -571,11 +573,11 @@ const SETUPS = {
     tilt: [0.1, 0.5, 1.15, 1.45], lift: [0.5, 1.15, 1.5], env: [0.2, 1.3, 1.5], near: [0.5, 0.66, 1.05, 1.2], up: 0.85,
   }, 'puff'),
   // ------------------------------------------------------------------ phone: up in front of his face, screen toward him, a stupid message pops up
-  phone: ((hold) => (gm, P, e) => (P.far ? SETUPS.spin(gm, P, e) : hold(gm, P, e)))(holder({
+  phone: holder({ // (the phones round: one across the table has slid over to him first, phones.js; it is always taken up)
     // (holds round) the phone lies in his palm, the fingers curled round its far edge, the thumb along the near one; the hand and the phone are one
     shape: 'cradle', at: LV(-0.004, -0.027, 0.032), hold: 0, axis: () => LV(0, 0, -1), roll: Math.PI, axH: LV(0.74, 0, 0.67), aD: LV(0.4, 0.9, 0.1), zD: LV(-0.95, 0.15, -0.1), Gair: LV(0.02, -0.07, -0.3),
     tilt: [0.1, 0.55, 3.0, 3.3], lift: [0.5, 3.02, 3.4], env: [0.2, 3.2, 3.4], up: 0.8, bob: 0.004, // (held 2.5 s, his 01:02)
-  }, 'phone')),
+  }, 'phone'),
   // ------------------------------------------------------------------ seed
   seed(gm, P, e) {
     P.shape = 'open'; P.dirM = new V(); P.nudgeOnly = (g, o, P2, ax) => {
@@ -727,7 +729,7 @@ STEPS.dead = (gm, P, dt) => {
 };
 const ENDS = {
   swig(gm, P, cancelled) { /* the bottle goes home in finish() */ },
-  phone(gm, P, cancelled) { const sc = P.e.screen; if (sc && sc.canvas) gm.paintScreen(sc, null, 0); },
+  phone(gm, P, cancelled) { const sc = P.e.screen; if (sc && sc.canvas) gm.paintScreen(sc, null, 0); gm.phoneDown(P); }, // (one from across the table slides back where it lay: phones.js)
   toke(gm, P, cancelled) { if (P.glow) P.glow.visible = false; const B = SPOTS.gim && SPOTS.gim.blunt; if (B) B.hideWisp = false; if (P.far && P.e.base) gm.slideTo(P.e, P.e.base.x, P.e.base.z, 0.6); },
   wait(gm, P, cancelled) { if (cancelled) gm.slideTo(P.e, P.e.base.x, P.e.base.z, 0.5); else gm.later(0, () => gm.start(P.gg, P.e, { slid: true, silent: true })); },
 };
@@ -865,20 +867,6 @@ Gimmicks.prototype.remote = function (ev) {
     this.later(2.2, () => { if (r() < 0.5) R.say(a, 'gim_spin', 1, { name: R.nameOf(ev.by) }, r, 1); });
     snicker(1, 1.4, null, 0);
     this.later(0.45, () => { for (const w of v.actors) if (w && !grudging(w) && w.seat !== ev.by && (!w.act || w.act.ended || (w.act.pri || 0) < 1) && r() < 0.8) w.look('point', -1, 1.8, 0.5, at); });
-  } else if (g === 'phone') {
-    const e = this.entry(ev.id), far = e && e.group && e.screen && this.farFrom(e, ev.by);
-    if (far) { // a phone across the table lights up where it lies, with its message (and buzzes); his arm reaches toward it
-      const m = MESSAGES[(ev.v | 0) % MESSAGES.length], at = new V(e.home.x, TABLE_Y + 0.002, e.home.z);
-      if (!put(new GIM_ACTS.GSpin(a, { chip: at, onFlick: () => { this.sfx('gl_buzz', { gain: 0.7, pan }); this.paintScreen(e.screen, m, 0); this.later(0.2, () => this.sfx('gl_ping', { gain: 0.5, pan })); this.later(0.1, () => this.paintScreen(e.screen, m, 0.1)); this.later(0.9, () => this.paintScreen(e.screen, m, 0.9)); this.later(3.05, () => this.paintScreen(e.screen, null, 0)); }, gm: this, kind: 0, gesture: human, seed }), 3.5)) return;
-      snicker(1, 1.6, 'gim_phone', 0.6);
-      return;
-    }
-    const act = new GIM_ACTS.GPhone(a, { gm: this, gesture: human, seed, dur: 3.6 }); // (held up 2.5 s, as on his own screen: his 01:02)
-    if (!put(act, 3.5)) return;
-    this.heldPhone(a, act, MESSAGES[(ev.v | 0) % MESSAGES.length]);
-    this.later(0.4, () => this.sfx('gl_buzz', { gain: 0.6, pan })); this.later(0.6, () => this.sfx('gl_ping', { gain: 0.5, pan }));
-    snicker(1, 1.6, 'gim_phone', 0.6);
-    this.later(1.4, () => { if (r() < 0.5) R.say(a, 'gim_phone_self', 1, { name: R.nameOf(ev.by) }, r, 1); });
   } else if (g === 'toke' || g === 'puff') { // (toke: the white joint; puff: the cigar: the same act, the other prop in his fingers)
     const e = this.entry(ev.id) || (this.gim && this.gim[g === 'puff' ? 'blunt' : 'joint']), far = e && e.group && this.farFrom(e, ev.by);
     // across the table the prop slides over the cloth to him first, and goes back after (the shared round); near, it is already by him. The prop itself is what he
@@ -904,16 +892,6 @@ Gimmicks.prototype.remote = function (ev) {
     for (const w of v.actors) if (w && !grudging(w) && w.seat !== ev.by && (!w.act || w.act.ended || (w.act.pri || 0) < 1) && r() < 0.6) w.look('point', -1, 1.5, 0.4, at);
     if (r() < 0.35) this.later(1.0, () => R.say(a, g === 'light' ? 'gim_toke_self' : 'gim_spin', 1, { name: R.nameOf(ev.by) }, r, 1));
   }
-};
-// the phone in somebody's hand while his gphone act plays: a little box with a lit screen (the message on it), held where the hand is, its face toward his
-Gimmicks.prototype.heldPhone = function (a, act, m) {
-  if (!this._hp) {
-    const grp = new THREE.Group(), body = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.14, 0.012), new THREE.MeshLambertMaterial({ color: 0x1b1b22 })); grp.add(body);
-    const c = document.createElement('canvas'); c.width = 128; c.height = 256; const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
-    const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.063, 0.13), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false })); scr.position.z = 0.0066; grp.add(scr);
-    grp.visible = false; grp.sc = { canvas: c, tex }; this.scene.add(grp); this._hp = grp;
-  }
-  this._hp.act = act; this._hp.a = a; this._hp.m = m; this._hp.visible = false; this.paintScreen(this._hp.sc, null, 0);
 };
 // somebody's own heap of seeds on the table when the bowl is out of his reach (a flat dark mound, there for good once it is needed)
 Gimmicks.prototype.heapAt = function (a, p) {
@@ -976,16 +954,6 @@ Gimmicks.prototype.stepRemote = function (dt) {
     const st = this._sm[i], act = st.act;
     if (act.ended || st.a.act !== act || act.t > act.dur - 0.02) { this._sm.splice(i, 1); this.smokeEnd(st); continue; }
     this.smokeCarry(st);
-  }
-  const hp = this._hp;
-  if (hp && hp.act) {
-    const act = hp.act, A = hp.a.arms[1];
-    if (act.ended || act.t > act.dur - 0.05) { hp.visible = false; hp.act = null; this.paintScreen(hp.sc, null, 0); }
-    else if (act.t >= 0.2 && A.mode === 'phone' && A.out) {
-      const o = A.out; hp.visible = true; hp.position.copy(o.G).y += 0.03;
-      _a.copy(hp.a.k.hc).sub(hp.position).normalize(); _b.set(0, 1, 0); _c.crossVectors(_b, _a).normalize(); _d.crossVectors(_a, _c); _m.makeBasis(_c, _d, _a); hp.quaternion.setFromRotationMatrix(_m);
-      if (act.t > 0.55 && act.t < act.dur - 0.45) this.paintScreen(hp.sc, hp.m, act.t - 0.55);
-    } else hp.visible = false;
   }
   // a chip mesh that finished its spin goes back to the pool (spin() hides it; busy off)
   if (this._chips) for (const o of this._chips) if (o.busy && !o.mesh.visible) o.busy = false;
@@ -1197,3 +1165,16 @@ Gimmicks.prototype.stepRadio = function (dt) {
 // the beers (beer.js): his own throw, everyone else's, the flight, the splash, the beer on the one hit's screen
 Object.assign(Gimmicks.prototype, beerMethods);
 Gimmicks.prototype.PROP_ACTS = PROP_ACTS;
+
+// the phones, anyone's (phones.js, his 19 Dec 00:02): his grab waits for the engine, then his hand takes it (one across the table slides over
+// first); everyone else's, their character takes it, reads it and puts it back. (The import is hoisted: DUR.phone above reads PHONE.)
+import { phoneMethods, phoneSetups } from './phones.js';
+import { PHONE } from '../engine.js';
+Object.assign(Gimmicks.prototype, phoneMethods);
+Gimmicks.prototype.GIM_ACTS = GIM_ACTS; Gimmicks.prototype.MESSAGES = MESSAGES;
+phoneSetups(SETUPS, STEPS, ENDS, DUR);
+{ // (kept out of update() and dispose() themselves, so the phones' round and the other rounds never touch the same lines)
+  const up = Gimmicks.prototype.update, dis = Gimmicks.prototype.dispose;
+  Gimmicks.prototype.update = function (dt) { up.call(this, dt); this.stepPhones(dt); };
+  Gimmicks.prototype.dispose = function (keep) { this.phDispose(); return dis.call(this, keep); };
+}

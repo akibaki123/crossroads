@@ -78,6 +78,26 @@ export function beerWhy(g, seat, intent) {
   if (g.now < S.beerAt + BEER.GAP - 1e-9) return 'gap';
   return null;
 }
+// THE PHONES (his 19 Dec 00:02 "put it so other people can use other peoples phones"). The table's two lit phones (shared-layout.js phone, phoneB) are
+// anyone's to pick up: his hand takes it (one across the table slides over to him first), he reads its message for 2.5 s and it goes back where it lay.
+// A phone in somebody's hand is nobody else's: g.phones[id] = { by, v, until } from the moment a grab is taken until g.now reaches `until`
+// (PHONE.TOTAL after it: the slide in, the take, the hold, the slide back and a margin; the view plays its grab inside these numbers). Two grabs at
+// once: the first the host takes wins, the other is refused ('held'), and one holder holds one phone ('busy'). The clear is the clock alone, so a
+// holder who leaves changes nothing; a pause that freezes every screen (alone with bots: the page stops the picture) moves it on like every clock
+// of the round, and an online pause (the people keep moving) does not. Intent { type: 'prop', g: 'phone', id: 'phone' | 'phoneB', v }; refused
+// for any other id or none ('id'). Event prop { by, g: 'phone', id, target: -1, v } as before. Snapshot: phones { phone, phoneB } = null or
+// { by, at, v, until } (host seconds: `at` the grab, the event's t), so a screen that comes in late shows a held phone as held.
+export const PHONE = { IDS: ['phone', 'phoneB'], SLIDE: 0.6, TAKE: 0.4, HOLD: 3.4, BACK: 0.6, MARGIN: 0.4 };
+PHONE.TOTAL = PHONE.SLIDE + PHONE.TAKE + PHONE.HOLD + PHONE.BACK + PHONE.MARGIN; // 5.4 s
+const freshPhones = () => Object.fromEntries(PHONE.IDS.map((id) => [id, null]));
+const phoneFrozen = (g) => !!g.pause && !pauseLimited(g); // (alone with bots a pause stops every picture: the hold waits with it)
+const phoneHeld = (g, id) => { const h = g.phones && g.phones[id]; return h && (phoneFrozen(g) ? g.pause.since : g.now) < h.until - 1e-9 ? h : null; };
+export function phoneWhy(g, seat, intent) {
+  if (!PHONE.IDS.includes(intent.id)) return 'id';
+  if (phoneHeld(g, intent.id)) return 'held';
+  if (PHONE.IDS.some((id) => { const h = phoneHeld(g, id); return h && h.by === seat; })) return 'busy';
+  return null;
+}
 // THE RADIO ON THE TABLE (his 18 Dec 00:04 "a radion on the table and it tunes into a real serbian radio"; 00:28 "radio has 5 buttons ... volume down/up
 // next/last station on/off"). One radio for the whole table: the engine keeps its state g.radio = { on, st, vol } so every screen (and a friend who
 // comes in later, from the snapshot) has the same. A press sends the new value, never "one up", so nothing can drift:
@@ -211,6 +231,7 @@ export function createGame(opts = {}) {
     now, log: [], out: null, debtSeq: 0, maxOwed: 0,
     radio: { on: 0, st: 0, vol: RADIO.VOL0 }, // the table's radio (see RADIO)
     beers: freshBeers(), // the deal's two bottles still standing (see BEER)
+    phones: freshPhones(), // who holds each lit phone, till when (see PHONE)
     pause: null, held: [], // a pause ({ by, since }); accusations held through someone's putting a card down and his 2 s grace
   };
   // 3 decks of 52 and 4 jokers; which id carries which face is shuffled too
@@ -559,6 +580,7 @@ function shiftClocks(g, dt) {
     for (const d of S.debts) { sh(d, 'deadline'); sh(d, 'setAt'); sh(d, 'nextGrabAt'); }
     sh(S.hold, 'since'); sh(S, 'graceUntil'); sh(S.reach, 'lands'); sh(S.carry, 'endAt'); sh(S, 'beerAt');
   }
+  if (!pauseLimited(g)) for (const id of PHONE.IDS) sh(g.phones && g.phones[id], 'until'); // (a phone in a hand waits with the frozen picture: PHONE)
 }
 // he is putting cards down that would leave him on exactly 1: a bot's card between its reach and its landing,
 // a person's card in his right hand (online) and for CARRY_TAIL after it lets go
@@ -647,6 +669,7 @@ function validate(g, seat, intent) {
     case 'cut': return g.phase === 'cut' && seat === g.cutter ? { ok: true } : no('turn');
     case 'taunt': return TAUNTS.includes(intent.kind) && (intent.kind !== 'gesture' || GESTURES.includes(intent.g)) && (intent.target === -1 || (intent.target >= 0 && intent.target < g.n && intent.target !== seat)) && g.now >= S.tauntUntil ? { ok: true } : no('taunt');
     case 'prop': if (intent.g === 'beer') { const why = beerWhy(g, seat, intent); return why ? no(why) : { ok: true }; }
+      if (intent.g === 'phone') { const why = phoneWhy(g, seat, intent); if (why) return no(why); } // (then the gimmicks' own allowance, below)
       if (RADIO_G.has(intent.g)) return radioOk(g, S, intent) ? { ok: true } : no('radio');
       return PROPS.includes(intent.g) && propIdOk(intent.id, seat) && (intent.target === undefined || intent.target === -1 || (Number.isInteger(intent.target) && intent.target >= 0 && intent.target < g.n && intent.target !== seat)) && (g.pause ? S.propsPaused < PROP_PAUSE_MAX : g.now >= S.propUntil) ? { ok: true } : no('prop');
     case 'point': return intent.target === -1 || (Number.isInteger(intent.target) && intent.target >= 0 && intent.target < g.n && intent.target !== seat) ? { ok: true } : no('bad');
@@ -809,6 +832,7 @@ function apply(g, seat, intent, r) {
         const R = g.radio; if (intent.g === 'radio') R.on = intent.v; else if (intent.g === 'rtune') R.st = intent.v; else R.vol = intent.v;
         emit(g, 'prop', { by: seat, g: intent.g, id: typeof intent.id === 'string' ? intent.id : 'radio', target: -1, v: intent.v, radio: { ...R } }); return;
       }
+      if (intent.g === 'phone') g.phones[intent.id] = { by: seat, at: g.now, v: Number.isFinite(intent.v) ? Math.max(0, Math.min(15, Math.round(intent.v))) : 0, until: (phoneFrozen(g) ? g.pause.since : g.now) + PHONE.TOTAL }; // (in his hand from now: PHONE)
       if (g.pause) S.propsPaused++; else S.propUntil = g.now + PROP_GAP; emit(g, 'prop', { by: seat, g: intent.g, ...(typeof intent.id === 'string' ? { id: intent.id } : {}), target: Number.isInteger(intent.target) ? intent.target : -1, v: Number.isFinite(intent.v) ? Math.max(0, Math.min(15, Math.round(intent.v))) : 0 }); return; }
     case 'pause': {
       const lim = pauseLimited(g);
@@ -1067,6 +1091,7 @@ export function snapshotFor(g, seat = -1) {
     landings: g.landings,
     radio: g.radio ? { ...g.radio } : null,
     beers: { ...(g.beers || freshBeers()) },
+    phones: Object.fromEntries(PHONE.IDS.map((id) => { const h = phoneHeld(g, id); return [id, h ? { by: h.by, at: h.at, v: h.v, until: phoneFrozen(g) ? at(h.until) : h.until } : null]; })),
   };
 }
 // an event as one seat may see it: the faces of cards drawn into another hand are stripped

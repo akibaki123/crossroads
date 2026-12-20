@@ -68,7 +68,8 @@ const ses = { mode: 'menu', g: null, runner: null, bots: null, host: null, guest
 function sendIntent(i) {
   if (!i || typeof i !== 'object') return;
   // (the beers) a throw the engine refuses comes back to his view, so his hand puts the bottle back (a friend's: the host's `no` message)
-  const beer = i.type === 'prop' && i.g === 'beer', refused = (why) => { if (view && view.beerRefused) view.beerRefused({ id: i.id, why }); };
+  // (the phones too: a grab is shown only once the engine takes it; refused, his hand gives the "not now")
+  const beer = i.type === 'prop' && (i.g === 'beer' || i.g === 'phone'), refused = (why) => { const f = view && (i.g === 'phone' ? view.phoneRefused : view.beerRefused); if (f) f({ id: i.id, why }); };
   if (ses.mode === 'friend') ses.guest.send(i);
   else if (beer && ses.runner && !(ses.host && ses.host.lobby)) ses.runner.push(ses.me, i, ses.mode === 'film' ? ses.clock : realNow(), { onRefuse: refused }); // (in a film too: the clips of his own throw)
   else if (ses.runner && ses.mode !== 'film' && !(ses.host && ses.host.lobby)) ses.runner.push(ses.me, i, realNow());
@@ -177,7 +178,7 @@ async function startFriend(id) {
   G.onTable = (t) => { setTable(t); M.joinTable(t); };
   G.onHand = (seat, h) => { if (view && view.setHand) view.setHand(seat, h); };
   G.onSel = (seat, m) => { if (view && view.setSel) view.setSel(seat, m.ids, m.n); };
-  G.onRefused = (m) => { if (view && view.beerRefused && m.g === 'beer') view.beerRefused({ id: m.id, why: m.why }); }; // (the beers: the host refused his throw)
+  G.onRefused = (m) => { if (view && view.beerRefused && m.g === 'beer') view.beerRefused({ id: m.id, why: m.why }); if (view && view.phoneRefused && m.g === 'phone') view.phoneRefused({ id: m.id, why: m.why }); }; // (the beers: the host refused his throw; the phones: his grab)
   G.onState = (snap, events) => {
     if (ses.me < 0) return;
     deliver(events, snap);
@@ -951,16 +952,30 @@ function tickTable() {
     if (ses.host) ses.host.send(evs);
   }
 }
+// the view keeps real time at any frame rate (a weak PC drawing a few frames a second saw bot swipes and friends' grabs seconds late, the
+// 20 Dec fix): a frame steps the view in pieces of at most STEP until it has caught up, then draws once; one frame catches up at most
+// CATCH_UP (a stalled tab doesn't spiral; the rest is dropped)
+const STEP = 0.1, CATCH_UP = 2;
+// ?capclock (tests only): the old way, at most 0.1 s of the view a frame and no catch-up. The page tests that drive the mouse on Claude's
+// workspace (a frame or two a second, one mouse step a frame) need the view slowed with them, as it was until 20 Dec: there a 10-step
+// swing takes over 10 s of real time and a press and release a whole frame. At a normal frame rate the two ways are the same.
+const CAP_CLOCK = params.has('capclock');
+function stepView(dt) {
+  const n = Math.max(1, Math.ceil(dt / STEP - 1e-9)), d = dt / n, quiet = view.noRender;
+  view.noRender = true;
+  try { for (let i = 1; i < n; i++) view.frame(d); } finally { view.noRender = quiet; }
+  view.frame(d);
+}
 let last = realNow();
 function frame() {
-  const t = realNow(), dt = Math.min(0.1, t - last); last = t;
+  const t = realNow(), dt = Math.max(0, Math.min(CATCH_UP, t - last)); last = t;
   if (ses.mode !== 'film') tickTable();
   updateHud();
   // a pause (his 17:58-17:59): alone with bots everything stands still; online the people keep moving (signs, pointing) and
   // only the game's clocks stop. Either way the crowd's beds go quiet.
   if (view) view.armLocked = !!wheel; // his 20:10: his arm is locked while a wheel is open
   const paused = !!(ses.snap && ses.snap.pause), freeze = paused && ses.snap.pauseLimit == null;
-  if (view && ses.mode !== 'film') view.frame(freeze ? 0 : dt);
+  if (view && ses.mode !== 'film') { if (freeze) view.frame(0); else if (CAP_CLOCK) view.frame(Math.min(STEP, dt)); else stepView(dt); }
   if (HELP.isOpen()) HELP.update();
   if (view && view.audio && view.audio.setPaused && ses.mode !== 'film') view.audio.setPaused(paused);
   if (sound && ses.mode !== 'film') sound.frame(ses.snap, engineNow());

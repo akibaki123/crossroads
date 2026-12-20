@@ -129,7 +129,7 @@ export function bcTransport({ delayMs = 0 } = {}) {
       };
       return { id, close: () => ch.close() };
     },
-    async join(id, { timeoutMs = 3000 } = {}) {
+    async join(id, { timeoutMs = 15000 } = {}) { // (15 s as PeerJS: a loaded 2-core test machine stalls a 3D page 2 s at a time, measured 20 Dec)
       const me = 'f' + rand(8), ch = new BroadcastChannel('maumau-' + id), L = mkLink(ch, me, 'host');
       return new Promise((resolve, reject) => {
         const timer = setTimeout(() => reject(new Error('gone')), timeoutMs);

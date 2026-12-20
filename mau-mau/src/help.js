@@ -49,7 +49,7 @@ export const THINGS = {
   smoke: { title: ['DŽOINT / CIGARA', 'JOINT / CIGAR'], lines: [l1('povuci dim (preko stola: prvo dođe do tebe)', 'take a drag (across the table: it slides to you first)')] },
   light: { title: ['UPALJAČ', 'LIGHTER'], lines: [l1('upali plamen', 'light the flame')] },
   fidget: { title: ['FIDGET SPINNER', 'FIDGET SPINNER'], lines: [l1('zavrti (svaki klik dodaje brzinu)', 'spin it (each click adds speed)')] },
-  phone: { title: ['TELEFON', 'PHONE'], lines: [l1('stiže glupa poruka', 'a stupid message arrives')] },
+  phone: { title: ['TELEFON', 'PHONE'], lines: [l1('uzmeš ga (i tuđi) i čitaš glupu poruku', 'pick it up (anyone\'s) and read a stupid message')] },
   dead: { title: ['ISKLJUČEN TELEFON', 'SWITCHED-OFF PHONE'], lines: [l1('BATERIJA PRAZNA na tren', 'BATTERY EMPTY for a moment')] },
   // the two beer bottles (the beer round, 18 Dec; src/view/beer.js): the deal's two throws
   beer: { title: ['PIVO (2 po deljenju)', 'BEER (2 a deal)'], lines: [

@@ -143,6 +143,12 @@ export function idsForBot(g, seat, n) {
 // the seat that owns an id (a shot glass is drunk by its owner alone), -1 for anything else
 export function ownerOf(id) { const m = /^shot(\d+)$/.exec(id || ''); return m ? +m[1] : -1; }
 
+// whose a lit phone is (the phones round, 19 Dec: "other peoples phones"): the seat it lies by, the nearer of the two its gap lies between. The
+// same answer on every screen; -1 if it is not on the table
+export function phoneSide(n, id) {
+  const it = layoutFor(n).items.find((i) => i.id === id); if (!it) return -1;
+  return it.mode === 'seat' ? it.s : it.f < 0.5 ? it.s : (it.s + 1) % n;
+}
 // is this prop within a seat's own reach? The same answer on every screen (it is about who the prop is tied to, not where a screen draws it):
 // near = tied to his seat, or standing in a gap he borders; everything else is "across the table"
 export function isNear(n, name, seat) {

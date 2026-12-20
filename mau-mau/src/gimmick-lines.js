@@ -14,6 +14,7 @@ export const GIM_CATEGORIES = {
   gim_phone_self: [1], // the one holding the phone, reading it
   gim_phone: [1],      // a neighbour, about whatever just buzzed
   gim_phone_self: [1], // the one holding the phone, reading it
+  gim_phone_taken: [1], // the one whose phone somebody else just picked up ({name}: who took it)
 };
 
 export const GIM_LINES = {
@@ -151,6 +152,22 @@ export const GIM_LINES = {
       "That ringtone should be illegal.",
       "{name}, we saw that. Share it.",
       "Somebody needs {name}, badly.",
+    ],
+  },
+  gim_phone_taken: {
+    1: [
+      "{name}! That's my phone!",
+      "Hey. Hey! Put it down.",
+      "Who said you could read that?",
+      "{name}, that's private.",
+      "Don't you dare reply.",
+      "Give it. Give it back. Now.",
+      "Read it out loud and you're dead.",
+      "{name}, get your own phone.",
+      "Is that MY phone?",
+      "Fingers off, {name}.",
+      "Nosy, nosy {name}.",
+      "Unbelievable. My own phone.",
     ],
   },
   gim_phone_self: {

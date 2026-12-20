@@ -117,7 +117,7 @@ export function createView(canvas, opts = {}) {
     resize();
   };
 
-  view.apply = function (snap) { view.snap = snap; if (view.turnFx) view.turnFx.applied(); gimmicks.beerApply(snap); // (the beers: which bottles stand, his own last throw)
+  view.apply = function (snap) { view.snap = snap; if (view.turnFx) view.turnFx.applied(); gimmicks.beerApply(snap); gimmicks.phoneApply(snap); // (the beers: which bottles stand, his own last throw; the phones: one held that this screen never saw taken)
     if (snap && snap.seats) clouds(snap); if (flow) flow.apply(snap); if (reactions) reactions.apply(snap); if (view.readable) view.readable.apply(snap); };
   // the cloud over everyone who said it, on every screen (CONTRACT.md "The cloud"): said and on 1 card (saidLast), or said and his
   // play still to come (saying, 2 or more cards); only during play (at the round's end it would cover the winner's name on the big
@@ -197,6 +197,7 @@ export function createView(canvas, opts = {}) {
   };
   view.kick = (k) => { shake.v += k * 6; };
   view.beerRefused = (m) => gimmicks.beerRefused(m); // (the page: the engine refused his throw; his hand puts the bottle back)
+  view.phoneRefused = (m) => gimmicks.phoneRefused(m); // (the page: the engine refused his grab of a phone; his knuckle's "not now")
   // his own POSLEDNJA KARTA plate: over the top edge of the middle of his own fan (camera space -> world), clear of the buttons
   const _ms = {}, _ms2 = {}, _mw = new THREE.Vector3();
   function mineAt() {
