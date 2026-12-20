@@ -523,6 +523,41 @@ export function createView(canvas, opts = {}) {
     for (const p of view.persons) if (p) p.dispose(scene);
     if (renderer) renderer.dispose();
   };
+  // ---- coming back to the table (the snap round, 20 Dec; his 20:22: "when i alt tab back in the models dont snap into what they currently
+  // should be doing, instead they do that thing where they play 20 moves in 3 sec, or they look stuck"). The page calls this after more than
+  // about 1.5 s without frames (main.js SNAP_GAP), with the latest snapshot: every card is put where it is (a fresh Flow: no flight), and every
+  // person drops what he was doing and sits as the snapshot says (his fan in his left hand, the free hand at rest, pointing if he points),
+  // springs set at once. Nothing is played back. Kept: the table, the things, the props and his own hand (a glass in his fist stays there).
+  view.snapTo = function (snap) {
+    if (!flow || !view.n) return false;
+    const old = flow;
+    flow = new Flow(view, cs, hand);
+    for (const [id, p] of old.pending) flow.pending.set(id, p); flow.touchSeq = old.touchSeq || 0; // (his cards on the heap, waiting for the engine's word)
+    for (const [id, st] of old.stickers) { st.t = 9; flow.stickers.set(id, st); } // (the picked symbols stay on their cards; a card gone from the pile drops its own)
+    if (old.flash) { old.flash.removeFromParent(); old.flash.material.dispose(); }
+    reactions = new Reactions(view, flow); shown = new Shown(view);
+    view.flow = flow; view.reactions = reactions; view.pileFx = flow.fx; view.shown = shown;
+    view.readable = new Readable(view, flow);
+    for (const a of view.actors) {
+      if (!a) continue;
+      a.act = null; a.task = null; a.backTo = 0; a.remoteOn = false; a.remoteP = null; a.pointAt = -1; a.lookOwn = 0; a.pileMove = null; a.downRest = false; a.fanLower = 0; a.mood.until = 0;
+      a.setMove(1, 'hold', {}, 0); a.setMove(-1, 'rest', {}, 0);
+    }
+    for (const k in remote) delete remote[k]; // (a friend's hand comes back with his next message)
+    view.bubbles.clear(); cloudFresh = true; for (const k in cloudHold) delete cloudHold[k]; for (const k in cloudCount) delete cloudCount[k]; popNext.clear();
+    if (snap) {
+      view.apply(snap);
+      // the symbol a jack or joker picked while the page was away: on the top card, already slapped on
+      const top = snap.pile && snap.pile[snap.pile.length - 1];
+      if (top && snap.wantSuit && (top.rank === 'J' || top.rank === 'JK') && !flow.stickers.has(top.id)) { flow.stick(top.id, snap.wantSuit, top.rank === 'JK' ? '7' : ''); flow.stickers.get(top.id).t = 9; }
+    }
+    // every body at its pose now: the fans as the snapshot holds them, the springs at their targets (actor.update's `first`)
+    W.actors = view.actors; W.you = view.you; W.turn = snap ? snap.turn : -1;
+    flow.pre(0, W);
+    for (const a of view.actors) if (a) { a.update(0, W, true); a.update(0, W, true); }
+    view.snaps = (view.snaps || 0) + 1;
+    return true;
+  };
   view.onIntent = onIntent;
   view.cs = cs; view.stadium = stadium;
   view.tableObj = () => table;

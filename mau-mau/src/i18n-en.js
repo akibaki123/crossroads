@@ -12,6 +12,10 @@ export const EN = {
   'BROJ IGRAČA': 'PLAYERS', 'IME': 'NAME', 'IGRAČA': 'PLAYERS', 'Tvoje ime (za drugare)': 'Your name (for your friends)', 'Tvoje ime': 'Your name',
   'JEZIK': 'LANGUAGE', 'SRPSKI': 'SRPSKI', 'ENGLISH': 'ENGLISH',
   'MIŠ': 'MOUSE',
+  // (the radio in the start menu: the snap round, 20 Dec)
+  'RADIO': 'RADIO', 'Tiše': 'Quieter', 'Uključi / isključi': 'On / off', 'Glasnije': 'Louder', 'Prethodna stanica': 'Previous station', 'Sledeća stanica': 'Next station',
+  'TRAŽIM STANICU…': 'TUNING…',
+  'Ova Claude stranica blokira prenos radija, pa ovde nijedna stanica ne dolazi. Na javnoj stranici svira:': 'This Claude page blocks radio streams, so no station comes in here. On the public page it plays:',
   'prevuci kartu iz ruke na gomilu': 'drag a card from your hand onto the pile',
   'klik na špil = vučeš': 'click the deck = you draw',
   'zadrži miš na igraču = pokazuješ na njega (Esc skida)': 'rest the mouse on a player = you point at him (Esc stops)',

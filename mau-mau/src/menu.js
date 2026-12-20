@@ -137,7 +137,7 @@ export function createMenu(ctx) {
   // quiet brass-band tune (it starts at the first click or key: browsers allow no sound before one)
   const ms = createMenuSound(settings);
   let woke = false;
-  const wake = () => { if (woke || root.classList.contains('off')) return; woke = true; ms.unlock(); ms.music(true); };
+  const wake = () => { if (woke || root.classList.contains('off')) return; woke = true; ms.unlock(); ms.music(!radioWasOn); }; // (the radio on: no tune under it)
   root.addEventListener('pointerdown', (e) => {
     wake();
     const b = e.target.closest && e.target.closest('button'); if (!b || b.disabled) return;
@@ -156,6 +156,36 @@ export function createMenu(ctx) {
     const paint = () => { const on = settings.music !== false && !settings.muted; b.classList.toggle('off', !on); b.setAttribute('aria-pressed', String(on)); b.innerHTML = ICON.note + '<span>' + tr(on ? 'MUZIKA' : 'MUZIKA ISKLJ.') + '</span>'; };
     b.addEventListener('click', () => { settings.music = settings.music === false; save(settings); paint(); wake(); ms.refresh(); });
     paint(); return b;
+  }
+
+  // ---- the radio (the snap round, 20 Dec; his 20:22: "put option in menu to just play radio so i can chill and play music"). The table's own
+  // radio (ctx.radio, main.js MENU_RADIO), with its five buttons as on the radio itself (− ⏻ + over ◀◀ ▶▶), the station's name and the volume's
+  // six steps. It plays on while he stays here, and into a game he starts. While it plays, the menu's own tune is quiet.
+  let radioWasOn = false;
+  function radioPanel() {
+    const R = ctx.radio; if (!R) return null;
+    const box = el('div', 'mm-plate mm-radio'), disp = el('div', 'mm-rdisp'), name = el('span', 'mm-rname'), vol = el('span', 'mm-rvol');
+    for (let i = 0; i < 6; i++) vol.append(document.createElement('i'));
+    disp.append(el('span', 'mm-rtag', 'RADIO'), name, vol);
+    const pad = el('div', 'mm-rpad');
+    for (const [act, sym, label] of [['vdn', '−', 'Tiše'], ['pow', '⏻', 'Uključi / isključi'], ['vup', '+', 'Glasnije'], ['prev', '◀◀', 'Prethodna stanica'], ['next', '▶▶', 'Sledeća stanica']]) {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'mm-rb ' + act; b.textContent = sym; b.dataset.act = act; b.title = tr(label); b.setAttribute('aria-label', tr(label));
+      b.addEventListener('click', () => { R.press(act); paint(); });
+      pad.append(b);
+    }
+    box.append(disp, pad);
+    if (R.blocked) { const n = el('div', 'mm-rnote', 'Ova Claude stranica blokira prenos radija, pa ovde nijedna stanica ne dolazi. Na javnoj stranici svira:'); if (R.publicUrl) { const a = document.createElement('a'); a.href = R.publicUrl; a.target = '_blank'; a.rel = 'noopener'; a.textContent = R.publicUrl; n.append(' ', a); } box.append(n); }
+    const paint = () => {
+      const s = R.state(), on = !!s.on;
+      const text = !on ? tr('ISKLJUČEN') : s.status === 'tune' || !s.name ? tr('TRAŽIM STANICU…') : s.status === 'none' ? tr('NEMA SIGNALA') : s.name;
+      if (name.textContent !== text) name.textContent = text;
+      box.classList.toggle('on', on); box.classList.toggle('none', on && s.status === 'none');
+      [...vol.children].forEach((x, i) => x.classList.toggle('lit', on && i < s.vol));
+      if (on !== radioWasOn) { radioWasOn = on; if (woke) ms.music(!on); } // (the brass band steps out for the station, and back when it is off)
+    };
+    paint();
+    const timer = setInterval(() => { if (!box.isConnected) { clearInterval(timer); return; } paint(); }, 200);
+    return box;
   }
 
   // ---- one screen at a time
@@ -283,6 +313,7 @@ export function createMenu(ctx) {
     grid.append(field('JEZIK', seg([['sr', 'SRPSKI'], ['en', 'ENGLISH']], () => getLang(), (v) => setLang(v)))); // (SRPSKI / ENGLISH: one setting for every text; the screen is drawn again in it)
     set.append(grid);
     left.append(set);
+    { const rp = radioPanel(); if (rp) left.append(rp); } // (the radio: the snap round)
 
     scr.append(left, picker(), controls());
   }
@@ -637,6 +668,26 @@ const CSS = `
   font-size: .9em; letter-spacing: .1em; box-shadow: 0 .14em 0 var(--edge); transition: transform .12s, filter .12s; }
 #menu .mm-music svg { width: 1.1em; height: 1.1em; color: var(--amber); } #menu .mm-music:hover { filter: brightness(1.25); transform: translateY(-.06em); }
 #menu .mm-music.off { opacity: .65; } #menu .mm-music.off svg { color: #7c869c; }
+/* ---- the radio (the snap round): one plate, the display (RADIO, the station, six volume steps) over the five buttons */
+#menu .mm-radio { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .5em .9em; padding: .6em .9em .65em; }
+#menu .mm-rdisp { display: flex; align-items: center; gap: .6em; min-width: 0; padding: .35em .6em; border-radius: .35em; background: #120d06; border: .1em solid #3a2a12; box-shadow: inset 0 .1em .4em rgba(0,0,0,.7); }
+#menu .mm-rtag { flex: none; font-size: .72em; letter-spacing: .22em; color: var(--rim); }
+#menu .mm-rname { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 800 1.05em ui-monospace, "Cascadia Mono", Consolas, monospace; letter-spacing: .02em; color: #6b4a1c; }
+#menu .mm-radio.on .mm-rname { color: #ffcf6a; text-shadow: 0 0 .5em rgba(255,180,60,.55); }
+#menu .mm-radio.none .mm-rname { color: #ff6a48; text-shadow: 0 0 .5em rgba(255,90,56,.5); }
+#menu .mm-rvol { flex: none; display: inline-flex; align-items: flex-end; gap: .14em; height: 1em; }
+#menu .mm-rvol i { display: block; width: .26em; background: #3a2a12; border-radius: .06em; }
+#menu .mm-rvol i:nth-child(1) { height: 30%; } #menu .mm-rvol i:nth-child(2) { height: 44%; } #menu .mm-rvol i:nth-child(3) { height: 58%; }
+#menu .mm-rvol i:nth-child(4) { height: 72%; } #menu .mm-rvol i:nth-child(5) { height: 86%; } #menu .mm-rvol i:nth-child(6) { height: 100%; }
+#menu .mm-rvol i.lit { background: #ffcf6a; box-shadow: 0 0 .3em rgba(255,180,60,.6); }
+#menu .mm-rpad { display: grid; grid-template-columns: repeat(6, 1.05em); gap: .3em; font-size: 1.15em; }
+#menu .mm-rb { grid-column: span 2; height: 1.6em; padding: 0; border: 0; border-radius: .3em; background: linear-gradient(180deg, #3a3530, #221f1b); color: #e9e2d2; font-weight: 900; line-height: 1; box-shadow: 0 .12em 0 #0b0a08; transition: transform .06s, filter .12s; }
+#menu .mm-rb.prev, #menu .mm-rb.next { grid-column: span 3; font-size: .8em; height: 2em; letter-spacing: -.08em; }
+#menu .mm-rb.pow { background: linear-gradient(180deg, #d8372a, #9c1c14); color: #fff; }
+#menu .mm-radio.on .mm-rb.pow { box-shadow: 0 .12em 0 #0b0a08, 0 0 .6em rgba(255,80,40,.6); }
+#menu .mm-rb:hover { filter: brightness(1.25); } #menu .mm-rb:active { transform: translateY(.1em); box-shadow: 0 .03em 0 #0b0a08; }
+#menu .mm-rnote { grid-column: 1 / -1; font-size: .8em; font-weight: 600; color: #ffd9a0; line-height: 1.25; letter-spacing: .01em; }
+#menu .mm-rnote a { color: var(--amber); word-break: break-all; }
 @media (max-width: 760px) { #menu .mm-music { top: .5em; right: .6em; padding: .3em .5em; } #menu .mm-music span { display: none; } }
 @media (prefers-reduced-motion: reduce) { #menu .mm-logo, #menu .mm-spot, #menu .mm-play::after, #menu .mm-start::after, #menu .mm-tile { animation: none; } }
 /* ---- a narrower window: four portraits to a row */

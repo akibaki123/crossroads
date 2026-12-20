@@ -13,6 +13,7 @@ import { createRules } from './rules.js'; // the PRAVILA screen (from the start 
 import * as K from './keys.js';
 import { t as tr, pick as pickLang, getLang, setLang, onLang, initLang } from './i18n.js'; // the one language of the whole interface (his 18 Dec 03:05)
 import { INSULTS, insultText } from './insults.js';
+import { Radio, VOLS } from './radio.js'; // (the radio in the start menu: the snap round)
 import { createWorld } from './things/world.js'; // the things' physics, on the host's page (the things round) // the keymap (what sits on which key, the chip text)
 
 export const PUBLIC_URL = 'https://akibaki123.github.io/crossroads/mau-mau/';
@@ -97,9 +98,10 @@ function sendIntent(i) {
   else if (beer) refused('phase');
 }
 function deliver(events, snap) {
+  const off = awayNow(); if (off && (events.length || snap)) ses.stale = true; // (the snap round: nothing is fed to the picture or the sound while the page is away)
   for (const ev of events) {
-    view.event(ev);
-    if (sound) sound.event(ev);
+    if (!off) view.event(ev);
+    if (sound && !off) sound.event(ev);
     if (ev.type === 'debt' && ev.left && ev.left[ses.me] != null && ses.mode !== 'film') hitPending = ev;
     if (ev.type === 'point' && ev.by === ses.me) setPointing(ev.target, false);
     if (ev.type === 'paid' && ev.eaten > 0) ses.lastEaten = { seat: ev.seat, eaten: ev.eaten, t: ev.t };
@@ -107,8 +109,8 @@ function deliver(events, snap) {
     if (ev.type === 'join' || ev.type === 'leave') setTable(ses.mode === 'friend' ? ses.guest.table : tableOf(ses.g));
     feedEvent(ev);
   }
-  if (snap) { ses.snap = snap; view.apply(snap); }
-  if (hitPending && ses.snap) { showHit(hitPending, ses.snap); hitPending = null; }
+  if (snap) { ses.snap = snap; if (!off) view.apply(snap); }
+  if (hitPending && ses.snap) { if (!off) showHit(hitPending, ses.snap); hitPending = null; }
 }
 let hitPending = null;
 function setTable(table) {
@@ -127,6 +129,7 @@ function newTable(mode) {
   const seed = (Math.random() * 4294967296) >>> 0;
   const n = Math.max(2, Math.min(6, Number(settings.seats) || 4));
   const g = E.createGame({ seats: makeSeats(n, settings.cast, settings.name, seed), uletanje: settings.uletanje, scoring: settings.scoring, target: settings.target, seed, now: realNow() });
+  { const R = menuRadio(false); if (R && R.on && g.radio) g.radio = { on: 1, st: R.st, vol: R.vol }; } // (the radio he put on in the menu plays on at the table: the table's radio starts as it is)
   ses.g = g; ses.me = 0; ses.mode = mode; ses.ended = false; ses.snap = null;
   ses.bots = createBots(g, { seats: [...Array(n).keys()].filter((s) => s !== 0), seed: seed ^ 0x51ed });
   ses.runner = createRunner({ game: g, bots: ses.bots, wait: () => (ses.host ? ses.host.wait() : 0) });
@@ -235,7 +238,39 @@ function rulesStatus() {
   return { kind: 'live', cue: cueText };
 }
 const openRules = () => RULES.open({ status: rulesStatus });
-const M = createMenu({ root: menu, settings, save, plain: PLAIN, has3d: () => !PLAIN && !!view && !!view.renderer, onRules: openRules });
+// ---- the radio in the start menu (the snap round, 20 Dec; his 20:22: "put option in menu to just play radio so i can chill and play music"). It is
+// the table's own radio (the view's, src/radio.js: the same stations, Pink first, the same five buttons, the same volume steps), played from the
+// menu's panel (menu.js radioPanel); a game he then starts takes it over as it is (newTable), so the music carries on. On the claude.ai test page
+// the streams are blocked (as at the table): the panel says so.
+let ownRadio = null;
+function menuRadio(make = true) {
+  const gm = view && view.gimmicks;
+  if (gm && gm.getRadio) return make || gm._radio ? gm.getRadio() : null;
+  if (!ownRadio && make) ownRadio = new Radio({ audio: view && view.audio }); // (the plain table has no radio of its own)
+  return ownRadio;
+}
+export function radioBlockedHere() {
+  const h = location.hostname || '';
+  if (/^(localhost|127\.|\[?::1\]?$)/.test(h) || h.endsWith('github.io')) return false;
+  return /claude|anthropic/i.test(h) || location.origin === 'null' || location.protocol === 'blob:' || location.protocol === 'data:';
+}
+const MENU_RADIO = {
+  blocked: radioBlockedHere(), publicUrl: PUBLIC_URL,
+  state() { const R = menuRadio(false); return R ? { ...R.state, status: R.status, name: R.name } : { on: 0, st: 0, vol: 3, status: 'off', name: '' }; },
+  // a press of one of its five buttons ('pow', 'vdn', 'vup', 'prev', 'next'); off, only power does anything
+  press(act) {
+    const R = menuRadio(); if (!R) return false;
+    const s = R.state; let st;
+    if (act === 'pow') st = { ...s, on: s.on ? 0 : 1 };
+    else if (!s.on) return false;
+    else if (act === 'vdn' || act === 'vup') st = { ...s, vol: Math.max(1, Math.min(VOLS, s.vol + (act === 'vup' ? 1 : -1))) };
+    else st = { ...s, st: R.step(act === 'next' ? 1 : -1) };
+    const gm = view && view.gimmicks;
+    if (gm && gm.radioSet) gm.radioSet(st); else R.set(st); // (the view's: with the hiss between stations)
+    return true;
+  },
+};
+const M = createMenu({ root: menu, settings, save, plain: PLAIN, has3d: () => !PLAIN && !!view && !!view.renderer, onRules: openRules, radio: MENU_RADIO });
 function showMenu() {
   HELP.close();
   ses.mode = 'menu';
@@ -993,10 +1028,28 @@ function stepView(dt) {
   try { for (let i = 1; i < n; i++) view.frame(d); } finally { view.noRender = quiet; }
   view.frame(d);
 }
-let last = realNow();
+// COMING BACK (the snap round, 20 Dec; his 20:22: "fix this thing where hands look like this when i alt tab and am out for like a 30 sec-min ...
+// the models dont snap into what they currently should be doing, instead they do that thing where they play 20 moves in 3 sec, or they look
+// stuck"). With no frame for more than SNAP_GAP s (another window, a hidden tab, a stall) the page is away: the game goes on (a hidden host's
+// table by the interval below, a friend's by the host's messages), but nothing is fed to the picture or to the sound. The first frame back
+// puts the picture to now (view.snapTo: every card where it is, everyone as the snapshot says) and steps nothing: no backlog plays, at any
+// speed. A shorter gap is caught up as before (stepView). ?capclock (the slow workspace's mouse tests) keeps the old way.
+// A machine that draws slowly all the time is not away between its frames: the gap that counts is at least 4 of its usual frames (a PC at
+// 1 frame a second snaps after 4 s, never every frame; at 60 frames a second it is SNAP_GAP; 12 s at most).
+const SNAP_GAP = 1.5;
+let frameTyp = 1 / 60; // the usual time from one frame to the next (a running mean of the gaps shorter than the snap's)
+const snapGap = () => Math.max(SNAP_GAP, 4 * frameTyp);
+const snaps = () => !!(view && view.snapTo) && ses.mode !== 'film' && ses.mode !== 'menu' && !CAP_CLOCK;
+function awayNow() { return snaps() && realNow() - lastEnd > snapGap(); }
+let last = realNow(), lastEnd = last; // (lastEnd: when the last frame ended; a long frame's own work is not time away)
 function frame() {
-  const t = realNow(), dt = Math.max(0, Math.min(CATCH_UP, t - last)); last = t;
-  if (ses.mode !== 'film') tickTable();
+  const t = realNow(), gap = t - last; let dt = Math.max(0, Math.min(CATCH_UP, gap));
+  const away = t - lastEnd > snapGap();
+  if (!away && gap > 0) { const g = Math.min(gap, 3); frameTyp += (g - frameTyp) * (g > frameTyp ? 0.3 : 0.05); } // (it learns a slow machine within a few frames, forgets it slowly)
+  if (ses.mode !== 'film') tickTable(); // (after a gap its events are the backlog: awayNow() still holds, so they go to the snapshot only)
+  if (snaps() && (away || ses.stale) && ses.snap) { ses.stale = false; view.snapTo(ses.snap); dt = 0; ses.snapped = (ses.snapped || 0) + 1; }
+  ses.stale = false;
+  last = t;
   updateHud();
   // a pause (his 17:58-17:59): alone with bots everything stands still; online the people keep moving (signs, pointing) and
   // only the game's clocks stop. Either way the crowd's beds go quiet.
@@ -1006,6 +1059,7 @@ function frame() {
   if (HELP.isOpen()) HELP.update();
   if (view && view.audio && view.audio.setPaused && ses.mode !== 'film') view.audio.setPaused(paused);
   if (sound && ses.mode !== 'film') sound.frame(ses.snap, engineNow());
+  lastEnd = realNow();
   requestAnimationFrame(frame);
 }
 setInterval(() => { if (document.hidden) tickTable(); }, 250); // a hidden host tab keeps the table going
@@ -1065,7 +1119,7 @@ onLang(() => {
   if (view && view.setLanguage) view.setLanguage(getLang());
 });
 await Promise.all([loadView(), loadRapier()]);
-window.__mm = { help: HELP, pointLinger: (sec) => { POINT_LINGER = sec; }, ses, E, view: () => view, snap: () => ses.snap, sendIntent, deliver, sound: () => sound, setPointing, openWheel, closeWheel, leanWheel, INSULTS, SIGNS, pauseToggle, pauseInfo, pauseMenu };
+window.__mm = { radio: MENU_RADIO, menuRadio, snapGap: () => snapGap(), help: HELP, pointLinger: (sec) => { POINT_LINGER = sec; }, ses, E, view: () => view, snap: () => ses.snap, sendIntent, deliver, sound: () => sound, setPointing, openWheel, closeWheel, leanWheel, INSULTS, SIGNS, pauseToggle, pauseInfo, pauseMenu };
 if (FILM) setupFilm();
 else if (params.has('join')) startFriend(params.get('join'));
 else if (params.has('host') && !onlineBlockedHere()) { showMenu(); startHost(); }
