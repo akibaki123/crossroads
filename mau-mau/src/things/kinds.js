@@ -4,16 +4,49 @@
 // markers of these names there) and what use is (since the glass fix, what his right button does while he holds it: 'glug' and 'swig' drink while held, 'radio' is on/off). Pure: Node reads it.
 // Three kinds (the rule of three), each playing differently: the bottle is thrown (today's beer at a person), the glass is small, drunk from
 // and tips at a touch, the radio is heavy, carried, and its buttons work wherever it stands.
+//
+// (the grips round, 21 Dec; his "you are fucking dogshit at doing this position stuff where you grab objects corretcly") Each kind also carries
+// `shape`: what a hand closes on (src/view/grips.js fits the hand to it and test/grips-check.mjs measures the fit). A lathe is a list of
+// [radius, height] going up its axis (y); a box is its centre and half sizes. The grip's named points (grip, mouth, rim, top...) are where a hand
+// goes on it and where a mouth goes to it, so a better model swapped in later keeps its grip as long as it keeps these points and this outline.
 import { RADIO_BODY } from '../view/radio-face.js';
 
 const RH = RADIO_BODY.y0 + RADIO_BODY.h;
+// the beer bottle's outline, open (no crown cap since the grips round: his "why the fuck are bottles closed"): the lip ring at 277 mm
+export const BOTTLE_PROF = [[0, 0.005], [0.031, 0.005], [0.039, 0.012], [0.0415, 0.03], [0.0415, 0.135], [0.039, 0.158], [0.031, 0.185], [0.022, 0.212], [0.0185, 0.232], [0.0178, 0.262], [0.0198, 0.268], [0.0202, 0.274], [0.0196, 0.277]];
+// the rakija glass: a thick clear foot, a slightly flared wall; inside, the liquid from the foot's top (16 mm) to the brim's 66 mm
+export const GLASS_PROF = [[0, 0], [0.0218, 0], [0.0226, 0.004], [0.0229, 0.016], [0.0278, 0.0705]];
+export const GLASS_IN = { y0: 0.016, y1: 0.066, wall: 0.0019 };
 export const KINDS = {
   bottle: { r: 0.042, h: 0.285, mass: 0.6, bounce: 0.3, friction: 0.5, tip: 1.0, grip: 0.1, use: 'glug', spin: 9,
-    points: { grip: [0, 0.1, 0], mouth: [0, 0.285, 0], label: [0, 0.09, 0.043] } },
+    shape: { lathe: BOTTLE_PROF },
+    points: { grip: [0, 0.11, 0], mouth: [0, 0.277, 0], label: [0, 0.09, 0.043] } },
   glass: { r: 0.028, h: 0.071, mass: 0.15, bounce: 0.2, friction: 0.5, tip: 0.55, grip: 0.035, use: 'swig', spin: 7,
-    points: { grip: [0, 0.035, 0], rim: [0, 0.071, 0] } },
+    shape: { lathe: GLASS_PROF },
+    fill: GLASS_IN,
+    points: { grip: [0, 0.024, 0], rim: [0, 0.0705, 0], mouth: [0, 0.0705, 0] } },
   radio: { r: 0.06, h: RH, mass: 1.6, bounce: 0.08, friction: 0.8, tip: 2.6, grip: RH * 0.55, use: 'radio', spin: 2.5,
-    points: { grip: [0, RH * 0.55, 0], front: [0, RADIO_BODY.panel.y, RADIO_BODY.d / 2], handle: [0, RH + 0.027, 0] } },
+    shape: { box: [[0, RADIO_BODY.y0 + RADIO_BODY.h / 2, 0], [RADIO_BODY.w / 2, RADIO_BODY.h / 2, RADIO_BODY.d / 2]] },
+    points: { grip: [0, RH * 0.55, 0], top: [0, RH, 0], front: [0, RADIO_BODY.panel.y, RADIO_BODY.d / 2], handle: [0, RH + 0.027, 0] } },
 };
 export const kindOf = (id) => (id === 'radio' ? 'radio' : /^bottle[AB]$/.test(id) ? 'bottle' : /^shot\d$/.test(id) ? 'glass' : null);
 // (the glass fix, 20 Dec: the sweep-knock and its KNOCK thresholds went; a knock is his flick, things.js HOLD.FLICK, the wobble world.js KNOCK_WOBBLE)
+
+// The table's other things a hand holds (props, not things: they are not thrown or knocked, gimmicks.js lifts them), their outline for the grips.
+// A stick's frame: its mouth end at the origin, its axis up +y toward the lit end; `prof` as a lathe. `grip` is the pinch's spot, near the
+// mouth end (his "pinched near the mouth end"); the phone's frame is its mesh's own (lying flat: the screen up +y, its long side along z).
+export const HELD = {
+  // the joint (table-set.js): a 4.9 mm filter 30 mm long at the mouth end, then the paper cone from 3.6 to 9.2 mm, the twist
+  joint: { shape: { lathe: [[0, 0], [0.0049, 0.0005], [0.0049, 0.03], [0.0038, 0.031], [0.0092, 0.141], [0.0105, 0.15], [0.003, 0.19], [0, 0.192]] },
+    points: { grip: [0, 0.021, 0], mouth: [0, 0, 0] } },
+  // the cigar: 12.8 mm round, a rounded cap at the mouth end
+  cigar: { shape: { lathe: [[0, 0], [0.0072, 0.001], [0.0118, 0.006], [0.0128, 0.012], [0.0128, 0.16], [0, 0.161]] },
+    points: { grip: [0, 0.03, 0], mouth: [0, 0, 0] } },
+  // a sunflower seed (gimmicks.js seed()): 8 x 6 x 17 mm
+  seed: { shape: { lathe: [[0, -0.0085], [0.0035, -0.006], [0.0039, 0], [0.0035, 0.006], [0, 0.0085]] },
+    points: { grip: [0, 0, 0] } },
+  // the phone (table-set.js phone()): 78 x 10.4 x 154 mm in its case (the black glass 1 mm proud of it), the screen on top
+  phone: { shape: { box: [[0, 0.0052, 0], [0.039, 0.0052, 0.077]] },
+    keep: { box: [[0, 0.0216, 0], [0.032, 0.01, 0.068]] },   // (the grips round: the screen, kept clear: the fingers stop at its rim; the coordinator's 21 Dec review)
+    points: { grip: [0, 0.0052, 0], screen: [0, 0.0116, 0] } },
+};

@@ -399,7 +399,7 @@ export function signPose(g, t, d, cf, tip, out) {
 }
 // the sign laid over the cursor's solve o: in over 0.12 s, out over the last 0.22 s (snappy is fine: his words)
 export const signEnv = (t, dur) => sm(0, 0.12, t) * (1 - sm(dur - 0.22, dur, t));
-export function blendSign(o, gp, e) {
+export function blendSign(o, gp, e, wrist = MAX_WRIST * 0.97) {   // (wrist: how far the hand may turn off the forearm; the grips round lets a drink bend it further)
   if (e <= 0) return o;
   _sq.setFromRotationMatrix(_sm.makeBasis(o.X, o.Y, o.Z)); _sq2.setFromRotationMatrix(_sm.makeBasis(gp.X, gp.Y, gp.Z)); _sq.slerp(_sq2, e);
   const tipW = _sd.copy(o.F).sub(o.W); const tx = tipW.dot(o.X), ty = tipW.dot(o.Y), tz = tipW.dot(o.Z);
@@ -408,7 +408,7 @@ export function blendSign(o, gp, e) {
   elbowTo(o.S, o.W, hint, o.E);
   o.X.set(1, 0, 0).applyQuaternion(_sq); o.Y.set(0, 1, 0).applyQuaternion(_sq); o.Z.set(0, 0, 1).applyQuaternion(_sq);
   // mid-blend the hand may lead the forearm by more than the wrist allows: the whole hand is turned back toward it
-  { const f = _sz.subVectors(o.W, o.E).normalize(), ang = Math.acos(clamp(f.dot(o.Z), -1, 1)), lim = MAX_WRIST * 0.97;
+  { const f = _sz.subVectors(o.W, o.E).normalize(), ang = Math.acos(clamp(f.dot(o.Z), -1, 1)), lim = Math.max(MAX_WRIST * 0.97, wrist);
     if (ang > lim) { _sy.crossVectors(o.Z, f); if (_sy.lengthSq() > 1e-10) { _sy.normalize(); _sq2.setFromAxisAngle(_sy, ang - lim); o.X.applyQuaternion(_sq2); o.Y.applyQuaternion(_sq2); o.Z.applyQuaternion(_sq2); } } }
   o.F.copy(o.W).addScaledVector(o.X, tx).addScaledVector(o.Y, ty).addScaledVector(o.Z, tz);
   return o;

@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import { Mesher, lambert } from './gfx.js';
 import { atlas, remapUV } from './table-set.js';
-import { KINDS } from '../things/kinds.js';
+import { KINDS, BOTTLE_PROF, GLASS_PROF, GLASS_IN } from '../things/kinds.js';
 import { paintRadio, FACE_W, FACE_H, RADIO_BODY, RADIO_K, RADIO_BUTTONS, radioButtonMesh } from './radio-face.js';
 
 const PI = Math.PI;
@@ -35,34 +35,66 @@ function groupOf(name, parts) {
 }
 function markers(grp, kind) { for (const [k, p] of Object.entries(KINDS[kind].points)) { const o = new THREE.Object3D(); o.name = k; o.position.set(p[0], p[1], p[2]); grp.add(o); } return grp; }
 
-// ---- a beer bottle: a lathe body, a printed label on its front, a neck label, a gold foil neck, a crown cap, glints
+// ---- a beer bottle: a lathe body, a printed label on its front, a neck label, a gold foil neck, glints. Open (the grips round, his 21 Dec "why the
+// fuck are bottles closed"): no crown cap, a lip ring at the mouth, the glass going down inside the neck, dark beer seen in it
 function bottleLook(amber) {
   const G = new Mesher(), F = new Mesher(), f = frame();
   const body = amber ? 0x5e2a08 : 0x1a6a2c, body2 = amber ? 0x93501a : 0x3a9a48;
-  const prof = [[0, 0.005], [0.031, 0.005], [0.039, 0.012], [0.0415, 0.03], [0.0415, 0.135], [0.039, 0.158], [0.031, 0.185], [0.022, 0.212], [0.0185, 0.232], [0.0178, 0.262], [0.0198, 0.27], [0.0198, 0.277], [0, 0.277]];
-  f.lathe(G, prof, { color: body, color2: body2, grad: 0.5 }, 16);
+  // the outline (kinds.js BOTTLE_PROF, what the hand closes on), then in over the lip and down the inside of the neck
+  const top = BOTTLE_PROF[BOTTLE_PROF.length - 1][1];
+  f.lathe(G, [...BOTTLE_PROF, [0.0152, top], [0.0146, top - 0.006], [0.0138, top - 0.03], [0.013, top - 0.05]], { color: body, color2: body2, grad: 0.5 }, 16);
+  f.cyl(G, 0.0136, 0.0136, 0.002, 14, { y: top - 0.022, color: amber ? 0x2a1204 : 0x14200c, grad: 0 });   // (the beer in the neck: dark, under the lip)
+  f.cyl(G, 0.0203, 0.0203, 0.0035, 16, { y: top - 0.003, color: body2, color2: 0xfff6dc, grad: 0.4 });    // (the lip ring: a pale glint round the mouth)
   const arc = 3.5, lg = new THREE.CylinderGeometry(0.0427, 0.0427, 0.082, 14, 1, true, -arc / 2, arc); remapUV(lg, amber ? 4 : 5);
   f.add(F, lg, { y: 0.09, color: 0xffffff, grad: 0 });
   f.cyl(G, 0.0432, 0.0432, 0.006, 16, { y: 0.0475, color: amber ? 0x7a1a12 : 0xe8c040, grad: 0 });
   f.cyl(G, 0.0432, 0.0432, 0.006, 16, { y: 0.1325, color: amber ? 0xd9a52a : 0xe8c040, grad: 0 });
-  f.cyl(G, 0.0198, 0.0198, 0.034, 12, { y: 0.249, color: amber ? 0xe6bd28 : 0xd0d8d0, color2: amber ? 0xf8dc60 : 0xf0f4f0, grad: 0.1 });
+  f.cyl(G, 0.0192, 0.0186, 0.03, 12, { y: 0.247, color: amber ? 0xe6bd28 : 0xd0d8d0, color2: amber ? 0xf8dc60 : 0xf0f4f0, grad: 0.1 });   // (the foil round the neck, stopping under the lip)
   f.cyl(G, 0.0204, 0.0204, 0.012, 12, { y: 0.224, color: amber ? 0xb8261c : 0xf4efd0, grad: 0 });
-  f.cyl(G, 0.0225, 0.0255, 0.011, 14, { y: 0.2795, color: amber ? 0xe6bd28 : 0xc8c8c8, color2: amber ? 0xfadc60 : 0xf0f0f0, grad: 0.1 });
-  f.cyl(G, 0.0215, 0.0215, 0.002, 14, { y: 0.2855, color: amber ? 0xb8261c : 0x1f6a2c, grad: 0 });
   const ux = -0.6, uz = 0.8, hp = (rr, y) => [ux * rr, y, uz * rr];   // (the glints on the lit side, front left)
   G.rod(hp(0.0412, 0.016), hp(0.0412, 0.042), 0.0028, { color: 0xfff6dc, grad: 0, seg: 4 });
   G.rod(hp(0.0392, 0.142), hp(0.0318, 0.18), 0.0028, { color: 0xfff6dc, grad: 0, seg: 4 });
-  G.rod(hp(0.0176, 0.2), hp(0.0172, 0.268), 0.0024, { color: 0xffffff, grad: 0, seg: 4 });
+  G.rod(hp(0.0176, 0.2), hp(0.0172, 0.226), 0.0024, { color: 0xffffff, grad: 0, seg: 4 });
   return markers(groupOf(amber ? 'bottleA' : 'bottleB', [[G, glossy], [F, atlasMat]]), 'bottle');
 }
-// ---- a rakija shot glass (his 17 Dec call): a thick pale base, amber inside, a pale rim
+// ---- a rakija glass (his 17 Dec call; the grips round, his 21 Dec "the rakija can look mor elike its holding a liquid in it"): clear glass (a thick
+// foot, a thin flared wall, a bright rim) with pale amber rakija inside to a level. The level is the look's: glassFill(grp, f), 0 empty .. 1 to the
+// brim's line (kinds.js GLASS_IN); things.js lowers it as he drinks
+const RAKIJA = 0xe9b050, RAKIJA2 = 0xffd98a;
+const innerR = (y) => { const P = GLASS_PROF; for (let i = 0; i < P.length - 1; i++) { const [r0, y0] = P[i], [r1, y1] = P[i + 1]; if (y >= y0 && y <= y1) return r0 + (r1 - r0) * (y - y0) / (y1 - y0 || 1) - GLASS_IN.wall; } return P[P.length - 1][0] - GLASS_IN.wall; };
+function liquidGeo(f) {
+  const y0 = GLASS_IN.y0, y1 = y0 + (GLASS_IN.y1 - y0) * Math.max(0.02, Math.min(1, f)), h = y1 - y0;
+  const g = new THREE.CylinderGeometry(innerR(y1) - 0.0004, innerR(y0) - 0.0004, h, 18, 1, false); g.translate(0, y0 + h / 2, 0); return g;
+}
 function glassLook() {
-  const G = new Mesher(), f = frame();
-  f.cyl(G, 0.021, 0.0215, 0.017, 14, { y: 0.0085, color: 0xdfeef2, grad: 0 });
-  f.cyl(G, 0.0258, 0.0236, 0.046, 14, { y: 0.040, color: 0xd48a1e, color2: 0xf0b040, grad: 0.6 });
-  f.lathe(G, [[0.0262, 0.0172], [0.0276, 0.0172], [0.0278, 0.0705], [0.0268, 0.0705], [0.0262, 0.0172]], { color: 0xe9a845, color2: 0xf6cc72, grad: 0.3 }, 14);
-  const grp = groupOf('glass', [[G, () => { const m = glossy(); m.emissive = new THREE.Color(0x2a1400); return m; }]]);
+  const grp = new THREE.Group(); grp.name = 'thing-glass'; grp.userData.mats = [];
+  // the rakija: an amber body, its surface a shade paler (what reads from above)
+  const liq = new THREE.MeshPhongMaterial({ color: RAKIJA, emissive: 0x3a2000, specular: 0x886633, shininess: 40, transparent: true, opacity: 0.92 });
+  const L = new THREE.Mesh(liquidGeo(0.85), liq); L.name = 'rakija'; L.renderOrder = 1; grp.add(L); grp.userData.mats.push(liq); grp.userData.fill = 0.85;
+  const topM = new THREE.MeshBasicMaterial({ color: RAKIJA2, transparent: true, opacity: 0.85 });
+  const T = new THREE.Mesh(new THREE.CircleGeometry(1, 18), topM); T.rotation.x = -Math.PI / 2; T.name = 'rakija-top'; T.renderOrder = 1; grp.add(T); grp.userData.top = T;
+  // the glass: clear, the outside and the inside wall (DoubleSide, drawn after the rakija), the thick foot a touch milky
+  const P = GLASS_PROF, wall = GLASS_IN.wall, inner = P.filter((p) => p[1] >= GLASS_IN.y0).map(([r, y]) => [Math.max(0, r - wall), y]).reverse();
+  const prof = [...P, ...inner, [0, GLASS_IN.y0]].map((p) => new THREE.Vector2(p[0], p[1]));
+  const gm = new THREE.MeshPhongMaterial({ color: 0xe8f4fa, specular: 0xffffff, shininess: 120, transparent: true, opacity: 0.3, depthWrite: false, side: THREE.DoubleSide });
+  const Gm = new THREE.Mesh(new THREE.LatheGeometry(prof, 20), gm); Gm.renderOrder = 2; grp.add(Gm);
+  const foot = new THREE.Mesh(new THREE.CylinderGeometry(innerR(GLASS_IN.y0) + wall * 0.6, P[1][0], GLASS_IN.y0, 18), new THREE.MeshPhongMaterial({ color: 0xdfeef4, specular: 0xffffff, shininess: 90, transparent: true, opacity: 0.55, depthWrite: false }));
+  foot.position.y = GLASS_IN.y0 / 2; foot.renderOrder = 2; grp.add(foot);
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(P[P.length - 1][0] - wall / 2, wall * 0.55, 5, 24), new THREE.MeshPhongMaterial({ color: 0xffffff, specular: 0xffffff, shininess: 120, emissive: 0x404448 }));
+  rim.rotation.x = Math.PI / 2; rim.position.y = P[P.length - 1][1]; grp.add(rim);
+  // a glint down the lit side
+  const gl = new THREE.Mesh(new THREE.PlaneGeometry(0.004, 0.04), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55, depthWrite: false }));
+  gl.position.set(-0.6 * 0.026, 0.045, 0.8 * 0.026); gl.rotation.y = Math.atan2(-0.6, 0.8); gl.renderOrder = 3; grp.add(gl);
+  glassFill(grp, 0.85);
   return markers(grp, 'glass');
+}
+// the rakija's level in a glass look (0..1); a .glb look without a 'rakija' mesh keeps its own picture
+export function glassFill(grp, f) {
+  if (!grp) return; const L = grp.getObjectByName('rakija'); if (!L) return;
+  f = Math.max(0, Math.min(1, f)); if (grp.userData.fillDrawn != null && Math.abs(grp.userData.fillDrawn - f) < 0.01) return;
+  grp.userData.fillDrawn = f; grp.userData.fill = f;
+  L.geometry.dispose(); L.geometry = liquidGeo(f); L.visible = f > 0.02;
+  const T = grp.getObjectByName('rakija-top'); if (T) { const y = GLASS_IN.y0 + (GLASS_IN.y1 - GLASS_IN.y0) * f; T.position.y = y + 0.0002; T.scale.setScalar(innerR(y) - 0.0004); T.visible = f > 0.02; }
 }
 // ---- the radio (his 18 Dec 00:04 / 00:28): an upright cream portable, the amber display, five chunky push buttons, the grille, a handle, an antenna
 function radioLook() {

@@ -11,6 +11,7 @@
 // Methods mixed into Gimmicks (gimmicks.js); pure three.js, no DOM.
 
 import * as THREE from 'three';
+import { thingInHand } from './grips.js';
 import { TABLE_Y } from './rig.js';
 import { MOVES } from './moves.js';
 import { PHONE } from '../engine.js';
@@ -19,7 +20,7 @@ import { phoneSide } from './shared-layout.js';
 const V = THREE.Vector3, Q = THREE.Quaternion;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const sm = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
-const _a = new V(), _b = new V(), _c = new V(), _m = new THREE.Matrix4(), _q = new Q(), _e = new THREE.Euler();
+const _a = new V(), _b = new V(), _c = new V(), _m = new THREE.Matrix4(), _q = new Q(), _e = new THREE.Euler(), PH = { pos: new V(), quat: new Q(), scale: 1 };
 export const PHONE_IDS = PHONE.IDS;
 export const PHONE_T = {
   WAIT: 4,         // his hand gives up waiting for the host's answer after this long (it comes in one round trip)
@@ -200,18 +201,17 @@ export const phoneMethods = {
       S.w = w;
       const up = S.late ? sm(0, 0.4, T) : sm(k, k + 0.35, T), down = sm(end - 0.5, end - 0.15, T), turn = on ? up * (1 - down) : 0;
       const g = e.group;
-      if (on) {
-        _a.copy(A.out.G);
-        _b.copy(a.k.hc).sub(_a).normalize();                                  // the screen (its +y) toward his face
-        _c.set(0, 1, 0).addScaledVector(_b, -_b.y).normalize().negate();      // its top (its -z) up
-        _a.addScaledVector(_c, -PHONE_T.UP * w);                              // (held by its lower half)
-        const x = new V().crossVectors(_b, _c); _m.makeBasis(x, _b, _c); _q.setFromRotationMatrix(_m);
-        S.held = S.held || new V(); S.held.copy(_a); S.heldQ = (S.heldQ || new Q()).copy(_q);
+      if (on && A.mode === 'phone') {
+        // (the grips round, 21 Dec) in his measured grip (grips.js 'phoneBig': in the palm, the fingers round its far edge, the thumb on its near one,
+        // its screen out of the palm to his face), from the hand that really is there. (It was laid on his baked 'phone' hand, which has a phone of its
+        // own in it: two phones in one place, his 01:07 "its almost like the phone has 2 screen sides")
+        thingInHand('phoneBig', A.out.X, A.out.Y, A.out.Z, A.out.W, a.B.handScale || 1, PH);
+        S.held = S.held || new V(); S.held.copy(PH.pos); S.heldQ = (S.heldQ || new Q()).copy(PH.quat); S.heldS = PH.scale;
       }
       S.spot.set(e.home.x, e.home.y, e.home.z); // (where it lies: still sliding over to him at first, its home moving with it)
       if (S.held) g.position.copy(S.spot).lerp(S.held, w); else g.position.copy(S.spot);
-      g.quaternion.copy(S.home); if (S.heldQ) g.quaternion.slerp(S.heldQ, turn);
-      g.scale.setScalar(1 + (PHONE_T.BIG - 1) * w);
+      g.quaternion.copy(S.home); if (S.heldQ) g.quaternion.slerp(S.heldQ, Math.max(turn, w));
+      g.scale.setScalar(1 + ((S.heldS || PHONE_T.BIG) - 1) * w);
       this.phGlow(S, turn * (u >= PHONE_T.MSG0 && u < PHONE_T.MSG1 ? 1 : 0.35));
       return;
     }

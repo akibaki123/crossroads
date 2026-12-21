@@ -201,6 +201,7 @@ export function createView(canvas, opts = {}) {
       camera.position.x += Math.cos(a) * Math.sin(breathe.t * 0.7) * 0.002;
       camera.lookAt(view.look.x, view.look.y + shake.x * 0.012, view.look.z);
       camera.rotateZ(shake.x * 0.006);
+      if (view.drinkTilt) camera.rotateX(view.drinkTilt);   // (the grips round: his head tips back while he drinks: things.js HOLD.TILT)
       tipsy.cam(camera); // (a drunk head sways; a high one breathes: his 20:16)
       camera.updateMatrixWorld(true);
     }
@@ -416,7 +417,8 @@ export function createView(canvas, opts = {}) {
   const _mh = new THREE.Vector3();
   view.myHand = function () {
     if (!view.snap || hand.mouseIn === false) return null;
-    const sh = youHands.handR && youHands.handR.userData.shape || 'open', holding = hand.drag ? hand.drag.ids.length : 0;
+    // (the grips round: a grip's pose goes out as the stream's nearest shape: a pinch for the small things, open for the rest; the thing he holds sends its own grip)
+    const sh0 = youHands.handR && youHands.handR.userData.shape || 'open', sh = /^g:(seed|joint|cigar)$/.test(sh0) ? 'pinch' : /^g:/.test(sh0) ? 'open' : sh0, holding = hand.drag ? hand.drag.ids.length : 0;
     const r2 = (v) => +v.toFixed(2); // (1 cm: the other screens smooth it; finer only sends the camera's breathing)
     if (hand.hover >= 0 && !hand.drag) { const ids = hand.cards.map((e) => e.id), i = ids.indexOf(hand.hover); return { seat: view.you, where: 'fan', x: r2(ids.length > 1 ? i / (ids.length - 1) : 0.5), z: 0, y: 0, shape: sh, holding }; }
     // a person: only once it is a point (the mouse rested on him 0.25 s: the `point` intent), so a hand waved across the table does

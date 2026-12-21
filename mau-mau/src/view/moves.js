@@ -149,7 +149,10 @@ export const MOVES = {
     const S = A.k.sh[s > 0 ? 0 : 1], r = A.B.reach;
     o.grip.copy(S).addScaledVector(A.dvx(0, 0, 1), r * 0.62).addScaledVector(A.dvx(0, 1, 0), r * 0.12).addScaledVector(A.dvx(-s, 0, 0), r * 0.08);
     A.dv('chest', 0, 1, 0.1, o.dir); A.dv('chest', 0, 0, -1, o.palm); A.dv('chest', s * 0.8, -0.6, 0, o.pole);
-    o.shape = 'phone'; o.raise = false;
+    // (the grips round) a real phone in his hand (P.grip: phones.js puts the table's phone in the grip): the grip's pose, the fingers across to his
+    // other side so the phone stands upright; else (an idle look at her own phone) the hand with its own baked-in phone
+    if (P && P.grip) { A.dv('chest', -s, 0.35, 0.15, o.dir); o.shape = 'g:' + P.grip; } else o.shape = 'phone';
+    o.raise = false;
   },
   // ---------------------------------------------------------------- big body
   up(A, s, t, P, o) { // arm up in the air (fist or open), shaking with the laugh

@@ -362,7 +362,9 @@ export function buildTableSet(root, n, you) {
     // the blunt lies outward from a notch (sd mirrors the layout); the notches are turned to it
     const a0 = Math.atan2(0.28, sd * 0.96) + 0.8, nd = [Math.cos(a0), Math.sin(a0)], n0 = [nd[0] * 0.068, nd[1] * 0.068];
     f.cyl(G, 0.07, 0.062, 0.032, 20, { y: 0.016, color: 0x7cc0c8, color2: 0xbce4e8, grad: 0.3 });
-    f.cyl(G, 0.054, 0.054, 0.004, 20, { y: 0.03, color: 0x585b58, grad: 0 });                        // the ash
+    // the ash: its top 2 mm over the bowl's top cap (the grips round, his 21 Dec 01:07 "the thing inside the ahstray ... is also flickering": the two
+    // tops were both at 32 mm, so the pale cap and the grey ash fought for the same pixels)
+    f.cyl(G, 0.054, 0.054, 0.004, 20, { y: 0.032, color: 0x585b58, grad: 0 });
     for (let k = 0; k < 3; k++) { const a = k * TAU / 3 + a0; f.box(G, 0.02, 0.012, 0.03, { x: Math.cos(a) * 0.068, z: Math.sin(a) * 0.068, y: 0.036, ry: -a, color: 0x7cc0c8, color2: 0xbce4e8, grad: 0 }); } // the rest notches
     for (let k = 0; k < 6; k++) { const a = rnd() * TAU, r = 0.012 + rnd() * 0.03; const p = [Math.cos(a) * r, 0.034, Math.sin(a) * r], q = [p[0] + Math.cos(a + 1) * 0.026, 0.037, p[2] + Math.sin(a + 1) * 0.026];
       f.rod(M, p, q, 0.0055, { color: 0xf0ece0, grad: 0, seg: 5 }); f.rod(M, p, [p[0] + (q[0] - p[0]) * 0.3, 0.035, p[2] + (q[2] - p[2]) * 0.3], 0.0058, { color: 0xd89a40, grad: 0, seg: 5 }); }
@@ -550,11 +552,15 @@ export function buildTableSet(root, n, you) {
   function phone(u, v, yawV = 0.35, name = 'phone', kind = null) {
     const [x, z] = at(u, v), yaw = ya + yawV, f = frame(x, z, yaw), col = kind === 'off' ? 0x4a4f5c : kind === 'alert' ? 0xe6e9f0 : 0xf2c030, col2 = kind === 'off' ? 0x6a707e : kind === 'alert' ? 0xffffff : 0xfbe070;
     solo(name, x, Y0, z, yaw, () => {
-      f.box(G, 0.078, 0.0105, 0.154, { y: 0.00525, color: col, color2: col2, grad: 0.1 });                 // the case
-      for (const sx of [-1, 1]) for (const sz of [-1, 1]) f.cyl(G, 0.0058, 0.0058, 0.0105, 8, { x: sx * 0.0362, z: sz * 0.0742, y: 0.00525, color: col, color2: col2, grad: 0.1 });
-      f.box(G, 0.0705, 0.0102, 0.1445, { y: 0.0051, color: 0x16171e, grad: 0 });                                    // the black glass round the screen
+      // (the grips round, his 21 Dec 01:07 "when someone else uses the phone the back off the phone where he holds the fingers is flickering. its almost
+      // like the phone has 2 screen sides"): the black glass's box ran from the case's own bottom (both at 0), so its black fought the case's yellow
+      // over the whole back (measured with test/zfight-nudge.mjs). Now the black sits inside the case from 2 mm up and stands 1 mm proud of its top,
+      // and the lit screen 1.2 mm over the black: no two faces at one depth
+      f.box(G, 0.078, 0.0094, 0.154, { y: 0.0047, color: col, color2: col2, grad: 0.1 });                 // the case
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) f.cyl(G, 0.0058, 0.0058, 0.0094, 8, { x: sx * 0.0362, z: sz * 0.0742, y: 0.0047, color: col, color2: col2, grad: 0.1 });
+      f.box(G, 0.0705, 0.0084, 0.1445, { y: 0.0062, color: 0x16171e, grad: 0 });                                    // the black glass round the screen
     }, { r: 0.075, h: 0.012 });
-    GIM[name].screen = { w: 0.066, d: 0.138, y: 0.0106, kind };                                                           // its screen is its own lit plane (a canvas, drawn by gimmicks.js)
+    GIM[name].screen = { w: 0.066, d: 0.138, y: 0.0116, kind };                                                           // its screen is its own lit plane (a canvas, drawn by gimmicks.js)
     shadow(x, z, 0.13, 0.21, 0.44, 0.01, yaw);
   }
 

@@ -12,6 +12,7 @@
 import * as THREE from 'three';
 import { MOVES } from './moves.js';
 import { TABLE_Y } from './rig.js';
+import { handForAxis, pointOf } from './grips.js';
 
 const V = THREE.Vector3;
 const ease = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
@@ -33,20 +34,6 @@ export const SMOKE = {
   toke: { dur: 4.9, pick: 0.5, lips: 1.15, lighter: 1.2, d0: 1.3, d1: 2.25, out0: 2.75, out1: 3.95, put: 3.5, cough: 4.0, coughLen: 0.62 },
   puff: { dur: 4.1, pick: 0.5, lips: 1.1, lighter: 1.15, d0: 1.2, d1: 1.95, out0: 2.2, out1: 3.5, put: 3.3, ring: 3.0 },
 };
-// where the thumb and the index pads meet, in the hand's own frame (the wrist at the origin; youarm.js POSES.smoke and POSES.cigar, measured on the pose)
-export const SMK_HAND = { toke: [0.028, -0.054, 0.092], puff: [0.034, -0.061, 0.094] };
-// the stick lies across the index and middle pads (the hand's X) with the thumb on it; it can turn in the pinch about the palm's normal, so it is held turned by this much from X toward
-// the wrist (negative: -Z): the lit end then points out and level from the lips, not up at the eye (radians)
-export const SMK_TURN = -0.7;
-// the grip (the knuckle point the arm is aimed at) that puts the pinch at `pt` for a hand whose fingers point Zd and whose thumb side points Xd (made square to Zd);
-// writes the hand's direction and palm too
-function pinchPose(A, kind, pt, Zd, Xd, o) {
-  const hs = A.B.handScale || 1, k = SMK_HAND[kind];
-  _z.copy(Zd).normalize(); _x.copy(Xd).addScaledVector(_z, -Xd.dot(_z)).normalize(); _y.crossVectors(_z, _x);     // Y = Z x X: the back of the hand
-  o.grip.copy(pt).addScaledVector(_x, -k[0] * hs).addScaledVector(_y, -k[1] * hs).addScaledVector(_z, -(k[2] - A.B.grip) * hs);
-  o.dir.copy(_z); o.palm.copy(_y).negate();
-}
-
 // ---------------------------------------------------------------------------------------------- the arm moves
 // A move writes where the grip goes, which way the hand points, where the palm faces and where the elbow sticks out (world space), like moves.js.
 const home = (A, s, o) => { A.dv('seat', s * 0.7, -0.6, -0.2, o.pole); };
@@ -65,43 +52,44 @@ export const GIM_MOVES = {
   },
   // a joint or a cigar, as he smokes it (the smoke round, 19 Dec): the hand goes down to where it lies (P.rest: the pinch's spot and the lit end's way, world), pinches it near the
   // end (P.pick), lifts it to the lips, holds it there through the drag, takes it down in front of the chest through the held breath and the blow, and puts it back where it lay
-  // (P.put). All the times are in SMOKE below (the act's own clock). The grip is worked out from where the pinch has to be: the hand's frame (fingers Z, thumb side X) is
-  // chosen first, the grip is then the pinch's spot minus the pinch's offset in that frame (SMK_HAND, the measured spots of the 'smoke' and 'cigar' hand poses).
+  // (P.put). All the times are in SMOKE below (the act's own clock).
   toke(A, s, t, P, o) {
-    const T = P.T || SMOKE.toke, K = P.kind || 'toke', B = A.B, S = A.k.sh[sIdx(s)];
+    // (the grips round, 21 Dec: his "improve this stupid looking hand holding joint just center it a little better") the hand is the one that holds
+    // it in its measured pinch (src/view/grips.js 'joint' / 'cigar'): over the prop where it lies (the pinch on its pinch spot), its mouth end on his
+    // lips through the drag, low in front of the chest for the held breath and the blow, and back. Three hand frames, blended.
+    const T = P.T || SMOKE.toke, K = P.kind || 'toke', gn = K === 'puff' ? 'cigar' : 'joint', B = A.B, S = A.k.sh[sIdx(s)], hs = B.handScale || 1;
     const R = P.rest || (P.rest = { pinch: A.at('seat', s * 0.2, TABLE_Y + 0.011, A.edge + 0.25, new V()), axis: new V(-s, 0, 0.2).normalize() });   // (no prop given, as in the rig check: one lying in front of him)
-    // a pinch's spot at rest, hovering `h` above it
-    const hov = (h, out) => out.copy(R.pinch).setY(R.pinch.y + h);
-    // 1. the hand over the prop: fingers away from the shoulder and down, the thumb side along the prop (the lit end's side of it)
-    _u.copy(R.pinch).sub(S); _u.y = 0; _u.normalize();
-    const Zt = _w.copy(_u); Zt.y = -0.62; Zt.normalize(); const Z0 = _z0.copy(Zt);
-    const X0 = _x0.copy(R.axis); X0.y = 0; X0.addScaledVector(Z0, -X0.dot(Z0)); if (X0.lengthSq() < 1e-4) X0.copy(_u).cross(_up); X0.normalize();
-    if (X0.dot(R.axis) < 0) X0.negate();
-    // 2. the hand at the lips (in the head's frame; +x his left): the fingers up and across, the back of the hand toward the room, the thumb side out to his right and forward
-    const mY = B.headC.y - B.headR3.y * 0.4, mZ = B.headC.z + B.headR3.z;
-    A.dv('head', -s * 0.35, 0.9, 0.08, _z1); A.dv('head', s * 0.85, 0.3, 0.45, _x1); // (the stick's lit end along the head frame's z1 and its side x1: out and level, not at the eye)
-    // 3. low, in front of the chest, while he holds his breath and blows
-    A.dv('head', -s * 0.3, 0.75, 0.55, _z2); A.dv('head', s * 0.8, 0.15, 0.55, _x2);
+    const gp = pointOf(gn, 'grip'), mp = pointOf(gn, 'mouth');
     const u1 = ease((t - T.pick) / (T.lips - T.pick)), dn = ease((t - T.d1) / 0.55), back = ease((t - (T.put - 0.7)) / 0.6), rel = ease((t - T.put) / 0.35);
-    // where the pinch goes
-    const lips = A.at('head', -s * 0.03 + s * 0.012 * Math.sin(t * 5.5) * (t > T.lips ? 1 : 0), mY - 0.004, mZ + 0.02 - 0.012 * ease((t - T.d0) / 0.2) * (1 - ease((t - T.d1 + 0.1) / 0.25)), _p);
-    const low = A.at('head', s * -0.07, mY - 0.17, mZ + 0.17, _p2);
-    let pt = _p3;
-    if (t < T.pick) { hov(0.14 * (1 - ease(t / (T.pick - 0.05))) + 0.006, pt); }
-    else if (t < T.d1) { hov(0.0, _q).setY(_q.y + 0.07 * Math.sin(Math.PI * u1)); pt.lerpVectors(_q, lips, u1); }
-    else { pt.lerpVectors(lips, low, dn); if (back > 0) { hov(0.05 * (1 - ease((t - (T.put - 0.3)) / 0.3)), _q); pt.lerp(_q, back); } }
-    // the hand's frame: table -> lips on the lift, lips -> low on the way down, low -> table on the way back
-    const Z = _zz.copy(Z0), X = _xx.copy(X0);
-    if (t >= T.pick) { Z.lerp(_z1, u1); X.lerp(_x1, u1); }
-    if (t > T.d1) { Z.lerp(_z2, dn); X.lerp(_x2, dn); }
-    if (back > 0) { Z.lerp(Z0, back); X.lerp(X0, back); }
-    if (rel > 0) { Z.y += rel * 0.8; }
-    pinchPose(A, K, pt, Z, X, o);
+    // 1. over the prop: the fingers out from the shoulder and down, the pinch on the prop's pinch spot (hovering before the pick and after the put)
+    _u.copy(R.pinch).sub(S); _u.y = 0; _u.normalize(); _w.copy(_u); _w.y = -0.62; _w.normalize();
+    const hov = t < T.pick ? 0.14 * (1 - ease(t / (T.pick - 0.05))) + 0.006 : back > 0 ? 0.05 * (1 - ease((t - (T.put - 0.3)) / 0.3)) : 0;
+    _p.copy(R.pinch); _p.y += hov + (t >= T.pick && t < T.d1 ? 0.07 * Math.sin(Math.PI * u1) * (1 - u1) : 0);
+    handForAxis(gn, R.axis, _w, _p, gp, hs, F0);
+    // 2. at his lips: the lit end out of his face, a little out to his side and up; the fingers up
+    const mY = B.headC.y - B.headR3.y * 0.4, mZ = B.headC.z + B.headR3.z;
+    A.at('head', -s * 0.03 + s * 0.012 * Math.sin(t * 5.5) * (t > T.lips ? 1 : 0), mY - 0.004, mZ + 0.004 - 0.008 * ease((t - T.d0) / 0.2) * (1 - ease((t - T.d1 + 0.1) / 0.25)), _p2);
+    A.dv('head', -s * 0.35, 0.3, 1, _x1); A.dv('head', 0, 1, 0.1, _z1);
+    handForAxis(gn, _x1, _z1, _p2, mp, hs, F1);
+    // 3. low, in front of the chest, while he holds his breath and blows
+    A.at('head', s * -0.07, mY - 0.17, mZ + 0.17, _p3); A.dv('head', -s * 0.5, 0.25, 1, _x2); A.dv('head', 0, 1, 0.3, _z2);
+    handForAxis(gn, _x2, _z2, _p3, gp, hs, F2);
+    // the blend: table -> lips on the lift, lips -> low on the way down, low -> table on the way back
+    FB.W.copy(F0.W); FB.Z.copy(F0.Z); FB.Y.copy(F0.Y);
+    const mix = (F, w) => { FB.W.lerp(F.W, w); FB.Z.lerp(F.Z, w); FB.Y.lerp(F.Y, w); };
+    if (t >= T.pick) mix(F1, u1);
+    if (t > T.d1) mix(F2, dn);
+    if (back > 0) mix(F0, back);
+    FB.Z.normalize(); FB.Y.addScaledVector(FB.Z, -FB.Y.dot(FB.Z)).normalize();
+    if (rel > 0) { FB.Z.y += rel * 0.8; FB.Z.normalize(); }
+    o.grip.copy(FB.W).addScaledVector(FB.Z, B.grip); o.dir.copy(FB.Z); o.palm.copy(FB.Y).negate();
     if (rel > 0) o.grip.y += 0.1 * rel;
     home(A, s, o);
-    o.shape = t < T.pick - 0.12 || t >= T.put ? 'open' : K === 'puff' ? 'cigar' : 'smoke'; o.raise = u1 > 0.5 && back < 0.5; o.k = 2.2;
+    o.shape = t < T.pick - 0.12 || t >= T.put ? 'open' : 'g:' + gn; o.raise = u1 > 0.5 && back < 0.5; o.k = 2.2;
+    o.lips = u1 > 0.3 && dn < 0.7; o.relax = 0;   // (its mouth end on his lips: the head does not push the hand off; the hand as the pinch asks)
   },
 };
+const F0 = { X: new V(), Y: new V(), Z: new V(), W: new V() }, F1 = { X: new V(), Y: new V(), Z: new V(), W: new V() }, F2 = { X: new V(), Y: new V(), Z: new V(), W: new V() }, FB = { Y: new V(), Z: new V(), W: new V() };
 for (const k of Object.keys(GIM_MOVES)) if (!MOVES[k]) MOVES[k] = GIM_MOVES[k];
 
 // ---------------------------------------------------------------------------------------------- the acts
@@ -179,7 +167,7 @@ export function gimmickActs(K) {
       add.lean += 0.04 * e - 0.03 * rd;
       const hold = this.dur - k - 0.45; // (the phone stays up until here: 2.15 s of the old 2.6, now his 2.5 s of holding, 01:02)
       if (this.at && (t < 0 || t >= hold)) { this.arm(-1, 'phoneTake', 'pt', { at: this.at }); a.look('point', -1, 0.25, 0.1, this.at); } // (to the phone where it lies, and back down onto it)
-      else { a.look('own', -1, 0.3, 0.2); if (t < hold) this.arm(-1, 'phone', 'ph'); }
+      else { a.look('own', -1, 0.3, 0.2); if (t < hold) this.arm(-1, 'phone', 'ph', { grip: 'phoneBig' }); }
       if (t > hold - 0.95) laugh(this, t - (hold - 0.95), 0.55 * clamp((t - (hold - 0.95)) / 0.3, 0, 1) * (1 - clamp((t - hold - 0.05) / 0.4, 0, 1)), add);
       else this.face(rd > 0.2 ? 'o' : 'smirk', { open: 0.4, lift: 0.7 * rd, lid: 0.1 });
     }

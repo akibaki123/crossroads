@@ -24,8 +24,9 @@ import { paintPhone } from './phone-screen.js';
 import { paintRadio, buttonAt, BUTTON_DIP } from './radio-face.js';
 import { Radio, VOLS } from '../radio.js';
 import { PROP_ACTS, GIM_ACTS } from './acts.js';
-import { SMK_HAND, SMK_TURN } from './gimmick-acts.js';
 import { MOVES } from './moves.js';
+import { GRIPS, gripPoint, gripAt, pointOf, shapeOf, thingInHand, handForAxis, faceEye, meshPose, propFrame } from './grips.js';
+import { kindOf } from '../things/kinds.js';
 import { beerMethods, BEER_T } from './beer.js';
 
 const V = THREE.Vector3, Q = THREE.Quaternion, PI = Math.PI, TAU = PI * 2;
@@ -370,7 +371,7 @@ export class Gimmicks {
     _a.copy(hint).addScaledVector(u, -hint.dot(u)); if (_a.lengthSq() < 1e-8) _a.set(1, -1, 0).addScaledVector(u, -u.y); _a.normalize();
     gp.E.copy(gp.S).addScaledVector(u, a * cosA).addScaledVector(_a, a * sinA);
     // the hand: as close to the wanted direction as the wrist allows
-    const f = _b.subVectors(gp.W, gp.E).normalize(), lim = MAX_WRIST * 0.95, ang = Math.acos(clamp(f.dot(I.Zd), -1, 1));
+    const f = _b.subVectors(gp.W, gp.E).normalize(), lim = I.wrist ?? MAX_WRIST * 0.95, ang = Math.acos(clamp(f.dot(I.Zd), -1, 1));
     if (ang > lim) { _a.crossVectors(f, I.Zd); if (_a.lengthSq() < 1e-10) _a.set(1, 0, 0); _a.normalize(); gp.Z.copy(f).applyAxisAngle(_a, lim); } else gp.Z.copy(I.Zd);
     gp.Y.copy(I.Yd).addScaledVector(gp.Z, -I.Yd.dot(gp.Z)); if (gp.Y.lengthSq() < 1e-8) gp.Y.set(0, 1, 0).addScaledVector(gp.Z, -gp.Z.y); gp.Y.normalize();
     gp.X.crossVectors(gp.Y, gp.Z).normalize(); gp.Y.crossVectors(gp.Z, gp.X).normalize();
@@ -380,6 +381,15 @@ export class Gimmicks {
   // a hand frame { X, Y, Z } for a grip at G: the wrist is the grip minus the hand's own offset (hand frame vector `off`)
   wristFor(out, G, X, Y, Z, off) { return out.copy(G).addScaledVector(X, -off.x).addScaledVector(Y, -off.y).addScaledVector(Z, -off.z); }
 
+  // (the grips round) a sunflower seed in his pinch (grips.js 'seed', kinds.js HELD.seed: 8 x 6 x 17 mm), placed on the hand as it is drawn this frame
+  handSeed(o, on) {
+    const yh = this.v.youHands; if (!yh) return;
+    let m = this._hseed;
+    if (!m && on) { const g = new THREE.SphereGeometry(1, 10, 7); g.scale(0.0039, 0.0085, 0.003); m = this._hseed = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: 0x2e2a28, emissive: 0x1a1816 })); m.renderOrder = 1; yh.group.add(m); }
+    if (!m) return; m.visible = !!on && !!o; if (!m.visible) return;
+    thingInHand('seed', o.X, o.Y, o.Z, o.W, 1, this._hsp || (this._hsp = { pos: new V(), quat: new Q(), scale: 1 }));
+    m.position.copy(this._hsp.pos); m.quaternion.copy(this._hsp.quat); m.scale.setScalar(this._hsp.scale);
+  }
   // ---------------------------------------------------------------- carrying a prop in the overlay (it rides the hand, drawn over the table)
   carry(P, on) {
     const e = P.e, grp = e.group, yh = this.v.youHands; if (!grp || !yh) return;
@@ -417,6 +427,7 @@ export class Gimmicks {
     const P = this.cur; if (!P) return;
     const E = ENDS[P.g]; if (E) E(this, P, cancelled);
     if (P.carried) this.carry(P, false);
+    this.handSeed(null, false);
     this.cur = null; this.live = false; this.shape = null; this.cool = this.v.T + (cancelled ? 0.2 : RADIO_G.has(P.g) ? 0 : P.g === 'fidget' || P.g === 'dead' ? 0.1 : 0.35);
   }
 
@@ -494,7 +505,9 @@ function holder(cfg, tryKey) {
   return (gm, P, e) => {
     const yh = gm.v.youHands;
     if (tryKey && globalThis.__hold && globalThis.__hold[tryKey]) { const o = globalThis.__hold[tryKey]; for (const k in o) cfg[k] = Array.isArray(o[k]) ? new V(...o[k]) : o[k]; } // (the test's tries: test/tmp)
-    P.shape = cfg.shape; gm.carry(P, true);
+    // (the grips round) cfg.grip names the grip (src/view/grips.js): the hand's pose, where the thing sits in it, measured on the thing's outline
+    const gn = typeof cfg.grip === 'function' ? cfg.grip(e) : cfg.grip, GR = gn ? GRIPS[gn] : null;
+    P.shape = GR ? GR.pose : cfg.shape; gm.carry(P, true);
     P.home = { pos: new V(), quat: new Q(), scale: MINI }; gm.homeMini(e, 0, P.home);
     const axL = (cfg.axis ? cfg.axis(e) : _up).clone().normalize();
     P.align = new Q().setFromUnitVectors(axL, _up);
@@ -505,15 +518,33 @@ function holder(cfg, tryKey) {
     P.G = new V(); P.a = new V(); P.zh = new V(); P.aD = cfg.aD.clone().normalize(); P.zD = cfg.zD.clone().normalize(); P.hint = new V(0.35, -1, 0.15);
     P.G0 = new V(); P.A = { pos: new V(), quat: new Q() }; P.B = { pos: new V(), quat: new Q() }; P.nh = null;
     const [t0, t1, tb0, tb1] = cfg.tilt, [l1, lb0, lb1] = cfg.lift, [ei, eo0, eo1] = cfg.env, nr = cfg.near;
+    if (GR) {
+      // the grip frame of this prop in its mesh (propFrame: a stick's mouth end and axis; a thing's own frame), its grip spot and its mouth
+      P.F = propFrame(e, GR.thing); P.gp = pointOf(GR.thing, 'grip'); P.mouth = pointOf(GR.thing, 'mouth') || P.gp;
+      P.gH = gripPoint(gn, P.gp); P.gq = GR.q; P.fr3 = { X: new V(), Y: new V(), Z: new V(), W: new V() };
+      // the grip frame's +y at home (a stick's axis, a phone's screen normal): from the mesh's home turn
+      P.a0.set(0, 1, 0).applyQuaternion(P.F.q).applyQuaternion(P.home.quat).normalize();
+    }
     P.ideal = (g, t, ax) => {
       const L = ease(0, l1, t) * (1 - ease(lb0, lb1, t)), Tl = ease(t0, t1, t) * (1 - ease(tb0, tb1, t)), N = nr ? ease(nr[0], nr[1], t) * (1 - ease(nr[2], nr[3], t)) : 0;
-      P.s = lerp(MINI, cfg.up ?? 0.75, L);
+      P.s = lerp(MINI, GR ? GR.s : cfg.up ?? 0.75, L);
       P.G0.copy(P.home.pos).addScaledVector(P.a0, cfg.hold * MINI);
+      if (GR) { _a.set(...P.gp).applyQuaternion(P.F.q).add(P.F.p).multiplyScalar(MINI).applyQuaternion(P.home.quat); P.G0.copy(P.home.pos).add(_a); }   // (the grip spot where it lies)
       P.G.copy(P.G0).lerp(cfg.Gair, L); if (N > 0) P.G.lerp(cfg.Gnear, N);
       if (cfg.bob) P.G.y += cfg.bob * Math.sin(t * 9) * ease(0.5, 0.7, t) * (1 - ease(lb0 - 0.15, lb0 - 0.05, t));
       P.a.copy(P.a0).lerp(P.aD, Tl).normalize();
       // the hand's finger direction: from level ahead to zD; with `face`, rolled about the axis so the prop's side faces him
       P.zh.copy(ax.fw).lerp(P.zD, Tl);
+      if (GR) {
+        // (the grips round) the hand that holds the thing with its axis along P.a: at its grip spot, or (cfg.lips) its mouth brought to his lips
+        P.m1 = P.m1 || {}; P.m2 = P.m2 || {}; P.hintG = P.hintG || new V();
+        reachHand(g, gn, P.a, P.zh, P.G, P.gp, P.fr2, P.m1); P.hintG.copy(P.fr2.hint);
+        if (cfg.lips && L > 0) {
+          _b.copy(lipsFor(GR.thing)); if (cfg.bob) _b.y += cfg.bob * 0.3 * Math.sin(t * 9) * ease(0.5, 0.7, t);
+          reachHand(g, gn, P.a, P.zh, _b, P.mouth, P.fr3, P.m2); P.fr2.W.lerp(P.fr3.W, L); P.fr2.X.lerp(P.fr3.X, L); P.fr2.Z.lerp(P.fr3.Z, L).normalize(); P.fr2.Y.lerp(P.fr3.Y, L).normalize(); P.hintG.lerp(P.fr3.hint, L);
+        }
+        return { W: P.fr2.W, Zd: P.fr2.Z, Yd: P.fr2.Y, env: ease(0, ei, t) * (1 - ease(eo0, eo1, t)), hint: P.hintG };
+      }
       if (cfg.face && P.nh && Tl > 0.01) { // roll about the axis: n_h = (nx ny nz) in the hand frame is fixed; find Z so that it lands on `face`
         const X = P.a, e1 = _c.copy(ax.fw).addScaledVector(X, -ax.fw.dot(X)).normalize(), e2 = _d.crossVectors(X, e1);
         const u = _b.copy(cfg.face).addScaledVector(X, -cfg.face.dot(X)).normalize(), gam = Math.atan2(P.nh.y, P.nh.z), psi = gam + Math.atan2(u.dot(e2), u.dot(e1));
@@ -528,6 +559,16 @@ function holder(cfg, tryKey) {
     };
     P.place = (g, P2, w, o, gp, ax, yh2) => {
       const s2 = P.s, I = P.fr2, A = P.A, B = P.B;
+      if (GR) {
+        // the thing where the hand holds it: its grip spot on the hand's, scaled about that spot while it grows from its table size
+        const put = (X, Y, Z, W, out) => {
+          _m.makeBasis(X, Y, Z); _q.setFromRotationMatrix(_m); out.quat.copy(_q).multiply(P.gq);
+          _a.copy(P.gH).applyQuaternion(_q).add(W); _b.set(...P.gp).multiplyScalar(s2).applyQuaternion(out.quat); out.pos.copy(_a).sub(_b);
+        };
+        put(I.X, I.Y, I.Z, I.W, A); put(o.X, o.Y, o.Z, o.W, B);
+        A.pos.lerp(B.pos, w); A.quat.slerp(B.quat, w);
+        meshPose(P.F, A.pos, A.quat, s2, _c, _q2); gm.setCarried(P, _c, _q2, s2); return;
+      }
       if (cfg.free) { // the prop does not ride the hand: it goes its own way (position from the hold, turned to face him), the hand is only near it (a phone: the fist cannot turn to hold it square)
         const f = cfg.free, Tl = ease(f.t0, f.t1, P.t), L = ease(0, cfg.lift[0], P.t) * (1 - ease(cfg.lift[1], cfg.lift[2], P.t));
         A.pos.copy(P.G).addScaledVector(_c.copy(f.off), L);
@@ -552,39 +593,71 @@ function holder(cfg, tryKey) {
     };
   };
 }
+// (the grips round) the hand for a wanted pose of the thing (handForAxis) that his arm can really make: the wrist bends at most MAX_WRIST, so the
+// fingers' way is taken from the arm the last try gave (three tries), the thing's axis and its point stay where they are wanted
+const _gpT = { S: new V(), E: new V(), W: new V(), F: new V(), X: new V(), Y: new V(), Z: new V() }, _zhT = new V(), _frT = { X: new V(), Y: new V(), Z: new V(), W: new V() };
+// the elbows to try (poseFrom's hint: where the elbow goes), the first is the hand's usual one; a drink at the lips may need it out and up
+const HINTS = [new V(0.35, -1, 0.15), new V(1, -0.6, 0.1), new V(1, -0.1, 0.4), new V(0.6, -1, -0.5), new V(1, 0.3, -0.2)];
+export function reachHand(g, gn, axis, zh, pt, at, fr, mem = null, wrist = undefined) {
+  const yh = g.v.youHands; if (!yh) return handForAxis(gn, axis, zh, pt, at, 1, fr);
+  let best = -1, bestErr = Infinity;
+  for (let h = 0; h < HINTS.length; h++) {
+    _zhT.copy(zh);
+    for (let i = 0; i < 4; i++) { handForAxis(gn, axis, _zhT, pt, at, 1, _frT); g.poseFrom(_gpT, { W: _frT.W, Zd: _frT.Z, Yd: _frT.Y, hint: HINTS[h], wrist }, yh); if (_gpT.Z.distanceToSquared(_frT.Z) < 1e-6) break; _zhT.copy(_gpT.Z); }
+    const err = Math.acos(Math.max(-1, Math.min(1, _gpT.Z.dot(_frT.Z)))) + _gpT.W.distanceTo(_frT.W) * 10 + (mem && mem.h === h ? -0.035 : 0) + h * 0.002;   // (the last frame's elbow kept unless another is clearly better)
+    if (err < bestErr) { bestErr = err; best = h; fr.X.copy(_frT.X); fr.Y.copy(_frT.Y); fr.Z.copy(_frT.Z); fr.W.copy(_frT.W); }
+    if (h === 0 && err < 0.01) break;   // (the usual elbow does it: done)
+  }
+  fr.hint = HINTS[best]; if (mem) mem.h = best;
+  return fr;
+}
+// (the grips round) where his lips are drawn, in the small copy's camera space (the eye at the origin, -z ahead): a drink's mouth goes here.
+// Not the real lips (8 cm under the eye): a hand that close is giant on his screen and cut by the camera's near plane (measured: at the lips,
+// then at 12 cm, the fist filled the middle of the screen). As first-person games do it, his drinking hand and what it holds are drawn further
+// out: the mouth just under the bottom edge of his screen, right of the middle, 30 cm out, so the bottle runs up into the picture from the edge,
+// its base high, his hand low at the right seen from its thumb side, and the table, the pile and the people stay in view (the coordinator's
+// review of the first clips, 21 Dec: "a huge fist ... fills the middle of the screen")
+export const LIPS = new V(0.19, -0.215, -0.30);
+// a small thing (the rakija glass, 5.6 cm long in his hand) has its mouth drawn a little up into the picture, so the glass shows under his fingers
+export const LIPS_SMALL = new V(0.165, -0.15, -0.30);
+export const lipsFor = (thing) => (thing === 'glass' ? LIPS_SMALL : LIPS);
+// the grip a prop or a thing takes (grips.js GRIPS): from its kind, else from its gimmick
+export const gripOf = (e) => { const n = e && e.name; const k = n ? kindOf(n) : null; if (k) return k; return n === 'joint' ? 'joint' : n === 'blunt' ? 'cigar' : /^phone/.test(n || '') ? 'phone' : /^shot/.test(n || '') ? 'glass' : 'bottle'; };
 const LV = (x, y, z) => new V(x, y, z);
 
 // a smoked thing in his hand: the hold (above) plus the glow and the table's wisp hidden while it is in his fingers
 const smokeHolder = (cfg, key) => { const hold = holder(cfg, key); return (gm, P, e) => { hold(gm, P, e); P.glow = gm.glowFor(e); const B = SPOTS.gim && SPOTS.gim.blunt; if (B && e === B) B.hideWisp = true; }; };
 const SETUPS = {
   // ------------------------------------------------------------------ swig: the bottle to his mouth, tipped
-  swig: holder({
-    shape: 'cup', at: LV(0.031, -0.069, 0.075), hold: 0, aD: LV(0.1, -0.5, 0.86), zD: LV(-0.95, 0.2, -0.15), Gair: LV(0.03, -0.075, -0.3),
+  swig: holder({ // (the grips round: the glass or the bottle in its measured grip, its mouth brought to his lips; his 21 Dec "when he goes to drink he holds it by the bottom for no reason")
+    grip: (e) => gripOf(e), lips: true,
+    shape: 'cup', at: LV(0.031, -0.069, 0.075), hold: 0, aD: LV(-0.25, -0.55, 0.8), zD: LV(-0.05, 0.72, 0.48), Gair: LV(0.03, -0.075, -0.3),   // (aD, zD: the carry's DRINK below)
     tilt: [0.18, 0.68, 1.04, 1.4], lift: [0.5, 1.12, 1.5], env: [0.2, 1.34, 1.5], bob: 0.012, up: 0.85,
   }, 'swig'),
   // ------------------------------------------------------------------ toke: the blunt to his lips (the mouth end nearest), the end away from him, a drag
   toke: smokeHolder({
     // (holds round: the hold is the pinch of a joint's filter end: the thumb and the index pad 10 mm apart, the other fingers loosely curled; +axis = the lit end, which
     // sticks out past the thumb side away from him, the filter end at the fingertips)
-    shape: 'smoke', at: LV(0.028, -0.054, 0.092), hold: -0.062, axis: (e) => LV(...((e && e.axis) || [1, 0, 0])), aD: LV(0.9, 0.35, -0.3), zD: LV(-0.4, 0.9, 0.2), Gair: LV(0.0, -0.055, -0.3), Gnear: LV(-0.005, -0.045, -0.235),
+    grip: 'joint', shape: 'smoke', at: LV(0.028, -0.054, 0.092), hold: -0.062, axis: (e) => LV(...((e && e.axis) || [1, 0, 0])), aD: LV(0.9, 0.35, -0.3), zD: LV(-0.4, 0.9, 0.2), Gair: LV(0.0, -0.055, -0.3), Gnear: LV(-0.005, -0.045, -0.235),
     tilt: [0.1, 0.5, 1.15, 1.45], lift: [0.5, 1.15, 1.5], env: [0.2, 1.3, 1.5], near: [0.5, 0.66, 1.05, 1.2], up: 0.85,
   }, 'toke'),
   // the cigar: the same lift, the pinch wider (a cigar is thicker) and held a little further up
   puff: smokeHolder({
-    shape: 'cigar', at: LV(0.034, -0.061, 0.094), hold: -0.055, axis: (e) => LV(...((e && e.axis) || [1, 0, 0])), aD: LV(0.9, 0.35, -0.3), zD: LV(-0.4, 0.9, 0.2), Gair: LV(0.0, -0.055, -0.3), Gnear: LV(-0.005, -0.045, -0.235),
+    grip: 'cigar', shape: 'cigar', at: LV(0.034, -0.061, 0.094), hold: -0.055, axis: (e) => LV(...((e && e.axis) || [1, 0, 0])), aD: LV(0.9, 0.35, -0.3), zD: LV(-0.4, 0.9, 0.2), Gair: LV(0.0, -0.055, -0.3), Gnear: LV(-0.005, -0.045, -0.235),
     tilt: [0.1, 0.5, 1.15, 1.45], lift: [0.5, 1.15, 1.5], env: [0.2, 1.3, 1.5], near: [0.5, 0.66, 1.05, 1.2], up: 0.85,
   }, 'puff'),
   // ------------------------------------------------------------------ phone: up in front of his face, screen toward him, a stupid message pops up
   phone: holder({ // (the phones round: one across the table has slid over to him first, phones.js; it is always taken up)
     // (holds round) the phone lies in his palm, the fingers curled round its far edge, the thumb along the near one; the hand and the phone are one
-    shape: 'cradle', at: LV(-0.004, -0.027, 0.032), hold: 0, axis: () => LV(0, 0, -1), roll: Math.PI, axH: LV(0.74, 0, 0.67), aD: LV(0.4, 0.9, 0.1), zD: LV(-0.95, 0.15, -0.1), Gair: LV(0.02, -0.07, -0.3),
+    // (the grips round: its grip, measured: the phone in his palm, the fingers round its far edge, the thumb on its near one; aD is now its screen's way, to his eyes)
+    grip: 'phone', shape: 'cradle', at: LV(-0.004, -0.027, 0.032), hold: 0, axis: () => LV(0, 0, -1), roll: Math.PI, axH: LV(0.74, 0, 0.67), aD: LV(-0.05, 0.25, 0.97), zD: LV(-0.95, 0.05, -0.3), Gair: LV(0.02, -0.07, -0.3),
     tilt: [0.1, 0.55, 3.0, 3.3], lift: [0.5, 3.02, 3.4], env: [0.2, 3.2, 3.4], up: 0.8, bob: 0.004, // (held 2.5 s, his 01:02)
   }, 'phone'),
   // ------------------------------------------------------------------ seed
   seed(gm, P, e) {
     P.shape = 'open'; P.dirM = new V(); P.nudgeOnly = (g, o, P2, ax) => {
       const t = P2.t, dip = Math.exp(-(((t - 0.18) / 0.09) ** 2)), snap = Math.exp(-(((t - 0.62) / 0.06) ** 2)), aim = ease(0.45, 0.6, t) * (1 - ease(0.8, 1.0, t));
-      P2.shape = t < 0.14 ? 'open' : t < 0.6 ? 'pinch' : 'open';
+      P2.shape = t < 0.14 ? 'open' : t < 0.6 ? GRIPS.seed.pose : 'open'; g.handSeed(o, t >= 0.2 && t < 0.62);   // (the grips round: the seed pinched, and drawn, between his thumb and fingers)
       // the hand lifts off the bowl with the seed, turns toward whoever it is for, then the wrist snaps at them
       const lift = ease(0.28, 0.5, t) * (1 - ease(0.7, 0.95, t)), n = ax.up;
       const k = 0.02 * dip * -1 + 0.05 * lift + 0.02 * snap;
@@ -599,11 +672,12 @@ const SETUPS = {
   },
   // ------------------------------------------------------------------ a seed held between his fingers, the hand leaning toward whoever it is aimed at
   seedhold(gm, P, e) {
-    P.shape = 'pinch'; P.dirM = new V(); P.lean = 0; P.nudgeOnly = (g, o, P2, ax) => {
+    P.shape = GRIPS.seed.pose; P.dirM = new V(); P.lean = 0; P.nudgeOnly = (g, o, P2, ax) => {
       const t = P2.t, up = ease(0.05, 0.3, t), n = ax.up, a = g.aimed >= 0 ? g.v.actors[g.aimed] : null;
       P2.lean += ((a ? 1 : 0) - P2.lean) * 0.2;
       const k = 0.03 * up; o.W.addScaledVector(n, k); o.E.addScaledVector(n, k); o.F.addScaledVector(n, k); o.S.addScaledVector(n, k * 0.3);
       if (a) { g.toMini(a.k.hc, P2.dirM); P2.dirM.sub(o.W).y *= 0.3; const L = P2.dirM.length(); if (L > 1e-5) { P2.dirM.divideScalar(L); o.F.addScaledVector(P2.dirM, 0.05 * P2.lean); o.W.addScaledVector(P2.dirM, 0.014 * P2.lean); } }
+      g.handSeed(o, true);
     };
   },
   // ------------------------------------------------------------------ spin
@@ -624,7 +698,7 @@ const SETUPS = {
 // ------------------------------------------------------------------ a bottle lifted to throw (beer.js): up beside his face on the right, leaning toward whoever
 // it is aimed at; cocked back a little while the engine is asked; a snap forward at him when it goes. The hold is swig's (the bottle upright in his fist)
 SETUPS.beerhold = (gm, P, e) => {
-  holder({ shape: 'cup', at: LV(0.031, -0.069, 0.075), hold: 0, aD: LV(0, 1, 0), zD: LV(-0.95, 0.2, -0.15), Gair: LV(0.14, -0.1, -0.34),
+  holder({ grip: 'bottle', shape: 'cup', at: LV(0.031, -0.069, 0.075), hold: 0, aD: LV(0, 1, 0), zD: LV(-0.95, 0.2, -0.15), Gair: LV(0.14, -0.1, -0.34),
     tilt: [50, 51, 60, 61], lift: [0.28, 1e8, 1e8 + 1], env: [0.16, 1e8, 1e8 + 1], up: 0.5 }, 'beerhold')(gm, P, e);
   const ideal = P.ideal, dir = new V();
   P.ideal = (g, t, ax, fr) => {
@@ -740,29 +814,47 @@ ENDS.puff = ENDS.toke;
 // fist wherever the mouse puts the hand (no lag, no smoothing: his 17 Dec 01:57 "when you move the mouse right hand is always the one getting moved"),
 // upright, lifted so its foot clears the cloth, its front to him. P.K is its kind (src/things/kinds.js); P.lift overrides how high it is carried.
 export const CARRY_S = 0.8;   // (how big a carried thing is drawn in the small copy: about life size beside his hand)
+// (the grips round) the hand turned round the thing from the cursor hand's way: his fingers wrap its front (the side away from him), the back of his
+// hand and his thumb on the near side, so he sees his hand round it, not behind it
+const CARRY_ROLL = -1.2;   // (radians about its axis, from the cursor hand's fingers' way; measured from his seat: 0 hid the hand behind the bottle)
 SETUPS.carry = (gm, P, e) => {
-  P.shape = 'cup'; gm.carry(P, true);
-  const at = LV(0.031, -0.069, 0.075), fr = { X: new V(), Y: new V(), Z: new V(), W: new V() }, gp = { S: new V(), E: new V(), W: new V(), F: new V(), X: new V(), Y: new V(), Z: new V() };
-  const G = new V(), a0 = new V(), pos = new V(), zf = new V(), xf = new V(), quat = new Q(), zh = new V(), K = P.K;
+  // (the grips round, 21 Dec) the thing in its measured grip (src/view/grips.js: the bottle and the glass with the fingers round them and the
+  // thumb opposite, the radio by its top); the hand that holds it upright at the cursor's hand, its mouth to his lips while he drinks
+  const gn = P.grip || gripOf(e), GR = GRIPS[gn]; P.shape = GR.pose; gm.carry(P, true);
+  const gpL = pointOf(GR.thing, gripAt(gn)), mouthL = pointOf(GR.thing, 'mouth') || gpL, atH = gripPoint(gn, gpL), round = !!shapeOf(GR.thing).lathe;
+  const fr = { X: new V(), Y: new V(), Z: new V(), W: new V() }, fr2 = { X: new V(), Y: new V(), Z: new V(), W: new V() }, gp = { S: new V(), E: new V(), W: new V(), F: new V(), X: new V(), Y: new V(), Z: new V() };
+  const G = new V(), A = new V(), zh = new V(), out = { pos: new V(), quat: new Q(), scale: 1 }, eye = new V(0, 0, 0), hint = new V(), mem1 = {}, mem2 = {};
   P.mini = new V(); P.dk = 0;
+  const hang = Math.max(0, gpL[1] * GR.s - 0.08);   // (a thing held high on itself hangs further below the hand: the radio by its top is lifted this much more, so it clears the cloth)
   P.nudgeOnly = (g, o, P2, ax) => {
-    G.copy(o.W).addScaledVector(o.X, at.x).addScaledVector(o.Y, at.y).addScaledVector(o.Z, at.z).addScaledVector(ax.up, (P2.lift ?? (K.grip * 0.7 + 0.02)) * MINI);
-    a0.copy(ax.up).addScaledVector(ax.fw, 0.1).normalize(); zh.copy(o.Z);
-    // (the glass fix: his right button held) the arm brings it to his mouth and tips it, as the shot and the swig did (SETUPS.swig's hold at the lips)
+    // the grip spot of the hand the cursor asks for, lifted so the thing's foot clears the cloth
+    G.copy(o.W).addScaledVector(o.X, atH.x).addScaledVector(o.Y, atH.y).addScaledVector(o.Z, atH.z).addScaledVector(ax.up, (P2.lift ?? (gpL[1] * 0.7 + 0.02)) * MINI + hang);
+    A.copy(ax.up).addScaledVector(ax.fw, 0.1).normalize(); zh.copy(o.Z).applyAxisAngle(A, globalThis.__gripRoll ?? CARRY_ROLL);
+    // (his right button held) the arm brings its mouth to his lips and tips it (the hand stays where it holds)
     const dk = ease(0, 1, P2.dk || 0);
-    if (dk > 0) { G.lerp(DRINK.G, dk); a0.lerp(DRINK.a, dk).normalize(); zh.lerp(DRINK.z, dk).normalize(); }
-    gripFrame(g, fr, G, a0, zh, at);
-    g.poseFrom(gp, { W: fr.W, Zd: fr.Z, Yd: fr.Y }, g.v.youHands);
-    blendSign(o, gp, 1);
-    G.copy(o.W).addScaledVector(o.X, at.x).addScaledVector(o.Y, at.y).addScaledVector(o.Z, at.z);   // (the grip where the hand really is: a far reach is clamped)
-    const S2 = P2.s || CARRY_S, up = o.X; pos.copy(G).addScaledVector(up, -K.grip * S2);   // (life size in his fist: the hand is life size in the small copy)
-    zf.copy(G).negate().addScaledVector(up, G.dot(up)); if (zf.lengthSq() < 1e-10) zf.set(0, 0, 1); zf.normalize(); xf.crossVectors(up, zf).normalize();
-    _m.makeBasis(xf, up, zf); quat.setFromRotationMatrix(_m);
-    gm.setCarried(P2, pos, quat, S2); P2.mini.copy(pos); P2.up = up;
+    if (dk > 0) { const D = GR.thing === 'glass' ? DRINK_SMALL : DRINK; A.lerp(D.a, dk).normalize(); zh.lerp(D.z, dk).normalize(); }
+    reachHand(g, gn, A, zh, G, gpL, fr, mem1);
+    const wrist = MAX_WRIST * 0.95 + (DRINK_WRIST - MAX_WRIST * 0.95) * dk;   // (drinking, his wrist bends back further: a drinker's wrist does)
+    if (dk > 0) { reachHand(g, gn, A, zh, lipsFor(GR.thing), mouthL, fr2, mem2, wrist); fr.W.lerp(fr2.W, dk); fr.Z.lerp(fr2.Z, dk).normalize(); fr.Y.lerp(fr2.Y, dk).normalize(); hint.copy(fr.hint).lerp(fr2.hint, dk); } else hint.copy(fr.hint);
+    g.poseFrom(gp, { W: fr.W, Zd: fr.Z, Yd: fr.Y, hint, wrist }, g.v.youHands);
+    // (drinking) the hand his arm really makes may turn the thing a little off the wanted way: the wrist is moved so its mouth is on his lips all the same
+    if (dk > 0) for (let i = 0; i < 2; i++) { thingInHand(gn, gp.X, gp.Y, gp.Z, gp.W, 1, out); _d.set(...mouthL).multiplyScalar(out.scale).applyQuaternion(out.quat).add(out.pos); _c.copy(lipsFor(GR.thing)).sub(_d).multiplyScalar(dk); if (_c.lengthSq() < 1e-8) break; fr.W.copy(gp.W).add(_c); g.poseFrom(gp, { W: fr.W, Zd: gp.Z.clone(), Yd: gp.Y.clone(), hint, wrist }, g.v.youHands); }
+    blendSign(o, gp, 1, wrist * 1.02);
+    // the thing where the hand really is (a far reach is clamped): the grip on the hand's frame
+    thingInHand(gn, o.X, o.Y, o.Z, o.W, 1, out);
+    if (round) faceEye(out.pos, out.quat, eye);   // (a round thing turns its label to him: the grip is the same all round)
+    gm.setCarried(P2, out.pos, out.quat, out.scale); P2.mini.copy(out.pos); P2.up = _a.set(0, 1, 0).applyQuaternion(out.quat).clone();
   };
 };
-// at his lips (the small copy's camera space): the grip, the thing's axis (its mouth toward his lips, the foot up), his fingers' way (SETUPS.swig's)
-const DRINK = { G: LV(0.03, -0.075, -0.3), a: LV(0.1, -0.5, 0.86).normalize(), z: LV(-0.95, 0.2, -0.15).normalize() };
+// at his lips (the small copy's camera space): the thing's axis (its foot to its mouth: the mouth toward his lips, the foot up and away, a little
+// right: with his head tipped back, things.js HOLD.TILT, its base is about 50 degrees over level in the world), and the back of his hand's way
+// (out to the right: he sees his hand from its thumb side, round the bottle, never a fist face on); the fingers' way follows from the two
+const DRINK = { a: LV(-0.3, -0.85, 0.42).normalize(), y: LV(0.85, 0, 0.5).normalize() };
+DRINK.z = new V().crossVectors(DRINK.a, DRINK.y).normalize();
+// a glass is small, and the hand that holds it hides it when it points at him: it lies across, tipped, its mouth down and to the left toward his
+// lips, the hand at its foot on the right, the fingers on along his forearm, so the glass and its rakija show beyond his thumb
+const DRINK_SMALL = { a: LV(-0.75, -0.35, 0.55).normalize(), z: LV(-0.7, 0.3, -0.3).normalize() };
+const DRINK_WRIST = 1.1;   // (radians: how far his wrist may bend while he drinks; 36 degrees otherwise, rig.js MAX_WRIST)
 // (the glass fix) the right button on a standing glass or bottle with his hand empty: the fingernail's flick that knocks it over (the fidget's flick)
 SETUPS.flick = (gm, P, e) => SETUPS.fidget(gm, P, e);
 STEPS.flick = (gm, P, dt) => { if (P.t > 0.18 && !P.fired.go) { P.fired.go = 1; gm.sfx('gl_flick', { gain: 0.7 }); } };
@@ -875,7 +967,7 @@ Gimmicks.prototype.remote = function (ev) {
   const snicker = (n, after, cat, chance) => { const L = others(); for (let i = 0; i < n && L.length; i++) { const w = L.splice(Math.floor(r() * L.length), 1)[0]; this.later(after + 0.15 * i, () => { R.play(w, 'watch', { size: 1, target: ev.by, seed: Math.floor(r() * 1e6) }, 1.2); this.sfx('laugh_' + w.id, { gain: 0.5, pan: this.panOf(w.seat) }); if (cat) R.say(w, cat, 1, { name: R.nameOf(ev.by) }, r, chance); }); } };
   if (g === 'swig') {
     const h = soc && soc.home && soc.home.get(a); if (!h || !MOVES.swig) return;
-    if (!put(PROP_ACTS.swig.make(a, { bottle: h.p.clone().setY(TABLE_Y + 0.035), gesture: human, seed }), 2.5)) return;
+    if (!put(PROP_ACTS.swig.make(a, { bottle: h.p.clone().setY(TABLE_Y), grip: 'glass', gesture: human, seed }), 2.5)) return; if (v.things && v.things.sip) this.later(1.3, () => v.things.sip('shot' + ev.by));   // (a swig takes a step out of his glass)   // (the grips round: its foot, where it stands; the hand takes it in the glass's grip)
     for (const [t, n, o] of [[1.0, 'gl_glug', { gain: 0.8 }], [1.2, 'gl_glug', { gain: 0.75, pitch: 1.1 }], [1.4, 'gl_glug', { gain: 0.7, pitch: 0.92 }], [1.75, 'gl_burp', { gain: 0.9 }], [2.1, 'gl_clunk', { gain: 0.8 }]]) this.later(t, () => this.sfx(n, { ...o, pan }));
     snicker(1 + (r() < 0.4 ? 1 : 0), 2.0, 'gim_burp', 0.6);
     this.later(0.9, () => { if (r() < 0.5) R.say(a, 'gim_swig', 1, { name: R.nameOf(ev.by) }, r, 1); });
@@ -937,10 +1029,13 @@ Gimmicks.prototype.heapAt = function (a, p) {
 // ---- the prop in somebody's fingers while his toke or puff plays (the smoke round). It is the table's own prop, picked up where it lies, taken to his lips and put back where
 // it lay: while he has it, it is not on the cloth, and when the act is over (or his hand is taken for a card) it is home again in that frame. (The lit end's glow is a sprite on it.)
 // the pose it lies in: where the pinch's spot is (a little in from the mouth end), which way the lit end points, and how to put it back exactly
-const SMK_HOLD = { toke: 0.062, puff: 0.055 };   // (metres from its middle toward the mouth end: the same spots the first-person hold uses)
+const SMK_HOLD = { toke: 0.062, puff: 0.055 };
+const SMK_P = { pos: new V(), quat: new Q(), scale: 1 };   // (metres from its middle toward the mouth end: the same spots the first-person hold uses)
 Gimmicks.prototype.smokeRest = function (e, g) {
   const grp = e.group, axL = new V(...(e.axis || [1, 0, 0])).normalize(), hold = SMK_HOLD[g] || 0.06, quat = grp.quaternion.clone(), pos = grp.position.clone();
-  return { axL, quat, pos, hold, scale: grp.scale.x || 1, axis: axL.clone().applyQuaternion(quat), pinch: axL.clone().multiplyScalar(-hold).applyQuaternion(quat).add(pos) };
+  // (the grips round) the pinch's spot is the grip's own (src/things/kinds.js HELD: a little in from the mouth end), in the prop's mesh frame by propFrame
+  const gn = g === 'puff' ? 'cigar' : 'joint', F = propFrame(e, gn), sc = grp.scale.x || 1, pin = new V(...pointOf(gn, 'grip')).applyQuaternion(F.q).add(F.p).multiplyScalar(sc).applyQuaternion(quat).add(pos);
+  return { axL, quat, pos, hold, scale: sc, axis: axL.clone().applyQuaternion(quat), pinch: pin, gn, F };
 };
 Gimmicks.prototype.smokeStart = function (act, a, e, g, far) {
   const st = { act, a, e, g, far, glow: null };
@@ -970,12 +1065,12 @@ Gimmicks.prototype.smokeCarry = function (st) {
   const h = hold ? sm01((t - T.pick) / 0.18) * (1 - sm01((t - (T.put - 0.2)) / 0.2)) : 0, turn = hold ? sm01((t - T.pick) / 0.5) * (1 - sm01((t - (T.put - 0.7)) / 0.5)) : 0;
   if (h <= 0) { grp.position.copy(R.pos); grp.quaternion.copy(R.quat); grp.scale.setScalar(R.scale); }
   else {
-    const hs = a.B.handScale || 1, k = SMK_HAND[act.kind];
-    _a.copy(o.W).addScaledVector(o.X, k[0] * hs).addScaledVector(o.Y, k[1] * hs).addScaledVector(o.Z, k[2] * hs);   // the pinch, where the fingers really are
-    _c.copy(o.X).multiplyScalar(Math.cos(SMK_TURN)).addScaledVector(o.Z, Math.sin(SMK_TURN));                         // the lit end: along the thumb's side, turned toward the wrist
-    _q.setFromUnitVectors(R.axL, _c); _q2.copy(R.quat).slerp(_q, turn);                                              // (it turns in the fingers as it is lifted)
-    _b.copy(R.axL).multiplyScalar(R.hold).applyQuaternion(_q2).add(_a);                                              // its middle: the pinch + the way to the lit end
-    grp.position.lerpVectors(R.pos, _b, h); grp.quaternion.copy(R.quat).slerp(_q2, h); grp.scale.setScalar(R.scale);
+    // (the grips round) in his measured pinch (grips.js), from the hand that really is there; it grows to the grip's size against his hand as it comes up
+    const hs = a.B.handScale || 1, gn = R.gn || (act.kind === 'puff' ? 'cigar' : 'joint');
+    thingInHand(gn, o.X, o.Y, o.Z, o.W, hs, SMK_P);
+    meshPose(R.F || propFrame(e, gn), SMK_P.pos, SMK_P.quat, SMK_P.scale, _b, _q2);
+    grp.position.lerpVectors(R.pos, _b, h); grp.quaternion.copy(R.quat).slerp(_q2, h); grp.scale.setScalar(R.scale + (SMK_P.scale - R.scale) * h);
+    void turn;
   }
   if (st.glow) {
     const d = Math.max(0, Math.min(1, (t - T.d0) / 0.3)) * (1 - Math.max(0, Math.min(1, (t - T.d1) / 0.45))), lit = hold && t > T.lighter - 0.05 ? 1 : 0, f = 0.85 + 0.15 * Math.sin(this.T * 23);

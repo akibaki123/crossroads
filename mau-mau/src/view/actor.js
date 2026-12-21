@@ -287,7 +287,7 @@ export class Actor {
     // --- arms: targets from their moves; a target out of reach makes the body lean (feed-forward)
     for (const A of this.arms) {
       const o = A.o;
-      o.k = 1; o.raise = false; o.relax = A.side > 0 && A.mode === 'hold' ? 0.15 : 0.45; o.lean = 0; o.side = 0; o.twist = 0;
+      o.k = 1; o.raise = false; o.relax = A.side > 0 && A.mode === 'hold' ? 0.15 : 0.45; o.lean = 0; o.side = 0; o.twist = 0; o.lips = false;
       MOVES[A.mode](this, A.side, A.t, A.P, o);
       A.t += dt / paceFor(this.you, this.seat, PACE.moveClock);
       this.floor(o.grip, o.dir); // a hand over the table stays on or above it
@@ -362,7 +362,7 @@ export class Actor {
       A.dir.lerp(o.dir, first ? 1 : r).normalize(); A.palm.lerp(o.palm, first ? 1 : r).normalize(); A.pole.lerp(o.pole, first ? 1 : r).normalize();
       req.dir.copy(A.dir); req.palm.copy(A.palm); req.pole.copy(A.pole); req.raise = o.raise; req.relax = o.relax;
       solveArm(B, A.side, this.k, this.cf, req, A.st, A.out, dt || 1 / 60);
-      A.shape = o.shape;
+      A.shape = A === this.arms[1] && this.gripShape ? this.gripShape : o.shape;   // (the grips round: a thing in his right hand takes its grip's pose: things.js)
     }
     // --- the fan rides the left hand: fan x = hand X, fan y = hand Z, fan z = -hand Y
     const L = this.arms[0].out;
@@ -390,7 +390,8 @@ export class Actor {
     const shOK = _vq.copy(o.grip).addScaledVector(o.dir, -B.grip).distanceTo(S) > rS + 0.02;
     for (let i = 1; i <= 8; i++) {
       _v2.lerpVectors(from, o.grip, i / 9);
-      let d = Math.max(ellDepthW(k.head, B.headC, B.headR3, _v2, 0.075 + fanPad, cf.headI), ellDepthW(k.chest, B.chestC, B.chestR, _v2, 0.07, cf.chestI), ellDepthW(k.pelvis, B.bellyC, B.bellyR, _v2, 0.06, cf.pelvisI));
+      // (the grips round: o.lips, a move that brings a thing's mouth to his lips, is meant to end at his face: the head does not push it off)
+      let d = Math.max(o.lips ? -1 : ellDepthW(k.head, B.headC, B.headR3, _v2, 0.075 + fanPad, cf.headI), ellDepthW(k.chest, B.chestC, B.chestR, _v2, 0.07, cf.chestI), ellDepthW(k.pelvis, B.bellyC, B.bellyR, _v2, 0.06, cf.pelvisI));
       if (shOK) d = Math.max(d, rS - _vq.copy(_v2).addScaledVector(o.dir, -B.grip).distanceTo(S));
       if (d > worst) { worst = d; wi = i; }
     }

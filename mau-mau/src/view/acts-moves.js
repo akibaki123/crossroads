@@ -13,8 +13,13 @@ import { TABLE_Y } from './rig.js';
 import * as THREE from 'three';
 import { MOVES as BASE } from './moves.js';
 import { POSES } from './youarm.js';
+import { GRIPS, handForAxis, handForZ, pointOf } from './grips.js';
 
 const ease = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
+// (the grips round) scratch for the swig's hand
+const _fr = { X: new THREE.Vector3(), Y: new THREE.Vector3(), Z: new THREE.Vector3(), W: new THREE.Vector3() }, _sw = new THREE.Vector3(), _lp = new THREE.Vector3(), _ax3 = new THREE.Vector3(), _up3 = new THREE.Vector3(0, 1, 0);
+const _tq = new THREE.Quaternion(), _zz = new THREE.Vector3();
+const pointOfG = (gn, p) => pointOf(GRIPS[gn].thing, p) || [0, 0, 0];
 
 export const MOVES = {
   // an arm thrown up (fist, open hand, a finger, or the fan), shaking with the laugh. P.shape, P.f (shake
@@ -275,19 +280,32 @@ const FUN = {
     A.dv('seat', 0, -1, 0, o.palm); o.palm.addScaledVector(o.dir, -o.palm.dot(o.dir)).normalize(); A.dv('seat', s * 0.9, -0.1, 0.05, o.pole);
     o.shape = 'open'; o.k = 2.6; o.raise = true;
   },
-  // a swig: the fist to the bottle on the table at P.at (0..0.5), up to the mouth (0.5..0.9), tipped back (0.9..1.6), back down (1.6..2.2)
+  // a swig: the hand to the glass (or the bottle) on the table at P.at (0..0.5), up to the mouth (0.5..0.9), tipped back (0.9..1.6), back down
+  // (1.6..2.2). (The grips round, 21 Dec) the hand is the one that holds it in its measured grip (src/view/grips.js; P.grip: 'glass' or
+  // 'bottle'): on the table round it where it stands, at the mouth with its mouth on his lips; things.js draws it from the hand that really is there
   swig(A, s, t, P, o) {
-    const at = P.at || target(A, s, P, _t2);
+    const at = P.at || target(A, s, P, _t2), gn = P.grip || 'glass', hs = A.B.handScale || 1, G = GRIPS[gn];
+    const set = (oo) => { oo.grip.copy(_fr.W).addScaledVector(_fr.Z, A.B.grip); oo.dir.copy(_fr.Z); oo.palm.copy(_fr.Y).negate(); oo.relax = 0; };   // (relax 0: the hand exactly as asked, not eased toward the forearm: the grip decides it)
     const toBottle = (A2, s2, tt, PP, oo) => {
-      const S = A2.k.sh[sIdx(s2)]; oo.grip.copy(at); oo.grip.y += 0.095;
-      oo.dir.copy(at).sub(S); oo.dir.y = 0; oo.dir.normalize(); A2.dv('chest', -s2, 0, 0, oo.palm); oo.palm.addScaledVector(oo.dir, -oo.palm.dot(oo.dir)).normalize();
-      A2.dv('seat', s2 * 0.7, -0.6, -0.2, oo.pole); oo.shape = 'fist'; oo.raise = false; oo.k = 2;
+      const S = A2.k.sh[sIdx(s2)];
+      _sw.copy(at).sub(S); _sw.y = -0.25; _sw.normalize();                                      // (the fingers' way: out from the shoulder, a little down)
+      handForAxis(gn, _up3, _sw, at, [0, 0, 0], hs, _fr); set(oo);                             // (upright where it stands: its foot on the cloth)
+      A2.dv('seat', s2 * 0.7, -0.6, -0.2, oo.pole); oo.shape = G ? G.pose : 'fist'; oo.raise = false; oo.k = 2;
     };
     const atMouth = (tip) => (A2, s2, tt, PP, oo) => {
-      const B = A2.B, h = B.headR3, app = 1 - ease((tt - 0.5) / 0.5); // (the fist comes in to the lips from in front, slowing: a spring sent straight at the mouth overshoots into the face)
-      A2.at('head', -s2 * 0.015, B.headC.y - h.y * 0.34 + 0.03 * tip, B.headC.z + h.z + 0.075 + 0.08 * app, oo.grip);
-      A2.dv('head', -s2 * 0.2, 0.75 + 0.2 * tip, -0.5 - 0.3 * tip, oo.dir); A2.dv('head', 0, 0, 1, oo.palm); A2.dv('seat', s2 * 0.7, -0.5, 0, oo.pole);
-      oo.shape = 'fist'; oo.raise = true; oo.k = 2;
+      const B = A2.B, h = B.headR3, app = 1 - ease((tt - 0.5) / 0.5); // (it comes in to the lips from in front, slowing: a spring sent straight at the mouth overshoots into the face)
+      A2.at('head', 0, B.headC.y - h.y * 0.34, B.headC.z + h.z + 0.08 * app, _lp);             // his lips
+      // its axis (foot to mouth): upright, leaning to his face, then tipped until its foot is up; the glass is round, so the hand may hold it from
+      // any side: the fingers' way is taken on along the forearm as it was last frame (the wrist then hardly bends and the arm can really do it)
+      const b = 1.15 - 1.15 * tip; A2.dv('head', 0, Math.sin(b), -Math.cos(b), _ax3);
+      const arm = A2.arms[s2 > 0 ? 0 : 1].out;
+      if (arm && arm.E && arm.W && arm.W.distanceToSquared(arm.E) > 1e-6) _sw.subVectors(arm.W, arm.E).normalize(); else _sw.copy(_lp).sub(A2.k.sh[sIdx(s2)]).normalize();
+      handForAxis(gn, _ax3, _sw, _lp, G ? pointOfG(gn, 'mouth') : [0, 0, 0], hs, _fr);
+      // the wrist bends only so far (rig.js MAX_WRIST): the fingers' way at most 0.45 rad off the forearm, the thing's axis as near the wanted as that lets
+      if (arm && arm.E && arm.W) { const ang = Math.acos(Math.max(-1, Math.min(1, _sw.dot(_fr.Z)))); if (ang > 0.45) { _zz.copy(_sw).lerp(_fr.Z, 0.45 / ang).normalize(); handForZ(gn, _zz, _ax3, _lp, pointOfG(gn, 'mouth'), hs, _fr); } }
+      set(oo);
+      A2.dv('seat', s2 * 1.0, -0.5 + 1.2 * tip, 0.1 - 0.3 * tip, oo.pole);   // (the elbow comes up and out as it tips, the way a shot goes down)
+      oo.shape = G ? G.pose : 'fist'; oo.raise = true; oo.k = 6; oo.lips = true;   // (a stiff spring at the mouth: a lagging hand would carry the glass's mouth off his lips as it tips)
     };
     stages(A, s, t, P, o, [[0.5, toBottle], [0.9, atMouth(0)], [1.6, (A2, s2, tt, PP, oo) => atMouth(ease((tt - 0.9) / 0.25))(A2, s2, tt, PP, oo)], [99, toBottle, 0.4]]);
   },
@@ -298,11 +316,11 @@ const FUN = {
       [0.45, (A2, s2, tt, PP, oo) => {
         const S = A2.k.sh[sIdx(s2)]; oo.grip.copy(at); oo.grip.y += 0.07 - 0.03 * pulse(tt, 0.1, 0.3);
         oo.dir.copy(at).sub(S); oo.dir.y = -0.45; oo.dir.normalize(); A2.dv('seat', 0, -1, 0, oo.palm); oo.palm.addScaledVector(oo.dir, -oo.palm.dot(oo.dir)).normalize();
-        A2.dv('seat', s2 * 0.7, -0.6, -0.2, oo.pole); oo.shape = tt > 0.32 ? 'pinch' : 'open'; oo.raise = false; oo.k = 2.4;
+        A2.dv('seat', s2 * 0.7, -0.6, -0.2, oo.pole); oo.shape = tt > 0.32 ? 'g:seed' : 'open'; oo.raise = false; oo.k = 2.4;   // (the grips round: the seed's pinch)
       }],
       [99, (A2, s2, tt, PP, oo) => {
         off(A2, s2, -0.05, 0.1, 0.5, oo.grip); A2.dv('chest', -s2 * 0.2, 0.5, 1, oo.dir); A2.dv('chest', 0, 0, -1, oo.palm); A2.dv('chest', s2 * 0.7, -0.7, -0.1, oo.pole);
-        oo.shape = 'pinch'; oo.raise = true; oo.k = 2.4;
+        oo.shape = 'g:seed'; oo.raise = true; oo.k = 2.4;
       }, 0.3],
     ]);
   },
@@ -310,7 +328,7 @@ const FUN = {
   seedFlick(A, s, t, P, o) {
     const snap = ease((t - 0.2) / 0.08);
     aim(A, s, P, o, 0.4 + 0.3 * snap, 0.12, 0.3, [-0.05, 0.5]);
-    o.shape = t < 0.25 ? 'pinch' : 'open'; o.k = t > 0.15 && t < 0.5 ? 7 : 2.4;
+    o.shape = t < 0.25 ? 'g:seed' : 'open'; o.k = t > 0.15 && t < 0.5 ? 7 : 2.4;
   },
   // ----- killer-card wind-ups (before the card goes down) -----
   // the slam: the hand up beside his head (0..0.3), then flat down on the table toward P.at (hits at 0.38), resting there to 0.8

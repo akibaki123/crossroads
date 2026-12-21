@@ -238,13 +238,13 @@ class Drenched extends Act {
 }
 // a swig from his beer after a laugh (the bottle is put in his hand by table-set.js while the move runs)
 class Swig extends Act {
-  constructor(a, o) { super(a, o, 2.3); this.tag = 'swig'; this.peak = null; this.bottle = o.bottle || null; }
+  constructor(a, o) { super(a, o, 2.3); this.tag = 'swig'; this.peak = null; this.bottle = o.bottle || null; this.grip = o.grip || 'glass'; }
   run(t, add) {
     const a = this.a, tip = win(t, 0.85, 1.65, 0.2, 0.2);
     this.aim(add, -1, { k: 0.6 * env(t, 0.3, this.main, 0.4), kb: 0, open: 0.4, pitch: -0.45 * tip });
     a.look('pile', -1, 0.3, 0.2); a.squeeze = tip > 0.5 ? 1 : 0;
     add.lean -= 0.06 * tip;
-    if (this.bottle && t < 2.2) this.arm(-1, 'swig', 'sw', { at: this.bottle });
+    if (this.bottle && t < 2.2) this.arm(-1, 'swig', 'sw', { at: this.bottle, grip: this.grip });
     this.face(tip > 0.3 ? 'kiss' : 'smile', { lift: 0.3, open: 0.3 });
   }
 }
@@ -252,7 +252,7 @@ class Swig extends Act {
 // 0.5 to 0.9), tips it (0.9 to 1.15) and holds it there; stop() (he let go) brings it down at once (1.6 to 2.2) and the act ends. o.bottle: where
 // it is in his hand when he starts
 class DrinkHold extends Act {
-  constructor(a, o) { super(a, o, 1e6); this.tag = 'drink'; this.peak = null; this.bottle = o.bottle || null; this.stopAt = -1; }
+  constructor(a, o) { super(a, o, 1e6); this.tag = 'drink'; this.peak = null; this.bottle = o.bottle || null; this.grip = o.grip || 'glass'; this.stopAt = -1; }
   stop() { if (this.stopAt < 0) { this.stopAt = Math.max(0, this.t); this.dur = this.stopAt + 0.62; } }
   tau(t) { return this.stopAt < 0 ? 0.5 + Math.min(t, 0.4) + Math.min(Math.max(0, t - 0.4), 0.25) : 1.6 + Math.min(0.6, t - this.stopAt); }
   run(t, add) {
@@ -260,7 +260,7 @@ class DrinkHold extends Act {
     this.aim(add, -1, { k: 0.6 * (this.stopAt < 0 ? ease(t / 0.3) : 1 - ease((t - this.stopAt) / 0.5)), kb: 0, open: 0.4, pitch: -0.45 * tip });
     a.look('pile', -1, 0.3, 0.2); a.squeeze = tip > 0.5 ? 1 : 0;
     add.lean -= 0.06 * tip;
-    if (this.bottle && this.arm(-1, 'swig', 'dr', { at: this.bottle })) a.arms[1].t = u;
+    if (this.bottle && this.arm(-1, 'swig', 'dr', { at: this.bottle, grip: this.grip })) a.arms[1].t = u;
     this.face(tip > 0.3 ? 'kiss' : 'smile', { lift: 0.3, open: 0.3 });
   }
 }

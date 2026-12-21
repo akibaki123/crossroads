@@ -103,7 +103,7 @@ export function handPoint(bones, which, k = 1, out = new THREE.Vector3()) {
 // (multiplied by the skin colour when a hand is made): nails paler, palm side a touch warmer.
 // detail 1: his own hand, seen close; detail 0: a hand across the table.
 const BASES = [];
-function handBase(detail = 1) {
+export function handBase(detail = 1) {
   if (BASES[detail]) return BASES[detail];
   const m = new Mesher(), hi = detail > 0, sw = hi ? 12 : 8, sh = hi ? 8 : 5, cs = hi ? 12 : 8;
   const SKIN = new THREE.Color(1, 1, 1), NAIL = new THREE.Color(1.2, 1.12, 1.1), PAD = new THREE.Color(1.08, 0.93, 0.9), CREASE = new THREE.Color(0.91, 0.82, 0.78), KNUCK = new THREE.Color(0.93, 0.83, 0.79), WARM = new THREE.Color(1.05, 0.94, 0.9); // (polish round: a rosier palm and finger pads, darker joint creases, a warmer overall pass)
