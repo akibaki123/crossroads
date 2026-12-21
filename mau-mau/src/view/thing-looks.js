@@ -181,7 +181,7 @@ export function radioButtons(grp, keep = (o) => o) {
 // the spinner's 'rotor' (its lobes turn about its own y), the lighter's 'flame' (shown while it burns, things.js lighterFlame), the coin nothing.
 // the coin (the coin round, 21 Dec; his 01:00 "a thing people can use to decide when something is literally a cointoss situation"; the table-life
 // review: from his seat the landed coin is 14 x 8 px and its side was read only from the label): a two-metal coin, told apart by colour alone.
-// GLAVA (heads, +y) a warm saturated gold with a big dark head in profile, PISMO (tails, -y) a cool pale silver with a big dark-blue 20; the rim a
+// GLAVA (heads, +y) a warm saturated gold with a big dark head in profile, PISMO (tails, -y) a cool pale silver with a big dark-blue letter (an envelope, his 18:11); the rim a
 // darker brass that outlines it on the cloth. Each face is a flat, unlit picture (MeshBasic: the room's lights, its dark corners and its tone
 // mapping never shift its colour, and a silver face never goes gold under a warm lamp): cartoon where a real coin would not read.
 // test/coin-read.mjs renders both sides from every seat and measures the colour gap (COIN_TONES are the numbers it reads against).
@@ -202,8 +202,11 @@ function coinFace(which) {
     x.beginPath(); x.moveTo(82, 46); x.lineTo(100, 66); x.lineTo(82, 72); x.closePath(); x.fill();          // (the nose)
     x.beginPath(); x.moveTo(44, 72); x.lineTo(82, 74); x.lineTo(74, 104); x.lineTo(40, 104); x.closePath(); x.fill();   // (chin and neck)
     x.fillStyle = hex(T[0]); x.beginPath(); x.arc(72, 46, 4.5, 0, Math.PI * 2); x.fill();                  // (an eye)
-  } else { // a big 20
-    x.font = 'bold 76px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; if (x.fillText) x.fillText('20', 64, 68);
+  } else { // a big letter (an envelope: PISMO is "letter"; his 21 Dec 18:11 "put a letter symbol instead of 20 for the coin")
+    x.beginPath(); x.moveTo(24, 38); x.lineTo(104, 38); x.lineTo(104, 92); x.lineTo(24, 92); x.closePath(); x.fill();   // (the envelope)
+    x.strokeStyle = hex(T[0]); x.lineWidth = 7; x.lineJoin = 'round';
+    x.beginPath(); x.moveTo(28, 42); x.lineTo(64, 70); x.lineTo(100, 42); x.stroke();                                  // (the flap)
+    x.lineWidth = 4; x.beginPath(); x.moveTo(28, 88); x.lineTo(54, 64); x.moveTo(100, 88); x.lineTo(74, 64); x.stroke();   // (the folds)
   }
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
   const m = new THREE.Mesh(new THREE.CircleGeometry(r * 0.985, 28), new THREE.MeshBasicMaterial({ map: tex }));
