@@ -11,7 +11,9 @@ import { HandUI } from './handui.js';
 import { Flow } from './flow.js';
 import { Reactions } from './reactions.js';
 import { Shown } from './shown.js';
-import { buildStadium } from './stadium.js';
+import { buildPlace } from './places.js'; // (the room round) the place around the table: the stadium or the room
+import { cleanPlace, seatKindOf, emptySeat, gapAngle } from '../places.js';
+import { seatGeo } from './seat-kinds.js';
 import { Bubbles } from './bubbles.js';
 import { YouHands } from './youhands.js';
 import { Tipsy } from './tipsy.js';
@@ -24,7 +26,7 @@ import { Readable } from './readable.js';
 import { lookOf } from './bodies.js';
 import { FAB_OF } from './fabric.js';
 import { TABLE_Y, TABLE_R, DECK, CARD_T, CARD_W, CARD_H, seatAngle, viewAngle, CAM, setTableFor, arrange, makeBuild } from './rig.js';
-import { spring, clamp } from './gfx.js';
+import { spring, clamp, lambert } from './gfx.js';
 import { SPOTS } from './table-set.js';
 
 const PI = Math.PI;
@@ -53,7 +55,7 @@ export function createView(canvas, opts = {}) {
   const camera = new THREE.PerspectiveCamera(CAM.fov, 16 / 9, 0.05, 600);
   // lights, tone, fog and contact shadows: look.js (the look worker's) owns them, world and overlay
 
-  const stadium = buildStadium(scene);
+  let stadium = null, placeId = null, emptyChair = null; // the place around the table (view.setPlace below; view.stadium is always the current one)
   const cs = new CardSet(scene, overlay);
   cardAtlas();
 
@@ -67,12 +69,27 @@ export function createView(canvas, opts = {}) {
   // POSLEDNJA KARTA's cloud (the mpfix round, 18 Dec): drawn from each snapshot alone, so a rebuilt table or a late joiner has it too
   const popNext = new Set(), cloudHold = {}, cloudCount = {}; let cloudFresh = false;
   const look = buildLook(scene, renderer, camera, overlay); view.lookFx = look;
+  // the place around the table (the room round, CONTRACT.md "Places"): chosen before the table (setTable({ place }) does it too). A place is a
+  // module (places.js): its face is what the stadium always had (orient, ball, update, event, onMatch, parts) and its own look and sound.
+  view.setPlace = function (id) {
+    id = cleanPlace(id);
+    if (stadium && placeId === id) return stadium;
+    if (stadium) { if (view._actsOffMatch) { view._actsOffMatch(); view._actsOffMatch = null; } if (stadium.dispose) stadium.dispose(); }
+    stadium = buildPlace(id, scene, { look, view, picks: opts.roomPicks, onPicks: opts.onRoomPicks });
+    placeId = id; view.stadium = view.place = stadium; view.placeId = id;
+    // (the cloth round) a place that dresses the table (the room's Cloth piece): a flip in the lab redresses the table that stands
+    if (stadium.onChange && stadium.clothMaker) stadium.onChange((what) => { if (what === 'cloth' && table && table.setCloth) table.setCloth(stadium.clothMaker()); });
+    if (view.audio && view.audio.setPlace) view.audio.setPlace(id);
+    return stadium;
+  };
+  view.placeId = null;
   const youHands = new YouHands(view, overlay, scene); view.youHands = youHands;
   const gimmicks = new Gimmicks(view); view.gimmicks = gimmicks; const things = new Things(view); view.things = things; gimmicks.onCarryEnd = (P, c) => things.onCarryEnd(P, c); const tipsy = new Tipsy(canvas, opts.audio); view.tipsy = tipsy; youHands.gimmick = gimmicks; // the props on the table that his hand plays with
   view.hand = hand;
 
   // ------------------------------------------------------------------------------------------------
-  view.setTable = function ({ seats, you }) {
+  view.setTable = function ({ seats, you, place }) {
+    if (place != null && (cleanPlace(place) !== placeId)) view.setPlace(place);
     gimmicks.cancel();
     for (const p of view.persons) if (p) p.dispose(scene);
     if (table) table.dispose();
@@ -91,13 +108,23 @@ export function createView(canvas, opts = {}) {
     for (const s of seats) {
       if (s.seat === you) { view.actors[s.seat] = null; continue; }
       const spec = specs[s.seat];
-      const a = new Actor(spec, s.seat, n, hash(opts.seed || 1, s.seat), you, angles[s.seat], farScale(angles[s.seat], seatAngle(you, n), n));
+      const a = new Actor(spec, s.seat, n, hash(opts.seed || 1, s.seat), you, angles[s.seat], farScale(angles[s.seat], seatAngle(you, n), n), seatKindOf(placeId, s.seat));
       a.name = s.name || spec.name; a.human = !!s.human;
       view.actors[s.seat] = a; view.persons[s.seat] = new Person(a, scene);
     }
+    // the open seat (the room: one chair stands empty while fewer than six sit): in the gap between the last seat and seat 0, a little back from the table
+    if (emptyChair) { scene.remove(emptyChair); emptyChair.material.dispose(); emptyChair = null; }
+    { const es = emptySeat(placeId, n);
+      if (es) {
+        const full = []; for (let q = 0; q < n; q++) full[q] = q === you ? seatAngle(you, n) : angles[q];
+        const th = gapAngle(full, n), R = TABLE_R + 0.34;
+        emptyChair = new THREE.Mesh(seatGeo(es.kind), lambert({ side: THREE.DoubleSide }));
+        emptyChair.matrixAutoUpdate = false; emptyChair.matrix.makeRotationY(th + PI + 0.28).setPosition(Math.sin(th) * R, 0, Math.cos(th) * R); emptyChair.matrixWorldNeedsUpdate = true; emptyChair.frustumCulled = false;
+        emptyChair.userData.kind = es.kind; scene.add(emptyChair);
+      } }
     { const me = seats.find((s) => s.seat === you), sp = CAST_BY_ID[me && me.cast] || CAST[0], L = lookOf(sp.id); youHands.setLook(L.redface ? 0xe48270 : sp.skin, L.sleeveCol || sp.shirt, L.sleeve ?? 1, FAB_OF[L.collar] ?? 1); }
     if (view.turnFx) view.turnFx.dispose(); view.turnFx = buildTurn(view, scene);
-    table = buildTable(scene, n, you, (seat) => (seat === you ? seatAngle(you, n) : angles[seat] ?? viewAngle(seat, n, you)));
+    table = buildTable(scene, n, you, (seat) => (seat === you ? seatAngle(you, n) : angles[seat] ?? viewAngle(seat, n, you)), stadium && stadium.clothMaker ? stadium.clothMaker() : null);
     // the camera: your head
     const a = seatAngle(you, n); view.camYaw = a;
     // your head: 1.30 up, 1.55 back from the centre, looking down 22 degrees (the director's framing)
@@ -260,7 +287,7 @@ export function createView(canvas, opts = {}) {
   // the pointer: your cards, the deck, the cut, people (accusing / taunting)
   const ndc = new THREE.Vector2(), ray = new THREE.Raycaster();
   const toNdc = (e) => { const r = canvas.getBoundingClientRect(); ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); return ndc; };
-  let down = null;
+  let down = null, frameHover = false;
   // HOLDING (CONTRACT.md "Holding a card out of the fan"): a card carried out of your fan and kept over the table for HOLD_AFTER s
   // tells the table (intent 'hold', with how long it has been out), so that after 2 s everyone sees it. A quick play never sends one.
   const HOLD_AFTER = 0.8; let holdOut = false;
@@ -283,6 +310,7 @@ export function createView(canvas, opts = {}) {
     hand.overSeat = hand.hover < 0 && !hand.drag ? view.seatAt(e.clientX, e.clientY) : -1;
     things.move(e.clientX, e.clientY, ndc, e.timeStamp); things.hover(hand.hover < 0 && !hand.overDeck ? ndc : { x: 9, y: 9 });
     gimmicks.hoverAt(hand.hover < 0 && !hand.overDeck ? ndc : { x: 9, y: 9 }); // a prop under the mouse lifts a hair (never over a card or the deck)
+    if (stadium && stadium.hover) { const h = !!(hand.hover < 0 && !hand.overDeck && !hand.drag && stadium.hover(ndc, camera)); if (h !== frameHover) { frameHover = h; if (!view.selecting) canvas.style.cursor = h ? 'pointer' : ''; } } // (the room: the frame is clickable)
     hand.overPerson = hand.overSeat >= 0;
     if (gimmicks.pend || things.press) gimmicks.aim(hand.overSeat); // (a seed held in his hand, or a thing (the glass fix): the person under the mouse is the one it is aimed at)
     // (the glass fix) the left button pressed or let go while the right one is down comes as a move (pointer events: only the first button is a down)
@@ -298,6 +326,7 @@ export function createView(canvas, opts = {}) {
     if (gimmicks.cur && (id >= 0 || (flow && flow.deckHit(ndc)))) gimmicks.cancel(); // a card or the deck: the hand is the game's again
     else if (id < 0 && !(flow && flow.deckHit(ndc)) && things.down(ndc, e.clientX, e.clientY, e.timeStamp)) { try { canvas.setPointerCapture && e.pointerId != null && canvas.setPointerCapture(e.pointerId); } catch (err) { /* a pretend mouse */ } return; } // a thing on the table: taken (or, while he holds one, its use or a drag to set it down)
     else if (id < 0 && !(flow && flow.deckHit(ndc)) && gimmicks.click(ndc)) { try { canvas.setPointerCapture && e.pointerId != null && canvas.setPointerCapture(e.pointerId); } catch (err) { /* a pretend mouse */ } return; } // a prop on the table: a gimmick (never over a card or the deck; a prop is nearer than the person behind it)
+    else if (id < 0 && !(flow && flow.deckHit(ndc)) && stadium && stadium.click && view.seatAt(e.clientX, e.clientY) < 0 && stadium.click(ndc, camera)) return; // (the room round: a click on the picture frame on the wall flips its pictures; nobody stands in the way)
     if (id < 0 && flow && flow.mineDown() && flow.deckHit(ndc) && flow.cutAt(ndc) === null) flow.setMyDown(false);
     down = { x: e.clientX, y: e.clientY, id }; hand.pressing = id >= 0;
     if (id < 0 && flow && flow.deckHit(ndc)) { const at = flow.cutAt(ndc); if (at !== null) onIntent({ type: 'cut', at }); else onIntent({ type: 'draw' }); down = null; }
@@ -520,7 +549,14 @@ export function createView(canvas, opts = {}) {
   view.isDown = () => !!(flow && flow.mineDown());
   const runDownWait = () => { if (downWait && !hand.drag && !hand.landing.length && !hand.pressing) { downWait = false; view.toggleDown(); } };
   view.setSelecting = (k) => { view.selecting = k; canvas.style.cursor = k ? 'crosshair' : ''; };
+  // a seat's version flipped in the room's lab: every chair of that kind takes the new geometry (the people's and the open one's)
+  view.emptyChairMesh = () => emptyChair; // (the open seat's chair, for the checks)
+  view.refreshSeats = function () {
+    for (const p of view.persons) if (p && p.chair) p.chair.geometry = seatGeo(p.a ? p.a.sk.id : 'stadium');
+    if (emptyChair) emptyChair.geometry = seatGeo(emptyChair.userData.kind);
+  };
   view.dispose = function () {
+    if (emptyChair) { scene.remove(emptyChair); emptyChair.material.dispose(); }
     window.removeEventListener('blur', onBlur);
     canvas.removeEventListener('pointermove', onMove); canvas.removeEventListener('pointerdown', onDown); canvas.removeEventListener('pointerup', onUp);
     for (const p of view.persons) if (p) p.dispose(scene);
@@ -562,7 +598,8 @@ export function createView(canvas, opts = {}) {
     return true;
   };
   view.onIntent = onIntent;
-  view.cs = cs; view.stadium = stadium;
+  view.cs = cs;
+  view.setPlace(opts.place);
   view.tableObj = () => table;
   return view;
 }

@@ -12,6 +12,7 @@ import {
 } from './rig.js';
 import { MOVES } from './moves.js';
 import { ellDepth as ellDepthW } from './rig.js';
+import { seatOf } from './seat-kinds.js'; // (the room round: what he sits on says whether the chair tips and whether a hand hangs over its back)
 
 const V = THREE.Vector3, PI = Math.PI;
 // while the free hand is at his face, chest, eyes or lips, the fan goes aside so it neither hides nor cuts the hand
@@ -36,7 +37,8 @@ import { PACE, paceFor } from '../pace.js';
 const FAN_ARMS = new Set(['hold', 'fanTwo', 'fan', 'cheer']);
 const SIGN_ARMS = new Set(['birdUp', 'okSign', 'wagUp', 'slitThroat']);
 export class Actor {
-  constructor(spec, seat, n, seed = 1, you = -1, angle = null, scale = 1) {
+  constructor(spec, seat, n, seed = 1, you = -1, angle = null, scale = 1, seatKind = 'stadium') {
+    this.sk = seatOf(seatKind); // (the room round) a seat that does not tip turns an act's rocking into a lean back; one with no back has no arm hung over it
     this.spec = spec; this.id = spec.id; this.seat = seat; this.n = n; this.you = you;
     this.B = makeBuild(spec, scale);
     this.angle = angle ?? viewAngle(seat, n, you);
@@ -117,6 +119,7 @@ export class Actor {
 
   // an arm starts a move. antic: a small pull the other way first (0..1)
   setMove(side, mode, P = {}, antic = 0.4) {
+    if (mode === 'chairback' && !this.sk.back) mode = 'knee'; // (a stool has no back: the hand rests on the knee)
     const A = this.arms[armIndex(side)];
     if (A.mode === mode && A.P === P) return;
     A.mode = mode; A.P = P; A.t = 0;
@@ -322,6 +325,7 @@ export class Actor {
     }
     this.p.breath = breath;
     // limits that keep bodies whole
+    if (this.sk.rock < 1 && this.p.tilt > 0) { this.p.lean -= this.p.tilt * 0.9; this.p.tilt *= this.sk.rock; } // (the armchair and the stool do not tip: he leans back instead)
     this.p.lean = clamp(this.p.lean, -0.35, 0.85); this.p.tilt = clamp(this.p.tilt, 0, 0.3); this.p.rise = clamp(this.p.rise, 0, 1);
     this.p.hPitch = clamp(this.p.hPitch, -0.6, 0.8); this.p.hYaw = clamp(this.p.hYaw, -1.1, 1.1); this.p.hRoll = clamp(this.p.hRoll, -0.45, 0.45);
     solveBody(B, this.seatM, this.p, this.k);
@@ -402,7 +406,7 @@ export class Actor {
     const sp = this.spec, r = this.rnd();
     this.nextFidget = this.T + 4 + this.rnd() * 7;
     const R = this.arms[1];
-    if (!['rest', 'grip', 'chairback', 'fanTwo', 'drum', 'forehead', 'dismiss', 'phone'].includes(R.mode)) return;
+    if (!['rest', 'grip', 'chairback', 'knee', 'fanTwo', 'drum', 'forehead', 'dismiss', 'phone'].includes(R.mode)) return;
     let m = 'rest', P = {};
     const tm = sp.temper;
     if (this.count > 24) m = 'fanTwo';

@@ -7,14 +7,14 @@
 import * as THREE from 'three';
 import { Mesher, lambert, spring } from './gfx.js';
 import { buildTableSet } from './table-set.js';
-import { buildCloth, buildLegs, buildGroundShadow } from './table-cloth.js';
+import { stadiumCloth } from './table-cloth.js';
 import { TABLE_Y, TABLE_R, seatAngle, DECK } from './rig.js';
 export { gardenChair } from './table-chair.js';
 import { suitPath } from './cards.js';
 
 const PI = Math.PI, TAU = PI * 2;
 
-export function buildTable(scene, n, you, angleOf = (i) => seatAngle(i, n)) {
+export function buildTable(scene, n, you, angleOf = (i) => seatAngle(i, n), clothMaker = null) {
   const root = new THREE.Group(); scene.add(root);
   const set = buildTableSet(root, n, you);
   // the cloth, the legs and the shadow ring on the grass (table-cloth.js); the stains sit in your frame, clear of the pile and the deck
@@ -28,7 +28,16 @@ export function buildTable(scene, n, you, angleOf = (i) => seatAngle(i, n)) {
     // (checked by shape, so if table-set.js is ever tidied to stop building them, nothing wrong is removed)
     { const first = root.children.slice(0, 4), tops = first[0] && first[0].geometry && first[0].geometry.attributes.position.count > 2000 && first[0].material && first[0].material.map;
       if (first.length === 4 && tops) for (const m of first) root.remove(m); }
-    buildCloth(root, { n, you, seatAng: (i) => angleOf(i), keep, at, sA0 }); buildLegs(root, keep); buildGroundShadow(root, keep);
+    // (the room round) the cloth, the legs and the shadow are one group a place may redress: `clothMaker(group, ctx)` (the room's Cloth piece, room/cloth/*.js) draws its own
+    // in the same frame, the same sizes (the top at TABLE_Y + 0.002, the radius, the drop); null = the red gingham on white plastic legs of the stadium
+    let dressG = null;
+    const dress = (maker) => {
+      if (dressG) { root.remove(dressG); for (const o of own.splice(0)) if (o && o.dispose) o.dispose(); }
+      dressG = new THREE.Group(); dressG.name = 'dress'; root.add(dressG);
+      (maker || stadiumCloth)(dressG, { n, you, seatAng: (i) => angleOf(i), keep, at, sA0 });
+    };
+    dress(clothMaker);
+    set.setCloth = dress;
     set.freeMore = () => { for (const o of own) if (o && o.dispose) o.dispose(); };
   }
 
@@ -163,5 +172,5 @@ export function buildTable(scene, n, you, angleOf = (i) => seatAngle(i, n)) {
     } else ps.on = false;
   }
 
-  return { root, update: (dt, turn, dir, threatOn, s) => { updateSigns(dt, s); update(dt, turn, dir, threatOn); }, out, marker, chip, dispose: () => { scene.remove(root); set.dispose(); if (set.freeMore) set.freeMore(); } };
+  return { root, setCloth: (m) => set.setCloth(m), update: (dt, turn, dir, threatOn, s) => { updateSigns(dt, s); update(dt, turn, dir, threatOn); }, out, marker, chip, dispose: () => { scene.remove(root); set.dispose(); if (set.freeMore) set.freeMore(); } };
 }

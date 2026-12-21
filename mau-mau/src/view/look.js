@@ -23,6 +23,15 @@ import { TABLE_Y, TABLE_R, CARD_W, CARD_H } from './rig.js';
 
 const PI = Math.PI;
 
+// what each place's light and air is, in one shape (CONTRACT.md "Places"; a room version's `mood` slot returns one of these as `look`):
+//   { bg, fog: [color, near, far], hemi: [sky, ground, k], key: [color, k], rim: [color, k], side: [color, k], fill: [color, k], pool: [color, k, y?],
+//     motes: bool, vig: [r, g, b] (the screen edge's colour), exposure }
+// The stadium's is the look this file always had; setPlace(null) puts it back.
+export const STADIUM_LOOK = {
+  bg: 0x070a14, fog: [0x141b3a, 16, 300], hemi: [0x8394d4, 0x4a7840, 0.7], key: [0xffdcae, 2.3], rim: [0xa8c4ff, 0.95], side: [0xffc89a, 0.5],
+  fill: [0xffe0c4, 10], pool: [0xffe0b0, 6, 2.3], motes: true, vig: [60, 66, 110], exposure: 1.0,
+};
+
 export function buildLook(scene, renderer, camera, overlay) {
   const L = {};
   // ---------------------------------------------------------------- the renderer
@@ -55,11 +64,12 @@ export function buildLook(scene, renderer, camera, overlay) {
   const oKey = add(new THREE.DirectionalLight(0xffe6c0, 1.4), overlay); oKey.position.set(0.5, 1, 0.7);
 
   // ---------------------------------------------------------------- the grade: a vignette, warm in the middle and cool and dark at the edges
-  const vTex = canvasTex(256, 256, (x, w, h) => {
+  const drawVig = (x, w, h, edge) => {
     const g = x.createRadialGradient(w / 2, h / 2, w * 0.18, w / 2, h / 2, w * 0.74);
-    g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.55, 'rgba(236,236,246,1)'); g.addColorStop(1, 'rgba(60,66,110,1)');
+    g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.55, 'rgba(236,236,246,1)'); g.addColorStop(1, 'rgba(' + edge[0] + ',' + edge[1] + ',' + edge[2] + ',1)');
     x.fillStyle = g; x.fillRect(0, 0, w, h);
-  });
+  };
+  const vTex = canvasTex(256, 256, (x, w, h) => drawVig(x, w, h, STADIUM_LOOK.vig));
   const vig = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial({ map: vTex, blending: THREE.MultiplyBlending, premultipliedAlpha: true, transparent: true, depthTest: false, depthWrite: false, toneMapped: false, fog: false }));
   vig.frustumCulled = false; vig.renderOrder = 9999;
   vig.onBeforeRender = (r, s, cam) => { vig.position.copy(cam.position); vig.quaternion.copy(cam.quaternion); vig.translateZ(-0.11); const hh = Math.tan(cam.fov * PI / 360) * 0.11; vig.scale.set(hh * cam.aspect, hh, 1); vig.updateMatrixWorld(true); };
@@ -181,6 +191,21 @@ export function buildLook(scene, renderer, camera, overlay) {
     a.material = new THREE.MeshPhongMaterial({ color: 0xffd23a, emissive: 0x7a5200, shininess: 90, specular: 0xffffff });
     const o = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0x1a1206, side: THREE.BackSide })); o.scale.setScalar(1.22); a.add(o);
   }
+  // a place's own light and air (setPlace(look); null = the stadium's): colours and strengths of the lights, the fog and the background, the dust
+  // motes, the screen's edge and the exposure. Positions of the lights stay the look's (they follow the viewer's seat).
+  let motesOn = true;
+  L.setPlace = function (p) {
+    const v = { ...STADIUM_LOOK, ...(p || {}) };
+    scene.background = scene.background && scene.background.isColor ? scene.background.set(v.bg) : new THREE.Color(v.bg);
+    scene.fog.color.set(v.fog[0]); scene.fog.near = v.fog[1]; scene.fog.far = v.fog[2];
+    hemi.color.set(v.hemi[0]); hemi.groundColor.set(v.hemi[1]); hemi.intensity = v.hemi[2];
+    for (const [l, a] of [[key, v.key], [rim, v.rim], [side, v.side], [fill, v.fill], [pool, v.pool]]) { l.color.set(a[0]); l.intensity = a[1]; }
+    pool.position.y = v.pool[2] != null ? v.pool[2] : 2.3;
+    motesOn = !!v.motes; motes.visible = motesOn;
+    drawVig(vTex.image.getContext('2d'), 256, 256, v.vig); vTex.needsUpdate = true;
+    if (renderer) renderer.toneMappingExposure = v.exposure;
+    L.place = v;
+  };
   L.update = function (dt, view) {
     const t0 = performance.now();
     dressPin(view);
@@ -194,12 +219,13 @@ export function buildLook(scene, renderer, camera, overlay) {
     if (fx && fx.S) { burst.color.copy(fx.S.flashCol); burst.intensity = Math.min(1.6, fx.S.flash * 1.2); }
     // the contact shadows read other people's objects (cards, hands, arms, chairs) every frame; if one of them ever changes shape
     // the shadows switch off for that frame (and say so once) rather than take the frame loop down
-    moteStep(dt);
+    if (motesOn) moteStep(dt);
     try { contactPass(view); } catch (e) { contact.count = 0; if (!L.err) { L.err = String(e && e.message || e); console.warn('look: contact shadows off:', L.err); } }
     cost = performance.now() - t0;
   };
   L.event = function (ev) {};
   L.cost = () => cost;
+  L.place = STADIUM_LOOK;
   L.parts = { hemi, key, rim, side, pool, fill, burst, oHemi, oKey, vig };
   return L;
 }

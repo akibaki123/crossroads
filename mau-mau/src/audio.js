@@ -24,6 +24,7 @@
 // is the folder URL of the sound files (default: ./sound/ next to this file).
 
 import { gimSynth } from './gimmick-sound.js';
+import { createRoomSound } from './room-sound.js';
 
 const START_VOLUME = 0.35;
 
@@ -80,6 +81,14 @@ const GIM_TRIM = { gl_static: 0.6, gl_burp: 0.7 };
 // cues cut in sound-director.js. Numbers after: media/review/SOUND-LOG.md.
 const BUS = { table: 1.0, voice: 0.55, crowd: 0.25 };
 const BED_LEVEL = 0.17;   // the loops' bus
+// the place's sound (the room round): the stadium plays the football round the table; in the room the same recordings are the derby on the TV
+// (the match bed and the roars through a small speaker's band, much lower, never the crowd's cheering bed), and the room adds its own sound
+// (room-sound.js: the clock, the street, the neighbour's knock). `bed` = the murmur, match and hot loops' levels; the crowd's one-shots (roar, ooh,
+// groan, clap) pass a band (hp..lp) and this gain.
+const PLACE_SOUND = {
+  stadion: { bed: [1, 1, 1], toneMax: 1e9, hp: 10, lp: 22000, crowd: 1, room: false },
+  soba: { bed: [0.1, 0.42, 0.14], toneMax: 2600, hp: 320, lp: 3400, crowd: 0.7, room: true },
+};
 // while the table radio plays a station (his 02:21 "nobody wanna enjoy these stupid sounds when music is on"): the stadium's one-shots
 // -8 dB, the beds -10 dB, the voices -3 dB; the cards stay as they are (they are the game)
 const DUCK = { crowd: 0.4, voice: 0.7, table: 1, bed: 0.32 };
@@ -96,6 +105,7 @@ export function createAudio(opts) {
   const injected = (opts && opts.context) || null;
   const onError = (opts && opts.onError) || null;      // the check listens here; the page never does
   let base = (opts && opts.base) || null;
+  let placeId = 'stadion', roomSnd = null, crowdHP = null, crowdLP = null;   // the place's sound
   let ctx = null, master = null, buses = null, bedBus = null, bedTone = null, sfxOut = null, musicOut = null, sfxLevel = 1, musicLevel = 1;
   let radioGain = null, radioVol = null, radioLP = null, radioHP = null, radioWant = 1, radioOn = false, ducks = null, bedDuck = null;   // the table radio's bus (his 18 Dec 00:04, 00:28): built when a stream is first routed; radioVol is its own volume buttons
   let volume = START_VOLUME, isMuted = false;
@@ -156,13 +166,19 @@ export function createAudio(opts) {
     sfxOut = ctx.createGain(); sfxOut.gain.value = sfxLevel; sfxOut.connect(master);
     musicOut = ctx.createGain(); musicOut.gain.value = musicLevel; musicOut.connect(master);
     buses = {}; ducks = {};
-    for (const k of Object.keys(BUS)) { const d = ctx.createGain(); d.gain.value = radioOn ? DUCK[k] : 1; d.connect(sfxOut); const g = ctx.createGain(); g.gain.value = BUS[k]; g.connect(d); buses[k] = g; ducks[k] = d; }
+    for (const k of Object.keys(BUS)) {
+      const d = ctx.createGain(); d.gain.value = radioOn ? DUCK[k] : 1; d.connect(sfxOut); const g = ctx.createGain(); g.gain.value = BUS[k];
+      if (k === 'crowd') { crowdHP = ctx.createBiquadFilter(); crowdHP.type = 'highpass'; crowdHP.frequency.value = 10; crowdHP.Q.value = 0.5; crowdLP = ctx.createBiquadFilter(); crowdLP.type = 'lowpass'; crowdLP.frequency.value = 22000; crowdLP.Q.value = 0.5; g.connect(crowdHP); crowdHP.connect(crowdLP); crowdLP.connect(d); }   // (the place's band, below)
+      else g.connect(d);
+      buses[k] = g; ducks[k] = d;
+    }
     // the beds: their own bus, through a low-pass whose opening is the crowd's brightness
     bedTone = ctx.createBiquadFilter(); bedTone.type = 'lowpass'; bedTone.frequency.value = 2500; bedTone.Q.value = 0.5;
     bedBus = ctx.createGain(); bedBus.gain.value = BED_LEVEL;
     bedDuck = ctx.createGain(); bedDuck.gain.value = radioOn ? DUCK.bed : 1; bedDuck.connect(musicOut); ducks.bed = bedDuck;
     bedTone.connect(bedBus); bedBus.connect(bedDuck); // (the stadium's loops are the music: MUZIKA)
     master.connect(comp); comp.connect(shaper); shaper.connect(ctx.destination);
+    applyPlace(true);
   }
 
   // ---------------------------------------------------------------- loading
@@ -364,13 +380,25 @@ export function createAudio(opts) {
     for (const k of Object.keys(LOOPS)) ensureLoop(k);
     const e = wantCrowd, tc = 0.6;
     const hot = clamp((e - 0.35) / 0.65, 0, 1);
-    const lv = { bed_murmur: 0.45 + 0.45 * e, bed_match: 0.3 + 0.55 * e, bed_hot: 0.9 * hot * hot };
+    const PS = PLACE_SOUND[placeId], lv = { bed_murmur: (0.45 + 0.45 * e) * PS.bed[0], bed_match: (0.3 + 0.55 * e) * PS.bed[1], bed_hot: 0.9 * hot * hot * PS.bed[2] };
     for (const k of Object.keys(lv)) if (bed[k].g) bed[k].g.gain.setTargetAtTime(Math.max(0.0001, lv[k]), now, tc);
-    bedTone.frequency.setTargetAtTime(1600 + 9000 * Math.pow(e, 1.3), now, tc);
+    bedTone.frequency.setTargetAtTime(Math.min(PS.toneMax, 1600 + 9000 * Math.pow(e, 1.3)), now, tc);
   }
+  // the place (view.setPlace tells): the band the crowd's one-shots pass, the beds' levels, and the room's own sound (clock, street, knock)
+  function applyPlace(now0) {
+    if (!ctx || !buses) return;
+    const PS = PLACE_SOUND[placeId], t = ctx.currentTime, tc = now0 ? 0.001 : 0.25;
+    try {
+      crowdHP.frequency.setTargetAtTime(PS.hp, t, tc); crowdLP.frequency.setTargetAtTime(PS.lp, t, tc); buses.crowd.gain.setTargetAtTime(BUS.crowd * PS.crowd, t, tc);
+      if (PS.room) { if (!roomSnd) roomSnd = createRoomSound(ctx, bedBus, buses.table); roomSnd.start(); } else if (roomSnd) roomSnd.stop();
+      applyCrowd();
+    } catch (e) { if (onError) onError(e); }
+  }
+  function setPlace(id) { const k = PLACE_SOUND[id] ? id : 'stadion'; if (k === placeId) return; placeId = k; applyPlace(false); }
   let lastCrowd = -2, bedsUp = 0;
   function crowd(e) {
     try {
+      if (roomSnd) roomSnd.loud(typeof e === 'number' ? e : 0);
       wantCrowd = (typeof e === 'number' && Number.isFinite(e) && e >= 0) ? clamp(e, 0, 1) : null;
       // called every frame: only touch the graph when the level really moved or a loop has just arrived
       const key = wantCrowd === null ? -1 : wantCrowd;
@@ -450,6 +478,7 @@ export function createAudio(opts) {
   function dispose() {
     try {
       wantCrowd = null; wantStack = 0;
+      if (roomSnd) roomSnd.dispose();
       applyCrowd(); applyStack();
       if (ctx && !injected && ctx.close) ctx.close();
     } catch (e) { /* ignore */ }
@@ -457,7 +486,7 @@ export function createAudio(opts) {
 
   const NAMES = [...new Set([...Object.keys(FILES), ...Object.keys(POOL), 'slow_clap', 'say'])];
   return {
-    unlock, play, crowd, stack, setVolume, setSfx, setMusic, musicNode, levels: () => ({ sfx: sfxLevel, music: musicLevel, sfxGain: sfxOut ? sfxOut.gain.value : null, musicGain: musicOut ? musicOut.gain.value : null }), setHaze, dispose, setPaused, addPauseHook, radioInput, radioVolume, radioPlaying, get radioOn() { return radioOn; },
+    unlock, play, crowd, stack, setPlace, get placeId() { return placeId; }, get roomOn() { return PLACE_SOUND[placeId].room; }, roomKnock: () => { if (roomSnd) roomSnd.knock(); }, setVolume, setSfx, setMusic, musicNode, levels: () => ({ sfx: sfxLevel, music: musicLevel, sfxGain: sfxOut ? sfxOut.gain.value : null, musicGain: musicOut ? musicOut.gain.value : null }), setHaze, dispose, setPaused, addPauseHook, radioInput, radioVolume, radioPlaying, get radioOn() { return radioOn; },
     get muted() { return isMuted; },
     set muted(v) { isMuted = !!v; applyVolume(); },
     get volume() { return volume; },

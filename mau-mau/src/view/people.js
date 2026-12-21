@@ -4,7 +4,8 @@
 
 import * as THREE from 'three';
 import { lambert, basic, markShared } from './gfx.js';
-import { buildBody, handGeo, chairGeo, lookOf } from './bodies.js';
+import { buildBody, handGeo, lookOf } from './bodies.js';
+import { seatGeo } from './seat-kinds.js'; // (the room round) what he sits on
 import { ArmSkin } from './youarm.js';
 import { Face } from './faces.js';
 import { dress, FAB_OF } from './fabric.js';
@@ -86,7 +87,7 @@ export class Person {
     this.handMat = lambert();
     this.hands = [1, -1].map((side) => { const h = new THREE.Mesh(handGeo('hold', side, skin, B.handScale || 1), this.handMat); h.matrixAutoUpdate = false; h.frustumCulled = false; h.userData.shape = 'hold'; scene.add(h); return h; });
     // the chair
-    this.chair = new THREE.Mesh(chairGeo(), dress(lambert({ side: THREE.DoubleSide }), { code: 8 })); this.chair.matrixAutoUpdate = false; scene.add(this.chair);
+    this.chair = new THREE.Mesh(seatGeo(actor.sk.id), actor.sk.plastic ? dress(lambert({ side: THREE.DoubleSide }), { code: 8 }) : lambert({ side: THREE.DoubleSide })); this.chair.matrixAutoUpdate = false; scene.add(this.chair);
     // the face, in the head bone's frame
     this.headG = new THREE.Group(); this.headG.matrixAutoUpdate = false; scene.add(this.headG);
     this.faceV = new Face(actor, this.headG, skin);

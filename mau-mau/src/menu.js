@@ -12,6 +12,7 @@
 
 import * as K from './keys.js'; // the keys as they are now, for the footer
 import { CAST } from './view/cast.js';
+import { PLACE_IDS, placeOf, cleanPlace } from './places.js'; // (the room round) MESTO: where the table stands
 import { createMenuSound } from './menu-sound.js';
 import { t as tr, onLang, getLang, setLang } from './i18n.js'; // the interface's one language (his 18 Dec 03:05): every text made with el() goes through it
 
@@ -308,6 +309,18 @@ export function createMenu(ctx) {
     scoreRow.append(seg([['wins', 'POBEDE'], ['points', 'POENI']], () => settings.scoring, (v) => { settings.scoring = v; syncTarget(); }), target);
     scoring.append(scoreRow); syncTarget();
     grid.append(scoring);
+    grid.append(field('MESTO', seg(PLACE_IDS.map((id) => [id, placeOf(id).label]), () => cleanPlace(settings.place), (v) => { settings.place = v; }))); // (the room round: the stadium or the living room; the table is built in it)
+    // the frame's picture (the room round): his own pictures for the frame on the living room's wall, kept in this browser; the last one is the default
+    { const row = el('div', 'mm-inline'), info = el('span', 'mm-fnote'), add = el('button', null, tr('DODAJ SLIKU')), del = el('button', null, tr('OBRIŠI'));
+      add.type = 'button'; del.type = 'button';
+      // which frame (the walls round: the one beside the TV, or the second one over the PC, each with its own pictures)
+      let which = 'S'; const pickS = el('button', 'on', tr('KOD TV-A')), pickN = el('button', null, tr('IZNAD RAČUNARA')); pickS.type = 'button'; pickN.type = 'button';
+      const sync = () => { const f = ctx.frameInfo ? ctx.frameInfo() : { n: 0, max: 10, on: 0 }; info.textContent = (f.on === 0 ? tr(f.dflt || 'PORTRET') : tr('TVOJA SLIKA') + ' ' + f.on) + ' · ' + f.n + '/' + f.max; del.disabled = f.on === 0; pickS.classList.toggle('on', which === 'S'); pickN.classList.toggle('on', which === 'N'); };
+      const choose = (w) => { which = w; if (ctx.onFramePick) ctx.onFramePick(w); sync(); };
+      pickS.addEventListener('click', () => choose('S')); pickN.addEventListener('click', () => choose('N'));
+      add.addEventListener('click', () => { if (ctx.onAddPicture) ctx.onAddPicture(sync); }); del.addEventListener('click', () => { if (ctx.onRemovePicture) ctx.onRemovePicture(sync); });
+      const which2 = el('div', 'mm-seg'); which2.append(pickS, pickN);
+      const box = el('div', 'mm-seg'); box.append(add, del); row.append(which2, box, info); if (ctx.onFramePick) ctx.onFramePick('S'); sync(); grid.append(field('SLIKA U RAMU', row)); }
     grid.append(field('BROJ IGRAČA', seg([2, 3, 4, 5, 6].map((n) => [n, String(n)]), () => Number(settings.seats), (v) => { settings.seats = v; })));
     grid.append(field('IME', nameInput('Tvoje ime (za drugare)')));
     grid.append(field('JEZIK', seg([['sr', 'SRPSKI'], ['en', 'ENGLISH']], () => getLang(), (v) => setLang(v)))); // (SRPSKI / ENGLISH: one setting for every text; the screen is drawn again in it)
@@ -392,15 +405,16 @@ export function createMenu(ctx) {
   }
 
   // what the table plays by, read-only (older hosts send no mode: then only the head count)
-  function chips(mode, table) {
+  function chips(mode, table, place) {
     const box = el('div', 'mm-chips');
     const chip = (a, b) => { const c = el('span', 'mm-chip'); c.append(el('i', null, a), el('b', null, b)); box.append(c); };
     if (mode) { chip('NAČIN', mode.uletanje ? 'ULETANJE' : 'BEZ ULETANJA'); chip('BODOVANJE', mode.scoring === 'points' ? tr('POENI DO {n}', { n: mode.target }) : 'POBEDE'); }
     chip('IGRAČA', String(table.length));
+    if (place) chip('MESTO', placeOf(place).label);
     return box;
   }
   let joinUI = null;
-  function join({ host, mode, table, onJoin }) {
+  function join({ host, mode, table, onJoin, place }) {
     const humans = (t) => new Set((t || []).filter((x) => x.human).map((x) => x.cast));
     const scr = screen('mm-front mm-join');
     const left = el('section', 'mm-left');
@@ -409,7 +423,7 @@ export function createMenu(ctx) {
     const nm = el('span', 'mm-host', host || 'Domaćin'); inv.append(nm, el('span', null, ' te zove na\u00a0Mau\u00a0Mau'));
     left.append(inv, el('div', 'mm-sub', 'Sto je spreman. Izaberi lika, upiši ime i uđi.'), rulesButton('wide'));
     const card = el('div', 'mm-plate mm-settings');
-    card.append(el('div', 'mm-ptitle', 'PRAVILA STOLA'), chips(mode, table));
+    card.append(el('div', 'mm-ptitle', 'PRAVILA STOLA'), chips(mode, table, place));
     const body = el('div', 'mm-jbody');
     card.append(body);
     left.append(card);
@@ -537,6 +551,8 @@ const CSS = `
 #menu .mm-seg { display: inline-flex; width: max-content; max-width: 100%; background: rgba(4,6,13,.75); border: .1em solid rgba(233,165,49,.5); border-radius: .5em; padding: .15em; gap: .15em; }
 #menu .mm-seg button { padding: .5em .8em; border: 0; border-radius: .38em; background: transparent; color: #c9d1e4; font-size: .95em; font-weight: 800; letter-spacing: .07em; white-space: nowrap; transition: background .12s, color .12s; }
 #menu .mm-seg button:hover { background: rgba(255,255,255,.08); }
+#menu .mm-seg button:disabled { opacity: .4; pointer-events: none; }
+#menu .mm-fnote { color: var(--dim); font-size: .85em; letter-spacing: .08em; }
 #menu .mm-seg button.on { background: var(--amber); color: #12151f; box-shadow: 0 .1em 0 #a8640a; }
 #menu .mm-seg.num button { min-width: 2.1em; padding: .5em .5em; text-align: center; }
 #menu .mm-target { display: flex; align-items: center; gap: .4em; color: var(--dim); font-size: .85em; letter-spacing: .1em; }

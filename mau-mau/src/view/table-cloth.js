@@ -45,19 +45,22 @@ vec3 mmGingham(vec2 g, vec2 w, float wear) {
 }
 `;
 
-function mat(kind, u) {
+// `st` (optional): the room's knitted and woven cloths (room/a|b|c/cloth.js) bring their own pixel pattern (`glsl` defining mmGingham(g, w, wear): the entry point keeps its
+// old name), the plain colour the middle fades to (`avg`, linear), how much of the pattern the middle keeps (`calm`), the hem's trim (`trim`), the glow and sheen colours.
+function mat(kind, u, st = null) {
   const skirt = kind === 'skirt';
-  const m = skirt ? new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, emissive: 0x2a0709 })
-    : new THREE.MeshLambertMaterial({ emissive: 0x340b10 });
+  const m = skirt ? new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, emissive: st ? st.skirtEmissive : 0x2a0709 })
+    : new THREE.MeshLambertMaterial({ emissive: st ? st.emissive : 0x340b10 });
+  const AVG = st ? st.avg : [0.43, 0.019, 0.031], f3 = (a) => 'vec3(' + a.map((x) => x.toFixed(5)).join(', ') + ')';
   m.onBeforeCompile = (sh) => {
-    sh.defines = { ...(sh.defines || {}), NELB: String(u.elb.length), NCR: String(u.cr.length), MM_SKIRT: skirt ? 1 : 0 };
+    sh.defines = { ...(sh.defines || {}), ...(st && st.trimDefine ? { MM_TRIM: 1 } : {}), NELB: String(u.elb.length), NCR: String(u.cr.length), MM_SKIRT: skirt ? 1 : 0 };
     sh.uniforms.uR = { value: u.R }; sh.uniforms.uSt = { value: u.st }; sh.uniforms.uElb = { value: u.elb }; sh.uniforms.uCr = { value: u.cr };
     sh.uniforms.uCell = { value: u.cell }; sh.uniforms.uTop = { value: u.top };
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\n' + GLSL_COMMON.split('float mmH21')[0] + (skirt ? 'attribute float aTrim;\n' : ''))
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + (skirt ? 'vCp = uv; vTrim = aTrim;' : 'vCp = position.xz; vTrim = 0.0;'));
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uR, uCell, uTop; uniform vec4 uSt[4]; uniform vec2 uElb[NELB]; uniform float uCr[NCR];\n' + GLSL_COMMON + GLSL_GINGHAM)
+      .replace('#include <common>', '#include <common>\nuniform float uR, uCell, uTop; uniform vec4 uSt[4]; uniform vec2 uElb[NELB]; uniform float uCr[NCR];\n#define MM_AVG ' + f3(AVG) + '\n#define MM_CALM ' + (st ? st.calm : 0.74).toFixed(3) + '\n#define MM_RIM0 ' + (st && st.rim0 != null ? st.rim0 : 0.5).toFixed(3) + '\n#define MM_SHEEN ' + f3(st ? st.sheen : [1.0, 0.62, 0.50]) + '\n' + GLSL_COMMON + (st ? st.glsl : GLSL_GINGHAM))
       // ---- albedo: the gingham, worn; the packet folds; the stains; the hem braid
       .replace('#include <map_fragment>', `#include <map_fragment>
       {
@@ -65,7 +68,7 @@ function mat(kind, u) {
         #if MM_SKIRT
           vec2 g = vCp / uCell; float rimK = 1.0;
         #else
-          vec2 g = vCp / uCell; float rimK = smoothstep(0.5, 0.97, rr / uR);
+          vec2 g = vCp / uCell; float rimK = smoothstep(MM_RIM0, 0.97, rr / uR);
         #endif
         // worn print: patches where the ink has faded, a fine speckle, lighter along the rolled edge
         float wn = mmVN(vCp * 4.2 + 3.0) * 0.65 + mmVN(vCp * 13.0) * 0.35;
@@ -79,14 +82,18 @@ function mat(kind, u) {
         gc *= 1.0 + (mmH21(floor(vCp * 210.0)) - 0.5) * 0.10 * sp;
         // the middle is calm: the gingham fades to its plain red where the pile and the deck lie
         #if !MM_SKIRT
-          gc = mix(gc, vec3(0.43, 0.019, 0.031) * (0.93 + 0.14 * dot(gc, vec3(0.3))), (1.0 - rimK) * 0.74);
+          gc = mix(gc, MM_AVG * (0.93 + 0.14 * dot(gc, vec3(0.3))), (1.0 - rimK) * MM_CALM);
         #endif
         diffuseColor.rgb = gc;
         #if MM_SKIRT
           // the braid at the hem: a gold weave
           float wv = 0.5 + 0.5 * sin((vCp.x + vCp.y * 0.6) * 520.0);
+          #ifdef MM_TRIM
+            diffuseColor.rgb = mmTrim(diffuseColor.rgb, vCp, vTrim);
+          #else
           vec3 gold = vec3(0.62, 0.36, 0.115) * (0.78 + 0.34 * wv);
           diffuseColor.rgb = mix(diffuseColor.rgb, gold, vTrim);
+          #endif
         #endif
       }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
@@ -166,7 +173,7 @@ function mat(kind, u) {
         }
         #endif
         float fr = pow(1.0 - sNV, 3.0);
-        vec3 sheenC = vec3(1.0, 0.62, 0.50);
+        vec3 sheenC = MM_SHEEN;
         outgoingLight += sheenC * (sh * 0.16 * calm + fr * 0.060 * (0.4 + 0.6 * calm)) * (0.6 + 0.4 * dot(diffuseColor.rgb, vec3(1.7)));
         #if MM_SKIRT
           outgoingLight += vec3(1.0, 0.85, 0.55) * sh * 0.09 * vTrim;   // the gold braid catches the light
@@ -174,7 +181,7 @@ function mat(kind, u) {
       }
       #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => 'mm-cloth-' + kind;
+  m.customProgramCacheKey = () => 'mm-cloth-' + kind + (st ? '-' + st.key : '');
   return m;
 }
 
@@ -197,7 +204,8 @@ function ropeTex() {
 // ------------------------------------------------------------------------------------------------
 // root: the table's group; n, you: seats and yours; seatAng(i): the world angle of seat i; keep(o): where to
 // register what must be freed. Returns where the stains are (seat frame: right, toward you) for nothing else.
-export function buildCloth(root, { n, you, seatAng = (i) => seatAngle(i, n), keep = (o) => o, at, sA0 }) {
+export function buildCloth(root, { n, you, seatAng = (i) => seatAngle(i, n), keep = (o) => o, at, sA0, style = null }) {
+  const st = style, CELLM = st ? st.cell : CELL;
   const R0 = TABLE_R, Y0 = TABLE_Y + 0.002, roll = 0.03, SEG = 192;
   const clothCol = new THREE.Color(0x861824);
 
@@ -223,7 +231,7 @@ export function buildCloth(root, { n, you, seatAng = (i) => seatAngle(i, n), kee
   const cr = [];                               // creases: where the skirt's pleats start, the deepest valleys of the pleat wave
   { const ex = []; for (let i = 0; i < 720; i++) { const a = i / 720 * TAU, w0 = WAVE(a - 0.0087), w1 = WAVE(a), w2 = WAVE(a + 0.0087); if (w1 < w0 && w1 <= w2) ex.push([w1, a]); }
     ex.sort((p, q) => p[0] - q[0]); for (const [, a] of ex.slice(0, 18)) cr.push(a); while (cr.length < 18) cr.push(0); cr.length = 18; }
-  const cells = Math.max(2, Math.round(TAU * R0 / (CELL * 2)));
+  const cells = Math.max(2, Math.round(TAU * R0 / (CELLM * 2)));
   const u = { R: R0, st: STAINS, elb, cr, cell: TAU * R0 / (2 * cells), top: Y0 - roll };
 
   // ---- the top: a flat fan to the edge of the plain, then six rings rolling over the edge
@@ -236,13 +244,14 @@ export function buildCloth(root, { n, you, seatAng = (i) => seatAngle(i, n), kee
     for (let i = 0; i < SEG; i++) idx.push(0, 1 + i, 1 + i + 1);
     for (let k = 0; k < prof.length - 1; k++) for (let i = 0; i < SEG; i++) { const a = 1 + k * (SEG + 1) + i, b = a + 1, c = a + SEG + 1, d = c + 1; idx.push(a, c, b, b, c, d); }
     const g = keep(new THREE.BufferGeometry()); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
-    const top = new THREE.Mesh(g, keep(mat('top', u))); root.add(top);
+    const top = new THREE.Mesh(g, keep(mat('top', u, st))); root.add(top);
   }
   // ---- the gold rope cord piped round the edge
   {
     const rg = new THREE.TorusGeometry(R0 + 0.0135, 0.0062, 6, 160); rg.rotateX(PI / 2); rg.translate(0, Y0 - roll * 0.56, 0);
     const uv = rg.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 330, uv.getY(i) * 1);
-    root.add(new THREE.Mesh(keep(rg), keep(new THREE.MeshPhongMaterial({ map: ropeTex(), color: 0xf0c868, specular: 0x8a7440, shininess: 46 }))));
+    if (st && st.cord) root.add(new THREE.Mesh(keep(rg), keep(new THREE.MeshLambertMaterial({ color: st.cord }))));   // a wool-bound edge: a plain roll in the cloth's own colour
+    else root.add(new THREE.Mesh(keep(rg), keep(new THREE.MeshPhongMaterial({ map: ropeTex(), color: 0xf0c868, specular: 0x8a7440, shininess: 46 }))));
   }
   // ---- the skirt: hangs from the rolled rim, falls in soft pleats, ends in a wavy hem with a braid
   {
@@ -252,12 +261,12 @@ export function buildCloth(root, { n, you, seatAng = (i) => seatAngle(i, n), kee
       const v = r / rows;
       for (let i = 0; i <= SEG; i++) {
         const a = i / SEG * TAU, wave = WAVE(a);
-        const fold = wave * 0.034 * Math.pow(v, 1.5);
+        const fold = wave * (st && st.fold != null ? st.fold : 0.034) * Math.pow(v, 1.5);
         const Rr = rr0 + 0.026 * v * v + 0.004 * Math.sin(Math.min(1, v * 4) * PI / 2) + fold;
-        const y = y0 - v * drop - (r === rows ? (0.5 + 0.5 * wave) * 0.014 : 0);
+        const y = y0 - v * drop - (r === rows ? (st && st.hem ? st.hem(a, wave) : (0.5 + 0.5 * wave) * 0.014) : 0);
         sp.push(Math.sin(a) * Rr, y, Math.cos(a) * Rr);
         suv.push(i / SEG * 2 * cells * u.cell, y);                 // arc length along the rim (whole cells round), height
-        const braid = r >= rows - 1 ? 1 : 0;
+        const braid = r >= rows - (st && st.trimRows || 1) ? 1 : 0;
         // the pleats shade by how deep they are (valleys dark) and the hem's last rows by the braid's own darker band
         const shade = (1 - 0.34 * v) * (1 + wave * 0.28 * v) * (r >= rows - 2 && r < rows - 1 ? 0.72 : 1);
         sc.push(shade, shade, shade); trim.push(braid);
@@ -266,7 +275,8 @@ export function buildCloth(root, { n, you, seatAng = (i) => seatAngle(i, n), kee
     for (let r = 0; r < rows; r++) for (let i = 0; i < SEG; i++) { const a = r * (SEG + 1) + i, b = a + 1, c = a + SEG + 1, d = c + 1; si.push(a, c, b, b, c, d); }
     const sg = keep(new THREE.BufferGeometry()); sg.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3)); sg.setAttribute('color', new THREE.Float32BufferAttribute(sc, 3));
     sg.setAttribute('uv', new THREE.Float32BufferAttribute(suv, 2)); sg.setAttribute('aTrim', new THREE.Float32BufferAttribute(trim, 1)); sg.setIndex(si); sg.computeVertexNormals();
-    root.add(new THREE.Mesh(sg, keep(mat('skirt', u))));
+    root.add(new THREE.Mesh(sg, keep(mat('skirt', u, st))));
+    if (st && st.fringe) st.fringe(root, keep, { R0, y0, drop, rr0, rows, WAVE, u });
   }
   void clothCol;
 }
@@ -282,24 +292,38 @@ export function buildLegs(root, keep = (o) => o) {
   root.add(new THREE.Mesh(keep(m.build()), keep(lambert())));
 }
 
+// the dark wooden legs of a flat's table (the room's cloths): the same four legs, the same brace and under-ring as the plastic ones, turned wood
+export function buildWoodLegs(root, keep = (o) => o, col = 0x3a2214) {
+  const m = new Mesher();
+  const P = []; for (let k = 0; k < 4; k++) { const a = k * PI / 2 + PI / 4; P.push(a); m.rod([Math.sin(a) * 0.35, TABLE_Y - 0.1, Math.cos(a) * 0.35], [Math.sin(a) * 0.5, 0.012, Math.cos(a) * 0.5], 0.032, { color: col, grad: 0.3, seg: 8 }); }
+  for (const a of P) m.cyl(0.04, 0.036, 0.02, 8, { x: Math.sin(a) * 0.5, y: 0.01, z: Math.cos(a) * 0.5, color: 0x1c110a, grad: 0 });
+  const hy = 0.27, rr = 0.35 + 0.15 * (TABLE_Y - 0.1 - hy) / (TABLE_Y - 0.1);
+  for (let k = 0; k < 4; k++) { const a = P[k], b = P[(k + 1) % 4]; m.rod([Math.sin(a) * rr, hy, Math.cos(a) * rr], [Math.sin(b) * rr, hy, Math.cos(b) * rr], 0.014, { color: 0x4a2c18, grad: 0.25, seg: 6 }); }
+  m.cyl(0.4, 0.4, 0.02, 24, { y: TABLE_Y - 0.16, color: 0x2a190e, grad: 0.3 });
+  root.add(new THREE.Mesh(keep(m.build()), keep(lambert())));
+}
+
 // the soft shadow where the hem meets the grass: a dark ring that follows the pleats, and a blob under each foot
-export function buildGroundShadow(root, keep = (o) => o) {
+export function buildGroundShadow(root, keep = (o) => o, tint = [0.02, 0.03, 0.02]) {
   const R0 = TABLE_R, SEG = 96, rows = [[-0.30, 0.38], [-0.10, 0.52], [0.0, 0.55], [0.07, 0.34], [0.15, 0.15], [0.26, 0.04], [0.38, 0.0]]; // [metres past the hem, opacity]
   const pos = [], col = [], idx = [];
   for (let k = 0; k < rows.length; k++) for (let i = 0; i <= SEG; i++) {
     const a = i / SEG * TAU, hem = R0 + 0.036 + WAVE(a) * 0.026, r = Math.max(0.05, hem + rows[k][0]);
-    pos.push(Math.sin(a) * r, 0.0135, Math.cos(a) * r); col.push(0.02, 0.03, 0.02, rows[k][1]);
+    pos.push(Math.sin(a) * r, 0.0135, Math.cos(a) * r); col.push(tint[0], tint[1], tint[2], rows[k][1]);
   }
   for (let k = 0; k < rows.length - 1; k++) for (let i = 0; i < SEG; i++) { const a = k * (SEG + 1) + i, b = a + 1, c = a + SEG + 1, d = c + 1; idx.push(a, b, c, b, d, c); }
   for (let j = 0; j < 4; j++) { // a foot: a small fan
     const a = j * PI / 2 + PI / 4, cx = Math.sin(a) * 0.5, cz = Math.cos(a) * 0.5, b0 = pos.length / 3;
-    pos.push(cx, 0.0138, cz); col.push(0.02, 0.03, 0.02, 0.7);
-    for (let t = 0; t < 8; t++) { const q = t / 8 * TAU; pos.push(cx + Math.sin(q) * 0.075, 0.0138, cz + Math.cos(q) * 0.075); col.push(0.02, 0.03, 0.02, 0); }
+    pos.push(cx, 0.0138, cz); col.push(tint[0], tint[1], tint[2], 0.7);
+    for (let t = 0; t < 8; t++) { const q = t / 8 * TAU; pos.push(cx + Math.sin(q) * 0.075, 0.0138, cz + Math.cos(q) * 0.075); col.push(tint[0], tint[1], tint[2], 0); }
     for (let t = 0; t < 8; t++) idx.push(b0, b0 + 1 + t, b0 + 1 + (t + 1) % 8);
   }
   const g = keep(new THREE.BufferGeometry()); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4)); g.setIndex(idx);
   const mesh = new THREE.Mesh(g, keep(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, side: THREE.DoubleSide })));
   mesh.renderOrder = 1; root.add(mesh);
 }
+
+// the stadium's table dress, the three in one: the gingham top and skirt, the white legs, the shadow ring on the grass (table.js; the room's placeholder cloth is this too)
+export function stadiumCloth(g, c) { buildCloth(g, c); buildLegs(g, c.keep); buildGroundShadow(g, c.keep); }
 
 export { DECK };

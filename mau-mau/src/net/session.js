@@ -134,6 +134,9 @@ export function createRunner({ game, bots = null, wait = () => 0 }) {
   return R;
 }
 
+// a frame picture as it travels: a JPEG data URL, small (the page scales it to 256 px before it is sent), anything else is nothing
+export const cleanJpeg = (s) => (typeof s === 'string' && s.length < 120000 && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(s) ? s : null);
+
 // the table as the menu and the view see it
 export const tableOf = (g) => g.seats.map((S) => ({ seat: S.seat, name: S.name, cast: S.cast, human: S.human, connected: S.connected }));
 
@@ -142,7 +145,7 @@ export const tableOf = (g) => g.seats.map((S) => ({ seat: S.seat, name: S.name, 
 // now(): the host's real clock in seconds (the runner's realNow).
 export function createHost({ runner, hostSeat = 0, now, castName = (c) => c, onChange = null, onEvents = null }) {
   const g = runner.g;
-  const H = { friends: [], closed: false, notes: [], onChange, onEvents, onHand: null, onSel: null };
+  const H = { friends: [], closed: false, notes: [], onChange, onEvents, onHand: null, onSel: null, place: null, picks: '', frame: null, frame2: null }; // (the room round: the host's place, his room picks line and frame picture, sent to every friend: no PROTO bump, an older build ignores them)
   let ids = 0;
   const seated = () => H.friends.filter((f) => f.seat >= 0);
   // how far behind its real clock the host judges: the slowest friend's one-way delay, at most 150 ms
@@ -167,7 +170,10 @@ export function createHost({ runner, hostSeat = 0, now, castName = (c) => c, onC
       const m = readHand(d); if (!m || f.seat < 0) return; const h = cleanHand(m, f.seat); E.setCarry(g, f.seat, h.holding); if (H.onHand) H.onHand(f.seat, h); for (const o of seated()) if (o !== f) sendHandOn(o.link, h);
     };
     link.onClose = () => drop(f);
-    link.sendCtl({ t: 'welcome', host: g.seats[hostSeat].name, v: PROTO, table: tableOf(g), phase: g.phase, mode: { ...g.mode } });
+    link.sendCtl({ t: 'welcome', host: g.seats[hostSeat].name, v: PROTO, table: tableOf(g), phase: g.phase, mode: { ...g.mode }, place: H.place || undefined });
+    if (H.picks) link.sendCtl({ t: 'room', picks: H.picks });
+    if (H.frame) link.sendCtl({ t: 'frame', jpeg: H.frame });
+    if (H.frame2) link.sendCtl({ t: 'frame2', jpeg: H.frame2 });   // (the walls round: the north frame's picture, its own message; an older build ignores it)
     return f;
   };
   function botSeats() { const used = new Set([hostSeat, ...seated().map((f) => f.seat)]); return g.seats.map((S) => S.seat).filter((s) => !used.has(s)); }
@@ -257,6 +263,10 @@ export function createHost({ runner, hostSeat = 0, now, castName = (c) => c, onC
   H.botSeats = botSeats;
   // the things' places while they move (the host's physics), to every friend: [[id, x, y, z, qx, qy, qz, qw]] in metres
   H.sendThings = (s, list) => { if (!list.length) return; const m = { t: 'tp', s: +s.toFixed(3), b: list.map((r) => [r[0], ...r.slice(1).map((x) => Math.round(x * 1000))]) }; for (const f of seated()) sendHandOn(f.link, m); };
+  // the room's picks (one line, `shell:b wallunit:a ...`) and the frame's picture (a small JPEG data URL), to every friend, each in a message of its own
+  H.sendRoom = (line) => { H.picks = String(line || '').slice(0, 400); for (const f of H.friends) f.link.sendCtl({ t: 'room', picks: H.picks }); };
+  H.sendFrame = (jpeg) => { H.frame = cleanJpeg(jpeg); for (const f of H.friends) f.link.sendCtl({ t: 'frame', jpeg: H.frame }); };   // (jpeg null: the frame goes back to the invented portrait)
+  H.sendFrame2 = (jpeg) => { H.frame2 = cleanJpeg(jpeg); for (const f of H.friends) f.link.sendCtl({ t: 'frame2', jpeg: H.frame2 }); };   // (the north frame over the PC: null = its invented seaside photo)
   // the host's own right hand, to every friend
   H.sendHand = (hand) => { const h = cleanHand(hand, hostSeat); if (!h) return; E.setCarry(g, hostSeat, h.holding); for (const f of seated()) sendHandOn(f.link, h); };
   // the host's own selection, to every friend
@@ -268,7 +278,7 @@ export function createHost({ runner, hostSeat = 0, now, castName = (c) => c, onC
 // A friend. nowLocal(): his own clock in seconds. Everything he sees comes in state messages.
 export function createGuest({ link, name, cast, nowLocal }) {
   const S = { link, name: cleanName(name, 'Friend'), cast, me: -1, table: null, welcome: null, snap: null, snapAt: 0, closed: false, full: false,
-    offset: null, rtt: -1, samples: [], onRefused: null, onWelcome: null, onSeat: null, onState: null, onTable: null, onClosed: null, onHand: null, onSel: null, onThings: null, received: [] };
+    offset: null, rtt: -1, samples: [], onRefused: null, onWelcome: null, onSeat: null, onState: null, onTable: null, onClosed: null, onHand: null, onSel: null, onThings: null, onRoom: null, onFrame: null, onFrame2: null, received: [] };
   link.onRt = (d) => {
     const tp = readTp(d); if (tp) { if (S.onThings) S.onThings(cleanTp(tp)); return; }
     const sm = readSel(d);
@@ -280,6 +290,9 @@ export function createGuest({ link, name, cast, nowLocal }) {
     if (m.t === 'welcome') { S.welcome = m; S.table = m.table; if (S.onWelcome) S.onWelcome(m); }
     else if (m.t === 'seat') { S.me = m.you; S.table = m.table; if (S.onSeat) S.onSeat(m); }
     else if (m.t === 'full') { S.full = true; if (S.onSeat) S.onSeat(m); }
+    else if (m.t === 'room') { if (typeof m.picks === 'string' && S.onRoom) S.onRoom(m.picks.slice(0, 400)); }   // (the room round)
+    else if (m.t === 'frame') { const j = m.jpeg == null ? null : cleanJpeg(m.jpeg); if ((m.jpeg == null || j) && S.onFrame) S.onFrame(j); }   // null = the invented portrait; anything that is not a small JPEG is ignored
+    else if (m.t === 'frame2') { const j = m.jpeg == null ? null : cleanJpeg(m.jpeg); if ((m.jpeg == null || j) && S.onFrame2) S.onFrame2(j); }   // (the walls round: the north frame's)
     else if (m.t === 'table') { S.table = m.table; if (S.onTable) S.onTable(m.table); }
     else if (m.t === 'state') { S.snap = m.snap; S.snapAt = nowLocal(); S.received.push(m); if (S.received.length > 50) S.received.shift(); if (S.onState) S.onState(m.snap, m.events || []); }
     else if (m.t === 'sync' && Number.isFinite(m.c) && Number.isFinite(m.h)) {

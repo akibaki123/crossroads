@@ -137,7 +137,7 @@ export function createSoundDirector({ audio, me, castOf, nSeats, cueContext, sta
   const A = audio || { play() {}, crowd() {}, stack() {}, unlock() {}, setVolume() {} };
   const cues = createCues({ context: cueContext });
   let excite = 0.15, lastNow = 0, hunt = 0, sevenStack = 0, myTurnRunning = false, lastTick = null;
-  let tableHotUntil = 0, matchOff = null, lookT = 0;
+  let tableHotUntil = 0, matchOff = null, hookedOn = null, lookT = 0;
   const clock = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
   const play = (name, o) => { try { A.play(name, o); } catch { /* never breaks the game */ } SD.plays++; SD.last = name; };
   const n = () => nSeats() || 4;
@@ -179,12 +179,14 @@ export function createSoundDirector({ audio, me, castOf, nSeats, cueContext, sta
       case 'goal':
         play('crowd_roar', { gain: 0.9 * quiet, pan: side });
         later(500, () => play('crowd_roar', { gain: 0.55 * quiet, pan: side * 0.5 }));
-        if (quiet === 1) { later(700, () => play('airhorn', { gain: 0.8, pan: side * 0.6 })); later(1100, () => play('flare', { gain: 0.5, pan: side })); }
+        // (in the room the football is a TV: no airhorn and flare from a stadium, a neighbour's cheer through the wall instead)
+        if (quiet === 1 && !A.roomOn) { later(700, () => play('airhorn', { gain: 0.8, pan: side * 0.6 })); later(1100, () => play('flare', { gain: 0.5, pan: side })); }
+        else if (quiet === 1) later(900, () => play('crowd_clap', { gain: 0.5, pan: -side * 0.6 }));
         bump(0.35 * quiet);
         break;
       case 'nearmiss': play('crowd_ooh', { gain: 0.75 * quiet, pan: side * 0.5 }); bump(0.12 * quiet); break;
       case 'save': play('crowd_ooh', { gain: 0.45 * quiet, pan: -side * 0.5 }); bump(0.06 * quiet); break;
-      case 'whistle': case 'kickoff': play('whistle', { gain: 0.55 * quiet }); break;
+      case 'whistle': case 'kickoff': play('whistle', { gain: (A.roomOn ? 0.3 : 0.55) * quiet }); break;
       default: break;
     }
   }
@@ -192,7 +194,7 @@ export function createSoundDirector({ audio, me, castOf, nSeats, cueContext, sta
     try {
       if (matchOff || !st || typeof st.onMatch !== 'function') return false;
       const off = st.onMatch(onMatch);
-      matchOff = typeof off === 'function' ? off : () => {};
+      matchOff = typeof off === 'function' ? off : () => {}; hookedOn = st;
       return true;
     } catch { return false; }
   }
@@ -295,9 +297,13 @@ export function createSoundDirector({ audio, me, castOf, nSeats, cueContext, sta
     say() {},
     frame(snap, now) {
       // the football: hook on by itself once the picture has a stadium (main.js may call attachStadium instead)
-      if (!matchOff && --lookT <= 0) {
+      if (--lookT <= 0) {
         lookT = 30;
-        try { const mm = globalThis.__mm, v = mm && typeof mm.view === 'function' ? mm.view() : null; if (v && v.stadium) attachStadium(v.stadium); } catch { /* */ }
+        try {
+          const mm = globalThis.__mm, v = mm && typeof mm.view === 'function' ? mm.view() : null;
+          // (the room round: the place can change under the director, the football then comes from another face: hook onto the new one)
+          if (v && v.stadium && v.stadium !== hookedOn) { if (matchOff) { try { matchOff(); } catch { /* */ } matchOff = null; } attachStadium(v.stadium); }
+        } catch { /* */ }
       }
       if (!snap) return;
       const dt = Math.max(0, Math.min(0.2, now - lastNow)); lastNow = now;

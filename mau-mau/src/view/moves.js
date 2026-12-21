@@ -45,6 +45,12 @@ export const MOVES = {
     A.dv('seat', s * 0.15, -1, -0.25, o.dir); A.dv('seat', -s, 0, 0.1, o.palm); A.dv('seat', s * 0.65, 0.18, -0.75, o.pole);
     o.shape = 'open'; o.raise = true; o.lean = -0.1; o.twist = s * 0.12;
   },
+  knee(A, s, t, P, o) { // the hand resting on his thigh (the room round: a stool has no back to hang an arm over)
+    const B = A.B, tr = Math.min(0.1, Math.max(0.058, B.bellyR.x * 0.36)), lx = Math.max(tr + 0.012, B.bellyR.x * 0.5);
+    A.at('seat', s * (lx + 0.01), 0.45 + tr * 1.95 + 0.03, 0.13, o.grip);
+    A.dv('seat', -s * 0.05, -0.12, 1, o.dir); A.dv('seat', 0, -1, 0, o.palm); A.dv('seat', s * 0.9, -0.3, -0.3, o.pole);
+    o.shape = 'open';
+  },
   // ---------------------------------------------------------------- the fan (left hand)
   hold(A, s, t, P, o) { A.fanHold(s, P, o); },
   fanTwo(A, s, t, P, o) { A.fanOther(s, P, o, t); }, // the free hand at the fan (sorting, or helping hold a big hand)

@@ -24,7 +24,7 @@ const ID_Q = [0, 0, 0, 1];
 export function launchVel(p0, p1, T) { return [(p1[0] - p0[0]) / T, (p1[1] - p0[1]) / T + 0.5 * G * T, (p1[2] - p0[2]) / T]; }
 export const flightTime = (p0, p1) => Math.max(0.3, Math.min(0.8, 0.24 + 0.24 * Math.hypot(p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2])));
 
-export function createWorld({ n, R = null, ids = thingIds(n) }) {
+export function createWorld({ n, R = null, ids = thingIds(n), walls = null }) { // walls: { r, top } (the room round, places.js): a ring of invisible walls at r and a ceiling at top; null = none
   const W = { n, rapier: !!R, rested: [], bumps: [], T: 0, acc: 0, things: {} };
   const H = homes(n), TR = tableR(n);
   const homePose = (id) => { const K = KINDS[kindOf(id)], h = H[id] || [0, 0]; return [h[0], CLOTH_Y + K.h / 2 + 0.003, h[1], 0, 0, 0, 1]; };   // (3 mm up: a tall cylinder set exactly on the cloth got a bad first contact, measured: it dropped 5 cm and slid 2)
@@ -37,6 +37,10 @@ export function createWorld({ n, R = null, ids = thingIds(n) }) {
     fixed(R.ColliderDesc.cylinder(0.02, TR).setTranslation(0, CLOTH_Y - 0.02, 0).setFriction(0.7).setRestitution(0.15));          // the cloth
     fixed(R.ColliderDesc.cuboid(30, 0.1, 30).setTranslation(0, -0.1, 0).setFriction(0.9).setRestitution(0.1));                      // the grass
     fixed(R.ColliderDesc.cylinder(0.36, 0.05).setTranslation(0, 0.37, 0));                                                          // the table's leg
+    if (walls) { // (the room: a thing that is thrown hard stays in the room: 16 slabs round the table and a ceiling)
+      for (let k = 0; k < 16; k++) { const a = k / 16 * Math.PI * 2; fixed(R.ColliderDesc.cuboid(walls.r * 0.2, 1.5, 0.1).setTranslation(Math.sin(a) * (walls.r + 0.1), 1.5, Math.cos(a) * (walls.r + 0.1)).setRotation({ x: 0, y: Math.sin(a / 2), z: 0, w: Math.cos(a / 2) }).setRestitution(0.2).setFriction(0.5)); }
+      fixed(R.ColliderDesc.cuboid(walls.r + 0.5, 0.1, walls.r + 0.5).setTranslation(0, walls.top + 0.1, 0).setRestitution(0.2));
+    }
     // the other props that stand 2 cm or more, as fixed shapes where the layout puts them on the even table (table.js solidProps)
     for (const S of solidProps(n)) {
       if (S.r !== undefined) fixed(R.ColliderDesc.cylinder(S.h / 2, S.r).setTranslation(S.x, CLOTH_Y + S.h / 2, S.z).setFriction(0.6));

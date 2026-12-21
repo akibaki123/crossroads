@@ -14,6 +14,9 @@ import { createRules } from './rules.js'; // the PRAVILA screen (from the start 
 import * as K from './keys.js';
 import { t as tr, pick as pickLang, getLang, setLang, onLang, initLang } from './i18n.js'; // the one language of the whole interface (his 18 Dec 03:05)
 import { INSULTS, insultText } from './insults.js';
+import { cleanPlace, DEFAULT_PLACE, wallsOf } from './places.js'; // (the room round) the place around the table: STADION or SOBA
+import { parsePicks, picksLine } from './view/room/slots.js';
+import * as FP from './frame-pics.js'; // the frame's pictures: his own short list in his browser (the room round)
 import { Radio, VOLS } from './radio.js'; // (the radio in the start menu: the snap round)
 import { createWorld } from './things/world.js'; // the things' physics, on the host's page (the things round) // the keymap (what sits on which key, the chip text)
 
@@ -26,12 +29,20 @@ const canvas = $('game'), hud = $('hud'), menu = $('menu');
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
 const save = (o) => { try { localStorage.setItem(KEY, JSON.stringify(o)); } catch { /* this visit only */ } };
-const settings = { uletanje: true, scoring: 'wins', target: 300, seats: 4, cast: 'zoki', name: '', muted: false, volume: 0.6, sfx: 0.8, music: 1, ...load() };
+const settings = { place: DEFAULT_PLACE, uletanje: true, scoring: 'wins', target: 300, seats: 4, cast: 'zoki', name: '', muted: false, volume: 0.6, sfx: 0.8, music: 1, ...load() };
 // his 18 Dec 02:38 ("set the default volume here for everyone"): the mix defaults are JAČINA 0.6, ZVUCI 0.8, MUZIKA 1, and every player gets them ONCE, saved settings
 // included (the marker soundMix says it happened); a change he makes afterwards sticks. His mute is left as it is.
 const SOUND_MIX = 2;
 if (settings.soundMix !== SOUND_MIX) { settings.volume = 0.6; settings.sfx = 0.8; settings.music = 1; settings.soundMix = SOUND_MIX; save(settings); }
 initLang(settings, save);
+// the place around the table (the room round): his saved choice, or ?place= for a test; a friend's screen shows the host's (ses.place, the welcome)
+const PLACE_TEST = params.get('place') ? cleanPlace(params.get('place')) : null;
+const myPlace = () => PLACE_TEST || cleanPlace(settings.place);
+const curPlace = () => (ses.mode === 'friend' && ses.place ? ses.place : myPlace());
+// the room's picks (the lab: which version of each piece), one line in his browser
+const PICKS_KEY = 'game-review/mau-mau/room-picks';
+const loadPicks = () => { try { return parsePicks(localStorage.getItem(PICKS_KEY) || ''); } catch { return {}; } };
+const savePicks = (p) => { try { localStorage.setItem(PICKS_KEY, picksLine(p)); } catch { /* this visit only */ } };
 const realNow = () => performance.now() / 1000;
 const tel = (tag, cls, sr) => { const e = el(tag, cls, tr(sr)); e.dataset.t = sr; return e; }; // a text that repaints itself when the language changes (retext)
 function retext() { for (const e of document.querySelectorAll('[data-t]')) { const v = tr(e.dataset.t); if (e.textContent !== v) e.textContent = v; } }
@@ -49,7 +60,8 @@ async function loadView() {
   try { lines = await import('./lines.js'); } catch { /* not there */ }
   try { const a = await import('./audio.js'); audio = a.createAudio(); } catch { /* not there */ }
   if (params.get('things') === 'glb' && viewMod.loadGlbLooks) { try { console.info('[things] .glb looks:', (await viewMod.loadGlbLooks()).join(', ')); } catch (err) { console.warn('[things] the .glb looks did not load:', err); } } // (the things round's swap proof)
-  view = viewMod.createView(canvas, { onIntent: (i) => sendIntent(i), lines, audio, film: FILM });
+  view = viewMod.createView(canvas, { onIntent: (i) => sendIntent(i), lines, audio, film: FILM, place: curPlace(), roomPicks: loadPicks(), onRoomPicks: (p) => { savePicks(p); if (ses.host && view.placeId === 'soba' && view.place.effective) ses.host.sendRoom(picksLine(view.place.effective())); } });
+  setupLab();
   // the clock his own plays are timed by (the host's real clock; a friend's estimate of it): a bot's swipe touches the pile on his
   // screen at the moment the engine counts it (flow.lateBy, the mpfix round)
   view.clockNow = () => (ses.mode === 'friend' ? (ses.guest && ses.guest.offset != null ? ses.guest.hostNow() : null) : ses.mode === 'film' ? ses.clock : realNow());
@@ -71,7 +83,7 @@ async function loadRapier() {
   try { const m = await import('rapier'); const R = m.default || m; await R.init(); RAPIER = R; }
   catch (err) { console.warn('[things] the physics (Rapier) did not start, so the things move without it:', err && err.message ? err.message : err); }
 }
-function newWorld(n) { try { ses.world = createWorld({ n, R: RAPIER }); } catch (err) { console.warn('[things] no physics world:', err); ses.world = createWorld({ n, R: null }); } if (view && view.setThingsWorld) view.setThingsWorld(ses.world); }
+function newWorld(n) { const walls = wallsOf(curPlace()); try { ses.world = createWorld({ n, R: RAPIER, walls }); } catch (err) { console.warn('[things] no physics world:', err); ses.world = createWorld({ n, R: null }); } if (view && view.setThingsWorld) view.setThingsWorld(ses.world); }
 // the host's world takes the engine's events, steps, and turns what came to rest and who got hit into the engine's events (to every screen)
 function thingsTick(evs, dt) {
   const W = ses.world; if (!W || !ses.g) return [];
@@ -87,7 +99,7 @@ const castName = (id) => { const c = castList().find((x) => x.id === id); return
 
 // ---------------------------------------------------------------------------------------------
 // the session: solo (him and bots), host (him, friends, bots), friend, film
-const ses = { mode: 'menu', g: null, runner: null, bots: null, host: null, guest: null, me: 0, snap: null, table: [], lastEaten: null, link: '', ended: false, clock: 0 };
+const ses = { place: null, mode: 'menu', g: null, runner: null, bots: null, host: null, guest: null, me: 0, snap: null, table: [], lastEaten: null, link: '', ended: false, clock: 0, hostFrame: null, fstep: -1, fbase: 0 };
 function sendIntent(i) {
   if (!i || typeof i !== 'object') return;
   // (the beers) a throw the engine refuses comes back to his view, so his hand puts the bottle back (a friend's: the host's `no` message)
@@ -114,8 +126,85 @@ function deliver(events, snap) {
   if (hitPending && ses.snap) { if (!off) showHit(hitPending, ses.snap); hitPending = null; }
 }
 let hitPending = null;
+// the room's lab (room/lab.js): the panel that flips each piece between the builders' versions; in the room only
+let lab = null;
+async function setupLab() {
+  if (PLAIN || !view || !view.place) return;
+  try {
+    const { createLab } = await import('./view/room/lab.js');
+    lab = createLab({ view, startOpen: params.has('roomlab'), onFlip: () => { view.refreshSeats && view.refreshSeats(); } });
+    document.body.append(lab.el); lab.sync();
+    const hook = () => { if (view.place && view.place.onChange && !view.place._labHook) { view.place._labHook = true; view.place.onChange((what) => { if (what === 'seats' || what === 'picks') view.refreshSeats && view.refreshSeats(); if (what === 'ready' || what === 'picks') lab.sync(); }); } };
+    hook(); const t = setInterval(() => { hook(); lab.sync(); }, 700); lab.stop = () => clearInterval(t);
+  } catch (err) { console.warn('[room] the lab did not load:', err); }
+}
+// ---- the frame on the room's wall (the room round): the picture it shows on THIS screen. Alone or hosting: his own list (the invented portrait first, then
+// the pictures he added; the last one picked is the default), a click on the frame shows the next one. Hosting also sends the current one to the table.
+// A friend's frame starts as the host's picture; his click switches his own screen to his own list (the default first, then on round through it), and after
+// the last of them the frame goes back to the host's.
+// TWO FRAMES (the walls round, his "picture here ... and its gonna hold different picture"): 'S', beside the TV (the uncle by default), and 'N', over the
+// PC on the north wall (the seaside photo by default), each with its own list in his browser (frame-pics.js FRAME_KEYS) and, for a friend, its own step
+// through it. The picker (start menu and MENI) asks which frame (framePick); a click on a frame flips that frame.
+const FRAMES_OF = { S: FP.loadFrames(null, FP.FRAME_KEYS.S), N: FP.loadFrames(null, FP.FRAME_KEYS.N) };
+const FRAMES = FRAMES_OF.S;
+const FSTATE = { S: { step: -1, base: 0, host: null }, N: { step: -1, base: 0, host: null } };   // a friend's place in his own list (step -1: the host's picture)
+let framePick = 'S';
+const saveF = (w) => FP.saveFrames(FRAMES_OF[w], null, FP.FRAME_KEYS[w]);
+function frameShown(w = 'S') {
+  const F = FRAMES_OF[w], st = FSTATE[w];
+  if (ses.mode === 'friend') return st.step < 0 ? st.host || null : FP.srcOf(F, (st.base + st.step) % FP.count(F));
+  return FP.srcOf(F, F.last);
+}
+function applyFrame() {
+  if (view && view.placeId === 'soba' && view.place.setPicture) { for (const w of ['S', 'N']) view.place.setPicture(frameShown(w), w); if (view.place.onPicture) view.place.onPicture(frameClick); }
+}
+let frameNoteEl = null, frameNoteT = 0;
+function frameNote(text) {
+  if (!frameNoteEl) { frameNoteEl = el('div'); frameNoteEl.style.cssText = 'position:fixed;left:50%;bottom:9%;transform:translateX(-50%);padding:0.35em 0.9em;border-radius:0.5em;background:rgba(10,14,28,0.82);color:#fff;font:800 clamp(13px,2vh,26px) system-ui,sans-serif;pointer-events:none;z-index:30;transition:opacity 0.4s;opacity:0'; document.body.append(frameNoteEl); }
+  frameNoteEl.textContent = text; frameNoteEl.style.opacity = '1'; clearTimeout(frameNoteT); frameNoteT = setTimeout(() => { frameNoteEl.style.opacity = '0'; }, 1800);
+}
+const DEFAULT_NAME = { S: 'PORTRET', N: 'MORE' };   // each frame's own invented default
+function frameWhat(w = 'S') { // a line for the note: which picture is in that frame
+  const F = FRAMES_OF[w], st = FSTATE[w];
+  if (ses.mode === 'friend' && st.step < 0) return tr('SLIKA DOMAĆINA');
+  const i = ses.mode === 'friend' ? (st.base + st.step) % FP.count(F) : F.last;
+  return i === 0 ? tr(DEFAULT_NAME[w]) : tr('TVOJA SLIKA') + ' ' + i + '/' + F.pics.length;
+}
+function sendMyFrame(w = 'S') { if (ses.host) { const src = FP.srcOf(FRAMES_OF[w], FRAMES_OF[w].last); if (w === 'N') { if (ses.host.sendFrame2) ses.host.sendFrame2(src); } else ses.host.sendFrame(src); } }
+function frameClick(w = 'S') {
+  if (w !== 'N') w = 'S'; const F = FRAMES_OF[w], st = FSTATE[w];
+  if (ses.mode === 'friend') {
+    const n = FP.count(F);
+    if (st.step < 0) { st.base = F.last; st.step = 0; } else if (st.step + 1 >= n) st.step = -1; else st.step++;
+    // (a friend looking through his list does not change his default: that is the last picture he ADDED or, alone or hosting, flipped to)
+  } else { FP.pick(F, FP.nextIndex(F, F.last)); saveF(w); sendMyFrame(w); }
+  applyFrame(); frameNote(frameWhat(w));
+}
+function framePicking(after, w = framePick) { // the file picker: he chooses a picture on his own computer, it is scaled to 256 px, added to that frame's list and put in it
+  const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*';
+  inp.addEventListener('change', async () => {
+    const f = inp.files && inp.files[0]; if (!f) return;
+    try {
+      const url = await FP.fileToJpeg(f), F = FRAMES_OF[w], st = FSTATE[w];
+      if (FP.addPic(F, url)) { saveF(w); if (ses.mode === 'friend') { st.base = F.last; st.step = 0; } else sendMyFrame(w); applyFrame(); frameNote(view && view.placeId === 'soba' ? frameWhat(w) : tr('SLIKA JE DODATA')); }
+    } catch { frameNote(tr('Slika se ne otvara')); }
+    if (after) after();
+  });
+  inp.click();
+}
+function frameRemoving(after, w = framePick) { // his picture in that frame leaves its list (the frame's own default stays)
+  const F = FRAMES_OF[w], st = FSTATE[w];
+  const i = ses.mode === 'friend' && st.step >= 0 ? (st.base + st.step) % FP.count(F) : ses.mode === 'friend' ? 0 : F.last;
+  if (FP.removePic(F, i)) { saveF(w); if (ses.mode === 'friend') st.step = st.step >= 0 ? -1 : st.step; else sendMyFrame(w); applyFrame(); frameNote(tr('SLIKA JE OBRISANA')); }
+  if (after) after();
+}
+const frameInfo = () => ({ n: FRAMES_OF[framePick].pics.length, max: FP.MAX_PICS, on: FRAMES_OF[framePick].last, which: framePick, dflt: DEFAULT_NAME[framePick] });
+const setFramePick = (w) => { framePick = w === 'N' ? 'N' : 'S'; };
 function setTable(table) {
-  ses.table = table; view.setTable({ seats: table.map((t) => ({ seat: t.seat, name: t.name, cast: t.cast, human: t.human })), you: ses.me });
+  ses.table = table; view.setTable({ seats: table.map((t) => ({ seat: t.seat, name: t.name, cast: t.cast, human: t.human })), you: ses.me, place: curPlace() });
+  if (ses.mode === 'friend' && ses.roomPicks && view.placeId === 'soba' && view.place.setPicks) view.place.setPicks(ses.roomPicks); // (the host's picks for the room, on a friend's screen)
+  applyFrame();
+  if (lab) lab.sync();
   // (the mpfix round, 18 Dec) the rebuilt table shows what it showed before at once (the pile, the hands, the clouds): a friend's
   // screen gets the new table after the join's state, and waited for the next state (the clouds gone, the pile flown back in)
   if (ses.snap && ses.snap.seats && ses.snap.seats.length === table.length) view.apply(ses.snap);
@@ -131,7 +220,7 @@ function newTable(mode) {
   const n = Math.max(2, Math.min(6, Number(settings.seats) || 4));
   const g = E.createGame({ seats: makeSeats(n, settings.cast, settings.name, seed), uletanje: settings.uletanje, scoring: settings.scoring, target: settings.target, seed, now: realNow() });
   { const R = menuRadio(false); if (R && R.on && g.radio) g.radio = { on: 1, st: R.st, vol: R.vol }; } // (the radio he put on in the menu plays on at the table: the table's radio starts as it is)
-  ses.g = g; ses.me = 0; ses.mode = mode; ses.ended = false; ses.snap = null;
+  ses.g = g; ses.me = 0; ses.mode = mode; ses.ended = false; ses.snap = null; ses.place = null; ses.roomPicks = null; ses.hostFrame = null; ses.fstep = -1; for (const w of ['S', 'N']) { FSTATE[w].step = -1; FSTATE[w].host = null; }
   ses.bots = createBots(g, { seats: [...Array(n).keys()].filter((s) => s !== 0), seed: seed ^ 0x51ed });
   ses.runner = createRunner({ game: g, bots: ses.bots, wait: () => (ses.host ? ses.host.wait() : 0) });
   setTable(tableOf(g)); newWorld(n);
@@ -150,6 +239,9 @@ function keepTest(u) { for (const k of ['net', 'delay', 'plain']) if (params.has
 async function startHost() {
   newTable('host');
   ses.host = createHost({ runner: ses.runner, hostSeat: 0, now: realNow, castName, onChange: () => { if (ses.host.lobby) showLobby(); }, onEvents: (evs) => deliver(evs, E.snapshotFor(ses.g, 0)) });
+  ses.host.frame = FP.srcOf(FRAMES, FRAMES.last); // (the table's frame is the host's picture: the welcome carries it)
+  ses.host.frame2 = FP.srcOf(FRAMES_OF.N, FRAMES_OF.N.last); // (and the north frame's, in its own message)
+  ses.host.place = myPlace(); ses.host.picks = view && view.placeId === 'soba' && view.place.effective ? picksLine(view.place.effective()) : ''; // (the room round: the welcome carries the host's place; his picks and frame follow it)
   ses.host.onHand = (seat, h) => { if (view && view.setHand) view.setHand(seat, h); };
   ses.host.onSel = (seat, m) => { if (view && view.setSel) view.setSel(seat, m.ids, m.n); };
   ses.host.lobby = true;
@@ -185,7 +277,7 @@ async function copy(text, btn) {
 }
 // ---- online, a friend
 async function startFriend(id) {
-  ses.mode = 'friend'; ses.snap = null; ses.world = null; if (view && view.setThingsWorld) view.setThingsWorld(null); // (a friend has no physics: the host's stream)
+  ses.mode = 'friend'; ses.snap = null; ses.hostFrame = null; ses.fstep = -1; for (const w of ['S', 'N']) { FSTATE[w].step = -1; FSTATE[w].host = null; } ses.world = null; if (view && view.setThingsWorld) view.setThingsWorld(null); // (a friend has no physics: the host's stream)
   if (ses.guest) { try { ses.guest.leave(); } catch { /* gone */ } ses.guest = null; }
   if (ses.syncTimer) clearInterval(ses.syncTimer);
   M.connecting();
@@ -195,7 +287,10 @@ async function startFriend(id) {
   ses.guest = G;
   window.addEventListener('pagehide', () => G.leave());
   const inMenu = () => !menu.classList.contains('off');
-  G.onWelcome = () => joinCard();
+  G.onWelcome = (m) => { ses.place = m.place ? cleanPlace(m.place) : 'stadion'; ses.roomPicks = null; joinCard(); }; // (the room round: the table's place is the host's; his own saved place stays as it was)
+  G.onFrame = (j) => { ses.hostFrame = j || null; FSTATE.S.host = j || null; applyFrame(); if (view && view.placeId === 'soba' && FSTATE.S.step < 0 && j !== undefined) frameNote(tr('SLIKA DOMAĆINA')); }; // (the host's picture: the table's frame)
+  G.onFrame2 = (j) => { FSTATE.N.host = j || null; applyFrame(); }; // (the walls round: the host's picture in the north frame)
+  G.onRoom = (line) => { ses.roomPicks = parsePicks(line); if (view && view.placeId === 'soba' && view.place.setPicks) view.place.setPicks(ses.roomPicks); };
   G.onSeat = (m) => {
     if (m.t === 'full') { M.joinError('full', () => startFriend(id)); return; }
     ses.me = m.you; setTable(m.table); // the screen changes with the first state: a waiting list until the host starts, the table if he already did
@@ -217,7 +312,7 @@ async function startFriend(id) {
 }
 function joinCard() {
   const G = ses.guest, w = G.welcome;
-  M.join({ host: w.host, mode: w.mode, table: G.table || w.table, onJoin: (name, cast) => { G.name = name.slice(0, 16); G.cast = cast; save(settings); G.join(); } });
+  M.join({ host: w.host, mode: w.mode, table: G.table || w.table, place: w.place ? cleanPlace(w.place) : 'stadion', onJoin: (name, cast) => { G.name = name.slice(0, 16); G.cast = cast; save(settings); G.join(); } });
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -272,7 +367,7 @@ const MENU_RADIO = {
     return true;
   },
 };
-const M = createMenu({ root: menu, settings, save, plain: PLAIN, has3d: () => !PLAIN && !!view && !!view.renderer, onRules: openRules, radio: MENU_RADIO });
+const M = createMenu({ root: menu, settings, save, plain: PLAIN, has3d: () => !PLAIN && !!view && !!view.renderer, onRules: openRules, radio: MENU_RADIO, frameInfo, onAddPicture: framePicking, onRemovePicture: frameRemoving, onFramePick: setFramePick });
 function showMenu() {
   HELP.close();
   ses.mode = 'menu';
@@ -755,13 +850,23 @@ function fillMenuPanel() {
     });
     r4.appendChild(pauseBtn); refreshPauseBtn();
   }
+  // the frame's picture (the room round): only where there is a frame, on the wall of the living room
+  const rf = el('div', 'row');
+  if (view && view.placeId === 'soba') {
+    // which frame: the one beside the TV or the one over the PC (the walls round)
+    for (const [w, label] of [['S', 'RAM KOD TV-A'], ['N', 'RAM IZNAD RAČUNARA']]) { const b = el('button', 'lbtn' + (framePick === w ? ' on' : ''), tr(label)); b.addEventListener('click', () => { setFramePick(w); fillMenuPanel(); }); rf.append(b); }
+    const F = FRAMES_OF[framePick], st = FSTATE[framePick];
+    const fa = el('button', null, tr('DODAJ SLIKU U RAM')), fd = el('button', null, tr('OBRIŠI SLIKU'));
+    fa.addEventListener('click', () => framePicking(fillMenuPanel)); fd.addEventListener('click', () => frameRemoving(fillMenuPanel)); fd.disabled = (ses.mode === 'friend' ? (st.step < 0 || (st.base + st.step) % FP.count(F) === 0) : F.last === 0);
+    rf.append(fa, fd);
+  }
   const rl = el('div', 'row langrow');
   for (const [v, label] of [['sr', 'SRPSKI'], ['en', 'ENGLISH']]) { const b = el('button', 'lbtn' + (getLang() === v ? ' on' : ''), label); b.dataset.lang = v; b.addEventListener('click', () => setLang(v)); rl.appendChild(b); }
   const r3 = el('div', 'row'), leave = el('button', 'warn', tr('NAPUSTI STO')), back = el('button', null, tr('NAZAD'));
   leave.addEventListener('click', () => { location.href = location.pathname + (PLAIN ? '?plain' : ''); });
   back.addEventListener('click', () => setMenuPanel(false));
   r3.append(back, leave);
-  p.append(r1, r2, rSfx, rMusic, rl, r4, rr, r3);
+  p.append(r1, r2, rSfx, rMusic, rl, r4, rr, ...(rf.childNodes.length ? [rf] : []), r3);
 }
 // KONTROLE: every action with its key; click a row, then press the new key (Esc cancels; a key another action holds swaps)
 const actName = (id) => { const a = K.ACTIONS.find((x) => x.id === id); return a ? tr(a.name) : id; };
