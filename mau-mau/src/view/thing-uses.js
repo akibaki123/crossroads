@@ -61,10 +61,12 @@ export const useMethods = {
     if (M.flameOn && row.how !== 'click') { M.flameOn = false; v.onIntent({ type: 'thing', act: 'flick', id: M.id, on: false }); this.flame(T, false, true); }
   },
   // what he holds left his hand (put, thrown, refused): a flame goes out on his screen at once (the engine's put or throw ends it on every screen)
-  useLetGo(M) { if (!M) return; const T = this.list[M.id]; if (!T) return; if (M.spinOn) { M.spinOn = false; this.spinOn(T, false, true); } if (M.flameOn) { M.flameOn = false; this.flame(T, false, true); } },
+  useLetGo(M) { if (!M) return; const T = this.list[M.id]; if (!T) return; if (M.up) { M.up = false; this.ui = null; }   // (the phone round: a phone that leaves his hand is down)
+    if (M.spinOn) { M.spinOn = false; this.spinOn(T, false, true); } if (M.flameOn) { M.flameOn = false; this.flame(T, false, true); } },
   // ---------------------------------------------------------------------------------------------- the table's word (events, the snapshot)
   // an event of this module's: true when it was
   useEvent(ev, T, mine) {
+    if (T.kind === 'coin' && ev.act !== 'drink') { if (ev.act === 'take') T.by = ev.by; else if (ev.act !== 'knock') T.by = -1; this.coinShow(T); }   // (the holder as the event leaves it; the generic handling below sets the same)
     if (ev.act === 'spin') { if (!mine) this.spinOn(T, !!ev.on, false); return true; }
     if (ev.act === 'flick') { if (!mine) this.flame(T, !!ev.on, false); return true; }
     if (ev.act === 'toss') { this.tossPlay(T, ev, mine); return true; }
@@ -73,6 +75,7 @@ export const useMethods = {
   },
   // a snapshot: a spinner someone keeps spinning, a lighter burning in someone's hand (a friend who came in later sees it)
   useSnap(T, st) {
+    if (T.kind === 'coin') this.coinShow(T);   // (a friend who came later sees a coin held up too)
     if (!T.use || T.by === this.v.you) return;
     const on = !!st.dr && T.by >= 0;
     if (T.kind === 'spinner' && on !== T.use.on) this.spinOn(T, on, false);
@@ -87,6 +90,19 @@ export const useMethods = {
     const a = by >= 0 && by !== v.you ? v.actors[by] : null; if (!a || T.showAct || !PROP_ACTS.showHold) return;
     const p = this.footOf(T.id, new V()) || new V(); const act = PROP_ACTS.showHold.make(a, { bottle: p, grip: T.kind, gesture: !!a.human, seed: (v.T * 1000) | 0 });
     a.act = act; act.pri = 2.5; T.showAct = act;
+  },
+  // (the phone round, the coordinator's 21 Dec ask: another's coin went under his hand when his arm rested on the cloth between gestures, 15% of it in
+  // sight from his seat; measured over 9 s of a bot's idle acts) a coin in somebody else's hand is held up in front of him as the spinner and the lighter
+  // are (ShowHold, the swig move at SHOW_T, in the coin's grip) for as long as he holds it, and down when it leaves his hand. His own coin hold is as it was
+  // (every frame from stepUses, and at once on the coin's events. A reaction playing when he takes it gives way, as reactions.js play() would to a
+  // bigger one (ShowHold's 2.5); a bigger one that takes his arm meanwhile is left to play, and the coin comes up again when it ends. Measured: a
+  // reaction already playing when the bot took it kept his arm 9 s, its rest on the cloth with the coin under his palm)
+  coinShow(T) {
+    const v = this.v, a = T.by >= 0 && T.by !== v.you ? v.actors[T.by] : null, S = T.showAct;
+    if (S && (!a || S.a !== a)) this.showHold(T, false);
+    else if (S && a.act !== S) T.showAct = null;
+    const cur = a && a.act;
+    if (a && !T.showAct && (!cur || cur.ended || (cur.pri || 0) < 2.5 || cur.t >= cur.dur - 0.4)) this.showHold(T, true);
   },
   // ---------------------------------------------------------------------------------------------- the lighter
   flame(T, on, mine) {
@@ -133,7 +149,7 @@ export const useMethods = {
     const ux = eye.x / L, uz = eye.z / L; let best = null;
     // (as near him as his card fan and his resting hand leave in sight: a 3 cm coin farther off is a speck; then as clear of things as can be)
     const hb = v.handBox && v.handBox(), cv = v.renderer && v.renderer.domElement, fanTop = hb && cv ? 1 - 2 * hb.top / (cv.clientHeight || cv.height) : -0.7;
-    const props = solidProps(v.n).map((q) => ({ x: q.x, z: q.z, h: q.h, r: q.r !== undefined ? q.r : Math.hypot(q.hx, q.hz) }));   // (the coin round: the phones, chips, keys, bowls and trays, where the physics has them: a coin landing under a phone was hidden)
+    const props = solidProps(v.n).filter((q) => !q.thing).map((q) => ({ x: q.x, z: q.z, h: q.h, r: q.r !== undefined ? q.r : Math.hypot(q.hx, q.hz) }));   // (the coin round: the phones, chips, keys, bowls and trays, where the physics has them: a coin landing under a phone was hidden)   // (the phone round: the phones are things now, below, where they really lie; their old fixed places are open cloth)
     const signs = (v.tableObj && v.tableObj() && v.tableObj().signs) ? v.tableObj().signs() : [];   // (the coin round: the penalty plate, the wanted symbol and the chip stand on the cloth too)
     // (the coin round, 21 Dec: what stands up over the cloth hides the cloth behind it from his eye: the radio, a bottle, a glass, the penalty plate, a bowl. Every such thing as a box on the
     // screen (its corners projected), the distance of its near side from the eye: a spot behind one is out)
@@ -233,6 +249,7 @@ export const useMethods = {
   },
   stepUses(dt) {
     const v = this.v;
+    for (const id in this.list) if (this.list[id].kind === 'coin') this.coinShow(this.list[id]);
     for (const id in this.list) { const T = this.list[id]; if (T.popDue && v.T >= T.popDue.at) { const d = T.popDue; T.popDue = null; if (T.by < 0 && !T.tossP) this.coinPop(T, d.side); } }
     for (const id in this.list) {
       const T = this.list[id], U = T.use; if (!U) continue;

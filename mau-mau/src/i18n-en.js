@@ -66,4 +66,10 @@ export const EN = {
   ' ulazi': ' joins', '{name} izlazi, igra bot': '{name} leaves, a bot plays', 'svima': 'everyone', ' ironično aplaudira ': ' claps ironically at ', ' aplaudira ': ' claps at ',
   // ---- the world's small signs on his screen
   'SLEDEĆI ▸': 'NEXT ▸', '✕ PRESKAČE': '✕ SKIPPED', 'ISKLJUČEN': 'OFF', 'NEMA SIGNALA': 'NO SIGNAL', 'BATERIJA PRAZNA': 'BATTERY EMPTY',
+  // ---- (the phone round, 21 Dec) the phone's apps and a bot's answers to a text (gimmick-lines.js TEXT_BACK)
+  'ne smaraj': 'stop bugging me', 'igraj bre': 'just play, man', 'ko te pita': 'who asked you', 'sedim pored tebe majmune': "I'm sitting next to you, you monkey",
+  'piši mi kad izgubiš': 'text me when you lose', 'jesi ti normalan': 'are you right in the head', 'gledaj svoje karte': 'mind your own cards',
+  'nemam para': "I've got no money", 'blokiran si': "you're blocked", 'ajde ćao': 'bye now', 'zove te keva': "your mum's calling you",
+  'što mi pišeš kad sam tu': "why text me, I'm right here", 'odjebi': 'piss off', 'ok boomer': 'ok boomer',
+  "spusti telefon": "lower the phone", "spusti na sto": "put it on the table", "aplikacije": "apps", "nazad": "back", "podigni telefon": "bring the phone up", "TELEFON GORE": "PHONE UP", "čet 17. dec": "Thu 17 Dec", "1 · 2 · 3 ili strelice + Enter": "1 · 2 · 3 or arrows + Enter", "desni klik ili Esc = spusti": "right click or Esc = lower", "PORUKE": "MESSAGES", "KAMERA": "CAMERA", "ZMIJA": "SNAKE", "⌫ nazad": "⌫ back", "ZA:": "TO:", "kucaj poruku…": "type a text…", "Enter šalje · strelice = kome": "Enter sends · arrows = to whom", "SAČEKAJ MALO": "WAIT A BIT", "POSLATO": "SENT", "NIJE POSLATO": "NOT SENT", "U RAMU JE": "IN THE FRAME", "RAM JE U SOBI": "THE FRAME IS IN THE ROOM", "Enter = slikaj": "Enter = take a photo", "R = stavi u ram": "R = put it in the frame", "(ram je u SOBI)": "(the frame is in the ROOM)", "rekord": "best", "strelica ili Enter = opet": "arrow or Enter = again", "strelica = kreni": "arrow = go", "strelice ili WASD": "arrows or WASD", "ZA": "TO", "od": "from",
 };

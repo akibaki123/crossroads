@@ -12,9 +12,6 @@ export const GIM_CATEGORIES = {
   gim_toke_self: [1],  // the one who took a drag
   gim_phone: [1],      // a neighbour, about whatever just buzzed
   gim_phone_self: [1], // the one holding the phone, reading it
-  gim_phone: [1],      // a neighbour, about whatever just buzzed
-  gim_phone_self: [1], // the one holding the phone, reading it
-  gim_phone_taken: [1], // the one whose phone somebody else just picked up ({name}: who took it)
 };
 
 export const GIM_LINES = {
@@ -154,22 +151,6 @@ export const GIM_LINES = {
       "Somebody needs {name}, badly.",
     ],
   },
-  gim_phone_taken: {
-    1: [
-      "{name}! That's my phone!",
-      "Hey. Hey! Put it down.",
-      "Who said you could read that?",
-      "{name}, that's private.",
-      "Don't you dare reply.",
-      "Give it. Give it back. Now.",
-      "Read it out loud and you're dead.",
-      "{name}, get your own phone.",
-      "Is that MY phone?",
-      "Fingers off, {name}.",
-      "Nosy, nosy {name}.",
-      "Unbelievable. My own phone.",
-    ],
-  },
   gim_phone_self: {
     1: [
       "Mama. Again.",
@@ -188,3 +169,9 @@ export const GIM_LINES = {
     ],
   },
 };
+// (the phone round, 21 Dec) a bot's answer to a text a person sent it: short and rude, Serbian on every screen (English in i18n-en.js, keyed by
+// these exact words; the text travels as written here). bots.js picks one by a hash of the moment.
+export const TEXT_BACK = [
+  'ne smaraj', 'igraj bre', 'ko te pita', 'sedim pored tebe majmune', 'piši mi kad izgubiš', 'jesi ti normalan', 'gledaj svoje karte',
+  'nemam para', 'blokiran si', 'ajde ćao', 'zove te keva', 'što mi pišeš kad sam tu', 'odjebi', 'ok boomer',
+];

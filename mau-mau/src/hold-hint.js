@@ -24,6 +24,8 @@ function mouseSvg(lit, letGo, swing) {
   return s;
 }
 
+// (the phone round) a key's chip, for the phone's keys while it is up
+function keyEl(k) { const e = document.createElement('kbd'); e.textContent = k; e.style.cssText = 'display:inline-block;min-width:28px;text-align:center;padding:1px 4px;border:1.5px solid #e8ecf5;border-radius:4px;font:700 11px system-ui,sans-serif;color:#e8ecf5;box-sizing:border-box'; return e; }
 export function createHoldHint(parent) {
   const box = document.createElement('div'); box.id = 'holdHint'; box.className = 'off';
   box.style.cssText = 'position:fixed;left:0;top:0;pointer-events:none;z-index:30;display:flex;flex-direction:column;gap:2px;padding:4px 8px 4px 4px;border-radius:8px;background:rgba(12,15,24,0.72);font:600 13px/1.1 system-ui,sans-serif;color:#e8ecf5;letter-spacing:0.02em;white-space:nowrap;transition:opacity .12s;';
@@ -37,7 +39,7 @@ export function createHoldHint(parent) {
   function build(h) {
     box.textContent = '';
     const rows = h.rows || [...(h.kind === 'radio' ? [{ button: 'right', how: 'click', word: 'uklj / isklj' }] : h.drink ? [{ button: 'right', how: 'hold', word: h.kind === 'beer' ? 'gutaš' : 'piješ', on: h.drinking }] : []), { button: 'left', how: 'release', word: 'spusti' }, { button: 'left', how: 'swing', word: 'baci' }];
-    for (const r of rows) box.appendChild(row(mouseSvg(LIT[r.button] || 'L', r.how === 'release' || r.how === 'swing', r.how === 'swing'), tr(r.word), !!r.on));
+    for (const r of rows) box.appendChild(row(r.key ? keyEl(r.key) : mouseSvg(LIT[r.button] || 'L', r.how === 'release' || r.how === 'swing', r.how === 'swing'), tr(r.word), !!r.on));
   }
   return {
     el: box,

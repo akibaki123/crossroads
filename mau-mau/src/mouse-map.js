@@ -11,6 +11,9 @@
 //   - take, put, throw share one button (the take button: put and throw are letting go of it);
 //   - every use (drink, radio, spin, flick, toss) and the knock share one button (the use button); each says hold or click for itself.
 // (the drinks round, 21 Dec) the rakija bottle pours over a glass and is chugged anywhere else; a glass or a beer held over a person is raised to him.
+// (the phone round, 21 Dec) the phone's row: the use button's click brings a phone he holds up in front of him, and down again. While it is up it
+// stays in his hand with no button held (he cannot type holding one: the one exception to "you release the item drops"), the keys are the phone's
+// (PHONE_KEYS) and a left click anywhere sets it down in front of him.
 export const MOUSE = [
   { act: 'take', on: 'any', button: 'left', how: 'hold', say: ['u ruci je dok držiš', 'it is in your hand while you hold'] },
   { act: 'put', on: 'any', button: 'left', how: 'release', say: ['spusti ga gde ti je ruka', 'set it down where your hand is'] },
@@ -20,6 +23,7 @@ export const MOUSE = [
   { act: 'spin', on: ['spinner'], button: 'right', how: 'hold', say: ['vrtiš ga u prstima; svaki pritisak dodaje brzinu', 'spin it in your fingers; every press adds speed'] },
   { act: 'flick', on: ['lighter'], button: 'right', how: 'hold', say: ['plamen gori dok držiš', 'the flame burns while you hold'] },
   { act: 'toss', on: ['coin'], button: 'right', how: 'click', say: ['baci novčić: pismo ili glava', 'toss the coin: heads or tails'] },
+  { act: 'phone', on: ['phone'], button: 'right', how: 'click', say: ['podigneš ga ispred sebe / spustiš (dok je gore: levi klik ga spusti na sto)', 'bring it up in front of you / lower it (while it is up: a left click puts it on the table)'] },
   { act: 'knock', on: ['glass', 'bottle', 'rakija'], button: 'right', how: 'click', hand: 'empty', say: ['kucneš je i padne', 'flick it over'] },
   // (the drinks round, 21 Dec) the rakija bottle: what the right button does is decided the moment it is pressed, by where the bottle is
   { act: 'pour', on: ['rakija'], button: 'right', how: 'hold', when: 'over-glass', say: ['sipaš dok držiš (i drugom u čašu); pomeriš li ruku, prospe se', 'you pour while you hold (into anyone\'s glass too); move your hand and it spills'] },
@@ -59,7 +63,7 @@ export function linesFor(kind) {
   return out;
 }
 // the names of the kinds, for KONTROLE's lines: [Serbian, English]
-export const KIND_SAY = { glass: ['čaša', 'glass'], bottle: ['flaša', 'bottle'], rakija: ['flaša rakije', 'rakija bottle'], radio: ['radio', 'radio'], spinner: ['spiner', 'spinner'], lighter: ['upaljač', 'lighter'], coin: ['novčić', 'coin'] };
+export const KIND_SAY = { phone: ['telefon', 'phone'], glass: ['čaša', 'glass'], bottle: ['flaša', 'bottle'], rakija: ['flaša rakije', 'rakija bottle'], radio: ['radio', 'radio'], spinner: ['spiner', 'spinner'], lighter: ['upaljač', 'lighter'], coin: ['novčić', 'coin'] };
 // KONTROLE's mouse lines (main.js), one per row of the map (or of some acts): [Serbian, English]
 export function controlLines(acts = null) {
   const out = [], names = (r, g) => (r.on === 'any' ? ['stvar na stolu', 'a thing on the table'][g] : r.on.map((k) => (KIND_SAY[k] || [k, k])[g]).join(g ? ' or ' : ' ili '));
@@ -73,3 +77,15 @@ export function controlLines(acts = null) {
   }
   return out;
 }
+
+// (the phone round) the phone's keys while it is up (main.js gives the phone every key then; Esc's first press lowers it): [key, Serbian, English].
+// The "?" help, KONTROLE and the hint by his hand read these
+export const PHONE_KEYS = [
+  ['1 2 3', 'PORUKE, KAMERA, ZMIJA', 'MESSAGES, CAMERA, SNAKE'],
+  ['⌫', 'nazad (u porukama briše slovo)', 'back (in messages: deletes a letter)'],
+  ['A–Z', 'kucaš poruku', 'type a text'],
+  ['← →', 'kome je poruka; u zmiji skreće (i WASD)', 'who the text is for; in the snake it steers (and WASD)'],
+  ['Enter', 'pošalji / slikaj', 'send / take a photo'],
+  ['R', 'slika u ram (u SOBI)', 'the photo into the frame (in the ROOM)'],
+  ['Esc', 'spusti telefon', 'lower the phone'],
+];

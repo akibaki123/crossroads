@@ -148,7 +148,7 @@ export function createView(canvas, opts = {}) {
     resize();
   };
 
-  view.apply = function (snap) { view.snap = snap; things.apply(snap); if (view.turnFx) view.turnFx.applied(); gimmicks.beerApply(snap); gimmicks.phoneApply(snap); // (the beers: which bottles stand, his own last throw; the phones: one held that this screen never saw taken)
+  view.apply = function (snap) { view.snap = snap; things.apply(snap); if (view.turnFx) view.turnFx.applied(); gimmicks.beerApply(snap); // (the beers: which bottles stand, his own last throw; the phones: one held that this screen never saw taken)
     if (snap && snap.seats) clouds(snap); if (flow) flow.apply(snap); if (reactions) reactions.apply(snap); if (view.readable) view.readable.apply(snap); };
   // the cloud over everyone who said it, on every screen (CONTRACT.md "The cloud"): said and on 1 card (saidLast), or said and his
   // play still to come (saying, 2 or more cards); only during play (at the round's end it would cover the winner's name on the big
@@ -230,7 +230,11 @@ export function createView(canvas, opts = {}) {
   };
   view.kick = (k) => { shake.v += k * 6; };
   view.beerRefused = (m) => gimmicks.beerRefused(m); // (the page: the engine refused his throw; his hand puts the bottle back)
-  view.phoneRefused = (m) => gimmicks.phoneRefused(m); // (the page: the engine refused his grab of a phone; his knuckle's "not now")
+  // (the phone round) his phone: is it up in front of him; a key while it is (true: the phone's); lower it (Esc's first press); a left click lowers it
+  // and puts it down (index.js onDown); main.js sets view.onPhoto (a photo for the frame's list, in SOBA)
+  view.phoneUp = () => things.phoneUp();
+  view.phoneKey = (e) => things.phKey(e);
+  view.phoneLower = () => { if (!things.phoneUp()) return false; things.phLower(!things.press); return true; };
   // the things (CONTRACT.md "Things"; the glass fix): the right button pressed (down) or let go: while he holds something it drinks (held) or turns
   // the radio on/off; with his hand empty it flicks a standing glass or bottle over (false: not the things': a card turns, the pile is squared);
   // the hint by his hand; the host's world or a friend's stream of the moving things, a refusal from the host
@@ -322,6 +326,7 @@ export function createView(canvas, opts = {}) {
     const TB = takeButton().button;   // (the table-life round: the things' take button from the mouse map, src/mouse-map.js; the cards are the left button's)
     if (e.button !== 0) { if (e.button === TB) { toNdc(e); if (hand.pick(ndc) < 0 && !(flow && flow.deckHit(ndc)) && things.down(ndc, e.clientX, e.clientY, e.timeStamp)) { try { canvas.setPointerCapture && e.pointerId != null && canvas.setPointerCapture(e.pointerId); } catch (err) { /* a pretend mouse */ } } } return; }
     toNdc(e);
+    if (things.phLeftClick()) return;   // (the phone round: his phone up: a left click anywhere lowers it and puts it down in front of him; nothing else happens)
     const id = hand.pick(ndc);
     // (the down round) his cards lying face down: a click on them picks them up (before any prop: the stack lies nearer)
     if (id < 0 && flow && flow.mineDown() && flow.downHit(ndc)) { if (gimmicks.cur) gimmicks.cancel(); flow.setMyDown(false); return; }

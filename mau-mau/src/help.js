@@ -60,8 +60,13 @@ export const THINGS = {
   light: { title: ['UPALJAČ (svaki)', 'LIGHTER (every one)'], lines: mapLines('lighter', {}, ['put', 'throw']) },
   fidget: { title: ['FIDGET SPINNER', 'FIDGET SPINNER'], lines: mapLines('spinner', { spin: ['vrtiš ga u prstima (svaki pritisak brže); spušten se i dalje vrti', 'spin it in your fingers (every press faster); set down it keeps spinning'] }, ['put', 'throw']) },
   coin: { title: ['NOVČIĆ: PISMO ILI GLAVA', 'COIN: HEADS OR TAILS'], lines: mapLines('coin', { toss: ['baci ga, pismo ili glava (i zamah pa pusti)', 'toss it, heads or tails (a swing and let go too)'] }, ['put', 'throw']) },
-  phone: { title: ['TELEFON', 'PHONE'], lines: [l1('uzmeš ga (i tuđi) i čitaš glupu poruku', 'pick it up (anyone\'s) and read a stupid message')] },
-  dead: { title: ['ISKLJUČEN TELEFON', 'SWITCHED-OFF PHONE'], lines: [l1('BATERIJA PRAZNA na tren', 'BATTERY EMPTY for a moment')] },
+  // (the phone round, 21 Dec: the phones are things: taken like every thing, the right click brings one up; while it is up the keys are its)
+  phone: { title: ['TELEFON (bilo čiji)', 'PHONE (anyone\'s)'], lines: [
+    ...mapLines('phone', {}, ['put', 'throw']),
+    L('gore: 1 2 3', 'up: 1 2 3', 'PORUKE, KAMERA, ZMIJA', 'MESSAGES, CAMERA, SNAKE'),
+    L('Enter · ⌫ · Esc', 'Enter · ⌫ · Esc', 'pošalji, slikaj · nazad · spusti', 'send, photo · back · lower'),   // (two lines: a short tag (the help page: a tall one flipped between two places at 6 players); every key is in KONTROLE and the hint)
+  ] },
+  dead: { title: ['ISKLJUČEN TELEFON', 'SWITCHED-OFF PHONE'], lines: [l1('BATERIJA PRAZNA na tren', 'BATTERY EMPTY for a moment'), L('drži levi', 'hold left', 'uzmeš ga; gore pokaže samo bateriju', 'take it; up it shows only the battery')] },
   // (the drinks round, 21 Dec) the rakija bottle everyone pours from (src/mouse-map.js rows pour, chug)
   rakija: { title: ['FLAŠA RAKIJE', 'RAKIJA BOTTLE'], lines: [
     ...mapLines('rakija', { pour: ['sipaš (i drugom); pomeriš li ruku, prospe se po stolnjaku', 'you pour (into anyone\'s); move your hand and it spills on the cloth'], knock: ['kucneš je i padne (i prospe se)', 'flick it over (and it spills)'] }),
@@ -81,8 +86,8 @@ export const THINGS = {
 };
 // which prop (its gimmick) is which tag
 const KIND_OF_G = { swig: 'swig', seed: 'seed', spin: 'spin', toke: 'smoke', puff: 'smoke', light: 'light', fidget: 'fidget', phone: 'phone', dead: 'dead', beer: 'beer' };
-const KIND_OF_THING = { coin: 'coin', lighter: 'light', spinner: 'fidget' };
-export const thingOfProp = (name) => (/^radio/.test(name || '') ? 'radio' : name === 'rakija' ? 'rakija' : KIND_OF_THING[kindOf(name || '')] || KIND_OF_G[gimmickOf(name)] || null);
+const KIND_OF_THING = { coin: 'coin', lighter: 'light', spinner: 'fidget', phone: 'phone' };
+export const thingOfProp = (name) => (/^radio/.test(name || '') ? 'radio' : name === 'rakija' ? 'rakija' : name === 'phoneC' ? 'dead' : KIND_OF_THING[kindOf(name || '')] || KIND_OF_G[gimmickOf(name)] || null);
 export const HELP_THINGS = Object.keys(THINGS);
 
 // the buttons on screen: `el` = [data-help] of the element; act = the key chip that follows a rebind; chip = a fixed chip; dir = the side its note takes
@@ -108,7 +113,7 @@ export const HUD = [
 export function createHelp({ layer, lines, getView, getHandBox, keys, settings, hudEl, onToggle }) {
   const svgNS = 'http://www.w3.org/2000/svg';
   const prev = new Map(); // id -> where the tag stood last frame
-  let open = false, built = null, tags = [], lastKey = '', lastSegs = [];
+  let open = false, built = null, tags = [], lastKey = '', lastSegs = [], lastSig = '', lastPos = null;
   const lang = () => (getLang() === 'en' ? 1 : 0);
   const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 
@@ -187,7 +192,11 @@ export function createHelp({ layer, lines, getView, getHandBox, keys, settings, 
       if (pv) { const dx = Math.max(pv.x - a.x, 0, a.x - (pv.x + w)), dy = Math.max(pv.y - a.y, 0, a.y - (pv.y + hh)), still = pv.ax != null && Math.hypot(a.x - pv.ax, a.y - pv.ay) < 3; if ((Math.hypot(dx, dy) <= 170 || still) && pv.x >= 4 && pv.y >= 4 && pv.x + w <= W - 4 && pv.y + hh <= H - 4) start = pv; }   // (the drinks round: a tag whose thing has not moved stays where it stood, however far it was pushed: with one more tag a crowded corner re-placed a far one from scratch and back, frame after frame, measured)
       items.push({ kind: t.kind, t, ax: a.x, ay: a.y, w, h: hh, dir, gap, start });
     }
-    let pos = placeTags(items, obstacles, { x: 4, y: 4, w: W - 8, h: H - 8 });
+    // (the phone round: measured, with six at the table the pushing apart could cycle with nothing moving: the deck's tag flipping between two
+    // places every frame, the chips' and the seeds' creeping 8 px a frame. While no anchor, size or obstacle has moved a pixel, the last places stay)
+    const sig = items.map((it) => `${it.t.id}:${Math.round(it.ax)},${Math.round(it.ay)},${Math.round(it.w)},${Math.round(it.h)}`).join('|') + '#' + obstacles.map((o) => `${Math.round(o.x)},${Math.round(o.y)},${Math.round(o.w)},${Math.round(o.h)}`).join('|');
+    let pos = sig === lastSig && lastPos && lastPos.length === items.length ? lastPos.map((p) => ({ ...p })) : placeTags(items, obstacles, { x: 4, y: 4, w: W - 8, h: H - 8 });
+    lastSig = sig; lastPos = pos.map((p) => ({ ...p }));
     // notes stand in the order of their buttons whatever the pushing did (the same column, top to bottom as the buttons): swap the heights
     const notes = items.map((it, i) => ({ it, i })).filter((o) => o.it.t.kind === 'note' && o.it.dir[0] > 0.5);
     for (const grp of [...new Set(notes.map((o) => Math.round(o.it.ax / 8)))]) {
@@ -212,7 +221,7 @@ export function createHelp({ layer, lines, getView, getHandBox, keys, settings, 
     });
     for (const t of tags) if (!t.show) { t.el.style.display = 'none'; t.rect = null; }
   }
-  function show() { if (open) return; open = true; prev.clear(); layer.classList.remove('off'); hudEl.classList.add('help-on'); build(); update(); onToggle && onToggle(true); }
+  function show() { if (open) return; open = true; prev.clear(); lastSig = ''; lastPos = null; layer.classList.remove('off'); hudEl.classList.add('help-on'); build(); update(); onToggle && onToggle(true); }
   function close() { if (!open) return; open = false; layer.classList.add('off'); hudEl.classList.remove('help-on'); onToggle && onToggle(false); }
   return {
     toggle() { open ? close() : show(); }, close, update, isOpen: () => open,

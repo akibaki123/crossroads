@@ -157,20 +157,5 @@ export function gimmickActs(K) {
       else this.face(J ? 'grin' : 'smirk', { lift: J ? 0.35 : 0.25, lid, open: 0.3 });
     }
   }
-  // a phone held up: the buzz, a look at the screen, brows up, then a laugh at what it says (the phone in his hand is gimmicks.js's: phones.js).
-  // o.at: where it lies: his hand goes down to it first (o.take s), and puts it back there at the end (the phones round, 19 Dec)
-  class GPhone extends Act {
-    constructor(a, o) { super(a, o, o.dur || 2.6); this.tag = 'gphone'; this.peak = null; this.gm = o.gm || null; this.at = o.at || null; this.take = this.at ? (o.take ?? 0.4) : 0; }
-    run(t0, add) {
-      const a = this.a, k = this.take, t = t0 - k, e = env(t0, 0.3, this.main, 0.45), rd = clamp((t - 0.7) / 0.3, 0, 1);
-      this.aim(add, -1, { k: 0.5 * e, kb: 0, open: 0.35, pitch: 0.3 * e });
-      add.lean += 0.04 * e - 0.03 * rd;
-      const hold = this.dur - k - 0.45; // (the phone stays up until here: 2.15 s of the old 2.6, now his 2.5 s of holding, 01:02)
-      if (this.at && (t < 0 || t >= hold)) { this.arm(-1, 'phoneTake', 'pt', { at: this.at }); a.look('point', -1, 0.25, 0.1, this.at); } // (to the phone where it lies, and back down onto it)
-      else { a.look('own', -1, 0.3, 0.2); if (t < hold) this.arm(-1, 'phone', 'ph', { grip: 'phoneBig' }); }
-      if (t > hold - 0.95) laugh(this, t - (hold - 0.95), 0.55 * clamp((t - (hold - 0.95)) / 0.3, 0, 1) * (1 - clamp((t - hold - 0.05) / 0.4, 0, 1)), add);
-      else this.face(rd > 0.2 ? 'o' : 'smirk', { open: 0.4, lift: 0.7 * rd, lid: 0.1 });
-    }
-  }
-  return { NEW: {}, SPECIAL: { GSpin, GToke, GPhone } };
+  return { NEW: {}, SPECIAL: { GSpin, GToke } };   // (the phone round: GPhone, the old timed grab's, went; fun-acts.js PhoneUp)
 }

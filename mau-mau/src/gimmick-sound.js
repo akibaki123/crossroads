@@ -6,10 +6,11 @@
 //   gl_inhale gl_exhale gl_cough   the blunt: the drag (the ember crackles), the breath out, the cough of whoever got it
 //   gl_lighter gl_lighter_off  the flint and the flame, the little lid
 //   gl_buzz gl_ping            the phone: it vibrates twice, a notification
+//   gl_shutter                 the phone's camera (the phone round, 21 Dec)
 //   gl_whoosh gl_splash        a beer thrown (the beer round, 18 Dec): the air it cuts, the bottle bursting on the one hit
 //   gl_lastbell                not a gimmick: POSLEDNJA KARTA (the mpfix round, 18 Dec), made the same way: a boxing ring's bell
 //                              struck twice, ding-ding, "the last round", from the speaker's side
-export const GIM_SOUNDS = ['gl_whoosh', 'gl_splash', 'gl_lastbell', 'gl_glug', 'gl_burp', 'gl_clunk', 'gl_tick', 'gl_flick', 'gl_spin', 'gl_inhale', 'gl_exhale', 'gl_cough', 'gl_lighter', 'gl_lighter_off', 'gl_buzz', 'gl_ping', 'gl_whirr', 'gl_ring', 'gl_clack', 'gl_rattle', 'gl_static'];
+export const GIM_SOUNDS = ['gl_shutter', 'gl_whoosh', 'gl_splash', 'gl_lastbell', 'gl_glug', 'gl_burp', 'gl_clunk', 'gl_tick', 'gl_flick', 'gl_spin', 'gl_inhale', 'gl_exhale', 'gl_cough', 'gl_lighter', 'gl_lighter_off', 'gl_buzz', 'gl_ping', 'gl_whirr', 'gl_ring', 'gl_clack', 'gl_rattle', 'gl_static'];
 const SET = new Set(GIM_SOUNDS);
 let NOISE = null;
 function noise(ctx) {
@@ -74,6 +75,8 @@ export function gimSynth(ctx, out, name, o = {}) {
     case 'gl_lighter': { puff(t0, 0.012, 0.35, 'bandpass', 4200, 4000, 5, 0.001); tone('square', 3800, 3000, t0, 0.02, 0.1, 0.001); puff(t0 + 0.07, 0.35, 0.16, 'lowpass', 1500, 500, 0.7, 0.05, 0.1); break; }
     case 'gl_lighter_off': { tone('sine', 2500, 2300, t0, 0.07, 0.14, 0.002); puff(t0, 0.015, 0.2, 'bandpass', 4000, 3600, 5, 0.001); break; }
     case 'gl_buzz': { for (const d of [0, 0.19]) { const os = ctx.createOscillator(); os.type = 'square'; os.frequency.value = 150; const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 700; const g = ctx.createGain(); env(g, t0 + d, 0.01, 0.1, 0.03, 0.2 * G); os.connect(f); f.connect(g); g.connect(out); os.start(t0 + d); os.stop(t0 + d + 0.2); } break; }
+    // (the phone round) a phone camera's shutter: two quick clicks with a breath of noise between
+    case 'gl_shutter': { puff(t0, 0.018, 0.7, 'bandpass', 3800, 2600, 2, 0.001); tone('square', 1900, 1200, t0, 0.012, 0.12, 0.001); puff(t0 + 0.02, 0.09, 0.18, 'highpass', 5000, 3000, 0.6, 0.004); puff(t0 + 0.11, 0.02, 0.6, 'bandpass', 3200, 2200, 2, 0.001); tone('square', 1600, 1000, t0 + 0.11, 0.012, 0.1, 0.001); break; }
     case 'gl_ping': { tone('sine', 880, 880, t0, 0.2, 0.22, 0.004); tone('sine', 1320, 1320, t0 + 0.11, 0.3, 0.2, 0.004); break; }
     // (the props round, 20:14) the fidget spinner's whirr: a short grain of filtered noise, its pitch given by the speed; played over and over while it spins
     case 'gl_whirr': { puff(t0, 0.11, 0.22, 'bandpass', 520 * P, 640 * P, 2.2, 0.012); tone('sine', 150 * P, 140 * P, t0, 0.1, 0.1, 0.012); break; }

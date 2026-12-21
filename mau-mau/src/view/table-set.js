@@ -520,9 +520,7 @@ export function buildTableSet(root, n, you) {
       case 'keys': keys(0, rho); break;
       case 'bottleA': bottle(0, rho, 0, homeXZ('bottleA')); break;   // (the table-life round: its mat lies where the bottle stands at home, src/things/table.js homes)
       case 'bottleB': bottle(0, rho, 1, homeXZ('bottleB')); break;
-      case 'phone': phone(0, rho, phoneTurn(it, n), 'phone', null); break;
-      case 'phoneB': phone(0, rho, phoneTurn(it, n), 'phoneB', 'alert'); break;
-      case 'phoneC': phone(0, rho, phoneTurn(it, n), 'phoneC', 'off'); break;
+      case 'phone': case 'phoneB': case 'phoneC': void phone; void phoneTurn; break;   // (the phone round: the three phones are things, drawn by things.js)
       case 'radio': PLACED.radio = { ...PLACED.radio }; void radio; break;   // (the things round: the radio is a thing, drawn by things.js)
       case 'chipBlue': case 'chipRed': looseChip(it.kind, 0, rho); break;
       case 'coin': break;   // (the table-life round: the table's coin is a thing, drawn by things.js)
@@ -591,7 +589,7 @@ export function buildTableSet(root, n, you) {
   function update(dt) {
     sT += dt;
     // the alert phone: three quick blinks once a minute, ignored the rest of the time (the same on every screen: the clock is the view's)
-    { const ph = GIM.phoneB, sc = ph && ph.screen; if (sc && sc.canvas && !sc.busy) { const q = (sT + 7) % 60, on = q < 1.2 && (q % 0.4) < 0.2; if (on !== !!sc.flash) { sc.flash = on; paintPhone(sc.canvas.getContext('2d'), 128, 256, null, on ? 1 : 0, 'alert'); sc.tex.needsUpdate = true; } } }
+    // (the phone round: the alert phone's blink is phone-use.js's now, on the thing)
     if (!EMBER) return;
     wispK += ((GIM.blunt && GIM.blunt.hideWisp ? 0 : 1) - wispK) * Math.min(1, dt * 7); // (while the blunt is in his hand the table's wisp goes)
     const sz = sGeo.attributes.size.array, il = Math.hypot(EMBER[0], EMBER[2]) || 1, sIn = [-EMBER[0] / il, -EMBER[2] / il];

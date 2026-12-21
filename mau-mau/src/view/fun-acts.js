@@ -322,6 +322,22 @@ class ShowHold extends DrinkHold {
     this.face('smirk', { lift: 0.3, open: 0.2 });
   }
 }
+// (the phone round, 21 Dec) somebody's phone up in his hand (things' phone-use.js): his hand brings it up in front of his face, its screen to him (the
+// phone move, in the phone's grip), his eyes on it; over the snake (o.app 'zmija') he hunches, head down; reading or texting, less. Held until
+// stop() (he lowered it), then down in 0.45 s. `app` may change while it runs (he went to another app)
+class PhoneUp extends Act {
+  constructor(a, o) { super(a, o, 1e6); this.tag = 'phone'; this.peak = null; this.app = o.app || 'home'; this.stopAt = -1; this.hk = 0; }
+  stop() { if (this.stopAt < 0) { this.stopAt = Math.max(0, this.t); this.dur = this.stopAt + 0.45; } }
+  run(t, add) {
+    const a = this.a, k = this.stopAt < 0 ? ease(t / 0.35) : 1 - ease((t - this.stopAt) / 0.4), want = this.app === 'zmija' ? 1 : 0.35;
+    this.hk += (want - this.hk) * 0.08;
+    this.aim(add, -1, { k: 0.5 * k, kb: 0, open: 0.35, pitch: (0.12 + 0.3 * this.hk) * k });
+    add.lean += (0.04 + 0.08 * this.hk) * k;
+    a.look('own', -1, 0.3, 0.2);
+    if (k > 0.04) this.arm(-1, 'phone', 'ph', { grip: 'phoneBig', lift: 0.12 - 0.08 * this.hk });   // (up in front of his chest to read and type, his head bowed to it; lower, his head down over it, for the snake)
+    this.face(this.hk > 0.6 ? 'o' : 'smirk', { open: 0.25 + 0.2 * this.hk, lift: 0.3, lid: 0.2 });
+  }
+}
 // (the glass fix) somebody's flick at a standing glass or bottle (o.at): his hand drops onto it and the finger snaps it over (the chip's flick)
 class FlickAt extends Act {
   constructor(a, o) { super(a, o, 1.0); this.tag = 'flick'; this.peak = null; this.spot = o.at || null; }
@@ -379,7 +395,8 @@ const NEW = {
 const PROPS = {
   swig: { sizes: [1], needs: 'swig', make: (a, o) => new Swig(a, o) },
   drinkHold: { sizes: [1], needs: 'swig', make: (a, o) => new DrinkHold(a, o) },
-  showHold: { sizes: [1], needs: 'swig', make: (a, o) => new ShowHold(a, o) },   // (the table-life round: a spinner spun, a lighter lit, shown in front of him)   // (the glass fix: held while his right button is)
+  showHold: { sizes: [1], needs: 'swig', make: (a, o) => new ShowHold(a, o) },
+  phoneUp: { sizes: [1], make: (a, o) => new PhoneUp(a, o) },   // (the phone round: a phone up at his face, phone-use.js)   // (the table-life round: a spinner spun, a lighter lit, shown in front of him)   // (the glass fix: held while his right button is)
   flickAt: { sizes: [1], needs: 'chipFlick', make: (a, o) => new FlickAt(a, o) },   // (the glass fix: a glass flicked over)
   pourHold: { sizes: [1], needs: 'pour', make: (a, o) => new PourHold(a, o) },   // (the drinks round: the rakija bottle poured)
   toastHold: { sizes: [1], needs: 'toast', make: (a, o) => new ToastHold(a, o) },   // (the drinks round: a glass raised toward somebody, živeli)

@@ -165,8 +165,8 @@ export const SPECS = {
   // out of the fist, so from across the table it shows over the fingers (held round its middle, a cartoon fist hid all of it)
   glassBase: { thing: 'glass', s: 0.8, hold: 'wrap', at: 'base', tuck: [2, 3], gx: [0.012, 0.022, 0.032] },
   radio: { thing: 'radio', s: 0.8, hold: 'top', at: 'top' },
-  phone: { thing: 'phone', s: 0.8, hold: 'palm' },
-  phoneBig: { thing: 'phone', s: 1.2, hold: 'palm' },
+  phone: { thing: 'phone', s: 0.8, hold: 'palm', tap: true },
+  phoneBig: { thing: 'phone', s: 1.2, hold: 'palm', tap: true },   // (tap: the phone round's thumb on the glass, fitTap below)
   joint: { thing: 'joint', s: 1.0, hold: 'pinch' },
   cigar: { thing: 'cigar', s: 1.0, hold: 'pinch' },
   seed: { thing: 'seed', s: 1.0, hold: 'pinch' },
@@ -441,6 +441,7 @@ const Y_AX = [0, 1, 0];
 for (const [name, F] of Object.entries(GRIP_FIT)) {
   GRIPS[name] = { name, thing: SPECS[name] ? SPECS[name].thing : name, pose: 'g:' + name, q: new Q(...F.q), t: new V(...F.t), s: F.s, ax: (SPECS[name] && SPECS[name].ax) || null };   // (ax: the thing's own axis the carry holds up: its +y, the lighter's +z)
   POSES['g:' + name] = Float32Array.from(F.pose);
+  if (F.tap) { POSES['g:' + name + ':tap'] = Float32Array.from(F.tap); POSES['g:' + name + ':rest'] = Float32Array.from(F.rest || F.pose); GRIPS[name].tapPose = 'g:' + name + ':tap'; GRIPS[name].restPose = 'g:' + name + ':rest'; }
 }
 export const gripPose = (name) => 'g:' + name;
 // the point of the thing where the hand holds it (its grip spot; the radio: its top)
@@ -518,4 +519,104 @@ export function handForZ(name, zw, axisW, pt, at, k, out) {
   if (out.quat) out.quat.copy(_qh).multiply(G.q);
   _t.set(at[0], at[1], at[2]).multiplyScalar(G.s).applyQuaternion(G.q).add(G.t).multiplyScalar(k).applyQuaternion(_qh);
   out.W.copy(pt).sub(_t); return out;
+}
+
+// ------------------------------------------------------------------------------------------------ the thumb on the glass (the phone round, 21 Dec)
+// (his 20 Dec 14:30 "type with your finger while you hold it"; 21 Dec 01:00 "you are fucking dogshit at doing this position stuff where you grab
+// objects corretcly. just pay attention to that one ok?") A phone's grip has two more poses: 'tap', the thumb's pad on the glass (the screen's
+// plane, kinds.js points.screen), and 'rest', between taps: the thumb beside the screen by the tap's spot, off the glass and off the text (the
+// coordinator's review of the early look: "the thumb covers the text ... a real thumb taps and comes back to the side"). Only the thumb moves (its
+// four joints): the fingers keep the grip. Measured on every vertex of the hand against the phone's own outline: the thumb's pad within TAP.ON of the glass and over the screen,
+// no vertex of the hand under the glass over the screen (TAP.UNDER), nothing inside the phone (2 mm, the grips' own rule).
+export const TAP = { ON: 0.003, UNDER: 0.0003, MARGIN: 0.004, OFF: 0.004 };   // (OFF: how far outside the screen's edge, seen along its normal, the resting thumb keeps)
+// the screen in the phone's own frame: its plane's height and its half sizes (the lit screen, kinds.js keep box's footprint)
+const screenOf = (name) => { const K = (KINDS[name] || HELD[name]); return { y: K.points.screen[1], hx: K.keep.box[1][0], hz: K.keep.box[1][2] }; };
+// a pose's thumb against the glass: { pad (m: the thumb's nearest vertex over the screen, above the glass; < 0 under it), under (m: the thumb's
+// deepest vertex under the glass over the screen), pen (m: the deepest vertex inside the phone), at ([x, z] of the pad, the phone's frame), over (is the pad over the screen) }
+export function tapStats(name, G, pose, k = 1, detail = 1) {
+  const sp = SPECS[name], thing = sp ? sp.thing : name, S = screenOf(thing), parts = handParts(detail), B = handBones(pose, k), sdf = sdfOf(thing), qi = G.q.clone().invert(), w = new V();
+  let pad = Infinity, at = null, under = 0, pen = 0;
+  for (let b = 0; b < 16; b++) {
+    const e = B[b].elements, a = parts[b];
+    for (let i = 0; i < a.length; i += 3) {
+      const x = a[i] * k, y = a[i + 1] * k, z = a[i + 2] * k;
+      w.set(e[0] * x + e[4] * y + e[8] * z + e[12], e[1] * x + e[5] * y + e[9] * z + e[13], e[2] * x + e[6] * y + e[10] * z + e[14]).sub(G.t).applyQuaternion(qi).divideScalar(G.s);
+      pen = Math.max(pen, -sdf(w.x, w.y, w.z) * G.s);
+      const over = Math.abs(w.x) <= S.hx && Math.abs(w.z) <= S.hz; if (!over) continue;
+      const d = (w.y - S.y) * G.s;
+      if (b < 13) continue;   // (the thumb: the palm and the fingers behind the phone's back are below its glass, rightly)
+      if (d < 0) under = Math.max(under, -d);
+      if (d < pad) { pad = d; at = [w.x, w.z]; }
+    }
+  }
+  return { pad, under, pen, at, over: at != null && Math.abs(at[0]) <= S.hx - TAP.MARGIN && Math.abs(at[1]) <= S.hz - TAP.MARGIN };
+}
+// the tap and the hover for a phone grip: the thumb's four joints (13 swing, 14 toward the palm, 16 and 17 its bends) searched from the grip's own
+// thumb, coarse then fine, for the pad nearest the target gap (0: the tap) over the screen's inner part, nothing under
+export function fitTap(name, o = {}) {
+  const F = GRIP_FIT[name], G = { q: new Q(...F.q), t: new V(...F.t), s: F.s }, base = Float32Array.from(F.pose), gapAt = o.gap ?? 0;
+  const score = (p) => {
+    let worst = Infinity, total = 0;
+    for (const detail of [1, 0]) {
+      const st = tapStats(name, G, p, 1, detail); if (!st.over || !Number.isFinite(st.pad)) return -1e9;
+      const miss = Math.abs(st.pad - gapAt - (gapAt ? 0 : TAP.ON * 0.3)), sc = -miss * 4000 - Math.max(0, st.under - TAP.UNDER) * 40000 - Math.max(0, st.pen - 0.001) * 40000 - Math.hypot(st.at[0], st.at[1] * 0.5) * (o.inward ?? 150);
+      worst = Math.min(worst, sc); total += sc;
+    }
+    return worst + total * 0.1;
+  };
+  let best = { p: base, sc: -1e12 };
+  const J = [13, 14, 16, 17], R0 = [[-0.6, 1.4], [-1.2, 1.0], [-0.3, 1.6], [-0.3, 1.6]];
+  const grid = (lo, hi, n) => Array.from({ length: n }, (_, i) => lo + (hi - lo) * i / (n - 1));
+  for (const a of grid(...R0[0], 9)) for (const b of grid(...R0[1], 9)) for (const c of grid(...R0[2], 7)) for (const d of grid(...R0[3], 5)) {
+    const p = Float32Array.from(base); p[13] = a; p[14] = b; p[16] = c; p[17] = d; const sc = score(p); if (sc > best.sc) best = { p, sc };
+  }
+  for (let step = 0.1; step > 0.004; step *= 0.6) for (let it = 0; it < 6; it++) {
+    let moved = false;
+    for (const j of J) for (const s0 of [-1, 1]) { const p = Float32Array.from(best.p); p[j] += s0 * step; const sc = score(p); if (sc > best.sc) { best = { p, sc }; moved = true; } }
+    if (!moved) break;
+  }
+  const st = [1, 0].map((d) => tapStats(name, G, best.p, 1, d));
+  if (o.log) o.log(`${name} ${gapAt ? 'hover' : 'tap'}: pad ${st.map((x) => (x.pad * 1000).toFixed(1)).join('/')} mm, under ${st.map((x) => (x.under * 1000).toFixed(2)).join('/')} mm, inside ${st.map((x) => (x.pen * 1000).toFixed(2)).join('/')} mm, at ${st[0].at.map((x) => (x * 1000).toFixed(0)).join(',')} mm`);
+  return best.p;
+}
+
+// the resting thumb against the screen, seen along the screen's normal: { over (m: how far the deepest thumb vertex in front of the glass reaches in
+// over the screen's edge, TAP.OFF outside it counted as over), pen, pad (m: its lowest point over the glass's plane), reach (m: its nearest vertex
+// from the tap's spot, in the screen's plane) }
+export function restStats(name, G, pose, tapAt, k = 1, detail = 1) {
+  const sp = SPECS[name], thing = sp ? sp.thing : name, S = screenOf(thing), parts = handParts(detail), B = handBones(pose, k), sdf = sdfOf(thing), qi = G.q.clone().invert(), w = new V();
+  let over = -Infinity, pen = 0, pad = Infinity, reach = Infinity;
+  for (let b = 13; b < 16; b++) {
+    const e = B[b].elements, a = parts[b];
+    for (let i = 0; i < a.length; i += 3) {
+      const x = a[i] * k, y = a[i + 1] * k, z = a[i + 2] * k;
+      w.set(e[0] * x + e[4] * y + e[8] * z + e[12], e[1] * x + e[5] * y + e[9] * z + e[13], e[2] * x + e[6] * y + e[10] * z + e[14]).sub(G.t).applyQuaternion(qi).divideScalar(G.s);
+      pen = Math.max(pen, -sdf(w.x, w.y, w.z) * G.s);
+      if (w.y < S.y - 0.003) continue;   // (behind the glass's plane: beside the phone's body, not over its face)
+      const inX = S.hx + TAP.OFF - Math.abs(w.x), inZ = S.hz + TAP.OFF - Math.abs(w.z); over = Math.max(over, Math.min(inX, inZ) * G.s);
+      pad = Math.min(pad, (w.y - S.y) * G.s);
+      if (tapAt) reach = Math.min(reach, Math.hypot(w.x - tapAt[0], w.z - tapAt[1]) * G.s);
+    }
+  }
+  return { over, pen, pad, reach };
+}
+// the rest for a phone grip: the thumb's four joints searched from the tap pose (coarse, then fine) so no part of it in front of the glass reaches
+// over the screen (seen along its normal, TAP.OFF beyond its edge), nothing inside the phone, as near the tap's spot as that allows (a short tap)
+export function fitRest(name, tapPose, o = {}) {
+  const F = GRIP_FIT[name], G = { q: new Q(...F.q), t: new V(...F.t), s: F.s }, at = tapStats(name, G, tapPose, 1, 1).at;
+  const score = (p) => { let sc = 0; for (const detail of [1, 0]) { const st = restStats(name, G, p, at, 1, detail); sc += -Math.max(0, st.over + 0.001) * 60000 - Math.max(0, st.pen - 0.0015) * 40000 - st.reach * 300 - Math.max(0, st.pad - 0.015) * 500; } return sc; };
+  let best = { p: Float32Array.from(tapPose), sc: score(tapPose) };
+  const J = [13, 14, 16, 17], R0 = [[-0.6, 1.4], [-1.2, 1.0], [-0.3, 1.6], [-0.3, 1.6]];
+  const grid = (lo, hi, n) => Array.from({ length: n }, (_, i) => lo + (hi - lo) * i / (n - 1));
+  for (const a of grid(...R0[0], 9)) for (const b of grid(...R0[1], 9)) for (const c of grid(...R0[2], 7)) for (const d of grid(...R0[3], 5)) {
+    const p = Float32Array.from(tapPose); p[13] = a; p[14] = b; p[16] = c; p[17] = d; const sc = score(p); if (sc > best.sc) best = { p, sc };
+  }
+  for (let step = 0.1; step > 0.004; step *= 0.6) for (let it = 0; it < 6; it++) {
+    let moved = false;
+    for (const j of J) for (const s0 of [-1, 1]) { const p = Float32Array.from(best.p); p[j] += s0 * step; const sc = score(p); if (sc > best.sc) { best = { p, sc }; moved = true; } }
+    if (!moved) break;
+  }
+  const st = [1, 0].map((d) => restStats(name, G, best.p, at, 1, d));
+  if (o.log) o.log(`${name} rest: over the screen ${st.map((x) => (x.over * 1000).toFixed(1)).join('/')} mm (< 0: off it), inside ${st.map((x) => (x.pen * 1000).toFixed(2)).join('/')} mm, pad ${st.map((x) => (x.pad * 1000).toFixed(1)).join('/')} mm over the glass, ${st.map((x) => (x.reach * 1000).toFixed(0)).join('/')} mm from the tap's spot`);
+  return best.p;
 }

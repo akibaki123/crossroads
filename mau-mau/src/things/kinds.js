@@ -60,13 +60,24 @@ export const KINDS = {
     box: [0.0125, 0.007, 0.0365], boxAt: [0, 0.007, 0.0065],
     shape: { box: [[0, 0.007, 0.0065], [0.0125, 0.007, 0.0365]] },
     points: { grip: [0, 0.007, 0], wheel: [0, 0.0045, 0.043], nozzle: [0, 0.0105, 0.041], flame: [0, 0.0105, 0.05] } },
+  // (the phone round, 21 Dec; his 20 Dec 14:30 "phones ... you can access some apps ... type with your finger while you hold it") the three phones
+  // (phone, phoneB lit; phoneC switched off): 78 x 10.4 x 154 mm in their cases (the black glass 1 mm proud of it), lying screen up. A flat box
+  // in the physics, the size of the mesh (its frame: the back at the origin, the screen up +y, its long side along z, its top toward -z). Its
+  // use is his right button: up in front of him (src/mouse-map.js 'phone'). `keep`: the screen the fingers stop at the rim of (the grips round);
+  // `tap`: where his thumb taps the glass while he types (the screen's plane, measured by test/grips-check.mjs). r: how far round it a click
+  // takes it (half its width and a bit: its own box decides where it lies)
+  phone: { r: 0.05, h: 0.0104, mass: 0.19, bounce: 0.15, friction: 0.55, tip: 0.3, grip: 0.0052, use: 'phone', spin: 5, flat: true,
+    box: [0.039, 0.0052, 0.077], boxAt: [0, 0.0052, 0],
+    shape: { box: [[0, 0.0052, 0], [0.039, 0.0052, 0.077]] },
+    keep: { box: [[0, 0.0216, 0], [0.032, 0.01, 0.068]] },
+    points: { grip: [0, 0.0052, 0], screen: [0, 0.0116, 0], tap: [0.008, 0.0116, 0.02] } },
 };
-export const kindOf = (id) => (id === 'radio' ? 'radio' : id === 'rakija' ? 'rakija' : /^bottle[AB]$/.test(id) ? 'bottle' : /^shot\d$/.test(id) ? 'glass' : id === 'spinner' ? 'spinner' : id === 'coin' || /^cc\d$/.test(id) ? 'coin' : id === 'lighter' || /^cl\d$/.test(id) ? 'lighter' : null);
+export const kindOf = (id) => (/^phone[BC]?$/.test(id) ? 'phone' : id === 'radio' ? 'radio' : id === 'rakija' ? 'rakija' : /^bottle[AB]$/.test(id) ? 'bottle' : /^shot\d$/.test(id) ? 'glass' : id === 'spinner' ? 'spinner' : id === 'coin' || /^cc\d$/.test(id) ? 'coin' : id === 'lighter' || /^cl\d$/.test(id) ? 'lighter' : null);
 // (the glass fix, 20 Dec: the sweep-knock and its KNOCK thresholds went; a knock is his flick, things.js HOLD.FLICK, the wobble world.js KNOCK_WOBBLE)
 
 // The table's other things a hand holds (props, not things: they are not thrown or knocked, gimmicks.js lifts them), their outline for the grips.
 // A stick's frame: its mouth end at the origin, its axis up +y toward the lit end; `prof` as a lathe. `grip` is the pinch's spot, near the
-// mouth end (his "pinched near the mouth end"); the phone's frame is its mesh's own (lying flat: the screen up +y, its long side along z).
+// mouth end (his "pinched near the mouth end"). (The phone is a thing since the phone round: KINDS.phone.)
 export const HELD = {
   // the joint (table-set.js): a 4.9 mm filter 30 mm long at the mouth end, then the paper cone from 3.6 to 9.2 mm, the twist
   joint: { shape: { lathe: [[0, 0], [0.0049, 0.0005], [0.0049, 0.03], [0.0038, 0.031], [0.0092, 0.141], [0.0105, 0.15], [0.003, 0.19], [0, 0.192]] },
@@ -77,8 +88,4 @@ export const HELD = {
   // a sunflower seed (gimmicks.js seed()): 8 x 6 x 17 mm
   seed: { shape: { lathe: [[0, -0.0085], [0.0035, -0.006], [0.0039, 0], [0.0035, 0.006], [0, 0.0085]] },
     points: { grip: [0, 0, 0] } },
-  // the phone (table-set.js phone()): 78 x 10.4 x 154 mm in its case (the black glass 1 mm proud of it), the screen on top
-  phone: { shape: { box: [[0, 0.0052, 0], [0.039, 0.0052, 0.077]] },
-    keep: { box: [[0, 0.0216, 0], [0.032, 0.01, 0.068]] },   // (the grips round: the screen, kept clear: the fingers stop at its rim; the coordinator's 21 Dec review)
-    points: { grip: [0, 0.0052, 0], screen: [0, 0.0116, 0] } },
 };

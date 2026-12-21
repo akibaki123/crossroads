@@ -24,7 +24,7 @@
 import * as E from '../engine.js';
 import { homes } from '../things/table.js';
 
-export const PROTO = 10; // 10: the drinks (a thing's 'pour' { on, into, at } and 'raise' { on, target }, the rakija bottle, the levels lv, pour, drink, raise and spills in the snapshot, events 'thingspill' and act 'cheers'; 21 Dec); 9: the table-life round (the spinner, the coins and the lighters are things: their ids, the acts spin / flick { on } and toss { from, to } with its side and k, a put's side, the snapshot's things[id].side; 21 Dec); 8: the glass fix (a thing's 'drink' { on }, a throw's 'fall', the snapshot's things[id].dr, a 'no' carries its act; 20 Dec); 7: the things (intent `thing`, its `no`, the things' places on the unordered channel `tp`; the things round, 20 Dec); // 2: a hand over a person carries his seat (`to`), not a point of the sender's own picture (the hands round, 18 Dec); 3: the beers (`no`, prop g 'beer'); 4: the phones (a grab shown only once the host takes it, `no` for g 'phone', snapshot `phones`); 5: cards laid face down (the down round: intents down/up, events down/up/flight); 6: the phones and the cards face down together
+export const PROTO = 11; // 11: the phone round (the phones are things: their acts up { on, app, typing }, text { to, body }, snap; the snapshot's things[id].up, typ and a lit phone's box; the old prop phone and snapshot phones gone; 21 Dec); 10: the drinks (a thing's 'pour' { on, into, at } and 'raise' { on, target }, the rakija bottle, the levels lv, pour, drink, raise and spills in the snapshot, events 'thingspill' and act 'cheers'; 21 Dec); 9: the table-life round (the spinner, the coins and the lighters are things: their ids, the acts spin / flick { on } and toss { from, to } with its side and k, a put's side, the snapshot's things[id].side; 21 Dec); 8: the glass fix (a thing's 'drink' { on }, a throw's 'fall', the snapshot's things[id].dr, a 'no' carries its act; 20 Dec); 7: the things (intent `thing`, its `no`, the things' places on the unordered channel `tp`; the things round, 20 Dec); // 2: a hand over a person carries his seat (`to`), not a point of the sender's own picture (the hands round, 18 Dec); 3: the beers (`no`, prop g 'beer'); 4: the phones (a grab shown only once the host takes it, `no` for g 'phone', snapshot `phones`); 5: cards laid face down (the down round: intents down/up, events down/up/flight); 6: the phones and the cards face down together
 // a right hand (CONTRACT.md "Everyone's right hand, online"): cleaned on the way in, never a card's face
 const WHERE = new Set(['fan', 'table', 'deck', 'air', 'free']), SHAPE = new Set(['open', 'pinch', 'point']);
 const fin = (v, lo, hi) => (Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : 0);
@@ -218,13 +218,19 @@ export function createHost({ runner, hostSeat = 0, now, castName = (c) => c, onC
       if (typeof i.on === 'boolean') intent.on = i.on; // (the glass fix: a thing's 'drink', his right button held or let go)
       if (i.type === 'peek' && Number.isInteger(i.n) && i.n >= 1 && i.n <= 5) intent.n = i.n; // (the fixes round, 21 Dec: how many cards his peek lifts)
       if (i.fall === true) intent.fall = true; // (the glass fix: a thing let fall from his fist)
+      if (intent.type === 'thing') { // (the phone round) a phone's app (a word), typing (on/off: never his keys), a text: whom (a seat) and what (plain text, capped)
+        if (typeof i.app === 'string') intent.app = i.app.slice(0, 12);
+        if (typeof i.typing === 'boolean') intent.typing = i.typing;
+        if (Number.isInteger(i.to) && i.to >= 0 && i.to < 12) intent.to = i.to;
+        if (typeof i.body === 'string') intent.body = E.cleanText(i.body.slice(0, 400));
+      }
       if (i.type === 'hold' && Number.isFinite(i.ago)) intent.ago = Math.min(1.5, Math.max(0, i.ago)); // the card has been out of the fan this long already (the view tells it a moment late)
       if (intent.type === 'thing') { // a thing taken, put, thrown or knocked: if the host's engine refuses it, his screen is told at once (his hand gives it back)
         const no = (why) => { if (!f.link.closed) f.link.sendCtl({ t: 'no', g: 'thing', id: intent.id ?? null, act: intent.act ?? null, why: String(why || 'no').slice(0, 12) }); };
         if (H.lobby) { no('phase'); return; }
         runner.push(f.seat, intent, at, { onRefuse: no }); return;
       }
-      if (intent.type === 'prop' && (intent.g === 'beer' || intent.g === 'phone')) { // a beer thrown, a phone grabbed: if the host's engine refuses it, his screen is told at once (his hand puts the bottle back; the phone's "not now")
+      if (intent.type === 'prop' && intent.g === 'beer') { // a beer thrown: if the host's engine refuses it, his screen is told at once (his hand puts the bottle back)
         const no = (why) => { if (!f.link.closed) f.link.sendCtl({ t: 'no', g: intent.g, id: intent.id ?? null, why: String(why || 'no').slice(0, 12) }); };
         if (H.lobby) { no('phase'); return; }
         runner.push(f.seat, intent, at, { onRefuse: no }); return;

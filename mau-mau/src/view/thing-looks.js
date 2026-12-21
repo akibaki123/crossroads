@@ -262,7 +262,30 @@ function lighterLook(col) {
   grp.add(fl);
   return markers(grp, 'lighter');
 }
-export const LOOKS = { bottleA: () => bottleLook(true), bottleB: () => bottleLook(false), glass: glassLook, radio: radioLook, rakija: rakijaLook, coin: coinLook, spinner: spinnerLook, lighter: () => lighterLook(0x2fc060) };
+// ---- (the phone round, 21 Dec) a phone: the table's own (table-set.js before this round), face up in its case (yellow, white or grey), the black glass
+// round the screen 1 mm proud of it, the lit screen its own plane 1.2 mm over the black (no two faces at one depth: the grips round's flicker fix) with
+// a canvas the phone's apps paint (phone-apps.js; 256 wide, twice the old one, so it reads when he holds it up). Its frame: the back at the origin,
+// the screen up +y, its long side along z, its top toward -z (src/things/kinds.js phone)
+export const PHONE_KIND = { phone: 'lit', phoneB: 'alert', phoneC: 'off' };
+export const PHONE_SCREEN = { w: 0.066, d: 0.138, y: 0.0116, cw: 256, ch: 528 };
+function phoneLook(id) {
+  const kind = PHONE_KIND[id] || 'lit', G = new Mesher(), f = frame(), col = kind === 'off' ? 0x4a4f5c : kind === 'alert' ? 0xe6e9f0 : 0xf2c030, col2 = kind === 'off' ? 0x6a707e : kind === 'alert' ? 0xffffff : 0xfbe070;
+  f.box(G, 0.078, 0.0094, 0.154, { y: 0.0047, color: col, color2: col2, grad: 0.1 });
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) f.cyl(G, 0.0058, 0.0058, 0.0094, 8, { x: sx * 0.0362, z: sz * 0.0742, y: 0.0047, color: col, color2: col2, grad: 0.1 });
+  f.box(G, 0.0705, 0.0084, 0.1445, { y: 0.0062, color: 0x16171e, grad: 0 });
+  const grp = groupOf(id, [[G, glossy]]); grp.userData.phoneKind = kind;
+  return markers(grp, 'phone');
+}
+// the phone's screen on a look: a canvas plane (gimmicks.js and phone-use.js paint it); { w, d, y, kind, canvas, tex, mesh } or null headless
+export function phoneFace(grp, kind, keep = (o) => o) {
+  const S = PHONE_SCREEN, out = { w: S.w, d: S.d, y: S.y, kind: kind === 'lit' ? null : kind, canvas: null, tex: null, mesh: null };
+  if (typeof document === 'undefined') return out;
+  const c = document.createElement('canvas'); c.width = S.cw; c.height = S.ch; const tex = keep(new THREE.CanvasTexture(c)); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+  const g = keep(new THREE.PlaneGeometry(S.w, S.d)); g.rotateX(-PI / 2);
+  const sm = new THREE.Mesh(g, keep(new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }))); sm.position.set(0, S.y, 0); sm.name = 'screen'; grp.add(sm);
+  Object.assign(out, { canvas: c, tex, mesh: sm }); return out;
+}
+export const LOOKS = { phone: phoneLook, bottleA: () => bottleLook(true), bottleB: () => bottleLook(false), glass: glassLook, radio: radioLook, rakija: rakijaLook, coin: coinLook, spinner: spinnerLook, lighter: () => lighterLook(0x2fc060) };
 // the look for a thing id (a .glb look, when one is loaded for its kind, wins)
 export const GLB = {};
 export function lookFor(id) {
@@ -270,6 +293,7 @@ export function lookFor(id) {
   const key = id === 'bottleA' || id === 'bottleB' ? id : kind;
   { const m = /^cl(\d)$/.exec(id); if (m && !GLB.lighter) return lighterLook(LIGHTER_COLS[+m[1] % LIGHTER_COLS.length]); }   // (a seat's lighter in its seat's colour)
   if (GLB[key]) { const g = GLB[key].clone(true); g.userData.mats = []; g.traverse((o) => { if (o.isMesh) { o.material = o.material.clone(); g.userData.mats.push(o.material); } }); g.userData.glb = true; return g; }
+  if (kind === 'phone') return phoneLook(id);   // (the phone round: each phone its own case)
   return LOOKS[key]();
 }
 

@@ -69,6 +69,7 @@ async function loadView() {
   view.clockNow = () => (ses.mode === 'friend' ? (ses.guest && ses.guest.offset != null ? ses.guest.hostNow() : null) : ses.mode === 'film' ? ses.clock : realNow());
   view.hudLeftFrac = hudLeftFrac;
   view.audio = audio;
+  view.onPhoto = (url) => addPhonePhoto(url);   // (the phone round: R on his phone's camera puts the photo in the frame, in SOBA)
   window.addEventListener('resize', () => view.resize && view.resize());
   // the sound: the events played through audio.js (sound-director.js), unlocked by every click or key
   sound = createSoundDirector({ audio, me: () => ses.me, castOf: (s) => (ses.table[s] ? ses.table[s].cast : null), nSeats: () => ses.table.length });
@@ -119,8 +120,8 @@ const ses = { place: null, mode: 'menu', g: null, runner: null, bots: null, host
 function sendIntent(i) {
   if (!i || typeof i !== 'object') return;
   // (the beers) a throw the engine refuses comes back to his view, so his hand puts the bottle back (a friend's: the host's `no` message)
-  // (the phones too: a grab is shown only once the engine takes it; refused, his hand gives the "not now"; the things: a refused take, put or throw comes back the same way)
-  const beer = (i.type === 'prop' && (i.g === 'beer' || i.g === 'phone')) || i.type === 'thing', refused = (why) => { const f = view && (i.type === 'thing' ? view.thingRefused : i.g === 'phone' ? view.phoneRefused : view.beerRefused); if (f) f({ id: i.id, act: i.act, why }); };
+  // (the things: a refused take, put or throw comes back the same way; the phones are things since the phone round)
+  const beer = (i.type === 'prop' && i.g === 'beer') || i.type === 'thing', refused = (why) => { const f = view && (i.type === 'thing' ? view.thingRefused : view.beerRefused); if (f) f({ id: i.id, act: i.act, why }); };
   if (ses.mode === 'friend') ses.guest.send(i);
   else if (beer && ses.runner && !(ses.host && ses.host.lobby)) ses.runner.push(ses.me, i, ses.mode === 'film' ? ses.clock : realNow(), { onRefuse: refused }); // (in a film too: the clips of his own throw)
   else if (ses.runner && ses.mode !== 'film' && !(ses.host && ses.host.lobby)) ses.runner.push(ses.me, i, realNow());
@@ -195,6 +196,14 @@ function frameClick(w = 'S') {
     // (a friend looking through his list does not change his default: that is the last picture he ADDED or, alone or hosting, flipped to)
   } else { FP.pick(F, FP.nextIndex(F, F.last)); saveF(w); sendMyFrame(w); }
   applyFrame(); frameNote(frameWhat(w));
+}
+// (the phone round) a photo from his phone into the south frame's list, as one of his own pictures: from there it is like any picture he added (the
+// host's goes to every friend through sendFrame at 256 px, a friend's stays on his screen). True when it went in
+function addPhonePhoto(url, w = 'S') {
+  const F = FRAMES_OF[w], st = FSTATE[w];
+  if (!FP.addPic(F, url)) return false;
+  saveF(w); if (ses.mode === 'friend') { st.base = F.last; st.step = 0; } else sendMyFrame(w); applyFrame();
+  return true;
 }
 function framePicking(after, w = framePick) { // the file picker: he chooses a picture on his own computer, it is scaled to 256 px, added to that frame's list and put in it
   const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*';
@@ -314,7 +323,7 @@ async function startFriend(id) {
   G.onTable = (t) => { setTable(t); M.joinTable(t); };
   G.onHand = (seat, h) => { if (view && view.setHand) view.setHand(seat, h); };
   G.onSel = (seat, m) => { if (view && view.setSel) view.setSel(seat, m.ids, m.n); };
-  G.onRefused = (m) => { if (view && view.beerRefused && m.g === 'beer') view.beerRefused({ id: m.id, why: m.why }); if (view && view.phoneRefused && m.g === 'phone') view.phoneRefused({ id: m.id, why: m.why }); }; // (the beers: the host refused his throw; the phones: his grab)
+  G.onRefused = (m) => { if (view && view.beerRefused && m.g === 'beer') view.beerRefused({ id: m.id, why: m.why }); }; // (the beers: the host refused his throw; the phones: his grab)
   G.onThings = (m) => { if (view && view.thingPoses) view.thingPoses(m); }; // (the things: the host's stream of the moving ones)
   { const o = G.onRefused; G.onRefused = (m) => { o(m); if (view && view.thingRefused && m.g === 'thing') view.thingRefused({ id: m.id, act: m.act, why: m.why }); }; } // (the things: a refused take, put or throw)
   G.onState = (snap, events) => {
@@ -758,6 +767,13 @@ const typing = (e) => e.target && e.target.tagName === 'INPUT' && e.target.type 
 window.addEventListener('keydown', (e) => {
   if (typing(e)) return;
   if (e.target && e.target.tagName === 'BUTTON') e.target.blur(); // a button that kept focus would take Space (DALJE) as a click
+  // (the phone round, 21 Dec; his 20 Dec 14:41 "we can easily circumvent that by having keys do different things when you access the phone") his
+  // phone up in front of him takes every key: letters type, never the game's keys; Esc's first press lowers it (first in the Esc order below)
+  if (view && view.phoneUp && view.phoneUp() && !e.ctrlKey && !e.metaKey && !e.altKey && menu.classList.contains('off') && $('menuPanel').classList.contains('off') && !HELP.isOpen()) {
+    if (e.code === 'Escape') { e.preventDefault(); view.phoneLower(); return; }
+    if (e.key !== 'Shift' && e.key !== 'CapsLock') { e.preventDefault(); view.phoneKey(e); }
+    return;
+  }
   if (e.code === 'Escape') { // (a KONTROLE row waiting for its key took it before this) MENI open: closes it; a wheel or the say box: closes it;
     // pointing at someone: stops (his call of 15:05, "Esc twice": the first Esc lowers the hand, the next opens MENI); otherwise opens MENI
     if (hud.classList.contains('off') || !menu.classList.contains('off')) return;
@@ -900,7 +916,8 @@ function fillKeysPanel(p) {
   reset.addEventListener('click', () => { binding = null; bindNote = ''; K.reset(); fillMenuPanel(); });
   back.addEventListener('click', () => { panelView = 'main'; binding = null; bindNote = ''; fillMenuPanel(); });
   r.append(back, reset);
-  const mouse = el('div', 'kmouse'); mouse.append(el('b', null, tr('MIŠ'))); for (const L of MM.controlLines()) mouse.append(el('div', null, pickLang(L))); // (the things' mouse, under the keys: the table-life round, every line from the one mouse map, src/mouse-map.js)
+  const mouse = el('div', 'kmouse'); mouse.append(el('b', null, tr('MIŠ'))); for (const L of MM.controlLines()) mouse.append(el('div', null, pickLang(L)));
+  mouse.append(el('b', null, tr('TELEFON GORE')), el('div', null, MM.PHONE_KEYS.map(([k, sr, en]) => `${k} = ${pickLang([sr, en])}`).join(' · ')));   // (the phone round: the phone's keys while it is up, in one paragraph: the panel stays inside the screen) // (the things' mouse, under the keys: the table-life round, every line from the one mouse map, src/mouse-map.js)
   p.append(list, mouse, el('div', 'knote', bindNote || (binding ? tr('Esc odustaje') : tr('klikni red, pa pritisni taster'))), r);
 }
 // the key a waiting row gets: the next key press (before the game sees it)

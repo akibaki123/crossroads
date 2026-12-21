@@ -14,7 +14,11 @@ import { thingIds } from '../engine.js';
 import { tossPath } from './toss.js';
 
 const G = 9.81, DT = 1 / 60;
-export const KNOCK_WOBBLE = { TIP: 0.22, DV: 0.2 };   // (the glass fix: a flick rocks it DV m/s back toward the flicker, and TIP s later tips it over away from him)
+export const KNOCK_WOBBLE = { TIP: 0.22, DV: 0.2 };
+// (the phone round; his 20 Dec 14:47 yes to "the phone crawling when it rings") a phone a text reaches buzzes three times (at AT s, each LEN s long) and
+// creeps STEP m a buzz across the cloth, turning TURN rad, the way a phone on vibrate walks: moved by the host, a little each step (a dynamic body
+// pushed against the cloth's friction only shivers; this is the walk itself), never past the rim
+export const BUZZ = { AT: [0, 0.42, 0.84], LEN: 0.26, STEP: 0.011, TURN: 0.09 };   // (the glass fix: a flick rocks it DV m/s back toward the flicker, and TIP s later tips it over away from him)
 // the other props, as fixed shapes on the even table: how tall each kind stands (the round ones and the rectangles come from shared-layout)
 // quaternion helpers [x, y, z, w]
 const qMul = (a, b) => [a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1], a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0], a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3], a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2]];
@@ -54,6 +58,7 @@ export function createWorld({ n, R = null, ids = thingIds(n), walls = null }) { 
     }
     // the other props that stand 2 cm or more, as fixed shapes where the layout puts them on the even table (table.js solidProps)
     for (const S of solidProps(n)) {
+      if (S.thing) continue;   // (the phone round: a phone is a body of its own, below)
       if (S.r !== undefined) fixed(R.ColliderDesc.cylinder(S.h / 2, S.r).setTranslation(S.x, CLOTH_Y + S.h / 2, S.z).setFriction(0.6));
       else fixed(R.ColliderDesc.cuboid(S.hx, S.h / 2, S.hz).setTranslation(S.x, CLOTH_Y + S.h / 2, S.z).setRotation({ x: 0, y: Math.sin(S.yaw / 2), z: 0, w: Math.cos(S.yaw / 2) }).setFriction(0.6));   // (table-set.js turns a prop's x to (cos yaw, -sin yaw): a turn of +yaw about the vertical; it was turned the other way, so the phones and the tray lay mirrored in the physics)
     }
@@ -92,6 +97,8 @@ export function createWorld({ n, R = null, ids = thingIds(n), walls = null }) { 
     }
     if (ev.type !== 'thing') return;
     const T = W.things[ev.id]; if (!T) return;
+    if (ev.act === 'text') { if (T.held < 0 && T.on) { const r = ((ev.k || 1) * 2654435761 >>> 0) / 4294967296; T.buzz = { t0: W.T, a: r * Math.PI * 2, tw: (r < 0.5 ? -1 : 1) }; T.awake = true; T.still = 0; } return; }   // (the phone round: a text arrived: it buzzes and creeps, BUZZ)
+    if (ev.act === 'up' || ev.act === 'snap') return;   // (a phone up in a hand, a photo: nothing in the physics)
     if (ev.act === 'take') { T.held = ev.by; off(T); return; }
     if (ev.act === 'put' && ev.home) { T.held = -1; place(T, homePose(ev.id)); W.rested.push(ev.id); if (!R) settle(T); return; }   // (the drinks round: a bot's timed act puts it back at its home)
     if (ev.act === 'put') { T.held = -1; const a = ev.at || [0, CLOTH_Y, 0]; place(T, [a[0], Math.max(a[1], 0) + T.K.h / 2 + (T.K.flat ? 0.0005 : 0.003), a[2], ...putQ(ev)]); W.rested.push(ev.id); if (!R) settle(T); return; }
@@ -126,7 +133,22 @@ export function createWorld({ n, R = null, ids = thingIds(n), walls = null }) { 
     W.acc = Math.min(W.acc + Math.max(0, dt), 2);   // (a slow host keeps real time: up to 2 s of steps in one frame, as the view's clock)
     while (W.acc >= DT - 1e-9) { W.acc -= DT; W.T += DT; tick(); }
   };
+  // a buzzing phone's walk (BUZZ), this step
+  function buzzStep(T) {
+    const t = W.T - T.buzz.t0, on = BUZZ.AT.some((a) => t >= a && t < a + BUZZ.LEN); if (t > BUZZ.AT[BUZZ.AT.length - 1] + BUZZ.LEN) { T.buzz = null; if (!R) settle(T); return; }
+    if (!on || T.held >= 0 || !T.on) return;
+    const p = W.pose(T.id), k = DT / BUZZ.LEN, a = T.buzz.a + 0.6 * Math.sin(t * 7), r0 = Math.hypot(p[0], p[2]) || 1, rx = p[0] / r0, rz = p[2] / r0;
+    let ux = Math.sin(a), uz = Math.cos(a); const out = ux * rx + uz * rz;
+    if (out > 0 && r0 > TR - 0.14) { ux -= 2 * out * rx; uz -= 2 * out * rz; }   // (near the rim it walks along it or in, never off the table: phones lie near the rim)
+    const dx = ux * BUZZ.STEP * k, dz = uz * BUZZ.STEP * k;
+    if (Math.hypot(p[0] + dx, p[2] + dz) > TR - 0.045 || p[1] > CLOTH_Y + 0.05) return;   // (at the rim, or not on the cloth: it only buzzes)
+    const dq = qAxis(0, 1, 0, T.buzz.tw * BUZZ.TURN * k), q = qMul(dq, p.slice(3)), jig = 0.0004 * Math.sin(W.T * 160);
+    const np = [p[0] + dx, p[1] + jig, p[2] + dz, ...q];
+    const b = B(T.id); if (b) { b.setTranslation({ x: np[0], y: np[1], z: np[2] }, true); b.setRotation({ x: q[0], y: q[1], z: q[2], w: q[3] }, true); b.wakeUp(); } else T.pose = np;
+    T.awake = true; T.still = 0;
+  }
   function tick() {
+    for (const id in W.things) { const T = W.things[id]; if (T.buzz) buzzStep(T); }
     for (const id in W.things) { const T = W.things[id]; if (T.knock && W.T >= T.knock.at) tipNow(T); if (T.toss && W.T - T.toss.t0 >= T.toss.P.T) { const p = T.toss.P.pose(T.toss.P.T); T.toss = null; p[1] += 0.0005; place(T, p); if (!R) settle(T); } }
     if (world) {
       world.step(eq);
@@ -162,9 +184,9 @@ export function createWorld({ n, R = null, ids = thingIds(n), walls = null }) { 
       }
     }
   }
-  W.moving = () => { const out = []; for (const id in W.things) { const T = W.things[id]; if (T.on && (T.awake && (world || T.fly))) out.push([id, ...W.pose(id)]); } return out; };
+  W.moving = () => { const out = []; for (const id in W.things) { const T = W.things[id]; if (T.on && (T.awake && (world || T.fly || T.buzz))) out.push([id, ...W.pose(id)]); } return out; };
   W.tossing = (id) => { const T = W.things[id]; return T && T.toss ? { P: T.toss.P, t: W.T - T.toss.t0 } : null; };
-  W.isMoving = (id) => { const T = W.things[id]; return !!(T && T.on && T.awake && (world || T.fly)); };
+  W.isMoving = (id) => { const T = W.things[id]; return !!(T && T.on && T.awake && (world || T.fly || T.buzz)); };
   W.drain = () => { const r = [...new Set(W.rested)], b = W.bumps; W.rested = []; W.bumps = []; return { rested: r, bumps: b }; };
   W.body = (id) => bodies[id] || null;   // (tests: the Rapier body)
   W.dispose = () => { if (world) { world.free(); world = null; } if (eq) { eq.free(); eq = null; } };

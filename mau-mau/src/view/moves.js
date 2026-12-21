@@ -147,9 +147,9 @@ export const MOVES = {
   },
   phone(A, s, t, P, o) { // filming on her phone: held up in front, out from her shoulder, screen toward her
     const S = A.k.sh[s > 0 ? 0 : 1], r = A.B.reach;
-    o.grip.copy(S).addScaledVector(A.dvx(0, 0, 1), r * 0.62).addScaledVector(A.dvx(0, 1, 0), r * 0.12).addScaledVector(A.dvx(-s, 0, 0), r * 0.08);
+    o.grip.copy(S).addScaledVector(A.dvx(0, 0, 1), r * (0.62 - (P && P.lift ? P.lift * 0.5 : 0))).addScaledVector(A.dvx(0, 1, 0), r * (0.12 + (P && P.lift || 0))).addScaledVector(A.dvx(-s, 0, 0), r * 0.08);   // (the phone round: P.lift, held higher, nearer his face: fun-acts.js PhoneUp)
     A.dv('chest', 0, 1, 0.1, o.dir); A.dv('chest', 0, 0, -1, o.palm); A.dv('chest', s * 0.8, -0.6, 0, o.pole);
-    // (the grips round) a real phone in his hand (P.grip: phones.js puts the table's phone in the grip): the grip's pose, the fingers across to his
+    // (the grips round) a real phone in his hand (P.grip: things.js holds the phone thing in the grip): the grip's pose, the fingers across to his
     // other side so the phone stands upright; else (an idle look at her own phone) the hand with its own baked-in phone
     if (P && P.grip) { A.dv('chest', -s, 0.35, 0.15, o.dir); o.shape = 'g:' + P.grip; } else o.shape = 'phone';
     o.raise = false;

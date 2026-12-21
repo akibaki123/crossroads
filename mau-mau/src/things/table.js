@@ -2,7 +2,7 @@
 // (rig.js). Each screen seats the others on its own arc (rig.js arrange), so it draws a place by where it falls between two seats: the angle is
 // carried between them (the same share of the gap), the distance from the middle kept, and the middle of the table (the pile and the deck, the
 // same on every screen) kept as it is, blending between 0.42 and 0.6 m out: the same warp as the hands' (index.js warpFrom). Pure.
-import { layoutFor, placeItem, TABLE_R_OF, radioShapes } from '../view/shared-layout.js';
+import { layoutFor, placeItem, TABLE_R_OF, radioShapes, phoneTurn } from '../view/shared-layout.js';
 import { KINDS, kindOf } from './kinds.js';
 
 const PI = Math.PI, TAU = PI * 2;
@@ -49,10 +49,13 @@ export function solidProps(n) {
     const it = L.find((i) => i.id === s.id), kind = it ? it.kind : s.id; let h = PROP_H[kind];
     if (Array.isArray(h)) h = h[s.k || 0]; else if (h && typeof h === 'object') h = h[s.pick || (it && it.pick)] ?? 0.02;
     if (h === null) continue; if (!(h > 0)) h = 0.015;
-    out.push({ ...s, h });
+    out.push({ ...s, h, ...(PHONE_LIKE.test(s.id) ? { thing: true } : {}) });
   }
   return out;
 }
+// (the phone round) the three phones are things now: solidProps still lists their boxes (the homes of every other thing were found clear of them,
+// and stay where they were), flagged `thing`: the physics (src/things/world.js) makes them bodies of their own, not fixed props
+const PHONE_LIKE = /^phone[BC]?$/;
 const R_OF = (id) => KINDS[kindOf(id)].colR || KINDS[kindOf(id)].r;
 // where each thing stands at the start: its shared-layout place on the even table, moved the least it takes to stand clear of the props and of the
 // things placed before it (the layout lets a glass and the radio's spot overlap a little, as each screen nudged the radio aside): { id: [x, z] }
@@ -71,6 +74,17 @@ export const HOME_FIX = {
   4: { radio: [-0.5788, 0.2222], shot1: [-0.5469, 0.1049] },
   5: { radio: [0.6575, 0.0575], bottleB: [0.5651, -0.33], shot4: [0.5462, 0.0872] },
   6: { radio: [0.1566, 0.5844], shot0: [-0.0005, 0.558] },
+};
+// (the phone round, 21 Dec; the one-world rule 3, "from every seat at every player count (2-6), no click spot ... is hidden. Measure, never assume";
+// the coordinator's review of the early look: "a text that arrives where he can't see it defeats the point") where the layout's place of a phone was
+// not seen whole from every seat (a beer, a glass, the radio, a neighbour's arm on the cloth, his own fan in front of it), the nearest spot that is:
+// found by test/phone-home.mjs on the real meshes, clear of every prop and thing, inside the rim, off the pile and the deck. { id: [x, z, yaw] }
+export const PHONE_FIX = {
+  2: { phone: [-0.3145, 0.3493, -0.8113], phoneB: [0.2753, 0.3932, -5.0677] },
+  3: { phone: [-0.5282, 0.1123, -1.208], phoneB: [0.305, 0.4697, -6.0912], phoneC: [-0.2768, -0.3674, -3.9296] },
+  4: { phone: [0.2939, 0.4045, -4.8178], phoneB: [0.092, -0.5219, -4.8222], phoneC: [-0.5293, -0.0277, -1.7993] },
+  5: { phone: [-0.1864, -0.4855, -4.6724], phoneB: [-0.3885, 0.2066, -2.5014], phoneC: [-0.2828, 0.3371, -2.2222] },   // (clear of where every seat's own coin lands too: test/phone-home.mjs 5 search coin)
+  6: { phone: [0.0575, -0.547, -1.8205], phoneB: [-0.4255, -0.3325, 1.9635], phoneC: [-0.4497, -0.0157, -0.3712] },
 };
 const HOMES = new Map();
 export function homes(n) {
@@ -104,6 +118,10 @@ export function homes(n) {
     }
     out[it.id] = kindOf(it.id) === 'lighter' ? [best[0], best[1], p.ang + PI / 2 + (it.yaw || 0)] : best; placed.push([best[0], best[1], r]);   // (a lighter lies along the rim, turned as its layout says: its yaw, about the vertical)
   }
+  // (the phone round) the phones lie where the layout has always put them (they were the props every other home stood clear of): [x, z, yaw], their
+  // yaw the turn table-set.js drew them with (shared-layout.js phoneTurn)
+  for (const it of L0) if (PHONE_LIKE.test(it.id)) { const p = placeItem(it, n, th); out[it.id] = [Math.sin(p.ang) * p.rho, Math.cos(p.ang) * p.rho, p.ang + phoneTurn(it, n)]; }
+  for (const [id, h] of Object.entries(PHONE_FIX[n] || {})) out[id] = h.slice();
   for (const [id, h] of Object.entries(HOME_FIX[n] || {})) if (out[id]) out[id] = h.concat(out[id].slice(2));
   HOMES.set(n, out); return out;
 }

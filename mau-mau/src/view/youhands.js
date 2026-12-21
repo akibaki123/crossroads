@@ -296,7 +296,8 @@ export class YouHands {
     // the cursor's ring, where the finger is not on the cursor
     { const z = Math.min(-1e-3, o.F.z), fx = o.F.x / (-z * cf.tanH * cf.aspect), fy = o.F.y / (-z * cf.tanH);
       const off = Math.hypot((fx - clampN(m.x)) * 360 * cf.aspect, (fy - clampN(m.y)) * 360); this.off = off;
-      const show = inside && !this.fl && mm === m ? sm(8, 26, off) : 0, d = 0.4, rr = 11 / 360 * cf.tanH * d * (1 + 0.08 * Math.sin(this.T * 5));
+      const phoneUp = !!(v.things && v.things.phoneUp && v.things.phoneUp());   // (the phone round: his phone up, the mouse does not move his hand; no ring over what he reads)
+      const show = inside && !this.fl && mm === m && !phoneUp ? sm(8, 26, off) : 0, d = 0.4, rr = 11 / 360 * cf.tanH * d * (1 + 0.08 * Math.sin(this.T * 5));
       this.cursorRing.visible = show > 0.02;
       this.cursorRing.position.set(clampN(m.x) * cf.tanH * cf.aspect * d, clampN(m.y) * cf.tanH * d, -d); this.cursorRing.scale.setScalar(rr);
       this.ringParts[0].material.opacity = 0.55 * show; this.ringParts[1].material.opacity = show; this.ringParts[2].material.opacity = show; }
