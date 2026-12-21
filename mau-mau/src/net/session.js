@@ -215,6 +215,7 @@ export function createHost({ runner, hostSeat = 0, now, castName = (c) => c, onC
       if (Number.isInteger(i.line) && i.line >= 0 && i.line < 8) intent.line = i.line; // (an insult wheel line by its number)
       for (const k of ['target', 'at', 'v', 'sp']) if (Number.isFinite(i[k])) intent[k] = i[k];
       if (typeof i.on === 'boolean') intent.on = i.on; // (the glass fix: a thing's 'drink', his right button held or let go)
+      if (i.type === 'peek' && Number.isInteger(i.n) && i.n >= 1 && i.n <= 5) intent.n = i.n; // (the fixes round, 21 Dec: how many cards his peek lifts)
       if (i.fall === true) intent.fall = true; // (the glass fix: a thing let fall from his fist)
       if (i.type === 'hold' && Number.isFinite(i.ago)) intent.ago = Math.min(1.5, Math.max(0, i.ago)); // the card has been out of the fan this long already (the view tells it a moment late)
       if (intent.type === 'thing') { // a thing taken, put, thrown or knocked: if the host's engine refuses it, his screen is told at once (his hand gives it back)

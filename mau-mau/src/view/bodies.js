@@ -58,6 +58,7 @@ export function buildBody(spec, B) {
   // ---- legs, seated (bone 0): a thigh along the chair seat, a knee, a shin down to a shoe on the grass
   const tr = clampN(B.bellyR.x * 0.36, 0.058, 0.1), lx = Math.max(tr + 0.012, B.bellyR.x * 0.5);
   m.code = FPANTS;
+  const feet = [];   // the middle of each shoe on the floor, body frame [x, z]
   for (const sx of [-1, 1]) {
     const hipP = [sx * lx, SEAT_Y + tr * 0.95, -0.06], knee = [sx * (lx + 0.012), SEAT_Y + tr * 0.9, 0.36 + B.belly * 0.25], ankle = [sx * (lx + 0.02), 0.11, knee[2] + 0.06];
     m.rod(hipP, knee, tr, { color: L.pants, seg: 12, bone: 0 });
@@ -67,7 +68,10 @@ export function buildBody(spec, B) {
     // the shoe: a rounded toe, a heel, a sole
     m.code = 6;
     m.sphere(1, { x: ankle[0], y: 0.055, z: ankle[2] + 0.07, sx: 0.06, sy: 0.05, sz: 0.13, color: L.shoes, grad: 0.25, bone: 0 }, 12, 8);
-    m.box(0.11, 0.018, 0.25, { x: ankle[0], y: 0.009, z: ankle[2] + 0.06, color: 0x222222, grad: 0, bone: 0 });
+    // (the fixes round, 21 Dec) the sole hugs the shoe: a flat rounded slab just under it, no wider or longer (it was a 25 cm dark box with hard
+    // corners that read as a square on the grass); the soft round shadow under it is look.js's (contactPass, `feet`)
+    m.sphere(1, { x: ankle[0], y: 0.011, z: ankle[2] + 0.07, sx: 0.05, sy: 0.011, sz: 0.118, color: new THREE.Color(L.shoes).multiplyScalar(0.55), grad: 0, bone: 0 }, 12, 6);
+    feet.push([ankle[0], ankle[2] + 0.07]);
     m.code = FPANTS;
   }
   // ---- the seat of the trousers and the belly (pelvis), the shirt over it
@@ -123,7 +127,7 @@ export function buildBody(spec, B) {
     new THREE.Matrix4().makeTranslation(nb.x, nb.y, nb.z),
     new THREE.Matrix4().makeTranslation(nb.x, hp, nb.z),
   ];
-  return { geo: g, bind, headPivot: new THREE.Vector3(nb.x, hp, nb.z) };
+  return { geo: g, bind, headPivot: new THREE.Vector3(nb.x, hp, nb.z), feet };
 }
 
 function chestPt(B, cc, cr, dx, dy, dz, push = 0) { return onEll(cc, cr, dx, dy, dz, push); }

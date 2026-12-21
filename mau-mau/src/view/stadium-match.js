@@ -246,6 +246,9 @@ export function buildMatch(root, fog, towers) {
   // nobody idles in the strip of pitch right behind the heads of the people at the table (the viewer looks down -z)
   // (the view's forward, in the stadium's own frame: the bowl is turned a little so the far goal sits between two heads)
   const CONE = 0.62, SIGHT = 0.5; let camAz = 0;
+  // (the fixes round) where the heads at the table are, seen from the viewer, in the match's frame (stadium.js sets it every frame):
+  // { cx, cz } the eye, heads [{ az, half }] (az = atan2(dx, dz) from the eye); the referee's spot keeps clear of them
+  const EYE = { cx: 0, cz: 0, heads: [] };
   const outOfCone = (x, z, side) => {
     const r = Math.hypot(x, z);
     if (r < 32) { const a0 = wrap(Math.atan2(x, -z) - camAz); if (Math.abs(a0) < CONE && Math.abs(wrap(Math.atan2(x, -z) - camAz)) < CONE && (Math.cos(a0) > 0)) { const sa = camAz + (a0 === 0 ? side : Math.sign(a0)) * CONE; CO[0] = Math.sin(sa) * r; CO[1] = -Math.cos(sa) * r; return CO; } }
@@ -660,6 +663,26 @@ export function buildMatch(root, fog, towers) {
     if (S.phase !== 'play') { tx = KS[0] + 14; tz = KS[1] - 12; }
     else { const a = S.t * 0.35; tx = ball.x + Math.sin(a) * 10; tz = ball.z - fwd(ball.lastTeam) * 6 + Math.cos(a) * 6; }
     const rr = Math.hypot(tx, tz); if (rr < 11) { const k = 11 / Math.max(rr, 0.01); tx = rr < 0.01 ? 11 : tx * k; tz *= k; }
+    // (the fixes round, 21 Dec) and out of the sight line, like the footballers' spots (home), to 48 m (as far as the heads' view reaches).
+    // He keeps to his own side of it: a spot in the cone goes to his side's edge, and a spot on the other side is reached round the back
+    // of the table (behind the viewer), never through it (steer() pins anyone crossing to the cone's edge: that's where he stood, behind a head,
+    // 58% of the time at two seats).
+    { const rt = Math.hypot(tx, tz), at = wrap(Math.atan2(tx, -tz) - camAz), ap = wrap(Math.atan2(p.x, -p.z) - camAz), sp = ap >= 0 ? 1 : -1;
+      let sa = null, r2 = rt;
+      if (rt < 48 && Math.cos(at) > 0 && Math.abs(at) < CONE) sa = camAz + sp * CONE;
+      // a spot on the other side, in front or behind: round the back on his own side (a straight run there crossed the strip close to the
+      // table, 6 m behind a head), then straight behind the viewer, where his side changes, then to it
+      else if ((at >= 0 ? 1 : -1) !== sp) { sa = camAz + sp * (Math.cos(ap) > -0.3 ? 2.3 : 3.1); r2 = Math.max(12, Math.min(rt, 20)); }
+      if (sa != null) { tx = Math.sin(sa) * r2; tz = -Math.cos(sa) * r2; }
+      // and clear of every head as the viewer sees it (at six seats the side heads sit at the cone's edge: he stood behind one 22% of the
+      // time there): a spot behind a head moves out past it, away from the view's middle, at the same distance from the eye
+      for (let pass = 0; pass < 2; pass++) for (const h of EYE.heads) {
+        const dx = tx - EYE.cx, dz = tz - EYE.cz, d = Math.hypot(dx, dz); if (d < 2) continue;
+        const ta = Math.atan2(dx, dz), m = h.half + Math.atan(0.45 / d), off = wrap(ta - h.az);
+        if (Math.abs(off) >= m) continue;
+        const out = Math.sign(wrap(h.az - EYE.mid)) || sp, na = h.az + out * m;
+        tx = EYE.cx + Math.sin(na) * d; tz = EYE.cz + Math.cos(na) * d;
+      } }
     steer(p, tx, tz, 5.2, dt); moveFace(p, dt, 4);
   }
 
@@ -667,6 +690,7 @@ export function buildMatch(root, fog, towers) {
   const api = {
     mesh, ball, players, S, uniforms,
     setView(a) { camAz = a; },
+    setEye(cx, cz, mid, heads) { EYE.cx = cx; EYE.cz = cz; EYE.mid = mid; EYE.heads = heads; },   // (the fixes round: the referee keeps clear of the heads)
     get camAz() { return camAz; },
     onMatch(fn) { S.listeners.push(fn); return () => { const i = S.listeners.indexOf(fn); if (i >= 0) S.listeners.splice(i, 1); }; },
     forceGoal(sec = 0) { S.forceAt = S.t + sec; },

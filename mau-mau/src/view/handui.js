@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import { CARD_W, CARD_H, TABLE_Y, TABLE_R, DECK, CLOTH_TOP } from './rig.js';
 import { FAN_C } from './cards.js';
 import { spring, clamp } from './gfx.js';
-import { liftAbove, LIE_T } from './flow.js';
+import { liftAbove, LIE_T, antiNeedle } from './flow.js';
 
 const SUIT_ORDER = { S: 0, H: 1, C: 2, D: 3, X: 4 }, RANK_ORDER = { 2: 0, 3: 1, 4: 2, 5: 3, 6: 4, 7: 5, 8: 6, 9: 7, 10: 8, J: 9, Q: 10, K: 11, A: 12, JK: 13 };
 export const sortHand = (h) => h.slice().sort((a, b) => (SUIT_ORDER[a.suit] - SUIT_ORDER[b.suit]) || (RANK_ORDER[a.rank] - RANK_ORDER[b.rank]) || (a.id - b.id));
@@ -127,6 +127,9 @@ export class HandUI {
         else { _v.lerp(_v2, k); _v.y += Math.sin(Math.PI * u) * 0.08; }
         _q.slerp(_q2, k); _s3.lerp(_s4, k);
         cs.M[e.id].compose(_v, _q, _s3);
+        // (the fixes round, 21 Dec) never edge-on to his eye on the way, as flow.js's flights: at least a third of its face shows (it showed
+        // under 0.15 in 41 of 300 flight frames); faded in over the first sixth so it doesn't jump off the deck, and in his fan it already shows more
+        if (this.v.camera) antiNeedle(cs.M[e.id], this.v.camera.position, 0.32 * Math.min(1, u / 0.16));
         cs.layer[e.id] = u < 0.5 ? 0 : 1;
         if (u >= 1) e.fly = null;
       }

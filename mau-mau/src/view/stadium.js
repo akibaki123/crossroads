@@ -30,6 +30,7 @@ import { viewAngle, arcOffsets, CAM } from './rig.js';
 const REST = 0.15;
 const DIAMOND = '{D}';
 
+const _inv = new THREE.Matrix4(), _e0 = new THREE.Vector3(), _e1 = new THREE.Vector3();
 export function buildStadium(scene) {
   const root = new THREE.Group(); root.name = 'stadium'; scene.add(root);
   // a light haze: the far stands sink into it, the table stays crisp
@@ -284,6 +285,14 @@ export function buildStadium(scene) {
     if (S.fadeT > 0) { S.fadeT -= dt; fx.fade(clamp(S.fadeT / 1.2, 0, 1)); if (S.fadeT <= 0) { fx.kill(); fx.fade(1); } }
     lastView = view;
     { const sn = snapOf(view), n = sn && sn.seats ? sn.seats.length : 0; if (n && n !== S.n) { S.n = n; S.off = goalYawFor(n); root.rotation.y = S.camA + S.off; root.updateMatrixWorld(true); match.setView(-S.off); } }
+    // (the fixes round, 21 Dec) the heads at the table as the viewer sees them, in the match's frame, for the referee (stadium-match.js EYE)
+    if (view && view.camera && view.actors) {
+      root.updateMatrixWorld(); _inv.copy(root.matrixWorld).invert();
+      const cam = view.camera, E0 = _e0.copy(cam.position).applyMatrix4(_inv), heads = S.heads || (S.heads = []); heads.length = 0;
+      for (let i = 0; i < view.actors.length; i++) { const a = view.actors[i]; if (i === view.you || !a || !a.k || !a.k.hc) continue; const H = _e1.copy(a.k.hc).applyMatrix4(_inv), dx = H.x - E0.x, dz = H.z - E0.z, d = Math.hypot(dx, dz); if (d > 0.3) heads.push({ az: Math.atan2(dx, dz), half: Math.atan(0.22 / d) }); }
+      cam.getWorldDirection(_e1); _e1.transformDirection(_inv);
+      match.setEye(E0.x, E0.z, Math.atan2(_e1.x, _e1.z), heads);
+    }
     match.update(dt);
     // the stands follow the football: the scoring end up and waving, the other slumped; a near miss is an "ooh"; heads follow the ball
     {

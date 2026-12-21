@@ -76,6 +76,8 @@ const FLIP_UP = 0.012;
 // once turned: risen this much (m) out of the fan, straightened this share of its lean in the fan, tilted (rad) so its face looks
 // up toward the table's middle rather than down into the cloth
 const FLIP_LOOK = { rise: 0.055, straight: -0.9, tilt: -0.35 };
+// a wrong card from another seat (bounceOut): its flight down to the pile, how long it lies there face up, its flight back (s)
+const BOUNCE = { down: 0.35, lie: 0.8, up: 0.45 };
 const NEEDLE = 0.32, _fanP = new THREE.Vector3(); // the least of its face a flying card shows
 const PILE_R = 0.16; // the engine's: a card let go further out is pulled in to the heap (metres from the centre)
 
@@ -215,6 +217,7 @@ export class Flow {
     for (let id = 0; id < 160; id++) {
       const c = C[id], w = want.get(id);
       if (c.task) { c.after = w; continue; }
+      if (c.bounce) { if (fresh) c.bounce = null; else { c.after = w; continue; } }   // (a wrong card on its way down and back: bounceOut)
       if (this.pending.has(id)) continue;
       if (fresh && w.kind !== 'you') { c.kind = w.kind; c.seat = w.seat ?? -1; c.i = w.i ?? 0; c.mv = null; c.fl = null; c.pv = null; continue; } // (it used to fly there from the deck: the whole pile hopped)
       if (c.fromHand) { c.fromHand = false; if (w.kind === 'pile' && c.kind === 'you') { this.settle(c, w); continue; } }
@@ -357,6 +360,7 @@ export class Flow {
       if (id >= 0) this.stick(id, ev.suit);
     } else if (ev.type === 'bounce') {
       if (ev.seat === v.you) { for (const c of ev.cards) { this.pending.delete(c.id); const m = this.cs.M[c.id].clone(); this.flyIn.set(c.id, m); } }
+      else if (ev.why !== 'beaten') this.bounceOut(ev);
     }
     if (this.onEvent) this.onEvent(ev);
   }
@@ -486,6 +490,35 @@ export class Flow {
     });
     t.o.revealed = true; t.o.revT = t.t;
     this.flashAt(seat);
+  }
+  // (the fixes round, 21 Dec; his 16 Dec 23:13: "people tend to make fun of you or look like you stupid when you do that") another's wrong
+  // card, on every screen: it goes down on the pile face up from wherever it is (his fan, his hand), lies there a moment for everyone to
+  // see, then goes back into his fan. The event carries its face (engine MOMENTS: bounce 'all'). Bounced cards lie on top of the heap
+  // ('open'), a little toward him; the snapshot's word on them waits until they are back (apply: c.bounce).
+  bounceOut(ev) {
+    const a = this.v.actors[ev.seat]; if (!a) return;
+    const cards = (ev.cards || []).filter((c) => c && this.C[c.id]); if (!cards.length) return;
+    for (const c of cards) this.claim(c.id, null);              // out of a hand's task (a card held ready, a play on its way)
+    if (this.holding[ev.seat]) this.holdEnd(ev.seat);
+    const d = this.seatDir(ev.seat, _p7), n = cards.length;
+    cards.forEach((card, k) => {
+      const c = this.C[card.id]; if (card.rank) this.cs.setFace(card.id, faceIndex(card));
+      const side = (k - (n - 1) / 2) * 0.07;
+      c.ox = d.x * 0.09 + d.z * side; c.oz = d.z * 0.09 - d.x * side; c.orot = this.readRot(a.angle + PI + (k - (n - 1) / 2) * 0.2); c.oi = k;
+      c.bounce = { t: 0, seat: ev.seat, back: BOUNCE.down + BOUNCE.lie + k * 0.08 };
+      c.after = null;
+      this.track(c, 'open', -1, BOUNCE.down, { arc: 0.07 });
+    });
+  }
+  bounceStep(dt) {
+    for (const c of this.C) {
+      const b = c.bounce; if (!b) continue;
+      b.t += dt; if (b.t < b.back) continue;
+      const w = c.after; c.bounce = null; c.after = null;
+      if (!w || w.kind === 'fan') { this.pullToFan(c, w ? w.seat : b.seat, BOUNCE.up); c.fl.keep = true; }
+      else if (w.kind === 'pile') this.flyToPile(c, 0.2);     // (the engine took it after all: a replay)
+      else this.moveTo(c, w, BOUNCE.up);
+    }
   }
   holdEnd(seat) { const t = this.holding[seat]; if (!t) return; delete this.holding[seat]; t.o.cancel = true; }
   // a quick small flash at the moment a held card becomes visible
@@ -782,6 +815,10 @@ export class Flow {
         // (fix round) a fan seen edge-on (a near neighbour's, side on) was a dark blade: it turns a little about
         // the hand that holds it, so some of its backs show
         if (this.v.camera) antiNeedle(out, this.v.camera.position, 0.3, _fanP.setFromMatrixPosition(a.fan));
+        // (the fixes round, 21 Dec) a turned card turns a touch more toward this screen's eye, about its own middle: at least 0.55 of its face
+        // shows from a near seat and 0.95 from the far ones (1.4-1.75 m off), where its rank was 14 x 9.5 px at 1280x720 and only just read
+        // (now 14 x 11.6: the letter is no longer squeezed sideways; brought nearer, it would leave the hand, which the flip round keeps it in)
+        if (c.turnOut > 0 && this.v.camera) { const eye = this.v.camera.position, far = clamp((_fanP.setFromMatrixPosition(out).distanceTo(eye) - 1.4) / 0.35, 0, 1); const fu = flipEase(c.turnOut); antiNeedle(out, eye, fu * (0.55 + 0.4 * far)); }
         return out;
       }
       case 'you': return out; // the hand UI writes it
@@ -814,13 +851,14 @@ export class Flow {
     // none survives a shuffle: the engine re-deals which face an id carries at every shuffle, so a remembered face would be a wrong card
     // (measured 18 Dec: from the second round on, opponents' fans showed old, wrong faces).
     for (const c of this.C) {
-      if (c.task || !(cs.face[c.id] >= 0)) continue;
+      if (c.task || c.bounce || (c.fl && c.fl.keep && c.fl.t < c.fl.dur * 0.5) || !(cs.face[c.id] >= 0)) continue;   // (a bounced card: kept while it lies face up and the first half of its way back, still turned up; then blank in his fan)
       if (c.kind === 'down' ? c.seat !== this.v.you : c.kind === 'fan' ? c.seat !== this.v.you && !(this.shown && this.shown.has(c.id))
         : c.kind === 'deck' && !this.seenUp.has(c.id) && !(this.cut && this.cut.ids && this.cut.ids.includes(c.id))) cs.setFace(c.id, -1);
     }
     this.topSix = new Set(this.pile.slice(-6)); // (the cards that may lift for one still coming in under them)
     // (mpfix) his cards waiting for the engine's word lift a hair together while a card the engine counted before them still comes in
     { const want = this.pending.size && this.belowInAir(this.pile.length) ? 0.008 : 0; this.pendLw = (this.pendLw || 0) + (want - (this.pendLw || 0)) * Math.min(1, dt * 22); if (this.pendLw < 1e-5 && !want) this.pendLw = 0; }
+    this.bounceStep(dt);
     for (const a of this.v.actors) if (a && a.task) a.task.update(dt);
     this.fx.update(dt);
     for (const c of this.C) {

@@ -1,5 +1,4 @@
-// The table set: the cloth (a smooth rolled rim, a faint weave, a skirt with pleats and a hem), the white
-// plastic legs, soft shadows under the table, and the props that belong at a card table with friends: beer
+// The table set: soft shadows under the table, and the props that belong at a card table with friends: beer
 // bottles with a glass highlight and a label, a bowl of sunflower seeds with shells, an ashtray with butts,
 // a lighter, keys, a phone with a lit screen, a bottle opener, beer mats. Built once per table (table.js).
 //
@@ -7,12 +6,12 @@
 // pile's heap, on the deck, or where the turn marker, the chip, the wanted-symbol token and the penalty card
 // sit (the props stand at the two sides, beside the viewer); tall things stand at the outer edge where
 // they hide nothing on the table; everything has a soft contact shadow.
-// Cost: 6 draws (cloth top, skirt, legs + props matte, props glossy, flats with textures, decals) + the
-// phone's screen.
+// (The cloth, its skirt and the legs are table-cloth.js's, per place.)
+// Cost: 4 draws (props matte, props glossy, flats with textures, decals) + the phone's screen.
 
 import * as THREE from 'three';
 import { Mesher, lambert, canvasTex, rng } from './gfx.js';
-import { TABLE_Y, TABLE_R, CLOTH_DROP, seatAngle, viewAngle, DECK } from './rig.js';
+import { TABLE_Y, TABLE_R, seatAngle, viewAngle, DECK } from './rig.js';
 import { layoutFor, placeItem, radioSpot, phoneTurn, shiftedPlace } from './shared-layout.js';
 import { paintPhone } from './phone-screen.js';
 import { paintRadio, FACE_W, FACE_H, RADIO_BODY, RADIO_BUTTONS, RADIO_K, radioButtonMesh } from './radio-face.js';
@@ -20,25 +19,7 @@ import { paintRadio, FACE_W, FACE_H, RADIO_BODY, RADIO_BUTTONS, RADIO_K, radioBu
 const PI = Math.PI, TAU = PI * 2;
 
 // ------------------------------------------------------------------------------------------------ textures (made once, kept)
-let CLOTH_TEX = null, ATLAS = null, SOFT = null;
-function clothTex() {
-  if (CLOTH_TEX) return CLOTH_TEX;
-  CLOTH_TEX = canvasTex(128, 128, (x, w, h) => {
-    const img = x.createImageData(w, h), d = img.data, r = rng(5);
-    // a fine plain weave in the dark red: threads 4 px wide, over and under in a checker, a little noise
-    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
-      const over = (((i >> 2) + (j >> 2)) & 1) === 0;
-      const tx = 0.5 + 0.5 * Math.cos((i + 0.5) * PI / 2), ty = 0.5 + 0.5 * Math.cos((j + 0.5) * PI / 2);
-      const t = over ? tx : ty, k = 0.9 + 0.13 * t + (r() - 0.5) * 0.05;
-      // a two-tone red gingham under the weave: the cells where both bands cross are the lightest, the plain ones the darkest
-      const gx = (i >> 5) & 1, gy = (j >> 5) & 1, gs = gx + gy, cr = [164, 178, 192][gs], cg = [30, 38, 50][gs], cb = [42, 50, 62][gs];
-      const o = (j * w + i) * 4; d[o] = Math.min(255, cr * k); d[o + 1] = Math.min(255, cg * k); d[o + 2] = Math.min(255, cb * k); d[o + 3] = 255;
-    }
-    x.putImageData(img, 0, 0);
-  }, { repeat: [1, 1] });
-  CLOTH_TEX.wrapS = CLOTH_TEX.wrapT = THREE.RepeatWrapping; CLOTH_TEX.anisotropy = 8;
-  return CLOTH_TEX;
-}
+let ATLAS = null, SOFT = null;
 // eight 128-square tiles: a beer mat, another beer mat, a phone screen, a pack of cigarettes, two bottle labels, a cannabis leaf
 // (white on clear, tinted by the vertex colour), a pack of rolling papers. Wide things are drawn in their own aspect and squeezed
 // into the square (tile()), the plane they sit on stretches them back.
@@ -140,89 +121,7 @@ export function buildTableSet(root, n, you) {
   const at = (u, v) => [rx * u + tx * v, rz * u + tz * v];             // (right, toward the anchor) -> world x, z
   const R0 = TABLE_R, Y0 = TABLE_Y + 0.002;                             // the cloth's top surface
 
-  // ---------------------------------------------------------------- the cloth: top with a rolled rim, then the skirt
-  const clothCol = new THREE.Color(0x861824), trimCol = new THREE.Color(0xd2a864);
-  {
-    const SEG = 192, roll = 0.03;
-    // the top: rings from the middle to the rim, the last ones rolling over the edge (smooth, no facets)
-    const prof = [];                                              // [r, y]
-    for (const r of [0, 0.12, 0.26, 0.4, 0.52, 0.62]) prof.push([Math.min(r, R0 - roll - 0.02), Y0]);
-    const flatEnd = R0 + 0.01 - roll;
-    prof.push([flatEnd, Y0]);
-    for (let k = 1; k <= 6; k++) { const f = k / 6 * PI / 2; prof.push([flatEnd + roll * Math.sin(f), Y0 - roll * (1 - Math.cos(f))]); }
-    // drop duplicates
-    const rings = prof.filter((p, i) => i === 0 || Math.abs(p[0] - prof[i - 1][0]) > 1e-5 || Math.abs(p[1] - prof[i - 1][1]) > 1e-5);
-    const pos = [], uv = [], idx = [];
-    for (const [r, y] of rings) for (let i = 0; i <= SEG; i++) { const a = i / SEG * TAU, x = Math.sin(a) * r, z = Math.cos(a) * r; pos.push(x, y, z); uv.push(x * 5.4, z * 5.4); }
-    for (let k = 0; k < rings.length - 1; k++) for (let i = 0; i < SEG; i++) { const a = k * (SEG + 1) + i, b = a + 1, c = a + SEG + 1, d = c + 1; idx.push(a, c, b, b, c, d); }
-    const g = keep(new THREE.BufferGeometry()); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
-    // the middle ring's normals must point straight up (computeVertexNormals on a flat fan is fine, but the pole is shared)
-    // the middle of the cloth is calmer than its rim: the gingham fades to its average red where the pile and the deck lie, so a
-    // card's corner mark never fights the check (the rim, where nothing lies but arms and props, keeps the full pattern)
-    const topMat = keep(new THREE.MeshLambertMaterial({ map: clothTex(), emissive: 0x340b10 }));
-    // (polish round) a cloth that has been used: the fold lines of the packet it came in, two cold bottle rings and a cigarette burn
-    const stAt = (u, v, w, z) => { const p = at(u, v); return new THREE.Vector4(p[0], p[1], w, z); };
-    const dh0 = (x, z, pad) => Math.abs(x - DECK.x) < 0.114 + pad && Math.abs(z - DECK.z) < 0.082 + pad;
-    const sA0 = dh0(...at(-0.5, 0.2), 0.12) || dh0(...at(-0.62, -0.04), 0.05) || dh0(...at(-0.5, 0.4), 0.06) || dh0(...at(0.5, 0.22), 0.07) || dh0(...at(0.62, -0.16), 0.05) || dh0(...at(0.4, 0.4), 0.06) ? 1 : -1;
-    const STAINS = [stAt(sA0 * 0.55, 0.05, 0.036, 0), stAt(-sA0 * 0.52, 0.16, 0.03, 1), stAt(0.04 * sA0, 0.64, 0.035, 0)];
-    topMat.onBeforeCompile = (sh) => {
-      sh.uniforms.uR = { value: R0 }; sh.uniforms.uSt = { value: STAINS };
-      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vCp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvCp = position.xz;');
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vCp; uniform float uR;')
-        .replace('#include <map_fragment>', '#include <map_fragment>\n diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.43, 0.019, 0.031) * (0.93 + 0.14 * dot(diffuseColor.rgb, vec3(0.3))), (1.0 - smoothstep(0.5, 0.97, length(vCp) / uR)) * 0.74);')
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec4 uSt[3];')
-        .replace('#include <color_fragment>', `#include <color_fragment>
-        { vec2 cp = vCp;
-          float cs = cos(0.23), sn = sin(0.23); vec2 q = vec2(cs * cp.x + sn * cp.y, -sn * cp.x + cs * cp.y);
-          float d1 = abs(q.x - 0.21), d2 = abs(q.y + 0.07);
-          float cr = exp(-pow(d1 / 0.0045, 2.0)) + exp(-pow(d2 / 0.0045, 2.0));
-          float cl = exp(-pow((q.x - 0.21 - 0.011) / 0.005, 2.0)) + exp(-pow((q.y + 0.07 - 0.011) / 0.005, 2.0));
-          diffuseColor.rgb *= 1.0 - 0.11 * cr + 0.08 * cl;
-          for (int k = 0; k < 3; k++) {
-            vec2 dd = cp - uSt[k].xy; float r = length(dd), rad = uSt[k].z;
-            if (k == 1) { float burn = 1.0 - smoothstep(0.0075, 0.0105, r); float char = (1.0 - smoothstep(0.0105, 0.017, r)) * (smoothstep(0.0, 0.0105, r)); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.38, 0.30, 0.28), char * 0.7); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.05, 0.02, 0.015), burn); }
-            else { float an = atan(dd.y, dd.x); float gap = 0.55 + 0.45 * sin(an * 2.0 + float(k) * 2.0); float band = smoothstep(rad - 0.0042, rad - 0.0012, r) * (1.0 - smoothstep(rad + 0.0012, rad + 0.0042, r)); float wet = (1.0 - smoothstep(rad - 0.004, rad, r)) * 0.025; diffuseColor.rgb *= 1.0 - 0.42 * band * gap - wet * 1.6; }
-          }
-        }`);
-    };
-    topMat.customProgramCacheKey = () => 'cloth-calm2';
-    const top = new THREE.Mesh(g, topMat); root.add(top);
-    // (polish round) a visible rim: a gold braid piped round the rolled edge, and a thin pale lip of the plastic top just showing under it
-    { const rm = new Mesher(), rr0 = R0 + 0.011 + roll * 0.2, ry = Y0 - roll * 0.55;
-      rm.torus(rr0, 0.0055, { y: ry, rx: PI / 2, color: 0xe2b860, color2: 0xf6d68a, grad: 0.1 }, 6, 96);
-      rm.torus(rr0 + 0.0035, 0.0022, { y: ry + 0.0075, rx: PI / 2, color: 0xf2dca0, grad: 0 }, 4, 96);
-      root.add(new THREE.Mesh(keep(rm.build()), keep(new THREE.MeshPhongMaterial({ vertexColors: true, specular: 0x7a6a40, shininess: 40 })))); }
-    // the skirt: hangs from the rolled rim, falls in soft pleats, ends in a wavy hem with a braid
-    const rows = 12, drop = CLOTH_DROP - roll + 0.002, rr0 = R0 + 0.01, y0 = Y0 - roll;
-    const sp = [], sc = [], si = [];
-    for (let r = 0; r <= rows; r++) {
-      const v = r / rows;
-      for (let i = 0; i <= SEG; i++) {
-        const a = i / SEG * TAU;
-        const wave = Math.sin(a * 11) * 0.55 + Math.sin(a * 5 + 1.3) * 0.3 + Math.sin(a * 23 + 0.4) * 0.15; // (polish round: fewer, deeper, softer pleats, they were fine ripples)
-        const fold = wave * 0.034 * Math.pow(v, 1.5);
-        const R = rr0 + 0.026 * v * v + 0.004 * Math.sin(Math.min(1, v * 4) * PI / 2) + fold;
-        const y = y0 - v * drop - (r === rows ? (0.5 + 0.5 * wave) * 0.014 : 0);
-        sp.push(Math.sin(a) * R, y, Math.cos(a) * R);
-        const braid = r >= rows - 1 ? 1 : 0;
-        const shade = (1 - 0.3 * v) * (1 + wave * 0.3 * v) * (r >= rows - 2 && r < rows - 1 ? 0.7 : 1);
-        const c = braid ? trimCol : clothCol;
-        sc.push(c.r * shade * (braid ? 0.8 : 1), c.g * shade * (braid ? 0.8 : 1), c.b * shade * (braid ? 0.8 : 1));
-      }
-    }
-    for (let r = 0; r < rows; r++) for (let i = 0; i < SEG; i++) { const a = r * (SEG + 1) + i, b = a + 1, c = a + SEG + 1, d = c + 1; si.push(a, c, b, b, c, d); }
-    const sg = keep(new THREE.BufferGeometry()); sg.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3)); sg.setAttribute('color', new THREE.Float32BufferAttribute(sc, 3)); sg.setIndex(si); sg.computeVertexNormals();
-    root.add(new THREE.Mesh(sg, keep(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, emissive: 0x180406 }))));
-  }
-
-  // ---------------------------------------------------------------- the white plastic legs below the cloth
-  {
-    const m = new Mesher();
-    for (let k = 0; k < 4; k++) { const a = k * PI / 2 + PI / 4; m.rod([Math.sin(a) * 0.35, TABLE_Y - 0.1, Math.cos(a) * 0.35], [Math.sin(a) * 0.5, 0, Math.cos(a) * 0.5], 0.03, { color: 0xeeeeea, grad: 0.3, seg: 8 }); }
-    for (let k = 0; k < 4; k++) { const a = k * PI / 2 + PI / 4; m.cyl(0.036, 0.036, 0.016, 8, { x: Math.sin(a) * 0.5, y: 0.008, z: Math.cos(a) * 0.5, color: 0x6a6a68, grad: 0 }); }
-    m.cyl(0.4, 0.4, 0.02, 24, { y: TABLE_Y - 0.16, color: 0xdcdcd4, grad: 0.3 });          // the table's under-ring, seen through the hem gap
-    root.add(new THREE.Mesh(keep(m.build()), keep(lambert())));
-  }
+  // (the cloth, its skirt and the legs: table-cloth.js, per place, into table.js's dress group; the fixes round of 21 Dec deleted the old ones here)
 
   // ---------------------------------------------------------------- the props
   let M = new Mesher(), G = new Mesher(), F = new Mesher();         // matte, glossy, flat with a texture

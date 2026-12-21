@@ -79,6 +79,7 @@ export class Person {
     this.body.frustumCulled = false;
     scene.add(this.body);
     this.headPivot = built.headPivot;
+    this.feet = built.feet;   // the shoes' middles in the body frame (look.js drops a soft shadow under each)
     // arms and hands
     const skin = look.redface ? 0xe48270 : spec.skin;
     this.skin = skin;

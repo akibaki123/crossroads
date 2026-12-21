@@ -5,8 +5,9 @@
 //   TIDY  the engine squares the landed cards (the numbers move, so every screen has the same pile) and sends `tidy { by }`; here the
 //         hand of whoever did it squares the heap (his own first-person hand, or the character's free hand) while the cards ease to
 //         their new places slowly enough to be seen (flow.pileRate), instead of the fast slide a landing uses.
-//   PEEK  `peek { by, on }`: a hand lifts the top card's near edge so the card under it shows; while it is held one more card lifts
-//         about every half second (to 5, never the last card of the heap); on `on: false` they all drop back. Only a picture, no state
+//   PEEK  `peek { by, on, n }`: a hand lifts the top card's near edge so the card under it shows; while it is held one more card lifts
+//         about every half second (to 5, never the last card of the heap); on `on: false` they all drop back. His own screen sends the
+//         count it lifts (n) each time it grows, so on the others' screens exactly those cards lift (the fixes round, 21 Dec). Only a picture, no state
 //         in the game: a play (or a swipe) ends it at once, and a missed release ends by itself after 9 s.
 // The lift is one rule for every card: the top few turn about ONE hinge line (the far edge of the farthest-back of them, across the
 // way he looks) by angles that grow toward the top, so they fan like a thumbed deck and no card is ever cut by another or goes under
@@ -54,7 +55,7 @@ export class PileFx {
     const pk = this.pk;
     if (pk && pk.me && pk.lingering && !pk.on) { pk.on = true; pk.t0 = v.T; pk.offAt = null; return true; } // another click while the last ones are still up: one more
     this.startPeek(v.you, true);
-    v.onIntent({ type: 'peek', on: true });
+    v.onIntent({ type: 'peek', on: true, n: 1 }); this.pk.sentN = 1;   // (the count goes to the table each time it grows: update)
     return true;
   }
   mineUp() {
@@ -79,7 +80,14 @@ export class PileFx {
   event(ev) {
     const v = this.v;
     if (ev.type === 'tidy') this.startTidy(ev.by);
-    else if (ev.type === 'peek') { if (ev.by === v.you) return; if (ev.on) this.startPeek(ev.by, false); else this.endPeek(v.T); }
+    else if (ev.type === 'peek') {
+      if (ev.by === v.you) return;
+      if (!ev.on) { this.endPeek(v.T); return; }
+      // (the fixes round, 21 Dec) a new count from the same peek: the same cards he lifts (a page that sends none: one more every half second, as before)
+      const pk = this.pk;
+      if (pk && !pk.me && pk.seat === ev.by && ev.n && (pk.on || pk.offAt == null || v.T < pk.offAt)) { pk.fixedN = ev.n; pk.on = true; pk.offAt = null; pk.t0 = v.T; return; }
+      this.startPeek(ev.by, false); if (this.pk && ev.n) this.pk.fixedN = ev.n;
+    }
     else if ((ev.type === 'play' || ev.type === 'reach') && this.pk) this.cancelPeek();
   }
   seatXZ(seat, out) {
@@ -139,7 +147,9 @@ export class PileFx {
     const len = f.pile.length, most = pk.me ? MAXN : MAXN_HAND, cap = Math.min(most, len - 1);
     if (pk.lingering && !pk.on && T >= pk.offAt) { pk.lingering = false; v.onIntent({ type: 'peek', on: false }); } // the clicks' time is up: they drop (and the table is told)
     let n = (pk.base || 0) + 1; if (pk.lingering && !pk.on) n = pk.base; else if (held) for (const s of STEPS) if (T - pk.t0 >= s) n++;
-    n = held ? Math.min(n, cap) : 0; pk.n = n;
+    if (pk.fixedN != null) n = pk.fixedN;   // another's peek with its count: exactly the cards he lifts (to five)
+    n = held ? Math.min(n, pk.fixedN != null ? Math.min(MAXN, len - 1) : cap) : 0; pk.n = n;
+    if (pk.me && held && n > 0 && n !== pk.sentN) { pk.sentN = n; v.onIntent({ type: 'peek', on: true, n }); }   // his count, to the table
     // the angles: the top one stands at THETA whatever lifts under it, the ones below follow at less
     this.seatXZ(pk.seat, this.dir);
     let any = false;
@@ -153,7 +163,7 @@ export class PileFx {
     // the hinge: the far edge, across the way he looks, of the farthest-back of the cards that can lift
     const C = f.C; this.top.clear();
     let hinge = Infinity;
-    for (let i = 0; i < cap; i++) {
+    for (let i = 0; i < Math.max(cap, n); i++) {
       const id = f.pile[len - 1 - i], c = C[id]; this.top.set(id, i);
       if (!c || c.kind !== 'pile' || !c.pv) { continue; }
       const sn = Math.sin(c.pr), cs = Math.cos(c.pr), d = this.dir; // the card's long axis (sin, cos) and its width axis (cos, -sin)

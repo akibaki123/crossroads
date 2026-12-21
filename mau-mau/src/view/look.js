@@ -135,6 +135,9 @@ export function buildLook(scene, renderer, camera, overlay) {
         blob(sx + kx * 0.35, 0.05, sz + kz * 0.35, 1.0, 1.5, Math.atan2(kx, kz), 0.3);                                    // the long soft one on the grass
         const ch = p.chair && p.chair.matrix ? p.chair.matrix.elements : null;
         if (ch) blob(ch[12] + kx * 0.08, 0.05, ch[14] + kz * 0.08, 0.62, 0.6, Math.atan2(-se[2], se[0]), 0.45);          // under the chair
+        // (the fixes round, 21 Dec) under each shoe: a soft round contact shadow, just above the highest floor rug (the room's are 9-12 mm up)
+        const be = a.k.body && a.k.body.elements;
+        if (be && p.feet) for (const [fx, fz] of p.feet) blob(be[0] * fx + be[8] * fz + be[12], 0.016, be[2] * fx + be[10] * fz + be[14], 0.26, 0.42, Math.atan2(be[8], be[10]), 0.6);
       }
     }
     contact.count = nb; contact.instanceMatrix.needsUpdate = true; aOp.needsUpdate = true;

@@ -24,10 +24,6 @@ export function buildTable(scene, n, you, angleOf = (i) => seatAngle(i, n), clot
     const dh0 = (x, z, pad) => Math.abs(x - DECK.x) < 0.114 + pad && Math.abs(z - DECK.z) < 0.082 + pad;
     const sA0 = dh0(...at(-0.5, 0.2), 0.12) || dh0(...at(-0.62, -0.04), 0.05) || dh0(...at(-0.5, 0.4), 0.06) || dh0(...at(0.5, 0.22), 0.07) || dh0(...at(0.62, -0.16), 0.05) || dh0(...at(0.4, 0.4), 0.06) ? 1 : -1;
     const own = [], keep = (o) => { own.push(o); return o; };
-    // table-set.js still builds its old cloth, cord, skirt and legs first (its four first meshes): take them off, mine replace them
-    // (checked by shape, so if table-set.js is ever tidied to stop building them, nothing wrong is removed)
-    { const first = root.children.slice(0, 4), tops = first[0] && first[0].geometry && first[0].geometry.attributes.position.count > 2000 && first[0].material && first[0].material.map;
-      if (first.length === 4 && tops) for (const m of first) root.remove(m); }
     // (the room round) the cloth, the legs and the shadow are one group a place may redress: `clothMaker(group, ctx)` (the room's Cloth piece, room/cloth/*.js) draws its own
     // in the same frame, the same sizes (the top at TABLE_Y + 0.002, the radius, the drop); null = the red gingham on white plastic legs of the stadium
     let dressG = null;

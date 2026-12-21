@@ -204,6 +204,8 @@ export const PILE_HAND = {
   PEEK_MAX: 5,     // the most cards a hold lifts (the one under them shows)
   KEEP: 0.4,       // a tidy keeps this much of each card's mess (the rest is squared), and the floor of mess below stays
 };
+// a peek's count of lifted cards from an intent: a whole number 1..5, or null (an older page sends none)
+const peekCount = (n) => (Number.isInteger(n) && n >= 1 && n <= 5 ? n : null);
 
 // ---------------------------------------------------------------------------------------------
 // EVERY PLACE A CARD CAN BE (the down round, 20 Dec; his 13:53 "build something that doesnt need rewriting everything if tomorrow
@@ -751,7 +753,9 @@ function validate(g, seat, intent) {
     // handling the pile: allowed any time (a pause included), never changes a rule. A tidy squares the landed cards (server-side:
     // every screen gets the same pile); a peek is only seen (an event), a hold lifts the top cards' edge for as long as it lasts
     case 'tidy': return g.pile.length >= 2 && g.now >= (S.tidyUntil ?? -Infinity) ? { ok: true } : no('tidy');
-    case 'peek': return intent.on === false || (g.pile.length >= 2 && g.now >= (S.peekAt ?? -Infinity) + PILE_HAND.PEEK_GAP) ? { ok: true } : no('peek');
+    // (the fixes round, 21 Dec) a peek carries how many cards his clicks or his hold have lifted (n, 1..5): a new count while his peek is up
+    // is passed on at once (no gap: at most five a peek), so every screen lifts the same cards he does
+    case 'peek': return intent.on === false || (S.peekN != null && peekCount(intent.n) != null && peekCount(intent.n) !== S.peekN) || (g.pile.length >= 2 && g.now >= (S.peekAt ?? -Infinity) + PILE_HAND.PEEK_GAP) ? { ok: true } : no('peek');
     case 'lastcard': return g.phase === 'play' && !g.final ? { ok: true } : no('phase');
     case 'accuse':
       if (g.phase !== 'play' || g.final) return no('phase');
@@ -887,7 +891,12 @@ function apply(g, seat, intent, r) {
     case 'thing': return applyThing(g, seat, intent);
     case 'point': S.pointing = intent.target; emit(g, 'point', { by: seat, target: intent.target }); return;
     case 'tidy': S.tidyUntil = g.now + PILE_HAND.TIDY_GAP; tidyPile(g); emit(g, 'tidy', { by: seat }); return;
-    case 'peek': if (intent.on !== false) S.peekAt = g.now; emit(g, 'peek', { by: seat, on: intent.on !== false }); return;
+    case 'peek': {
+      const n = peekCount(intent.n), more = intent.on !== false && S.peekN != null && n != null && n !== S.peekN;
+      if (intent.on !== false && !more) S.peekAt = g.now;
+      S.peekN = intent.on === false ? null : n ?? S.peekN ?? 1;
+      emit(g, 'peek', { by: seat, on: intent.on !== false, ...(intent.on !== false && n != null ? { n } : {}) }); return;
+    }
     case 'lastcard':
       // inside his 2 s grace after the card that left him on 1: said in time (his cloud comes up)
       if (forgotLast(g, seat) && S.graceUntil > g.now) { S.missed = false; S.saidLast = true; } else S.said = true;
