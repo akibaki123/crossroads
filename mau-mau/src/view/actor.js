@@ -326,7 +326,7 @@ export class Actor {
     this.p.breath = breath;
     // limits that keep bodies whole
     if (this.sk.rock < 1 && this.p.tilt > 0) { this.p.lean -= this.p.tilt * 0.9; this.p.tilt *= this.sk.rock; } // (the armchair and the stool do not tip: he leans back instead)
-    this.p.lean = clamp(this.p.lean, -0.35, 0.85); this.p.tilt = clamp(this.p.tilt, 0, 0.3); this.p.rise = clamp(this.p.rise, 0, 1);
+    this.p.lean = clamp(this.p.lean, -0.35, this.act && !this.act.ended && this.act.leanCap ? this.act.leanCap : 0.85); this.p.tilt = clamp(this.p.tilt, 0, 0.3); this.p.rise = clamp(this.p.rise, 0, 1);
     this.p.hPitch = clamp(this.p.hPitch, -0.6, 0.8); this.p.hYaw = clamp(this.p.hYaw, -1.1, 1.1); this.p.hRoll = clamp(this.p.hRoll, -0.45, 0.45);
     solveBody(B, this.seatM, this.p, this.k);
     this.cf = collFrames(this.k, this.cf || undefined);

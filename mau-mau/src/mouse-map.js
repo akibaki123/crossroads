@@ -5,11 +5,12 @@
 //
 // A row: act (what it does), on (the kinds of thing it is for: src/things/kinds.js; 'any' = every thing), button ('left' | 'right' | 'middle'),
 // how ('hold': for as long as the button is down; 'click': one press; 'release': letting go of the take button; 'swing': letting go of it while
-// the mouse moves fast), hand ('empty': only with his hand empty, on a thing standing on the table; otherwise while he holds that thing), and
-// say [Serbian, English]: what it does, in the help's words.
+// the mouse moves fast), hand ('empty': only with his hand empty, on a thing standing on the table; otherwise while he holds that thing), when (the
+// drinks round: where his hand must be when he presses, 'over-glass' | 'not-over-glass' | 'over-person'; none: anywhere; the first row whose `when`
+// holds is the one), and say [Serbian, English]: what it does, in the help's words.
 //   - take, put, throw share one button (the take button: put and throw are letting go of it);
 //   - every use (drink, radio, spin, flick, toss) and the knock share one button (the use button); each says hold or click for itself.
-// The drinks round adds pouring here (one more row).
+// (the drinks round, 21 Dec) the rakija bottle pours over a glass and is chugged anywhere else; a glass or a beer held over a person is raised to him.
 export const MOUSE = [
   { act: 'take', on: 'any', button: 'left', how: 'hold', say: ['u ruci je dok držiš', 'it is in your hand while you hold'] },
   { act: 'put', on: 'any', button: 'left', how: 'release', say: ['spusti ga gde ti je ruka', 'set it down where your hand is'] },
@@ -19,7 +20,11 @@ export const MOUSE = [
   { act: 'spin', on: ['spinner'], button: 'right', how: 'hold', say: ['vrtiš ga u prstima; svaki pritisak dodaje brzinu', 'spin it in your fingers; every press adds speed'] },
   { act: 'flick', on: ['lighter'], button: 'right', how: 'hold', say: ['plamen gori dok držiš', 'the flame burns while you hold'] },
   { act: 'toss', on: ['coin'], button: 'right', how: 'click', say: ['baci novčić: pismo ili glava', 'toss the coin: heads or tails'] },
-  { act: 'knock', on: ['glass', 'bottle'], button: 'right', how: 'click', hand: 'empty', say: ['kucneš je i padne', 'flick it over'] },
+  { act: 'knock', on: ['glass', 'bottle', 'rakija'], button: 'right', how: 'click', hand: 'empty', say: ['kucneš je i padne', 'flick it over'] },
+  // (the drinks round, 21 Dec) the rakija bottle: what the right button does is decided the moment it is pressed, by where the bottle is
+  { act: 'pour', on: ['rakija'], button: 'right', how: 'hold', when: 'over-glass', say: ['sipaš dok držiš (i drugom u čašu); pomeriš li ruku, prospe se', 'you pour while you hold (into anyone\'s glass too); move your hand and it spills'] },
+  { act: 'chug', on: ['rakija'], button: 'right', how: 'hold', when: 'not-over-glass', say: ['gutaš iz flaše dok držiš', 'you chug from the bottle while you hold'] },
+  { act: 'raise', on: ['glass', 'bottle'], button: 'right', how: 'hold', when: 'over-person', say: ['podigneš je ka njemu; podigne li i on svoju: živeli!', 'you raise it to him; if he raises his: živeli!'] },
 ];
 // the coin: a fast swing and let go tosses it too (not thrown), wherever the swing sends it (his "how it lands and how it throws decide also")
 export const SWING_TOSS = ['coin'];
@@ -36,14 +41,15 @@ for (const [k, b] of Object.entries(BUTTONS)) b.name = k;
 // what the use button does on a thing standing on the table with his hand empty (the knock), or null
 export const emptyUseOf = (kind) => MOUSE.find((r) => r.hand === 'empty' && forKind(r, kind)) || null;
 export const rowOf = row;
+// every row for one kind, in the table's order
+export const rowsFor = (kind) => MOUSE.filter((r) => forKind(r, kind));
 // the words for a row's input: [Serbian, English] ("drži desni" / "hold right", "desni klik" / "right click", ...)
 const BTN_SAY = { left: ['levi', 'left'], right: ['desni', 'right'], middle: ['srednji', 'middle'] };
+const WHEN_SAY = { 'over-glass': ['nad čašom', 'over a glass'], 'not-over-glass': ['drugde', 'anywhere else'], 'over-person': ['nad čovekom', 'over a person'] };
 export function inputSay(r) {
-  const b = BTN_SAY[r.button] || BTN_SAY.left;
-  if (r.how === 'hold') return ['drži ' + b[0], 'hold ' + b[1]];
-  if (r.how === 'click') return [b[0] + ' klik', b[1] + ' click'];
-  if (r.how === 'release') return ['pusti ' + b[0], 'let go of ' + b[1]];
-  return ['zamahni i pusti ' + b[0], 'swing and let go of ' + b[1]];
+  const b = BTN_SAY[r.button] || BTN_SAY.left, w = WHEN_SAY[r.when];
+  const i = r.how === 'hold' ? ['drži ' + b[0], 'hold ' + b[1]] : r.how === 'click' ? [b[0] + ' klik', b[1] + ' click'] : r.how === 'release' ? ['pusti ' + b[0], 'let go of ' + b[1]] : ['zamahni i pusti ' + b[0], 'swing and let go of ' + b[1]];
+  return w ? [w[0] + ', ' + i[0], w[1] + ', ' + i[1]] : i;
 }
 // every line for one kind, in order (the help's tag and the hint read these): [{ act, i: [sr, en], t: [sr, en], r }]
 export function linesFor(kind) {
@@ -53,11 +59,12 @@ export function linesFor(kind) {
   return out;
 }
 // the names of the kinds, for KONTROLE's lines: [Serbian, English]
-export const KIND_SAY = { glass: ['čaša', 'glass'], bottle: ['flaša', 'bottle'], radio: ['radio', 'radio'], spinner: ['spiner', 'spinner'], lighter: ['upaljač', 'lighter'], coin: ['novčić', 'coin'] };
-// KONTROLE's mouse lines (main.js), one per row of the map: [Serbian, English]
-export function controlLines() {
+export const KIND_SAY = { glass: ['čaša', 'glass'], bottle: ['flaša', 'bottle'], rakija: ['flaša rakije', 'rakija bottle'], radio: ['radio', 'radio'], spinner: ['spiner', 'spinner'], lighter: ['upaljač', 'lighter'], coin: ['novčić', 'coin'] };
+// KONTROLE's mouse lines (main.js), one per row of the map (or of some acts): [Serbian, English]
+export function controlLines(acts = null) {
   const out = [], names = (r, g) => (r.on === 'any' ? ['stvar na stolu', 'a thing on the table'][g] : r.on.map((k) => (KIND_SAY[k] || [k, k])[g]).join(g ? ' or ' : ' ili '));
   for (const r of MOUSE) {
+    if (acts && !acts.includes(r.act)) continue;
     const i = inputSay(r);
     if (r.act === 'take') out.push([`${i[0]} na stvar = u ruci je`, `${i[1]} on a thing = it is in your hand`]);
     else if (r.act === 'put' || r.act === 'throw') out.push([`${i[0]} = ${r.say[0]}`, `${i[1]} = ${r.say[1]}`]);

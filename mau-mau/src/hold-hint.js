@@ -44,7 +44,7 @@ export function createHoldHint(parent) {
     // h: view.thingHint() (null: nothing in his hand), x, y: the mouse in client px
     update(h, x, y) {
       if (!h || x == null) { if (!box.classList.contains('off')) { box.classList.add('off'); box.style.opacity = '0'; } key = ''; return; }
-      const k = [h.kind, h.drink, h.drinking, tr('baci'), JSON.stringify(h.rows || null)].join('|'); if (k !== key) { key = k; build(h); }
+      const k = [h.kind, h.drink, h.drinking, h.pour, h.pouring, h.toast, h.raising, tr('baci'), JSON.stringify(h.rows || null)].join('|'); if (k !== key) { key = k; build(h); }
       box.classList.remove('off'); box.style.opacity = '1';
       const W = window.innerWidth, H = window.innerHeight, w = box.offsetWidth || 120, hh = box.offsetHeight || 100;
       let px = x + 34, py = y + 8; if (px + w > W - 4) px = x - 34 - w; if (py + hh > H - 4) py = H - 4 - hh;   // (beside the hand, never under it, inside the screen)

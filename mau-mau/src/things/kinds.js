@@ -17,6 +17,10 @@ export const BOTTLE_PROF = [[0, 0.005], [0.031, 0.005], [0.039, 0.012], [0.0415,
 // the rakija glass: a thick clear foot, a slightly flared wall; inside, the liquid from the foot's top (16 mm) to the brim's 66 mm
 export const GLASS_PROF = [[0, 0], [0.0218, 0], [0.0226, 0.004], [0.0229, 0.016], [0.0278, 0.0705]];
 export const GLASS_IN = { y0: 0.016, y1: 0.066, wall: 0.0019 };
+// (the drinks round, 21 Dec; his 20 Dec 14:30 "maybe we have a bottle we pour the drink from"; 21 Dec 01:00 "why the fuck are bottles closed") the
+// rakija bottle: clear glass, a round body, a long neck, open: what the hand closes on; inside, the rakija from the base's top to the shoulder
+export const RAKIJA_PROF = [[0, 0.004], [0.03, 0.004], [0.0355, 0.01], [0.037, 0.028], [0.037, 0.168], [0.0345, 0.19], [0.026, 0.212], [0.0165, 0.232], [0.0152, 0.24], [0.0148, 0.292], [0.0168, 0.296], [0.0168, 0.303], [0.0152, 0.306]];
+export const RAKIJA_IN = { y0: 0.008, y1: 0.19, wall: 0.0024 };
 export const KINDS = {
   bottle: { r: 0.042, h: 0.285, mass: 0.6, bounce: 0.3, friction: 0.5, tip: 1.0, grip: 0.1, use: 'glug', spin: 9,
     shape: { lathe: BOTTLE_PROF },
@@ -24,7 +28,12 @@ export const KINDS = {
   glass: { r: 0.028, h: 0.071, mass: 0.15, bounce: 0.2, friction: 0.5, tip: 0.55, grip: 0.035, use: 'swig', spin: 7,
     shape: { lathe: GLASS_PROF },
     fill: GLASS_IN,
-    points: { grip: [0, 0.024, 0], rim: [0, 0.0705, 0], mouth: [0, 0.0705, 0] } },
+    points: { grip: [0, 0.024, 0], rim: [0, 0.0705, 0], mouth: [0, 0.0705, 0], base: [0, 0.009, 0] } },   // (base: where a hand holds it raised to clink, the drinks round)
+  // the rakija bottle (the drinks round): carried like a beer; his right button tips it and pours (its stream from the mouth), or he chugs from it
+  rakija: { r: 0.038, h: 0.306, mass: 0.75, bounce: 0.25, friction: 0.5, tip: 1.0, grip: 0.1, use: 'pour', spin: 8,
+    shape: { lathe: RAKIJA_PROF },
+    fill: RAKIJA_IN,
+    points: { grip: [0, 0.1, 0], mouth: [0, 0.306, 0], label: [0, 0.1, 0.038] } },
   // (the table-life round: the table's one-world rule 1) it collides as the upright cylinder through its box's corners (colR): every screen turns
   // its box to face its own eye, so no one box is right for every screen, and inside that cylinder no turn of the box is ever entered
   radio: { r: 0.06, colR: Math.hypot(RADIO_BODY.w / 2, RADIO_BODY.d / 2), h: RH, mass: 1.6, bounce: 0.08, friction: 0.8, tip: 2.6, grip: RH * 0.55, use: 'radio', spin: 2.5,
@@ -52,7 +61,7 @@ export const KINDS = {
     shape: { box: [[0, 0.007, 0.0065], [0.0125, 0.007, 0.0365]] },
     points: { grip: [0, 0.007, 0], wheel: [0, 0.0045, 0.043], nozzle: [0, 0.0105, 0.041], flame: [0, 0.0105, 0.05] } },
 };
-export const kindOf = (id) => (id === 'radio' ? 'radio' : /^bottle[AB]$/.test(id) ? 'bottle' : /^shot\d$/.test(id) ? 'glass' : id === 'spinner' ? 'spinner' : id === 'coin' || /^cc\d$/.test(id) ? 'coin' : id === 'lighter' || /^cl\d$/.test(id) ? 'lighter' : null);
+export const kindOf = (id) => (id === 'radio' ? 'radio' : id === 'rakija' ? 'rakija' : /^bottle[AB]$/.test(id) ? 'bottle' : /^shot\d$/.test(id) ? 'glass' : id === 'spinner' ? 'spinner' : id === 'coin' || /^cc\d$/.test(id) ? 'coin' : id === 'lighter' || /^cl\d$/.test(id) ? 'lighter' : null);
 // (the glass fix, 20 Dec: the sweep-knock and its KNOCK thresholds went; a knock is his flick, things.js HOLD.FLICK, the wobble world.js KNOCK_WOBBLE)
 
 // The table's other things a hand holds (props, not things: they are not thrown or knocked, gimmicks.js lifts them), their outline for the grips.

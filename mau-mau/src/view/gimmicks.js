@@ -620,7 +620,10 @@ export function reachHand(g, gn, axis, zh, pt, at, fr, mem = null, wrist = undef
 export const LIPS = new V(0.19, -0.215, -0.30);
 // a small thing (the rakija glass, 5.6 cm long in his hand) has its mouth drawn a little up into the picture, so the glass shows under his fingers
 export const LIPS_SMALL = new V(0.165, -0.15, -0.30);
-export const lipsFor = (thing) => (thing === 'glass' ? LIPS_SMALL : LIPS);
+// (the drinks round: the rakija bottle, taller than a beer, is drawn 15% further out along the same line of sight at his lips, so the chug covers no
+// more of his screen than the accepted beer's drink: the coordinator's second review, "fist and bottle cover about 13%")
+export const LIPS_CHUG = LIPS.clone().multiplyScalar(1.15);
+export const lipsFor = (thing) => (thing === 'glass' ? LIPS_SMALL : thing === 'rakija' ? LIPS_CHUG : LIPS);
 // the grip a prop or a thing takes (grips.js GRIPS): from its kind, else from its gimmick
 export const gripOf = (e) => { const n = e && e.name; const k = n ? kindOf(n) : null; if (k) return k; return n === 'joint' ? 'joint' : n === 'blunt' ? 'cigar' : /^phone/.test(n || '') ? 'phone' : /^shot/.test(n || '') ? 'glass' : 'bottle'; };
 const LV = (x, y, z) => new V(x, y, z);
@@ -823,7 +826,8 @@ SETUPS.carry = (gm, P, e) => {
   const gn = P.grip || gripOf(e), GR = GRIPS[gn]; P.shape = GR.pose; gm.carry(P, true);
   const gpL = pointOf(GR.thing, gripAt(gn)), mouthL = pointOf(GR.thing, 'mouth') || gpL, atH = gripPoint(gn, gpL), round = !!shapeOf(GR.thing).lathe;
   const fr = { X: new V(), Y: new V(), Z: new V(), W: new V() }, fr2 = { X: new V(), Y: new V(), Z: new V(), W: new V() }, gp = { S: new V(), E: new V(), W: new V(), F: new V(), X: new V(), Y: new V(), Z: new V() };
-  const G = new V(), A = new V(), zh = new V(), out = { pos: new V(), quat: new Q(), scale: 1 }, eye = new V(0, 0, 0), hint = new V(), mem1 = {}, mem2 = {};
+  const G = new V(), A = new V(), zh = new V(), out = { pos: new V(), quat: new Q(), scale: 1 }, out2 = { pos: new V(), quat: new Q(), scale: 1 }, eye = new V(0, 0, 0), hint = new V(), mem1 = {}, mem2 = {};
+  const gnP = GR.thing === 'rakija' && GRIPS.rakijaPour ? 'rakijaPour' : gn;   // (his pour's grip: the bottle the other way round in his fist)
   P.mini = new V(); P.dk = 0;
   const hang = Math.max(0, gpL[1] * GR.s - 0.08);   // (a thing held high on itself hangs further below the hand: the radio by its top is lifted this much more, so it clears the cloth)
   P.nudgeOnly = (g, o, P2, ax) => {
@@ -845,12 +849,64 @@ SETUPS.carry = (gm, P, e) => {
     // (drinking) the hand his arm really makes may turn the thing a little off the wanted way: the wrist is moved so its mouth is on his lips all the same
     if (dk > 0) for (let i = 0; i < 2; i++) { thingInHand(gn, gp.X, gp.Y, gp.Z, gp.W, 1, out); _d.set(...mouthL).multiplyScalar(out.scale).applyQuaternion(out.quat).add(out.pos); _c.copy(lipsFor(GR.thing)).sub(_d).multiplyScalar(dk); if (_c.lengthSq() < 1e-8) break; fr.W.copy(gp.W).add(_c); g.poseFrom(gp, { W: fr.W, Zd: gp.Z.clone(), Yd: gp.Y.clone(), hint, wrist }, g.v.youHands); }
     blendSign(o, gp, 1, wrist * 1.02);
+    // (the drinks round, 21 Dec) the bottle poured (P2.pk, its mouth over P2.pourW), a glass raised toward somebody (P2.rk, out at P2.raiseW), or
+    // brought to the clink (P2.meetW): the hand that does it, blended in as the carry's drink is
+    const mk = P2.meetW ? P2.meetK || 0 : 0, pk = ease(0, 1, P2.pk || 0), sk = ease(0, 1, P2.sk || 0), rk = ease(0, 1, Math.max(P2.rk || 0, mk > 0 ? 1 : 0));
+    if (pk > 0 && P2.pourW) {
+      // (the coordinator's last review, 21 Dec: "his fist sits on top of the bottle, knuckles to the camera ... the pour seen from his seat holds
+      // the bottle from the side, the way the friend's does, with fingers on the far side and thumb near. His hand stays low at the right like the
+      // accepted drink pose, at most about 8% with the forearm, and the table stays in view") his right hand goes under the bottle, palm up, and
+      // pours to his left: the bottle the other way round in his fist (grips.js rakijaPour, its mouth by his little finger: held the usual way a
+      // right hand pouring to its left can only end on top of it), the fingers round its far side, the thumb over its near side, the back of his
+      // hand down toward the cloth. The bottle turns round in his fist as the pour starts (P2.pk 0.3 .. 0.7). As the drink is drawn further out than
+      // his real lips, the whole pour is drawn POUR_FAR further out along the same line of sight (the same place on his screen, smaller): drinks.js
+      // takes the stream's start back by as much. Measured: test/grips-check.mjs (fingers, thumb, the back of the hand, his screen's share)
+      const far = 1 + (POUR_FAR - 1) * pk; P2.pourFar = far;
+      gm.toMini(P2.pourW, _pw); _pw.multiplyScalar(far);
+      POUR_A.copy(ax.rt).multiplyScalar(POUR_AX[0]).addScaledVector(ax.up, POUR_AX[1]).addScaledVector(ax.fw, POUR_AX[2]).normalize();
+      _pY.copy(ax.rt).multiplyScalar(POUR_BACK[0]).addScaledVector(ax.up, POUR_BACK[1]).addScaledVector(ax.fw, POUR_BACK[2]); _pY.addScaledVector(POUR_A, -_pY.dot(POUR_A)).normalize();
+      POUR_Z.crossVectors(_pY, POUR_A).normalize();   // (the fingers' way: its mouth by his little finger and the back of his hand down make them curl round its far side)
+      A.lerp(POUR_A, pk).normalize(); zh.lerp(POUR_Z, pk).normalize();
+      const pw = DRINK_WRIST + (POUR_WRIST - DRINK_WRIST) * pk;
+      reachHand(g, gnP, A, zh, _pw, mouthL, fr3, mem3, pw);
+      fr.W.lerp(fr3.W, pk); fr.Z.lerp(fr3.Z, pk).normalize(); fr.Y.lerp(fr3.Y, pk).normalize(); hint.lerp(fr3.hint, pk);
+      g.poseFrom(gp, { W: fr.W, Zd: fr.Z, Yd: fr.Y, hint, wrist: pw }, g.v.youHands);
+      for (let i = 0; i < 2; i++) { thingInHand(gnP, gp.X, gp.Y, gp.Z, gp.W, 1, out); _d.set(...mouthL).multiplyScalar(out.scale).applyQuaternion(out.quat).add(out.pos); _c.copy(_pw).sub(_d).multiplyScalar(pk); if (_c.lengthSq() < 1e-8) break; fr.W.copy(gp.W).add(_c); g.poseFrom(gp, { W: fr.W, Zd: gp.Z.clone(), Yd: gp.Y.clone(), hint, wrist: pw }, g.v.youHands); }
+      blendSign(o, gp, 1, pw * 1.02);
+    } else if (sk > 0) { // (an empty glass: lifted before his eyes, its mouth turned to him: nothing in it)
+      SAD_A.copy(ax.up).multiplyScalar(0.7).addScaledVector(ax.fw, -0.72).normalize();
+      reachHand(g, gn, SAD_A, zh, SAD_P, gpL, fr3, mem3);
+      fr.W.lerp(fr3.W, sk); fr.Z.lerp(fr3.Z, sk).normalize(); fr.Y.lerp(fr3.Y, sk).normalize(); hint.lerp(fr3.hint, sk);
+      g.poseFrom(gp, { W: fr.W, Zd: fr.Z, Yd: fr.Y, hint, wrist: DRINK_WRIST }, g.v.youHands); blendSign(o, gp, 1, DRINK_WRIST * 1.02);
+    } else if (rk > 0 && (P2.meetW || P2.raiseW)) {
+      // raised toward somebody (P2.raiseW), and brought in to the clink (P2.meetW, mk: drinks.js): upright in the world, its grip spot there
+      gm.toMini(P2.raiseW || P2.meetW, _pw); if (mk > 0) _pw.lerp(gm.toMini(P2.meetW, _pw2), mk);
+      _wu.set(0, 1, 0).transformDirection(gm.inv); if (mk > 0 && P2.meetAx) _wu.lerp(_pw2.copy(P2.meetAx).transformDirection(gm.inv), mk).normalize();   // (at the clink it leans in toward the other's: drinks.js clinkAt)
+      reachHand(g, gn, _wu, zh, _pw, gpL, fr3, mem3);
+      fr.W.lerp(fr3.W, rk); fr.Z.lerp(fr3.Z, rk).normalize(); fr.Y.lerp(fr3.Y, rk).normalize(); hint.lerp(fr3.hint, rk);
+      g.poseFrom(gp, { W: fr.W, Zd: fr.Z, Yd: fr.Y, hint, wrist }, g.v.youHands);
+      // (at the clink the hand his arm really makes is moved so its glass's grip spot is where the clink wants it: the two rims meet, measured)
+      if (mk > 0) for (let i = 0; i < 2; i++) { thingInHand(gn, gp.X, gp.Y, gp.Z, gp.W, 1, out); _d.set(...gpL).multiplyScalar(out.scale).applyQuaternion(out.quat).add(out.pos); _c.copy(_pw).sub(_d).multiplyScalar(mk); if (_c.lengthSq() < 1e-8) break; fr.W.copy(gp.W).add(_c); g.poseFrom(gp, { W: fr.W, Zd: gp.Z.clone(), Yd: gp.Y.clone(), hint, wrist }, g.v.youHands); }
+      blendSign(o, gp, 1, wrist * 1.02);
+    }
     // the thing where the hand really is (a far reach is clamped): the grip on the hand's frame
     thingInHand(gn, o.X, o.Y, o.Z, o.W, 1, out);
-    if (round) faceEye(out.pos, out.quat, eye);   // (a round thing turns its label to him: the grip is the same all round)
+    // (his pour) the bottle turns round in his fist: from the carry's grip to the pour's as the pour starts, and back
+    const turn = gnP !== gn ? ease(0.3, 0.7, pk) : 0; if (turn > 0) { thingInHand(gnP, o.X, o.Y, o.Z, o.W, 1, out2); out.pos.lerp(out2.pos, turn); out.quat.slerp(out2.quat, turn); }
+    P2.shape = turn >= 0.5 ? GRIPS[gnP].pose : GR.pose;
+    if (round && pk < 0.05) faceEye(out.pos, out.quat, eye);   // (a round thing turns its label to him: the grip is the same all round; not while it pours)
     gm.setCarried(P2, out.pos, out.quat, out.scale); P2.mini.copy(out.pos); P2.up = _a.set(0, 1, 0).applyQuaternion(out.quat).clone();
+    (P2.spoutMini || (P2.spoutMini = new V())).set(...mouthL).multiplyScalar(out.scale).applyQuaternion(out.quat).add(out.pos);   // (the drinks round: its mouth, where a stream leaves it)
   };
 };
+const SAD_A = new V(), SAD_P = new V(0.07, -0.11, -0.28);   // (where an empty glass is held to be looked into, in the small copy: low, a little right, close)
+// (his pour: the bottle's axis, foot to mouth, and the back of his hand's way, each in his view's right / up / level ahead; how far his wrist may bend
+// under it; how much further out it is drawn. Measured, test/grips-check.mjs: all four fingers on its far side, the thumb on its near side, the back of
+// his hand down (-0.8), 7% of his screen with his arm; the wrist at the drink's 1.1 left the thumb on the far side, 1.7 just over, 1.9 kept. Tried in the
+// lab and dropped: the carry's grip turned at the wrist about his line of sight (a fist on top, knuckles to him: the last review), the bottle across
+// his view with the back of the hand toward him (a fist on top again), the carry's grip palm up under it (its fingers on the near side))
+const POUR_AX = [-0.85, -0.4, 0.35], POUR_BACK = [0, -0.77, -0.64], POUR_WRIST = 1.9, POUR_FAR = 1.4, _pY = new V();
+const _pw = new V(), _pw2 = new V(), _wu = new V(), POUR_A = new V(), POUR_Z = new V(), fr3 = { X: new V(), Y: new V(), Z: new V(), W: new V() }, mem3 = {};
 // at his lips (the small copy's camera space): the thing's axis (its foot to its mouth: the mouth toward his lips, the foot up and away, a little
 // right: with his head tipped back, things.js HOLD.TILT, its base is about 50 degrees over level in the world), and the back of his hand's way
 // (out to the right: he sees his hand from its thumb side, round the bottle, never a fist face on); the fingers' way follows from the two

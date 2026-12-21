@@ -28,7 +28,7 @@ export function levels(d, h) {
 
 export class Tipsy {
   constructor(canvas, audio) { this.canvas = canvas; this.audio = audio; this.drunk = 0; this.high = 0; this.t = 0; this.on = false; this.hazeSet = 0; this.L = levels(0, 0); this.zoomed = false; }
-  drink() { this.drunk = Math.min(TIPSY.drunkMax, this.drunk + 1); }
+  drink(u = 1) { this.drunk = Math.min(TIPSY.drunkMax, this.drunk + u); }   // (the drinks round: u units, what was really drunk: a quarter glass of rakija is one)
   hit() { this.high = Math.min(TIPSY.highMax, this.high + 1); }
   reset() { this.drunk = 0; this.high = 0; this.L = levels(0, 0); this.apply(0); }
   update(dt) {

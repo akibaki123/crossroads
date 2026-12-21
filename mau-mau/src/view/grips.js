@@ -155,7 +155,15 @@ export function gripStats(name, G, pose, k = 1, detail = 1) {
 // seed between the thumb's pad and the index and middle pads, its mouth end toward the palm's side.
 export const SPECS = {
   bottle: { thing: 'bottle', s: 0.8, hold: 'wrap', at: 'grip' },
+  rakija: { thing: 'rakija', s: 0.8, hold: 'wrap', at: 'grip', tilts: [0, 0.15], leans: [0] },   // (the drinks round: the rakija bottle, round its body as the beer; laid in the hand as the beer is, nearly along the thumb: a fit tilted 0.3 left his wrist unable to hold it upright, measured on his screen)
+  // (the drinks round's last review: his pour, "holds the bottle from the side, the way the friend's does, with fingers on the far side and thumb
+  // near ... his hand stays low at the right") the bottle the other way round in his fist, its mouth by his little finger: his right hand under it,
+  // palm up, pours to his left (held the usual way, its mouth by his thumb, a right hand pouring to its left ends on top of it: the second review)
+  rakijaPour: { thing: 'rakija', s: 0.8, hold: 'wrap', at: 'grip', tilts: [Math.PI, Math.PI - 0.15], leans: [0] },
   glass: { thing: 'glass', s: 0.8, hold: 'wrap', at: 'grip', tuck: [2, 3], gx: [0.012, 0.022, 0.032] },
+  // (the drinks round's last review: "both people hold up their own glass") another's glass raised to clink, held by its foot: the glass stands up
+  // out of the fist, so from across the table it shows over the fingers (held round its middle, a cartoon fist hid all of it)
+  glassBase: { thing: 'glass', s: 0.8, hold: 'wrap', at: 'base', tuck: [2, 3], gx: [0.012, 0.022, 0.032] },
   radio: { thing: 'radio', s: 0.8, hold: 'top', at: 'top' },
   phone: { thing: 'phone', s: 0.8, hold: 'palm' },
   phoneBig: { thing: 'phone', s: 1.2, hold: 'palm' },
@@ -179,7 +187,7 @@ function candidates(sp) {
   const out = [], P = pointOf(sp.thing, sp.at || 'grip');
   const at = (q, x, y, z) => { const G = { q, s: sp.s, t: new V() }; G.t.set(x, y, z).sub(new V(...P).multiplyScalar(sp.s).applyQuaternion(q)); return G; };
   if (sp.hold === 'wrap') {
-    for (const tilt of [0, 0.15, 0.3, 0.45]) for (const lean of [-0.15, 0, 0.15]) for (const gx of sp.gx || [-0.012, 0, 0.012]) for (const gz of [0.03, 0.045, 0.06, 0.075]) {
+    for (const tilt of sp.tilts || [0, 0.15, 0.3, 0.45]) for (const lean of sp.leans || [-0.15, 0, 0.15]) for (const gx of sp.gx || [-0.012, 0, 0.012]) for (const gz of [0.03, 0.045, 0.06, 0.075]) {
       const up = nrm(Math.cos(tilt), Math.sin(lean), Math.sin(tilt)), z0 = new V(0, -1, 0).addScaledVector(up, up.y).normalize(), x0 = new V().crossVectors(up, z0);
       out.push({ G: at(basisQ(x0, up, z0), gx, -0.12, gz), press: true, thumbs: 'wrap' });
     }

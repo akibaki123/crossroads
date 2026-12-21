@@ -41,7 +41,7 @@ export function toEven(x, z, E, V, out = {}) {
 // rides over their edge). A number per kind, or one per circle of its footprint (shared-layout.js FOOT; null: that circle is a thing now):
 // [{ x, z, r } | { x, z, hx, hz, yaw }, h]
 export const PROP_H = { scen: { plate: 0.02, pack: 0.0145, cap: 0.0072, napkin: 0.0054 }, ash: 0.04, bowl: 0.08, chips: [0.048, 0.003], keys: 0.0095, chipBlue: 0.0075, chipRed: 0.0091, phone: 0.0104, phoneB: 0.0104, phoneC: 0.0104, weed: 0.045, cc: [null, 0.0028] };
-const THINGLIKE = /^(shot\d|bottleA|bottleB|radio|deck|spinner|coin|cl\d)$/;
+const THINGLIKE = /^(shot\d|bottleA|bottleB|rakija|radio|deck|spinner|coin|cl\d)$/;
 export function solidProps(n) {
   const E = evenAngles(n), L = layoutFor(n).items, out = [];
   for (const s of radioShapes(n, (k) => E[k])) {
@@ -80,7 +80,7 @@ export function homes(n) {
     for (const S of solid) { if (S.r !== undefined) { if (Math.hypot(x - S.x, z - S.z) < r + S.r + 0.006) return false; continue; }
       const dx = x - S.x, dz = z - S.z, c = Math.cos(S.yaw), sn = Math.sin(S.yaw), lx = dx * c - dz * sn, lz = dx * sn + dz * c; if (Math.hypot(Math.max(Math.abs(lx) - S.hx, 0), Math.max(Math.abs(lz) - S.hz, 0)) < r + 0.006) return false; }
     const rr = Math.hypot(x, z); return rr + r < TR - 0.01 && rr - r > 0.5; };
-  const L0 = layoutFor(n).items, items = L0.filter((it) => it.kind === 'shot' || it.id === 'bottleA' || it.id === 'bottleB' || it.id === 'radio').sort((a, b) => (RADIO_FIRST[n] ? (b.id === 'radio') - (a.id === 'radio') : (a.id === 'radio') - (b.id === 'radio')));
+  const L0 = layoutFor(n).items, items = L0.filter((it) => it.kind === 'shot' || it.id === 'bottleA' || it.id === 'bottleB' || it.id === 'radio' || it.id === 'rakija').sort((a, b) => (RADIO_FIRST[n] ? (b.id === 'radio') - (a.id === 'radio') : (a.id === 'radio') - (b.id === 'radio')));
   // (the table-life round) then the small things, after the glasses, the beers and the radio (so those keep the homes they had): every seat's coin
   // and lighter, the spinner, the table's coin, and the weed tray's lighter: it lay on the tray's papers (shared-layout.js CLICK.lighter); the tray
   // stands in the physics as a box 4.5 cm tall, so the lighter starts on the cloth just off the tray, the nearest clear spot

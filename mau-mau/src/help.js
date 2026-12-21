@@ -43,7 +43,7 @@ export const THINGS = {
   ] },
   // the things (the things round, 20 Dec; the glass fix, 20 Dec: held while the left button is down, drunk with the right held, flicked over with the right)
   swig: { title: ['RAKIJA (svaka čaša)', 'RAKIJA (every glass)'], lines: [
-    ...mapLines('glass', { drink: ['piješ dok držiš (samo svoju)', 'you drink while you hold it (your own only)'] }),
+    ...mapLines('glass', { drink: ['piješ koliko ima u njoj (samo svoju); prazna: samo pogledaš u nju', 'you drink what is in it (your own only); empty: you only look into it'] }),
     L('oborenu', 'one knocked over', 'uzmi i spusti: stoji', 'take it and set it down: it stands'),
   ] },
   seed: { title: ['SEMENKE', 'SEEDS'], lines: [
@@ -62,6 +62,10 @@ export const THINGS = {
   coin: { title: ['NOVČIĆ: PISMO ILI GLAVA', 'COIN: HEADS OR TAILS'], lines: mapLines('coin', { toss: ['baci ga, pismo ili glava (i zamah pa pusti)', 'toss it, heads or tails (a swing and let go too)'] }, ['put', 'throw']) },
   phone: { title: ['TELEFON', 'PHONE'], lines: [l1('uzmeš ga (i tuđi) i čitaš glupu poruku', 'pick it up (anyone\'s) and read a stupid message')] },
   dead: { title: ['ISKLJUČEN TELEFON', 'SWITCHED-OFF PHONE'], lines: [l1('BATERIJA PRAZNA na tren', 'BATTERY EMPTY for a moment')] },
+  // (the drinks round, 21 Dec) the rakija bottle everyone pours from (src/mouse-map.js rows pour, chug)
+  rakija: { title: ['FLAŠA RAKIJE', 'RAKIJA BOTTLE'], lines: [
+    ...mapLines('rakija', { pour: ['sipaš (i drugom); pomeriš li ruku, prospe se po stolnjaku', 'you pour (into anyone\'s); move your hand and it spills on the cloth'], knock: ['kucneš je i padne (i prospe se)', 'flick it over (and it spills)'] }),
+  ] },
   // the two beer bottles (the beer round, 18 Dec; src/view/beer.js): the deal's two throws
   beer: { title: ['PIVO (2 po deljenju)', 'BEER (2 a deal)'], lines: [
     ...mapLines('bottle', { drink: ['gutaš dok držiš', 'you swig while you hold it'], throw: ['baci je (ništa nije potrošeno); na čoveka: flaša na njega, druga tek za 5 s', 'throw it (nothing spent); at a person: the bottle at him, the other only after 5 s'] }),
@@ -78,7 +82,7 @@ export const THINGS = {
 // which prop (its gimmick) is which tag
 const KIND_OF_G = { swig: 'swig', seed: 'seed', spin: 'spin', toke: 'smoke', puff: 'smoke', light: 'light', fidget: 'fidget', phone: 'phone', dead: 'dead', beer: 'beer' };
 const KIND_OF_THING = { coin: 'coin', lighter: 'light', spinner: 'fidget' };
-export const thingOfProp = (name) => (/^radio/.test(name || '') ? 'radio' : KIND_OF_THING[kindOf(name || '')] || KIND_OF_G[gimmickOf(name)] || null);
+export const thingOfProp = (name) => (/^radio/.test(name || '') ? 'radio' : name === 'rakija' ? 'rakija' : KIND_OF_THING[kindOf(name || '')] || KIND_OF_G[gimmickOf(name)] || null);
 export const HELP_THINGS = Object.keys(THINGS);
 
 // the buttons on screen: `el` = [data-help] of the element; act = the key chip that follows a rebind; chip = a fixed chip; dir = the side its note takes
@@ -180,7 +184,7 @@ export function createHelp({ layer, lines, getView, getHandBox, keys, settings, 
       // last frame's place is kept while it still stands near its thing (a leader no longer than ~170 px) and on the screen
       const w = t.w * t.k, hh = t.h * t.k, pv = prev.get(t.id);
       let start = null;
-      if (pv) { const dx = Math.max(pv.x - a.x, 0, a.x - (pv.x + w)), dy = Math.max(pv.y - a.y, 0, a.y - (pv.y + hh)); if (Math.hypot(dx, dy) <= 170 && pv.x >= 4 && pv.y >= 4 && pv.x + w <= W - 4 && pv.y + hh <= H - 4) start = pv; }
+      if (pv) { const dx = Math.max(pv.x - a.x, 0, a.x - (pv.x + w)), dy = Math.max(pv.y - a.y, 0, a.y - (pv.y + hh)), still = pv.ax != null && Math.hypot(a.x - pv.ax, a.y - pv.ay) < 3; if ((Math.hypot(dx, dy) <= 170 || still) && pv.x >= 4 && pv.y >= 4 && pv.x + w <= W - 4 && pv.y + hh <= H - 4) start = pv; }   // (the drinks round: a tag whose thing has not moved stays where it stood, however far it was pushed: with one more tag a crowded corner re-placed a far one from scratch and back, frame after frame, measured)
       items.push({ kind: t.kind, t, ax: a.x, ay: a.y, w, h: hh, dir, gap, start });
     }
     let pos = placeTags(items, obstacles, { x: 4, y: 4, w: W - 8, h: H - 8 });
@@ -191,7 +195,7 @@ export function createHelp({ layer, lines, getView, getHandBox, keys, settings, 
       const byAnchor = G.slice().sort((p, q) => p.it.ay - q.it.ay), ys = G.map((o) => pos[o.i].y).sort((p, q) => p - q);
       byAnchor.forEach((o, k) => { pos[o.i] = { x: pos[o.i].x, y: ys[k] }; });
     }
-    items.forEach((it, i) => prev.set(it.t.id, { x: pos[i].x, y: pos[i].y }));
+    items.forEach((it, i) => prev.set(it.t.id, { x: pos[i].x, y: pos[i].y, ax: it.ax, ay: it.ay }));
     for (const t of tags) if (!t.show) prev.delete(t.id);
     const segs = []; lastSegs = segs;
     while (svg.firstChild) svg.removeChild(svg.firstChild);

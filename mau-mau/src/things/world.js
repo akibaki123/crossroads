@@ -93,6 +93,7 @@ export function createWorld({ n, R = null, ids = thingIds(n), walls = null }) { 
     if (ev.type !== 'thing') return;
     const T = W.things[ev.id]; if (!T) return;
     if (ev.act === 'take') { T.held = ev.by; off(T); return; }
+    if (ev.act === 'put' && ev.home) { T.held = -1; place(T, homePose(ev.id)); W.rested.push(ev.id); if (!R) settle(T); return; }   // (the drinks round: a bot's timed act puts it back at its home)
     if (ev.act === 'put') { T.held = -1; const a = ev.at || [0, CLOTH_Y, 0]; place(T, [a[0], Math.max(a[1], 0) + T.K.h / 2 + (T.K.flat ? 0.0005 : 0.003), a[2], ...putQ(ev)]); W.rested.push(ev.id); if (!R) settle(T); return; }
     if (ev.act === 'toss') { // (the table-life round) a coin tossed: it plays the toss's one path (src/things/toss.js) out of the world, then lies where the path ends, a body again
       const from = ev.from || (T.on ? W.pose(ev.id) : null) || homePose(ev.id);

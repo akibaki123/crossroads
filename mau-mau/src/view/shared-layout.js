@@ -79,6 +79,7 @@ const GROUPS = [
 const ROW = [0.565, 0.68]; // the two rows the small things stand in (inner, outer)
 const GAPW = 0.016;
 
+const RAKIJA_AT = { 2: { s: 1, f: 0.2, rho: 0.61 }, 3: { s: 2, f: 0.96, rho: 0.56 }, 4: { s: 2, f: 0.24, rho: 0.69 }, 5: { s: 0, f: 0.96, rho: 0.68 }, 6: { s: 3, f: 0.92, rho: 0.7 } };
 const cache = new Map();
 export function layoutFor(n) {
   if (cache.has(n)) return cache.get(n);
@@ -119,6 +120,10 @@ export function layoutFor(n) {
   // from no seat it hides another prop's click target (searched with radioSpot's per-screen moves: radioHides). Same gap as before, by the same seat.
   const RADIO_AT = { 2: { f: 0.86, rho: 0.575 }, 3: { f: 0.89, rho: 0.6 }, 4: { rho: 0.63 }, 5: { f: 0.8, rho: 0.66 } };
   if (RADIO_AT[n]) { const ri = items.find((i) => i.id === 'radio'); if (ri) Object.assign(ri, RADIO_AT[n]); }
+  // (the drinks round, 21 Dec) the rakija bottle everyone pours from: in a gap, where test/rakija-spot.mjs measured it, on every screen at 2 to 6
+  // players, hides no other prop's click spot, the pile, the deck wherever it goes or anybody's hand, nothing hides it, and it stands on nothing
+  // (searched over every gap; layout-check.mjs measures it). Packed after everything else, so no other prop moves for it.
+  if (RAKIJA_AT[n]) items.push({ id: 'rakija', kind: 'rakija', gims: [], mode: 'gap', ...RAKIJA_AT[n], w: 0.09 });   // (rho as measured: not scaled by S)
   const res = { items, dropped, S, minGap: mg };
   cache.set(n, res); return res;
 }
@@ -162,7 +167,7 @@ export function isNear(n, name, seat) {
 // the screen of seat `you` (radio-face.js radioPlace), grown across the table only as far as there is room: its real box (turned to that eye)
 // may not reach any neighbour's real footprint (the phones and the weed tray as their rectangles, the rest as round ones), past the rim or
 // inside the ring of the pile and the deck. Every screen works out its own; table-set.js draws it and layout-check.mjs measures it.
-const FOOT = { shot: [[0, 0, 0.03]], cc: [[0, 0, 0.022], [0.036, 0.01, 0.017]], cl: [[0, 0, 0.032]], scen: [[0, 0, 0.055]], ash: [[0, 0, 0.07], [0.14, 0, 0.05]], bowl: [[-0.06, 0, 0.1], [0.11, 0, 0.054]], chips: [[0, 0, 0.032], [-0.057, 0.07, 0.014]], keys: [[0, 0, 0.05]], bottleA: [[0, 0, 0.055]], bottleB: [[0, 0, 0.055]], spinner: [[0, 0, 0.05]], chipBlue: [[0, 0, 0.032]], chipRed: [[0, 0, 0.032]], coin: [[0, 0, 0.014]] };
+const FOOT = { shot: [[0, 0, 0.03]], cc: [[0, 0, 0.022], [0.036, 0.01, 0.017]], cl: [[0, 0, 0.032]], scen: [[0, 0, 0.055]], ash: [[0, 0, 0.07], [0.14, 0, 0.05]], bowl: [[-0.06, 0, 0.1], [0.11, 0, 0.054]], chips: [[0, 0, 0.032], [-0.057, 0.07, 0.014]], keys: [[0, 0, 0.05]], bottleA: [[0, 0, 0.055]], bottleB: [[0, 0, 0.055]], rakija: [[0, 0, 0.045]], spinner: [[0, 0, 0.05]], chipBlue: [[0, 0, 0.032]], chipRed: [[0, 0, 0.032]], coin: [[0, 0, 0.014]] };
 const PHONE_YAW = { phone: 0.25, phoneB: -0.3, phoneC: 0.6 };   // (table-set.js: each phone lies turned this much from its anchor, plus its row's own turn)
 // how a phone lies, from its anchor (table-set.js draws it so): its own turn plus its row's, or the place's own `turn`
 export function phoneTurn(it, n) { return it.turn !== undefined ? it.turn : PHONE_YAW[it.kind] + (it.row === undefined ? 0 : 0.25 * (((it.id.length * 7 + n) % 5) - 2)); }
@@ -194,7 +199,7 @@ export function radioShapes(n, thetaOf, shift = null) {
 // cylinders: radius, height above the cloth, and where on their footprint (table-set.js: the bottle's body, a shot glass, the seed bowl,
 // the ashtray, the weed tray and what lies on it, the chip stacks). The eye is CAM's: 1.25 m out from the middle and EYE_H above the cloth.
 export const EYE_H = 1.3 - 0.742;   // (rig.js CAM.up over the cloth's top, TABLE_Y + 0.002)
-const TALL = { bottleA: [[0, 0, 0.042, 0.285]], bottleB: [[0, 0, 0.042, 0.285]], shot: [[0, 0, 0.028, 0.071]], bowl: [[-0.06, 0, 0.1, 0.079]], ash: [[0, 0, 0.07, 0.04]], weed: [[-0.12, 0, 0.09, 0.045], [0, 0, 0.09, 0.045], [0.12, 0, 0.09, 0.045]], chips: [[0, 0, 0.032, 0.03]] };
+const TALL = { bottleA: [[0, 0, 0.042, 0.285]], bottleB: [[0, 0, 0.042, 0.285]], rakija: [[0, 0, 0.038, 0.306]], shot: [[0, 0, 0.028, 0.071]], bowl: [[-0.06, 0, 0.1, 0.079]], ash: [[0, 0, 0.07, 0.04]], weed: [[-0.12, 0, 0.09, 0.045], [0, 0, 0.09, 0.045], [0.12, 0, 0.09, 0.045]], chips: [[0, 0, 0.032, 0.03]] };
 // shift = { id, du, dv }: that prop drawn du along the cloth (tangent) and dv out from the middle from its place, on this screen only
 export function shiftedPlace(it, n, thetaOf, shift) {
   const p = placeItem(it, n, thetaOf);
@@ -241,7 +246,7 @@ export function radioCovered(S, eyeX, eyeZ, occ, eyeH = EYE_H) {
 export const CLICK = { lighter: ['weed', 0.02, 0.066, 0.04, 0.02], joint: ['weed', 0.07, -0.056, 0.075, 0.022], blunt: ['ash', 0.0389, 0.0113, 0.075, 0.025],
   bowl: ['bowl', -0.06, 0, 0.105, 0.08], spinner: ['spinner', 0, 0, 0.052, 0.012], phone: ['phone', 0, 0, 0.075, 0.012], phoneB: ['phoneB', 0, 0, 0.075, 0.012],
   phoneC: ['phoneC', 0, 0, 0.075, 0.012], chipBlue: ['chipBlue', 0, 0, 0.036, 0.012], chipRed: ['chipRed', 0, 0, 0.036, 0.012], coin: ['coin', 0, 0, 0.026, 0.006],
-  bottleA: ['bottleA', 0, 0, 0.055, 0.3], bottleB: ['bottleB', 0, 0, 0.055, 0.3], shot: ['shot', 0, 0, 0.05, 0.08], cc: ['cc', 0, 0, 0.03, 0.008], cl: ['cl', 0, 0, 0.04, 0.022] };
+  bottleA: ['bottleA', 0, 0, 0.055, 0.3], bottleB: ['bottleB', 0, 0, 0.055, 0.3], rakija: ['rakija', 0, 0, 0.05, 0.31], shot: ['shot', 0, 0, 0.05, 0.08], cc: ['cc', 0, 0, 0.03, 0.008], cl: ['cl', 0, 0, 0.04, 0.022] };
 export function clickTargets(n, thetaOf, shift = null) {
   const out = [];
   for (const it of layoutFor(n).items) {

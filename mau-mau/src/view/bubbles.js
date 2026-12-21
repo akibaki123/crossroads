@@ -44,7 +44,7 @@ function fingerIcon(x, cx, cy, s, col) {
 }
 // the big one (POSLEDNJA KARTA!): the HUD's plate (dark navy panel, amber rim), bold capitals in amber; o.finger: the raised
 // finger at its left end (the cloud of POSLEDNJA KARTA, the mpfix round)
-function plateTex(text, o = {}) {
+export function plateTex(text, o = {}) {
   const c = document.createElement('canvas'), x = c.getContext('2d');
   const font = '900 54px "Trebuchet MS", "Arial Black", system-ui, sans-serif';
   x.font = font;

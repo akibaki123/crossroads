@@ -234,7 +234,7 @@ export function createView(canvas, opts = {}) {
   // the things (CONTRACT.md "Things"; the glass fix): the right button pressed (down) or let go: while he holds something it drinks (held) or turns
   // the radio on/off; with his hand empty it flicks a standing glass or bottle over (false: not the things': a card turns, the pile is squared);
   // the hint by his hand; the host's world or a friend's stream of the moving things, a refusal from the host
-  view.thingRight = (cx, cy, isDown) => { if (!isDown) { things.rightUp(); return !!things.holding(); } if (things.holding()) return things.rightDown(); toNdc({ clientX: cx, clientY: cy }); if (hand.pick(ndc) >= 0 || (flow && flow.deckHit(ndc))) return false; return things.flickAt(ndc.clone()); };
+  view.thingRight = (cx, cy, isDown) => { if (!isDown) { things.rightUp(); return !!things.holding(); } if (things.holding()) return things.rightDown(); if (hand.drag || down) return false; toNdc({ clientX: cx, clientY: cy }); if (hand.pick(ndc) >= 0 || (flow && flow.deckHit(ndc))) return false; return things.flickAt(ndc.clone()); };   // (the drinks round: the right button does nothing to things while a card is dragged or pressed)
   view.thingHint = () => things.hint();
   view.thingPoses = (m) => things.poses(m);
   view.thingRefused = (m) => things.refused(m);

@@ -20,6 +20,9 @@ import { gestureActs } from './gesture-acts.js'; // the hand signs (17 Dec): reg
 
 const mv = (name, fb) => (MOVES[name] ? name : fb); // a move the looks partner has not built yet falls back
 
+// a reach's body for an effort e (0 .. 1): leaning in and turning the shoulder to it first, then up off the chair (drinks.js reachEffort finds e)
+export const reachPose = (e) => { const l = Math.min(1, e / 0.6), r = Math.max(0, (e - 0.6) / 0.4); return { lean: 0.85 * l + 0.2 * r, twist: 0.34 * l, rise: r }; };
+export const REACH_LEAN = 1.05;   // (a far clink: standing, it bends over the table further than a seated body ever leans: actor.js leanCap)
 export function funActs(K) {
 const { Act, laugh, win, env, ease, clamp, TAU } = K;
 
@@ -252,16 +255,53 @@ class Swig extends Act {
 // 0.5 to 0.9), tips it (0.9 to 1.15) and holds it there; stop() (he let go) brings it down at once (1.6 to 2.2) and the act ends. o.bottle: where
 // it is in his hand when he starts
 class DrinkHold extends Act {
-  constructor(a, o) { super(a, o, 1e6); this.tag = 'drink'; this.peak = null; this.bottle = o.bottle || null; this.grip = o.grip || 'glass'; this.stopAt = -1; }
+  constructor(a, o) { super(a, o, 1e6); this.tag = 'drink'; this.peak = null; this.bottle = o.bottle || null; this.grip = o.grip || 'glass'; this.stopAt = -1; this.g0 = o.grab ? 0.5 : 0; this.sad = !!o.sad; }   // (the drinks round: o.grab, a bot reaches for it on the table first; o.sad, an empty glass: only looked into)
   stop() { if (this.stopAt < 0) { this.stopAt = Math.max(0, this.t); this.dur = this.stopAt + 0.62; } }
-  tau(t) { return this.stopAt < 0 ? 0.5 + Math.min(t, 0.4) + Math.min(Math.max(0, t - 0.4), 0.25) : 1.6 + Math.min(0.6, t - this.stopAt); }
-  run(t, add) {
-    const a = this.a, u = this.tau(t), tip = this.stopAt < 0 ? ease((t - 0.4) / 0.2) : 1 - ease((t - this.stopAt) / 0.25);
+  tau(t) { const g = this.g0; if (this.stopAt < 0 && t < g) return t; const t2 = t - g; return this.stopAt < 0 ? 0.5 + Math.min(t2, 0.4) + (this.sad ? 0 : Math.min(Math.max(0, t2 - 0.4), 0.25)) : 1.6 + Math.min(0.6, t - this.stopAt); }
+  run(t0, add) {
+    const t = this.stopAt < 0 ? Math.max(0, t0 - this.g0) : t0 - this.g0;
+    const a = this.a, u = this.tau(t0), tip = this.sad ? 0 : this.stopAt < 0 ? ease((t - 0.4) / 0.2) : 1 - ease((t0 - this.stopAt) / 0.25);
     this.aim(add, -1, { k: 0.6 * (this.stopAt < 0 ? ease(t / 0.3) : 1 - ease((t - this.stopAt) / 0.5)), kb: 0, open: 0.4, pitch: -0.45 * tip });
     a.look('pile', -1, 0.3, 0.2); a.squeeze = tip > 0.5 ? 1 : 0;
     add.lean -= 0.06 * tip;
     if (this.bottle && this.arm(-1, 'swig', 'dr', { at: this.bottle, grip: this.grip })) a.arms[1].t = u;
     this.face(tip > 0.3 ? 'kiss' : 'smile', { lift: 0.3, open: 0.3 });
+  }
+}
+// (the drinks round, 21 Dec) somebody pours from the rakija bottle in his hand: his hand goes over where its stream lands (o.over, a function: this
+// screen's point under the spout, the glass's mouth or the cloth) and tips it; stop() brings it upright and back. A bot reaches for it where it stands
+// first (o.at, o.grab) and at the end puts it back there (o.until: the act's own length)
+class PourHold extends Act {
+  constructor(a, o) { super(a, o, 1e6); this.tag = 'pour'; this.peak = null; this.foot = o.at || null; this.over = o.over || null; this.g0 = o.grab ? 0.55 : 0; this.stopAt = -1; this.back = !!o.grab; this.pt = null; }
+  stop() { if (this.stopAt < 0) { this.stopAt = Math.max(0, this.t); this.dur = this.stopAt + (this.back ? 1.0 : 0.5); } }
+  run(t, add) {
+    const a = this.a, pt = (this.over && this.over()) || this.pt; if (pt) this.pt = pt.clone ? pt.clone() : pt;
+    const on = this.stopAt < 0, tip = on ? ease((t - this.g0 - 0.25) / 0.3) : 1 - ease((t - this.stopAt) / 0.3);
+    if (pt) a.look('point', -1, 0.25, 0, pt);
+    this.aim(add, -1, { k: 0.5, kb: 0, open: 0.35, pitch: 0.12 });
+    const mode = (on && t < this.g0) || (!on && this.back && t - this.stopAt > 0.45) ? 'grab' : 'over';
+    if (this.arm(-1, 'pour', 'po', { at: this.foot, over: pt ? (this._o || (this._o = pt.clone())).copy(pt).setY(pt.y + 0.1) : null, tip, mode, grip: 'rakija' })) a.arms[1].t = t;
+    this.face('pressed', { lift: 0.2, lid: 0.3 });
+  }
+}
+// (the drinks round) a glass raised toward somebody (o.to: a seat): his arm out toward him; meet(point) brings it to the clink and back; a bot
+// reaches for it on the table first (o.at, o.grab)
+class ToastHold extends Act {
+  constructor(a, o) { super(a, o, 1e6); this.tag = 'toast'; this.peak = null; this.to = o.to ?? -1; this.foot = o.at || null; this.g0 = o.grab ? 0.5 : 0; this.stopAt = -1; this.grip = o.grip || 'glass'; this.mp = null; this.mk = 0; this.eff = 0; this.back = !!o.grab; }
+  stop() { if (this.stopAt < 0) { this.stopAt = Math.max(0, this.t); this.dur = this.stopAt + (this.back ? 0.9 : 0.5); } }
+  // (the coordinator's final review: the two glasses meet) drinks.js sets mp (where its glass's grip spot goes for the clink), mk (0 .. 1: how far
+  // in it is) and eff (the least reach that gets it there, drinks.js reachEffort: leaning in and turning, then up off the chair; measured: seated
+  // about 0.6 m from its seat, leaning all the way 0.88, standing and leaning about 1.03)
+  run(t, add) {
+    const a = this.a, v = this.to, on = this.stopAt < 0, mk = this.mp ? this.mk : 0;
+    if (v >= 0) this.eyes(v);
+    this.aim(add, v >= 0 ? v : -1, { k: 0.6, kb: 0.3, open: 0.5, body: 0.5 });
+    if ((on && t < this.g0) || (!on && this.back && t - this.stopAt > 0.4)) { if (this.foot) this.arm(-1, 'pour', 'tg', { at: this.foot, mode: 'grab', grip: this.grip }); }
+    else this.arm(-1, 'toast', 'to', { to: v >= 0 ? this.at(v) : null, meet: mk > 0 ? this.mp : null, mk, axis: mk > 0 ? this.ma : null, grip: this.grip });
+    // reaching for the clink: in over the table, up off the chair for a far one (from the start of the reach, so the body is there by the clink)
+    if (this.meetOn && on && this.eff > 0) {   // (from the moment the clink is known: the body is slower than the arm; the face kept up to the other's)
+      const R = reachPose(this.eff); add.lean += R.lean; add.twist += R.twist; add.rise = Math.max(add.rise || 0, R.rise); add.hPitch -= 1.0 * R.lean; this.leanCap = REACH_LEAN; } else this.leanCap = 0;
+    this.face(mk > 0.9 ? 'grin' : 'smile', { lift: 0.5, open: 0.4 });
   }
 }
 // (the table-life round) somebody spins the spinner or lights a lighter in his hand: the hand comes up halfway to his face (the swig move held at
@@ -341,6 +381,8 @@ const PROPS = {
   drinkHold: { sizes: [1], needs: 'swig', make: (a, o) => new DrinkHold(a, o) },
   showHold: { sizes: [1], needs: 'swig', make: (a, o) => new ShowHold(a, o) },   // (the table-life round: a spinner spun, a lighter lit, shown in front of him)   // (the glass fix: held while his right button is)
   flickAt: { sizes: [1], needs: 'chipFlick', make: (a, o) => new FlickAt(a, o) },   // (the glass fix: a glass flicked over)
+  pourHold: { sizes: [1], needs: 'pour', make: (a, o) => new PourHold(a, o) },   // (the drinks round: the rakija bottle poured)
+  toastHold: { sizes: [1], needs: 'toast', make: (a, o) => new ToastHold(a, o) },   // (the drinks round: a glass raised toward somebody, živeli)
   seed: { sizes: [1], needs: 'seedFlick', make: (a, o) => new Seed(a, o) },
   pat: { sizes: [1], needs: 'shoulderPat', make: (a, o) => new Pat(a, o) },
 };

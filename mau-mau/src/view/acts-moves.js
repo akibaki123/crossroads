@@ -13,12 +13,12 @@ import { TABLE_Y } from './rig.js';
 import * as THREE from 'three';
 import { MOVES as BASE } from './moves.js';
 import { POSES } from './youarm.js';
-import { GRIPS, handForAxis, handForZ, pointOf } from './grips.js';
+import { GRIPS, handForAxis, handForZ, pointOf, gripAt } from './grips.js';
 
 const ease = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 // (the grips round) scratch for the swig's hand
 const _fr = { X: new THREE.Vector3(), Y: new THREE.Vector3(), Z: new THREE.Vector3(), W: new THREE.Vector3() }, _sw = new THREE.Vector3(), _lp = new THREE.Vector3(), _ax3 = new THREE.Vector3(), _up3 = new THREE.Vector3(0, 1, 0);
-const _tq = new THREE.Quaternion(), _zz = new THREE.Vector3();
+const _tq = new THREE.Quaternion(), _zz = new THREE.Vector3(), _hd = new THREE.Vector3();
 const pointOfG = (gn, p) => pointOf(GRIPS[gn].thing, p) || [0, 0, 0];
 export const SHOW_UP = 0.6, SHOW_OUT = 0.24;   // (the table-life review: a spinner in another's hand faces the table this far up from level, radians; check.mjs grips measures it from every seat)
 
@@ -309,6 +309,42 @@ const FUN = {
       oo.shape = G ? G.pose : 'fist'; oo.raise = true; oo.k = 6; oo.lips = true;   // (a stiff spring at the mouth: a lagging hand would carry the glass's mouth off his lips as it tips)
     };
     stages(A, s, t, P, o, [[0.5, toBottle], [0.9, atMouth(0)], [1.6, (A2, s2, tt, PP, oo) => atMouth(ease((tt - 0.9) / 0.25))(A2, s2, tt, PP, oo)], [99, toBottle, 0.4]]);
+  },
+  // (the drinks round, 21 Dec) the rakija bottle poured: P.mode 'grab' the hand round it where it stands at P.at (upright, its foot there), 'over' its
+  // mouth (the spout) at P.over, the bottle tipped by P.tip (0 upright .. 1 poured: its neck down, toward the side away from his shoulder), the hand in
+  // the bottle's measured grip (grips.js 'rakija'); things.js draws the bottle from the hand that really is there and the stream from its mouth
+  pour(A, s, t, P, o) {
+    const gn = P.grip || 'rakija', hs = A.B.handScale || 1, G = GRIPS[gn], S = A.k.sh[sIdx(s)];
+    const set = () => { o.grip.copy(_fr.W).addScaledVector(_fr.Z, A.B.grip); o.dir.copy(_fr.Z); o.palm.copy(_fr.Y).negate(); o.relax = 0; o.shape = G ? G.pose : 'fist'; };
+    if (P.mode === 'grab' && P.at) {
+      _sw.copy(P.at).sub(S); _sw.y = -0.25; _sw.normalize();
+      handForAxis(gn, _up3, _sw, P.at, [0, 0, 0], hs, _fr); set(); A.dv('seat', s * 0.7, -0.6, -0.2, o.pole); o.raise = false; o.k = 2.2; return;
+    }
+    const over = P.over || target(A, s, P, _t2), tip = Math.max(0, Math.min(1, P.tip ?? 0));
+    _sw.copy(over).sub(S); _sw.y = 0; if (_sw.lengthSq() < 1e-8) _sw.set(0, 0, 1); _sw.normalize();
+    // (the coordinator's review, 21 Dec: "a hand pouring from a bottle wraps round its body ... and the wrist turns to tip it") held as his own carry
+    // is: the hand on the near side of its body, the back of the hand toward his eyes, the fingers across and round its far side; the wrist turns
+    // about the way he looks, the mouth going over to his right and down, so his hand ends under its body. Measured (test/grips-check.mjs): turned
+    // to his left instead, the back of his hand came up on top (0.6 to 0.9 of straight up)
+    _hd.copy(over).sub(A.k.hc || S); _hd.y = 0; if (_hd.lengthSq() < 1e-8) _hd.copy(_sw); _hd.normalize();
+    _zz.crossVectors(_hd, _up3).normalize(); _zz.y -= 0.15; _zz.normalize();   // (across the bottle, to his right: the back of his hand toward him)
+    _tq.setFromAxisAngle(_hd, 1.7 * tip); _ax3.set(0, 1, 0).applyQuaternion(_tq); _zz.applyQuaternion(_tq);
+    const gp = pointOfG(gn, 'grip'), mp = pointOfG(gn, 'mouth'), w = ease(tip * 1.5), ref = [0, gp[1] + (mp[1] - gp[1]) * w, 0];   // (upright, its middle there; tipped, its mouth)
+    _lp.copy(over); _lp.y += (1 - w) * 0.06;
+    handForAxis(gn, _ax3, _zz, _lp, ref, hs, _fr);
+    set(); A.dv('seat', s * 1.0, -0.4 + 0.6 * tip, 0.1, o.pole); o.raise = tip > 0.4; o.k = 3;
+  },
+  // (the drinks round) a glass raised toward somebody (P.to: where his face is), or (P.meet) brought to the point where two glasses clink. In the
+  // glass's grip, upright, held out at about his shoulder's height
+  toast(A, s, t, P, o) {
+    const gn = P.grip || 'glass', hs = A.B.handScale || 1, G = GRIPS[gn], S = A.k.sh[sIdx(s)];
+    { const to = P.to || target(A, s, P, _t2); _sw.copy(to).sub(S); _sw.y = 0; _sw.normalize(); _lp.copy(S).addScaledVector(_sw, A.B.reach * 0.62); _lp.y = S.y + 0.06; }
+    const mk = P.meet ? Math.max(0, Math.min(1, P.mk ?? 1)) : 0; if (mk > 0) _lp.lerp(P.meet, mk);   // (to the clink: drinks.js brings it in, leaning in to the other's)
+    _sw.copy(_lp).sub(S); _sw.y = -0.2; _sw.normalize();
+    _ax3.copy(_up3); if (mk > 0 && P.axis) _ax3.lerp(P.axis, mk).normalize();
+    handForAxis(gn, _ax3, _sw, _lp, pointOfG(gn, gripAt(gn)), hs, _fr);   // (the point it is held by there: a raised glass by its foot, grips.js glassBase)
+    o.grip.copy(_fr.W).addScaledVector(_fr.Z, A.B.grip); o.dir.copy(_fr.Z); o.palm.copy(_fr.Y).negate(); o.relax = 0; o.shape = G ? G.pose : 'fist';
+    A.dv('seat', s * 0.9, -0.3, 0.1, o.pole); o.raise = true; o.k = mk > 0 ? 9 : 2.6;
   },
   // (the table-life review, 21 Dec) a spinner spun in somebody's hand: held up in front of the chest, its face turned to the table (the axis
   // from the hand toward the table's middle, tilted up SHOW_UP), so every other seat sees its face and the blades turning, never edge on; the

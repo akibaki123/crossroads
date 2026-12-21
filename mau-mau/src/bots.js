@@ -13,7 +13,7 @@
 import { idsForBot } from './view/shared-layout.js';
 import { bodyOf, tableR, CLOTH_Y, homes } from './things/table.js';   // (the table-life round: where a bot's hand is over the even table)
 import { PACE } from './pace.js';
-import { check, catchable, forgotLast, topCard, identical, cardName, cardValue, mulberry, lockedIds, TIMES, SUITS, BEER, PHONE, thingIds } from './engine.js';
+import { check, catchable, forgotLast, topCard, identical, cardName, cardValue, mulberry, lockedIds, TIMES, SUITS, BEER, PHONE, DRINK, drunkNow, thingIds } from './engine.js';
 
 // THE BOTS' TIMING, all in this one table (the director, 17 Dec: "bots play too fast to follow").
 // His calls of 17 Dec: every one about a third longer (01:09), then 2 s slower still (02:40: "add 2
@@ -75,6 +75,11 @@ function prnd(B) { B.ps = (Math.imul(B.ps === undefined ? (B.seat | 0) * 7919 + 
 function pbetween(B, [a, b]) { return a + (b - a) * prnd(B); }
 // a bot's beer (see beerBack): how big a penalty sets it off, the chance then (times 0.6 + its taunty), how long after
 export const BEER_BOT = { EATEN: 5, CHANCE: 0.2, AFTER: [1.4, 2.4] };
+// (the drinks round, 21 Dec) the bots and the rakija: a swig from an empty glass becomes a pour for itself (to a proper shot; drunk, it pours on past
+// the brim a moment for each unit it has had: a little spill); now and then it pours for the human next to it when his glass is low; after a big
+// disaster (EATEN cards or more) it chugs from the bottle (CHUG of the time); a glass raised toward it is raised back (ANSWER s later: živeli); now and
+// then (RAISE of its swigs) it raises its own toward somebody. Decided by hashes of the moment, so the bots' own dice stay as they were
+export const DRINK_BOT = { LOW: 0.12, FRIEND: 0.35, FRIEND_LOW: 0.3, EATEN: 5, CHUG: 0.6, CHUG_FOR: [1.4, 2.4], ANSWER: [0.5, 1.1], RAISE: 0.25, RAISE_FOR: 2.6, SPILL_PER: 0.12 };
 // a bot picks up a phone that is not by it now and then (his 19 Dec 00:02 "other people can use other peoples phones"): this share of its phone grabs
 // take either lit phone, wherever it lies; the rest the one by it, as before. The engine refuses one in somebody's hand (check, below). (Decided by
 // a hash, not a draw of the props' stream, so every other prop a bot picks stays as it was.)
@@ -168,6 +173,12 @@ export function createBots(g, { seats = [], seed = 1 } = {}) {
           if (B.rnd() < p && B.side.length < 2) B.side.push({ at: now + between(B, BOT_TIMES.TAUNT_BACK) * 0.6, intent: sign(B.rnd() < (RUDE.has(B.cast) ? 0.8 : 0.55) ? 'bird' : 'slit', doer) });
         }
         if (size >= BEER_BOT.EATEN) beerBack(e.seat, doer, now);
+        if (size >= DRINK_BOT.EATEN && api.seats.includes(e.seat) && hash(g.landings + 7, e.seat, 811) < DRINK_BOT.CHUG) { const B = brain(e.seat), k = hash(g.landings, e.seat, 813); if (B.side.length < 3) B.side.push({ at: now + 1.2 + k, intent: { type: 'thing', act: 'drink', id: 'rakija', on: true, dur: DRINK_BOT.CHUG_FOR[0] + (DRINK_BOT.CHUG_FOR[1] - DRINK_BOT.CHUG_FOR[0]) * k } }); }   // (the drinks round: a big disaster, a chug from the bottle)
+      }
+      else if (e.type === 'thing' && e.act === 'raise' && e.on && api.seats.includes(e.target) && g.things && g.things['shot' + e.target] && g.things[e.id] && g.things[e.id].raise && g.things[e.id].raise.to === e.target) {   // (only a raise still up: one that was the answer clinked at once) // (the drinks round: živeli: a glass raised toward a bot is raised back)
+        const B = brain(e.target), k = hash(Math.round(e.t * 10), e.target, 817);
+        B.side.push({ at: now + DRINK_BOT.ANSWER[0] + (DRINK_BOT.ANSWER[1] - DRINK_BOT.ANSWER[0]) * k, intent: { type: 'thing', act: 'raise', id: 'shot' + e.target, on: true, target: e.by, dur: DRINK_BOT.RAISE_FOR } });
+        continue;
       }
       else if (e.type === 'accuse') { victim = e.right ? e.target : e.by; size = e.right ? 4 : 2; argue(e.by, e.target, now); }
       else if (e.type === 'bounce') { victim = e.seat; size = 1; }
@@ -415,8 +426,30 @@ export function createBots(g, { seats = [], seed = 1 } = {}) {
     }
   }
 
+  // (the drinks round) what a bot does with the rakija when it reaches for its glass: its own glass empty: it pours itself one; a human beside it with a
+  // low glass: now and then it pours him one; rakija in its glass: now and then it raises it to somebody; else null (the plain swig)
+  const glassAt = (id) => { const T = g.things && g.things[id]; if (T && T.p) return [T.p[0], 0.742, T.p[2]]; const h = homes(g.n)[id] || [0, 0]; return [h[0], 0.742, h[1]]; };
+  const lvOf = (id) => (g.things && g.things[id] && typeof g.things[id].lv === 'number' ? g.things[id].lv : 1);
+  const standing = (id) => { const T = g.things && g.things[id]; return !!T && T.by < 0 && !(T.p && (T.p[1] < 0.6 || Math.abs(T.p[3]) > 0.2 || Math.abs(T.p[5]) > 0.2)); };
+  function pourFor(s, into) {
+    const R = g.things && g.things.rakija; if (!R || R.by >= 0 || !standing('rakija') || !standing(into) || R.lv < 0.2) return null;
+    const lack = Math.max(0.1, DRINK.FULL - lvOf(into)), drunk = drunkNow(g, g.seats[s]);
+    return { type: 'thing', act: 'pour', id: 'rakija', on: true, into, at: glassAt(into), dur: Math.min(DRINK.MAX_DUR, DRINK.LEAD + lack / DRINK.POUR + DRINK_BOT.SPILL_PER * Math.min(6, drunk)) };   // (drunk: on past the brim a moment: a little spill)
+  }
+  function drinkIntent(s, now) {
+    const own = 'shot' + s, k = hash(g.landings * 13 + g.round, s, 821);
+    if (lvOf(own) < DRINK_BOT.LOW) return pourFor(s, own);
+    for (const t of [(s + 1) % g.n, (s - 1 + g.n) % g.n]) if (g.seats[t].human && lvOf('shot' + t) < DRINK_BOT.FRIEND_LOW && k < DRINK_BOT.FRIEND) return pourFor(s, 'shot' + t);
+    if (k > 1 - DRINK_BOT.RAISE && standing(own)) { const others = []; for (let t = 0; t < g.n; t++) if (t !== s) others.push(t); const hum = others.filter((t) => g.seats[t].human), pool = hum.length && hash(s, g.landings, 823) < 0.7 ? hum : others; return { type: 'thing', act: 'raise', id: own, on: true, target: pool[Math.floor(hash(g.round, s + g.landings, 827) * pool.length) % pool.length], dur: DRINK_BOT.RAISE_FOR }; }
+    return null;
+  }
   // a pause: the bots do nothing; when it ends every moment a bot had planned moves on by its length
   let resumeAt = g.log.length;
+  // (the drinks round) the drinks' own events (a pour, a drink, a raise, živeli, a spill, a bot's timed act) do not make a bot think its card move
+  // over: the bots' card play is as it was before the drinks (every other event still does, as before)
+  const DRINK_ACTS = new Set(['pour', 'drink', 'raise', 'cheers']), cosmetic = (e) => e.type === 'thingspill' || (e.type === 'thing' && (DRINK_ACTS.has(e.act) || e.took || e.home !== undefined));
+  let cosAt = 0, cos = 0;
+  const cardEvents = () => { for (; cosAt < g.log.length; cosAt++) if (cosmetic(g.log[cosAt])) cos++; return g.log.length - cos; };
   function shiftAll(dt) {
     for (const B of brains.values()) {
       if (B.main && Number.isFinite(B.main.at)) B.main.at += dt;
@@ -452,7 +485,9 @@ export function createBots(g, { seats = [], seed = 1 } = {}) {
           let r = prnd(B) * 10, gk = 'swig'; for (const [k, w] of PROP_WEIGHTS) { if ((r -= w) < 0) { gk = k; break; } }
           let target = -1;
           if (gk === 'seed') { const others = []; for (let t = 0; t < g.n; t++) if (t !== s) others.push(t); const humans = others.filter((t) => g.seats[t].human); const pool = humans.length && prnd(B) < 0.6 ? humans : others; target = pool[Math.floor(prnd(B) * pool.length)]; }
-          { const ids = gk === 'phone' && hash(B.key, g.landings * 7 + g.round, 331) < BOT_PHONE_ANY ? PHONE.IDS : idsForBot(gk, s, g.n), r0 = prnd(B), pk = ids.length ? ids[Math.floor(r0 * ids.length)] : undefined, vv = Math.floor(prnd(B) * 12);
+          const di = gk === 'swig' ? drinkIntent(s, now) : null;   // (the drinks round: a pour, for itself or a friend, or a glass raised: instead of the swig)
+          if (di) B.side.push({ at: now + 0.1, intent: di });
+          else { const ids = gk === 'phone' && hash(B.key, g.landings * 7 + g.round, 331) < BOT_PHONE_ANY ? PHONE.IDS : idsForBot(gk, s, g.n), r0 = prnd(B), pk = ids.length ? ids[Math.floor(r0 * ids.length)] : undefined, vv = Math.floor(prnd(B) * 12);
             if (gk === 'fidget') useThing(B, 'spinner', 'spin', now);   // (the table-life round: the spinner and the lighters are things: taken and used)
             else if (gk === 'light') useThing(B, thingIds(g.n).includes('cl' + s) ? 'cl' + s : 'lighter', 'flick', now);
             else B.side.push({ at: now + 0.1, intent: { type: 'prop', g: gk, id: pk, target, v: vv } }); } // (the shared round: a bot reaches for the props near it)
@@ -467,8 +502,9 @@ export function createBots(g, { seats = [], seed = 1 } = {}) {
       }
       // the main move (thought over again only when something happened at the table)
       if (now < B.busyUntil) continue; // its card is in the air
-      if (B.main && B.seen === g.log.length && B.seenPhase === g.phase) { if (now >= B.main.at) emitMain(B, s, now, out); continue; }
-      B.seen = g.log.length; B.seenPhase = g.phase;
+      const seen = cardEvents();
+      if (B.main && B.seen === seen && B.seenPhase === g.phase) { if (now >= B.main.at) emitMain(B, s, now, out); continue; }
+      B.seen = seen; B.seenPhase = g.phase;
       const w = decide(B, s, now);
       // a card taken out early is put back when that chance is gone (a play ends a hold by itself)
       if (B.holdKey && !(w && w.hold && w.hold[0] && w.hold[0].id === B.holdId)) { if (g.seats[s].hold) out.push({ seat: s, intent: { type: 'unhold' } }); B.holdKey = null; B.holdId = -1; }

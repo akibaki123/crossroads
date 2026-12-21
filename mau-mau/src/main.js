@@ -18,8 +18,9 @@ import { cleanPlace, DEFAULT_PLACE, wallsOf } from './places.js'; // (the room r
 import { parsePicks, picksLine } from './view/room/slots.js';
 import * as FP from './frame-pics.js'; // the frame's pictures: his own short list in his browser (the room round)
 import { Radio, VOLS } from './radio.js'; // (the radio in the start menu: the snap round)
-import { createWorld } from './things/world.js';
-import * as MM from './mouse-map.js'; // the things' mouse: which button takes, uses, tosses (the table-life round; his to edit) // the things' physics, on the host's page (the things round) // the keymap (what sits on which key, the chip text)
+import { createWorld, upOf } from './things/world.js';
+import { KINDS, kindOf } from './things/kinds.js'; // the things' physics, on the host's page (the things round) // the keymap (what sits on which key, the chip text)
+import * as MM from './mouse-map.js'; // the things' mouse: which button takes, uses, tosses (the table-life round; his to edit)
 
 export const PUBLIC_URL = 'https://akibaki123.github.io/crossroads/mau-mau/';
 const KEY = 'game-review/mau-mau/settings';
@@ -93,7 +94,21 @@ function thingsTick(evs, dt) {
   const { rested, bumps } = W.drain(), out = [];
   if (rested.length) { const ev = E.thingRest(ses.g, rested.map((id) => [id, W.pose(id)]).filter((r) => r[1])); if (ev) out.push(ev); }
   for (const b of bumps) out.push(E.thingBump(ses.g, b.id, b.seat, b.by));
+  spillsTick(W, dt, out);
   return out;
+}
+// (the drinks round, 21 Dec; his "i think spilling is cool for drinks too") the host's physics tells the table what went over: a glass with rakija in it
+// lying down runs out where its mouth is, the bottle on its side runs out a little at a time, a beer that goes over splashes once
+function spillsTick(W, dt, out) {
+  const g = ses.g, SP = ses.spillT || (ses.spillT = {});
+  for (const id in g.things) {
+    const T = g.things[id], p = T.by < 0 ? W.pose(id) : null; if (!p || id === 'radio') { SP[id] = 0; continue; }
+    const up = upOf(p.slice(3)), K = KINDS[kindOf(id)]; if (up[1] > 0.5) { SP[id] = 0; continue; }
+    const mouth = [p[0] + up[0] * K.h / 2, p[2] + up[2] * K.h / 2];
+    if (/^shot/.test(id)) { if (T.lv > 1e-3) { const ev = E.thingSpill(g, id, mouth); if (ev) out.push(ev); } }
+    else if (id === 'rakija') { if (T.lv > 1e-3 && (SP[id] = (SP[id] || 0) + dt) >= 0.5) { const ev = E.thingSpill(g, id, mouth, E.DRINK.LEAK * SP[id]); SP[id] = 0; if (ev) out.push(ev); } }
+    else if (!SP[id]) { SP[id] = 1; const ev = E.thingSpill(g, id, mouth, 0.6); if (ev) out.push(ev); }
+  }
 }
 const castList = () => (view && view.cast) || (viewMod && viewMod.cast) || CAST_IDS.map((id) => ({ id, name: id[0].toUpperCase() + id.slice(1), color: '#999' }));
 const castName = (id) => { const c = castList().find((x) => x.id === id); return c ? c.name : id; };
