@@ -12,9 +12,10 @@
 import * as THREE from 'three';
 import { useOf, SWING_TOSS } from '../mouse-map.js';
 import { tossPath, tossTarget } from '../things/toss.js';
-import { CLOTH_Y, toEven, toScreen } from '../things/table.js';
+import { CLOTH_Y, toEven, toScreen, solidProps } from '../things/table.js';
 import { t as tr } from '../i18n.js';
 import { PROP_ACTS } from './acts.js';
+import { CoinFx } from './coin-fx.js';
 
 const V = THREE.Vector3;
 // the spinner: a kick's speed (rad/s; the first from standing, then each), the top speed, the gap between kicks while held, how it winds down
@@ -22,13 +23,17 @@ export const SPIN = { KICK0: 46, KICK: 30, MAX: 96, GAP: 0.32, TAU: 4.5, FRIC: 0
 // the lighter's flame: drawn this much bigger than life (from his seat a real flame is a dot: gimmicks.js lightUp drew it 1.9x too)
 export const FLAME = { SCALE: 2.4, OWN: 2.4, AIR: 2.2 };   // (OWN: in his own hand as big as in another's, the review: "as big and orange as the bot's")   // (AIR: how much bigger a tossed coin is drawn while it flies; down to life size as it lands)
 // the coin's pop: how long GLAVA / PISMO shows over it once it lies still
-export const POP = { SECS: 2.4, WAIT: 1.0 };   // (WAIT: the coin lies still in sight this long before its side shows, the third pass: "how it lands ... decide also")
+// (the coin round: OPEN.FAN, how far above the top of his card fan (screen units, -1 to 1) the open cloth for his own toss must be: the coin was landing just over the fan, hard to find
+// at 14 x 8 px and next to his resting hand; a little further out it stands on cloth with room all round it)
+export const OPEN = { FAN: 0.2, PILE: 0.24 };   // (PILE: how far from the middle the pile's cards reach, m: the old 0.17 let a coin land at the edge of the heap, where the next card covers it)
+export const POP = { SECS: 2.4, WAIT: 1.0, GAP: 1.5, RISE: 5 };   // (WAIT: the coin lies still in sight this long before its side shows, the third pass: "how it lands ... decide also"; the coin round: the label's bottom edge sits GAP px
+// above the coin's top edge and rises RISE px as it pops, on every screen's own pixels, so it stands on the coin from any seat)
 // (the table-life review) a spinner spun in another's hand tips on its hub between the thumb and the middle finger (a real one does: it pivots
 // between two fingertips) until its face is to the table's middle, UP over level, MAX at most (at 60 degrees the caps move 2.5 mm off the pads),
 // eased in and out over EASE s: every other seat sees its face and the blades turning, never a blue stick edge on (check.mjs grips measures it)
 export const SPIN_FACE = { UP: 0.75, MAX: 1.05, EASE: 0.35 };
 const _h = new V(), _hl = new V(), _d = new V(), _q0 = new THREE.Quaternion(), _q1 = new THREE.Quaternion(), _qi = new THREE.Quaternion();
-const _a = new V(), _b = new V();
+const _a = new V(), _b = new V(), _bx = new THREE.Box3();
 
 export const useMethods = {
   // per thing: its use's state (the spin, the flame, a toss playing)
@@ -128,14 +133,40 @@ export const useMethods = {
     const ux = eye.x / L, uz = eye.z / L; let best = null;
     // (as near him as his card fan and his resting hand leave in sight: a 3 cm coin farther off is a speck; then as clear of things as can be)
     const hb = v.handBox && v.handBox(), cv = v.renderer && v.renderer.domElement, fanTop = hb && cv ? 1 - 2 * hb.top / (cv.clientHeight || cv.height) : -0.7;
-    for (let r = 0.86; r >= 0.4; r -= 0.04) for (const da of [0, -0.12, 0.12, -0.24, 0.24]) {
+    const props = solidProps(v.n).map((q) => ({ x: q.x, z: q.z, h: q.h, r: q.r !== undefined ? q.r : Math.hypot(q.hx, q.hz) }));   // (the coin round: the phones, chips, keys, bowls and trays, where the physics has them: a coin landing under a phone was hidden)
+    const signs = (v.tableObj && v.tableObj() && v.tableObj().signs) ? v.tableObj().signs() : [];   // (the coin round: the penalty plate, the wanted symbol and the chip stand on the cloth too)
+    // (the coin round, 21 Dec: what stands up over the cloth hides the cloth behind it from his eye: the radio, a bottle, a glass, the penalty plate, a bowl. Every such thing as a box on the
+    // screen (its corners projected), the distance of its near side from the eye: a spot behind one is out)
+    const cam = v.camera, occ = [], wcam = cam.position, sg = (a, b) => (a - b);
+    const box = (cx, cz, hx, hz, y0, y1) => {
+      let x0 = 9, x1 = -9, ya = 9, yb = -9;
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) for (const yy of [y0, y1]) { _a.set(cx + sx * hx, yy, cz + sz * hz).project(cam); x0 = Math.min(x0, _a.x); x1 = Math.max(x1, _a.x); ya = Math.min(ya, _a.y); yb = Math.max(yb, _a.y); }
+      occ.push({ x0, x1, y0: ya, y1: yb, d: Math.hypot(sg(cx, wcam.x), sg(cz, wcam.z)) - Math.max(hx, hz) });
+    };
+    for (const id in this.list) { const T = this.list[id]; if (this.mine && id === this.mine.id) continue; const g = T.e && T.e.group; if (!g || !g.visible) continue; g.updateMatrixWorld(true); _bx.setFromObject(g); if (_bx.isEmpty()) continue; box((_bx.min.x + _bx.max.x) / 2, (_bx.min.z + _bx.max.z) / 2, (_bx.max.x - _bx.min.x) / 2, (_bx.max.z - _bx.min.z) / 2, _bx.min.y, _bx.max.y); }
+    for (const q of props) { const w = toScreen(q.x, q.z, this.E, A); box(w.x, w.z, q.r, q.r, CLOTH_Y, CLOTH_Y + (q.h || 0.02)); }
+    for (const q of signs) box(q.x, q.z, q.r, q.r, CLOTH_Y, CLOTH_Y + (q.h || 0.1));
+    const hidden = (x, z) => {   // the cloth at the even table's (x, z), seen from his eye: behind any box?
+      const w = toScreen(x, z, this.E, A), dc = Math.hypot(w.x - wcam.x, w.z - wcam.z); _a.set(w.x, CLOTH_Y + 0.004, w.z).project(cam);
+      for (const o of occ) if (o.d < dc && _a.x > o.x0 - 0.035 && _a.x < o.x1 + 0.035 && _a.y > o.y0 - 0.035 && _a.y < o.y1 + 0.035) return true;
+      return false;
+    };
+    let any = null;   // (and the least bad when none is clear)
+    for (const mg of [OPEN.FAN, 0.18, 0.1, 0.03]) {   // (the margin over his fan: as much as OPEN.FAN where the cloth allows it, less where the fan is tall)
+    for (let r = 0.86; r >= 0.4; r -= 0.04) for (const da of [0, -0.12, 0.12, -0.24, 0.24, -0.38, 0.38, -0.52, 0.52, -0.68, 0.68]) {
       const c = Math.cos(da), sn = Math.sin(da), x = (ux * c - uz * sn) * this.TR * r, z = (ux * sn + uz * c) * this.TR * r;
-      const w = toScreen(x, z, this.E, A); _a.set(w.x, CLOTH_Y, w.z).project(v.camera); if (_a.y < fanTop + 0.1 || _a.x > 0.55 || Math.abs(_a.x) > 0.8) continue;
-      let sc = Math.hypot(x, z) - 0.17;   // (the pile and the cards landing on it)
+      const w = toScreen(x, z, this.E, A); _a.set(w.x, CLOTH_Y, w.z).project(v.camera); if (_a.y < fanTop + mg || _a.x > 0.55 || Math.abs(_a.x) > 0.8) continue;
+      let sc = Math.hypot(x, z) - OPEN.PILE;   // (the pile and the cards landing on it)
+      for (const q of signs) sc = Math.min(sc, Math.hypot(w.x - q.x, w.z - q.z) - q.r - 0.02);
+      for (const q of props) sc = Math.min(sc, Math.hypot(x - q.x, z - q.z) - q.r);
       for (const id in this.list) { const T = this.list[id]; if (this.mine && id === this.mine.id) continue; if (T.by >= 0) continue; const e = this.evenAt(id); if (!e) continue; sc = Math.min(sc, Math.hypot(x - e[0], z - e[1]) - (T.K.colR || T.K.r || 0.03)); }
-      const k = Math.min(sc, 0.07) + 0.4 * r - 0.03 * Math.abs(da);
-      if (sc > 0.02 && (!best || k > best.k)) best = { k, x, z };
+      const k = Math.min(sc, 0.07) + 0.4 * r - 0.03 * Math.abs(da), hid = hidden(x, z);
+      if (!hid && sc > 0.02 && (!best || k > best.k)) best = { k, x, z };
+      const lsc = sc + 0.1 * r - (hid ? 1 : 0);
+      if (!any || lsc > any.sc) any = { sc: lsc, x, z };
     }
+    if (best) break; }
+    if (!best && any) best = any;
     if (!best) { const r = 0.5; best = { x: ux * this.TR * r, z: uz * this.TR * r }; }
     return [+best.x.toFixed(3), CLOTH_Y, +best.z.toFixed(3)];
   },
@@ -144,7 +175,7 @@ export const useMethods = {
     const v = this.v; T.by = -1; T.blendT = mine ? 9 : 0; T.buf = []; T.pred = null;
     let from = ev.from;
     if (!from) { const p = this.evenPose(T, 0) || [0, CLOTH_Y, 0]; from = [p[0], p[1] + 0.15, p[2]]; }
-    T.tossP = { P: tossPath({ ...ev, from }, v.n), t0: v.T, side: ev.side, landed: false };
+    T.tossP = { P: tossPath({ ...ev, from }, v.n), t0: v.T, side: ev.side, landed: false, by: ev.by, ti: 0 };
     T.side = ev.side;
     if (mine && this.mine && this.mine.id === T.id) this.drop(true);
     this.sfx('gl_flick', { gain: 0.7, pitch: 1.6, pan: this.panOf(ev.by) });
@@ -157,6 +188,8 @@ export const useMethods = {
     const t = this.v.T - S.t0;
     { const up = Math.min(1, t / 0.08), down = Math.min(1, Math.max(0, (S.P.Tf - t) / 0.15)); T.airK = 1 + (FLAME.AIR - 1) * Math.min(up, down); }   // (in the air it is drawn bigger: a 3 cm coin flipping across the table is a dot otherwise)
     if (!S.landed && t >= S.P.Tf) { S.landed = true; this.sfx('gl_clunk', { gain: 0.45, pitch: 1.9 }); this.sfx('gl_ring', { gain: 0.35, pitch: 1.3 }); }
+    // (the coin round: the wobble's ticks, the rim touching down as it races round: faster, higher and fainter till it lies still: toss.js `ticks`)
+    for (S.ti = S.ti || 0; S.ti < S.P.ticks.length && t >= S.P.ticks[S.ti].t; S.ti++) { const k = S.P.ticks[S.ti], f = S.ti / Math.max(1, S.P.ticks.length - 1); this.sfx('gl_tick', { gain: 0.1 + 0.3 * k.g, pitch: 1.5 + 0.9 * f, pan: this.panOf(S.by) }); }
     if (t >= S.P.T) { const p = S.P.pose(S.P.T); T.tossP = null; if (!this.world) { T.rest = p; T.buf = []; } T.popDue = { at: this.v.T + POP.WAIT, side: S.side }; this.sfx('gl_tick', { gain: 0.5, pitch: 1.7 }); this.log.push({ T: this.v.T, ev: 'tossed', id: T.id, side: S.side }); return p; }
     return S.P.pose(t);
   },
@@ -186,11 +219,24 @@ export const useMethods = {
     _q0.setFromUnitVectors(ax, _d); const k = Math.min(1, SPIN_FACE.MAX / ang) * T.faceK; _q1.copy(_qi).slerp(_q0, k);
     Qd.premultiply(_q1); P.copy(_h).sub(_hl.applyQuaternion(Qd));
   },
+  // the coin's flash in the air and its ring on the cloth (src/view/coin-fx.js), and its faces' hover glow (they are flat unlit pictures: no emissive to warm)
+  coinFx(T, dt) {
+    const v = this.v, S = T.tossP; let fx = T.fx;
+    const faces = T.e.group.userData.faces; if (faces) for (const f of faces) f.material.color.setScalar(1 + 0.4 * (T.e.k || 0));
+    if (S && !S.landed && T.drawn.ok && v.camera) {
+      const root = this.rootObj(); if (fx && fx.root !== root) { fx.dispose(); fx = T.fx = null; }
+      if (!fx) fx = T.fx = new CoinFx(root);
+      const ep = T.tossEnd, dth = ep ? toScreen(ep[0], ep[2], this.E, this.screenAngles()).dth : 0;   // (where the even table is turned on this screen: the glint's phase reads the path through it)
+      fx.flight(T.e.group, S.P, v.T - S.t0, v.camera, dt, v.T, dth);
+    } else if (fx && fx.air) { if (S && S.landed && T.drawn.ok) fx.land(T.e.group, S.side, v.T); else fx.air = false; }
+    if (fx) fx.step(v.T);
+  },
   stepUses(dt) {
     const v = this.v;
     for (const id in this.list) { const T = this.list[id]; if (T.popDue && v.T >= T.popDue.at) { const d = T.popDue; T.popDue = null; if (T.by < 0 && !T.tossP) this.coinPop(T, d.side); } }
     for (const id in this.list) {
       const T = this.list[id], U = T.use; if (!U) continue;
+      if (T.kind === 'coin') this.coinFx(T, dt);
       if (T.kind === 'spinner') {
         if (U.on && v.T - U.kickAt >= SPIN.GAP) this.spinKick(T, true);
         if (U.w > 0) {
@@ -211,8 +257,11 @@ export const useMethods = {
       } else if (T.kind === 'coin' && T.popSp) {
         const P = T.pop, age = v.T - P.t0, sp = T.popSp;
         if (age > POP.SECS || !T.drawn.ok || T.by >= 0) { sp.removeFromParent(); sp.material.map.dispose(); sp.material.dispose(); T.popSp = null; continue; }
-        const g = T.e.group.position, d = Math.max(0.6, v.camera.position.distanceTo(g)), s = 0.075 * d;   // (about the same size on screen from any seat: a word a few cards high)
-        sp.position.set(g.x, g.y + 0.04 + 0.03 * d + 0.02 * Math.min(1, age * 3), g.z); sp.scale.set(s * 2.67, s, 1); sp.material.opacity = Math.min(1, age * 6) * (1 - Math.max(0, (age - POP.SECS + 0.5) / 0.5));
+        // (the coin round) just above the coin: along the camera's up, its bottom edge POP.GAP px over the coin's top edge (the coin's half height as this eye sees it: a flat disc at a slant)
+        const g = T.e.group.position, cam = v.camera, d = Math.max(0.6, cam.position.distanceTo(g)), s = 0.075 * d;   // (about the same size on screen from any seat: a word a few cards high)
+        const H = (v.renderer && v.renderer.domElement && (v.renderer.domElement.clientHeight || v.renderer.domElement.height)) || 540, px = 2 * d * Math.tan(cam.fov * Math.PI / 360) / H;
+        const up = _b.set(0, 1, 0).applyQuaternion(cam.quaternion), el = Math.abs(_a.copy(cam.position).sub(g).normalize().y), half = T.K.r * T.drawn.s * (0.25 + 0.75 * el);
+        sp.position.copy(g).addScaledVector(up, s / 2 + half + px * (POP.GAP + POP.RISE * Math.min(1, age * 3))); sp.scale.set(s * 2.67, s, 1); sp.material.opacity = Math.min(1, age * 6) * (1 - Math.max(0, (age - POP.SECS + 0.5) / 0.5));
       }
     }
   },

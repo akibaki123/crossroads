@@ -86,6 +86,7 @@ export const BOT_PHONE_ANY = 0.4;
 // Decided by a hash of the moment (no draw from the bots' streams).
 export const BOT_THING = { USE: [1.6, 2.6], PUT: 0.5 };
 export const ARGUE = { WIN: 10, GAP: 40, CHANCE: 0.6 };
+export const BOT_COIN_R = 0.3;   // (how far from the middle a bot's coin lands, toward the midpoint of the two who argue)
 const PROP_WEIGHTS = [['swig', 3], ['seed', 2], ['spin', 2], ['toke', 0.8], ['phone', 1.6], ['puff', 1], ['light', 0.9], ['fidget', 1.3]];
 // the rude ones: they flip the middle finger back rather than wag one
 const RUDE = new Set(['zoki', 'gaga', 'kum', 'zile', 'laki', 'mica']);
@@ -138,7 +139,7 @@ export function createBots(g, { seats = [], seed = 1 } = {}) {
     if (!g.things[id] || g.things[id].by >= 0) return;
     coinPlan = now;
     const [bx, bz] = bodyOf(s, g.n), L = Math.hypot(bx, bz), R0 = tableR(g.n) - 0.14, from = [+(bx / L * R0).toFixed(3), CLOTH_Y + 0.22, +(bz / L * R0).toFixed(3)];
-    const [ax, az] = bodyOf(by, g.n), [cx, cz] = bodyOf(target, g.n), mx = (ax + cx) / 2, mz = (az + cz) / 2, ml = Math.hypot(mx, mz) || 1, rr = 0.3, to = [+(mx / ml * rr).toFixed(3), CLOTH_Y, +(mz / ml * rr).toFixed(3)];
+    const [ax, az] = bodyOf(by, g.n), [cx, cz] = bodyOf(target, g.n), mx = (ax + cx) / 2, mz = (az + cz) / 2, ml = Math.hypot(mx, mz) || 1, rr = BOT_COIN_R, to = [+(mx / ml * rr).toFixed(3), CLOTH_Y, +(mz / ml * rr).toFixed(3)];
     B.side.push({ at: now + 0.9, intent: { type: 'thing', act: 'take', id } }, { at: now + 1.9, intent: { type: 'thing', act: 'toss', id, from, to } });
   }
   function beerBack(s, at, now) {

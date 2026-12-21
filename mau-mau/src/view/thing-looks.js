@@ -134,39 +134,45 @@ export function radioButtons(grp, keep = (o) => o) {
 // ---- (the table-life round, 21 Dec; his 01:00 "you pickup fidget spinner and you can spin it. lighter same. coin make it so you can toss on table
 // heads or tails") the three small things. Each look keeps its moving part as a named child the game drives (things.js, the look's state only):
 // the spinner's 'rotor' (its lobes turn about its own y), the lighter's 'flame' (shown while it burns, things.js lighterFlame), the coin nothing.
-// the coin: gold, its rim milled; GLAVA (heads: a head in profile) on its +y face, PISMO (tails: a big 20) on its -y face, each a face of its own
-// that reads from across the table (a dark mark on bright gold)
-const COIN_GOLD = 0xe2b84a, COIN_GOLD2 = 0xf6d878, COIN_INK = '#4a2a08';
+// the coin (the coin round, 21 Dec; his 01:00 "a thing people can use to decide when something is literally a cointoss situation"; the table-life
+// review: from his seat the landed coin is 14 x 8 px and its side was read only from the label): a two-metal coin, told apart by colour alone.
+// GLAVA (heads, +y) a warm saturated gold with a big dark head in profile, PISMO (tails, -y) a cool pale silver with a big dark-blue 20; the rim a
+// darker brass that outlines it on the cloth. Each face is a flat, unlit picture (MeshBasic: the room's lights, its dark corners and its tone
+// mapping never shift its colour, and a silver face never goes gold under a warm lamp): cartoon where a real coin would not read.
+// test/coin-read.mjs renders both sides from every seat and measures the colour gap (COIN_TONES are the numbers it reads against).
+export const COIN_TONES = { gold: [0xffd23c, 0xe49a10], silver: [0xf2f7ff, 0x9fb0c8], rim: 0x8a6414 };   // [centre, edge] of each face's gradient, the rim's brass
+const hex = (n) => '#' + n.toString(16).padStart(6, '0');
 function coinFace(which) {
   const r = KINDS.coin.r;
   if (typeof document === 'undefined') return null;
   let c; try { c = document.createElement('canvas'); c.width = 128; c.height = 128; } catch { return null; }
   const x = c.getContext && c.getContext('2d'); if (!x || !x.arc) return null;
-  const g = x.createRadialGradient ? x.createRadialGradient(54, 50, 8, 64, 64, 64) : null; if (g && g.addColorStop) { g.addColorStop(0, '#fbe49a'); g.addColorStop(1, '#d8a838'); x.fillStyle = g; } else x.fillStyle = '#e8c060';
+  const T = which === 'glava' ? COIN_TONES.gold : COIN_TONES.silver, ink = which === 'glava' ? '#5a3406' : '#22304a';
+  const g = x.createRadialGradient ? x.createRadialGradient(54, 48, 6, 64, 64, 66) : null; if (g && g.addColorStop) { g.addColorStop(0, hex(T[0])); g.addColorStop(1, hex(T[1])); x.fillStyle = g; } else x.fillStyle = hex(T[0]);
   x.beginPath(); x.arc(64, 64, 64, 0, Math.PI * 2); x.fill();
-  x.strokeStyle = COIN_INK; x.lineWidth = 5; x.beginPath(); x.arc(64, 64, 55, 0, Math.PI * 2); x.stroke();
-  x.fillStyle = COIN_INK;
-  if (which === 'glava') { // a head in profile, facing right: skull, nose, chin, neck
-    x.beginPath(); x.ellipse ? x.ellipse(60, 54, 24, 27, 0, 0, Math.PI * 2) : x.arc(60, 54, 25, 0, Math.PI * 2); x.fill();
-    x.beginPath(); x.moveTo(80, 50); x.lineTo(94, 66); x.lineTo(80, 70); x.closePath(); x.fill();          // (the nose)
-    x.beginPath(); x.moveTo(50, 72); x.lineTo(78, 74); x.lineTo(70, 98); x.lineTo(46, 98); x.closePath(); x.fill();   // (chin and neck)
-    x.fillStyle = '#fbe49a'; x.beginPath(); x.arc(70, 50, 3.5, 0, Math.PI * 2); x.fill();                  // (an eye)
+  x.strokeStyle = ink; x.lineWidth = 6; x.beginPath(); x.arc(64, 64, 56, 0, Math.PI * 2); x.stroke();
+  x.fillStyle = ink;
+  if (which === 'glava') { // a big head in profile, facing right: skull, nose, chin, neck
+    x.beginPath(); x.ellipse ? x.ellipse(58, 52, 28, 31, 0, 0, Math.PI * 2) : x.arc(58, 52, 29, 0, Math.PI * 2); x.fill();
+    x.beginPath(); x.moveTo(82, 46); x.lineTo(100, 66); x.lineTo(82, 72); x.closePath(); x.fill();          // (the nose)
+    x.beginPath(); x.moveTo(44, 72); x.lineTo(82, 74); x.lineTo(74, 104); x.lineTo(40, 104); x.closePath(); x.fill();   // (chin and neck)
+    x.fillStyle = hex(T[0]); x.beginPath(); x.arc(72, 46, 4.5, 0, Math.PI * 2); x.fill();                  // (an eye)
   } else { // a big 20
-    x.font = 'bold 62px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; if (x.fillText) x.fillText('20', 64, 68);
+    x.font = 'bold 76px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; if (x.fillText) x.fillText('20', 64, 68);
   }
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
-  const m = new THREE.Mesh(new THREE.CircleGeometry(r * 0.985, 28), new THREE.MeshPhongMaterial({ map: tex, specular: 0xfff0c0, shininess: 70, emissive: 0x3a2a08 }));   // (bright metal: it reads from the next seats)
+  const m = new THREE.Mesh(new THREE.CircleGeometry(r * 0.985, 28), new THREE.MeshBasicMaterial({ map: tex }));
   m.name = 'face-' + which; return m;
 }
 function coinLook() {
   const K = KINDS.coin, G = new Mesher(), f = frame();
-  f.cyl(G, K.r, K.r, K.h, 28, { y: K.h / 2, color: COIN_GOLD, color2: COIN_GOLD2, grad: 0.25 });
-  for (let i = 0; i < 28; i++) { const a = i / 28 * PI * 2; G.box(0.0012, K.h * 0.8, 0.0012, { x: Math.cos(a) * K.r, y: K.h / 2, z: Math.sin(a) * K.r, ry: -a, color: 0xb88a28, grad: 0 }); }   // (the milled rim)
+  f.cyl(G, K.r, K.r, K.h, 28, { y: K.h / 2, color: COIN_TONES.rim, color2: 0xd0a030, grad: 0.25 });
+  for (let i = 0; i < 28; i++) { const a = i / 28 * PI * 2; G.box(0.0012, K.h * 0.8, 0.0012, { x: Math.cos(a) * K.r, y: K.h / 2, z: Math.sin(a) * K.r, ry: -a, color: 0x5a4008, grad: 0 }); }   // (the milled rim)
   const grp = groupOf('coin', [[G, glossy]]);
   for (const side of ['glava', 'pismo']) {
     const m = coinFace(side);
-    if (m) { m.rotation.x = side === 'glava' ? -PI / 2 : PI / 2; m.position.y = side === 'glava' ? K.h + 0.0002 : -0.0002; grp.add(m); grp.userData.mats.push(m.material); }
-    else { const M2 = new Mesher(); M2.cyl(K.r * 0.55, K.r * 0.55, 0.0003, 16, { y: side === 'glava' ? K.h + 0.00015 : -0.00015, color: side === 'glava' ? 0x4a2a08 : 0x8a6020, grad: 0 }); const mm = lambert({}); grp.add(new THREE.Mesh(M2.build(), mm)); grp.userData.mats.push(mm); }
+    if (m) { m.rotation.x = side === 'glava' ? -PI / 2 : PI / 2; m.position.y = side === 'glava' ? K.h + 0.0002 : -0.0002; grp.add(m); grp.userData.faces = (grp.userData.faces || []).concat(m); }
+    else { const M2 = new Mesher(); M2.cyl(K.r * 0.55, K.r * 0.55, 0.0003, 16, { y: side === 'glava' ? K.h + 0.00015 : -0.00015, color: side === 'glava' ? COIN_TONES.gold[0] : COIN_TONES.silver[0], grad: 0 }); const mm = lambert({}); grp.add(new THREE.Mesh(M2.build(), mm)); grp.userData.mats.push(mm); }
   }
   return markers(grp, 'coin');
 }

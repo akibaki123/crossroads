@@ -168,5 +168,9 @@ export function buildTable(scene, n, you, angleOf = (i) => seatAngle(i, n), clot
     } else ps.on = false;
   }
 
-  return { root, setCloth: (m) => set.setCloth(m), update: (dt, turn, dir, threatOn, s) => { updateSigns(dt, s); update(dt, turn, dir, threatOn); }, out, marker, chip, dispose: () => { scene.remove(root); set.dispose(); if (set.freeMore) set.freeMore(); } };
+  return { root, setCloth: (m) => set.setCloth(m), update: (dt, turn, dir, threatOn, s) => { updateSigns(dt, s); update(dt, turn, dir, threatOn); }, out, marker, chip,
+    // (the coin round) what stands on the cloth over the table's middle part, as circles in this screen's frame { x, z, r }: the penalty plate (a card stood up, 20 x 13 cm: a coin
+    // that lands behind it is hidden), the wanted symbol's token, the direction chip; things.js openInFront keeps a tossed coin's landing spot clear of them
+    signs: () => { const o = []; if (plate.visible) o.push({ x: plate.position.x, z: plate.position.z, h: 0.14, r: 0.13 * Math.max(0.5, ps.pop.x) }); if (want.visible) o.push({ x: want.position.x, z: want.position.z, h: 0.09, r: 0.09 }); if (chip.visible) o.push({ x: chip.position.x, z: chip.position.z, h: 0.04, r: 0.06 }); return o; },
+    dispose: () => { scene.remove(root); set.dispose(); if (set.freeMore) set.freeMore(); } };
 }
