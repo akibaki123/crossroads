@@ -21,7 +21,8 @@
 // EVERY TIME ALLOWANCE OF THE RULES, in this one table (seconds). His call of 17 Dec 01:09: every
 // allowance about a third longer ("everything is too quick dont have time to even process").
 import { ownerOf } from './view/shared-layout.js';
-import { bodyOf, homes } from './things/table.js';   // (the phone round: where a text goes, the lit phone nearest its receiver)
+import { bodyOf, homes } from './things/table.js';
+import { SOUSE, drainOver, flowOver, timeTo, poolAt } from './drunk.js';   // (the drunk-high round: the pool, OUT and DEAD)   // (the phone round: where a text goes, the lit phone nearest its receiver)
 
 export const TIMES = {
   TURN: 45,          // a normal turn (an open ace uses the turn's time)
@@ -161,12 +162,90 @@ const freshThings = (n) => Object.fromEntries(thingIds(n).map((id) => [id, { by:
 //   raise  { to, since } a glass (or a beer) raised toward somebody ('raise' { on, target }): when he has his raised toward this one, živeli
 //          (event thing act 'cheers'): the two glasses meet and clink on every screen.
 // A bot holds a thing only for a timed act: 'pour', 'drink' or 'raise' with `dur` (s) takes it where it stands, and at the end (`auto.until`) it is
-// put back where it stood. S.drunk / S.drunkAt: how much a person has drunk (units of DRINK.UNIT glasses, 1 a second of beer), wearing off over
-// DRINK.SOBER s a unit (the bots spill when drunk; his own screen's sway is tipsy.js, from what he really drank).
-export const DRINK = { FULL: 0.85, BRIM: 1, POUR: 0.5, SIP: 0.45, CHUG: 0.6, LEAD: 0.3, TOP: 0.3, BOTTLE: 10, UNIT: 0.25, BOT_SIP: 0.3, SPILL_LIFE: 150, SPILLS: 24, MERGE: 0.05, UPD_GAP: 0.1, MAX_DUR: 6, SOBER: 45, LEAK: 0.8, CHEERS_T: 2.0, BACK: 0.7 };
+// put back where it stood. S.dk: how drunk a person is, the pool C in glasses (src/drunk.js SOUSE: it drains; a chug is felt late; OUT at 8, DEAD
+// at 10 before the fuse ends; the drunk-high round, 21 Dec). drunkNow(g, S) is C now. S.zz: null, or { k: 'fuse' | 'out' | 'dead', at, end }.
+export const DRINK = { FULL: 0.85, BRIM: 1, POUR: 0.5, SIP: 0.45, CHUG: 0.6, LEAD: 0.3, TOP: 0.3, BOTTLE: 10, UNIT: 0.25, BOT_SIP: 0.3, SPILL_LIFE: 150, SPILLS: 24, MERGE: 0.05, UPD_GAP: 0.1, MAX_DUR: 6, LEAK: 0.8, CHEERS_T: 2.0, BACK: 0.7 };
 const isGlass = (id) => /^shot\d$/.test(id || '');
-export const drunkNow = (g, S) => Math.max(0, (S.drunk || 0) - Math.max(0, g.now - (S.drunkAt ?? g.now)) / DRINK.SOBER);
-function addDrunk(g, S, units) { if (!(units > 0)) return; S.drunk = drunkNow(g, S) + units; S.drunkAt = g.now; }
+// ---- the drunk-high round (21 Dec): the pool. drunkNow: C now (glasses), what is still at his mouth not counted yet
+const freshDk = (now) => ({ c: 0, at: now, d: [] });
+export const drunkNow = (g, S) => (S.dk ? drainOver(S.dk.c, g.now - S.dk.at) : 0);
+// bring the pool to now with nothing coming in (the doses no longer felt dropped)
+function poolTo(g, S) { const R = S.dk || (S.dk = freshDk(g.now)); if (g.now > R.at) { R.c = drainOver(R.c, g.now - R.at); R.at = g.now; } R.d = R.d.filter((q) => g.now - q[1] < SOUSE.ABSORB); return R; }
+// `amt` glasses swallowed at `rate` a second from t0 (a glass at once: rate 0): into the pool (a bot's never passes BOT_CAP)
+function addDrunk(g, S, amt, rate = 0, t0 = g.now) {
+  if (!(amt > 0)) return; const R = S.dk || (S.dk = freshDk(g.now));
+  const s = Math.max(t0, R.at), tau = rate > 0 ? Math.min(amt / rate, Math.max(0, g.now - s)) : 0;
+  if (s > R.at) R.c = drainOver(R.c, s - R.at);
+  R.c = R.c + amt; if (g.now > s + tau) R.c = drainOver(R.c, g.now - s - tau); R.at = g.now;
+  if (!S.human) R.c = Math.min(R.c, SOUSE.BOT_CAP);
+  const tm = Math.round((s + tau / 2) * 1000) / 1000, last = R.d[R.d.length - 1];
+  if (last && tm - last[1] < SOUSE.DOSE_MERGE) { last[1] = Math.round(((last[1] * last[0] + tm * amt) / (last[0] + amt)) * 1000) / 1000; last[0] = r4(last[0] + amt); } else R.d.push([r4(amt), tm]);
+  R.d = R.d.filter((q) => g.now - q[1] < SOUSE.ABSORB);
+  poolCheck(g, S);
+}
+const gone = (g, s) => { const Z = g.seats[s] && g.seats[s].zz; return !!Z && (Z.k === 'out' || Z.k === 'dead'); };
+// the pool passed a line: the fuse (OUT's 5 s), DEAD (10 swallowed before the fuse ends). People only (a bot's pool stops at BOT_CAP)
+function poolCheck(g, S) {
+  if (!S.human || g.dkBusy) return; const c = S.dk ? S.dk.c : 0, Z = S.zz;
+  if (!Z && c >= SOUSE.OUT - 1e-9) { S.zz = { k: 'fuse', at: g.now, end: g.now + SOUSE.FUSE }; emit(g, 'drunk', { seat: S.seat, act: 'fuse', end: S.zz.end, c: r4(c) }); }
+  if (S.zz && S.zz.k === 'fuse' && c >= SOUSE.DEAD - 1e-9) passOut(g, S, 'dead');
+}
+// OUT (the fuse is over) or DEAD: whatever he holds goes down where it last stood, his drink and pour stop; his turns are the table's (SOUSE.SKIP)
+function passOut(g, S, k) {
+  g.dkBusy = true;
+  try {
+    for (const id in g.things || {}) {
+      const T = g.things[id];
+      if (T.pour && T.pour.by === S.seat) { endPour(g); emit(g, 'thing', { by: S.seat, act: 'pour', id, on: false, ...drinkState(g) }); }
+      if (T.by !== S.seat) continue;
+      if (T.drink || T.dr) { const D = T.drink; endDrink(g, id); emit(g, 'thing', { by: S.seat, act: 'drink', id, on: false, got: D && D.got ? r4(D.got) : 0, ...drinkState(g) }); }
+      T.raise = null; T.auto = null; if (T.up !== undefined) { T.up = null; T.typ = false; }
+      T.by = -1; emit(g, 'thing', { by: S.seat, act: 'put', id, at: T.p ? [T.p[0], 0.742, T.p[2]] : null, home: !T.p, ...drinkState(g) });
+    }
+  } finally { g.dkBusy = false; }
+  S.hold = null;
+  S.zz = k === 'dead' ? { k: 'dead', at: g.now, end: null } : { k: 'out', at: g.now, end: g.now + SOUSE.OUT_FOR };
+  emit(g, 'drunk', { seat: S.seat, act: k, end: S.zz.end, c: r4(S.dk ? S.dk.c : 0) });
+}
+// waking from OUT: Drunk (WAKE), the rest dropped; the hangover
+function wake(g, S) { const R = poolTo(g, S); R.c = SOUSE.WAKE; R.d = []; S.zz = null; S.hang = g.now + SOUSE.HANG; emit(g, 'drunk', { seat: S.seat, act: 'wake', c: R.c, hang: S.hang }); }
+// what he is drinking now (a person holds one thing at a time): { id, T, D, rate, left }
+function drinkingOf(g, S) {
+  for (const id in g.things || {}) { const T = g.things[id]; if (T.by !== S.seat || !T.drink) continue; const beer = typeof T.lv !== 'number'; return { id, T, D: T.drink, rate: beer ? SOUSE.BEER : id === 'rakija' ? DRINK.CHUG : DRINK.SIP, left: beer ? Infinity : T.lv, start: Math.max(T.drink.from, T.drink.since + DRINK.LEAD) }; }
+  return null;
+}
+// (the deadline list) the moments the pool crosses a line while he drinks: the cough, the fuse, DEAD; a fuse's end, waking
+function drunkDue(g, L) {
+  for (const S of g.seats) {
+    const Z = S.zz;
+    if (Z && Z.k === 'fuse') L.push({ t: Z.end, run: () => { for (const id in g.things) if (g.things[id].by === S.seat && g.things[id].drink) settleDrink(g, id); if (S.zz && S.zz.k === 'fuse') passOut(g, S, 'out'); } });
+    if (Z && Z.k === 'out') L.push({ t: Z.end, run: () => wake(g, S) });
+    if (!S.human || (Z && Z.k !== 'fuse')) continue;
+    const x = drinkingOf(g, S); if (!x) continue;
+    const R = S.dk || freshDk(g.now), s = Math.max(x.start, R.at), c0 = drainOver(R.c, s - R.at);
+    const line = Z ? SOUSE.DEAD : SOUSE.OUT, tau = timeTo(c0, x.rate, line);
+    if (Number.isFinite(tau) && x.rate * tau <= x.left + 1e-9) L.push({ t: Math.max(g.now, s + tau), run: () => { settleDrink(g, x.id); const S2 = g.seats[S.seat]; if ((S2.dk ? S2.dk.c : 0) < line - 1e-9) { S2.dk.c = line; } poolCheck(g, S2); } });
+    if (x.id === 'rakija' && !x.D.coughed && !Z) { const need = SOUSE.COUGH_AT - (x.D.got || 0); if (need > 0 && need <= x.left + 1e-9) L.push({ t: Math.max(g.now, x.start + need / x.rate), run: () => cough(g, S, x.id) }); }
+  }
+}
+// a chug from the bottle: at COUGH_AT glasses down, a cough; the bottle off his lips for COUGH_FOR s (every screen: the event)
+function cough(g, S, id) {
+  const T = g.things[id]; if (!T || !T.drink || T.by !== S.seat) return; settleDrink(g, id);
+  T.drink.coughed = true; T.drink.from = g.now + SOUSE.COUGH_FOR;
+  if (S.dk) S.dk.at = Math.max(S.dk.at, T.drink.from);   // (nothing burns off while he coughs: it is still the chug, so the whole bottle is the whole 10)
+  emit(g, 'drunk', { seat: S.seat, act: 'cough', id, until: T.drink.from });
+}
+// a seat that is OUT or DEAD: the table plays a clock of his this soon after it came to him (or after he went out)
+const soon = (g, seat, t, setAt) => { if (t == null || !gone(g, seat)) return t; const Z = g.seats[seat].zz; return Math.min(t, Math.max(setAt ?? -Infinity, Z.at) + SOUSE.SKIP); };
+// what a screen needs to draw a person's pool at any moment (src/drunk.js poolAt): the pool, the doses, what is going down now
+// (in a pause every time is given as it will be if the pause ended now: sh, as the snapshot's deadlines)
+export function dkFor(g, S, sh = 0) {
+  const R = S.dk || freshDk(g.now), x = drinkingOf(g, S), out = { c: r4(R.c), at: R.at + sh, d: R.d.map((q) => [q[0], q[1] + sh]) };
+  if (x) { out.r = x.rate; out.from = x.start + sh; out.left = Number.isFinite(x.left) ? r4(x.left) : null; }
+  if (S.zz) out.zz = { ...S.zz, at: S.zz.at + sh, ...(S.zz.end != null ? { end: S.zz.end + sh } : {}) }; if (S.hang > g.now) out.hang = S.hang + sh;
+  return out;
+}
+export { poolAt };
 // a wet patch on the cloth (the even table): a spill near another makes that one bigger
 export function addSpill(g, at, a) {
   if (!(a > 1e-4) || !Array.isArray(at) || !Number.isFinite(at[0]) || !Number.isFinite(at[1])) return;
@@ -193,8 +272,8 @@ function settleDrink(g, id) {
   const T = g.things[id], D = T && T.drink; if (!D) return;
   const t0 = Math.max(D.from, D.since + DRINK.LEAD), dt = Math.max(0, g.now - t0); D.from = Math.max(D.from, g.now); if (!(dt > 0)) return;
   const S = g.seats[T.by]; if (!S) return;
-  if (typeof T.lv !== 'number') { addDrunk(g, S, dt); return; }   // (a beer: a unit a second at his mouth, as his own screen counts it)
-  const amt = Math.min(T.lv, dt * (id === 'rakija' ? DRINK.CHUG : DRINK.SIP)); T.lv = Math.max(0, T.lv - amt); D.got = (D.got || 0) + amt; addDrunk(g, S, amt / DRINK.UNIT);
+  if (typeof T.lv !== 'number') { addDrunk(g, S, dt * SOUSE.BEER, SOUSE.BEER, t0); return; }   // (a beer: a quarter of a glass a second at his mouth)
+  const rate = id === 'rakija' ? DRINK.CHUG : DRINK.SIP, amt = Math.min(T.lv, dt * rate); T.lv = Math.max(0, T.lv - amt); D.got = (D.got || 0) + amt; addDrunk(g, S, amt, rate, t0);
 }
 function endPour(g) { const R = g.things && g.things.rakija; if (R && R.pour) { settlePour(g); R.pour = null; } }
 function endDrink(g, id) { const T = g.things[id]; if (T && T.drink) { settleDrink(g, id); T.drink = null; } T.dr = false; }
@@ -505,6 +584,7 @@ export function createGame(opts = {}) {
       seat: i, name: String(s.name ?? 'Seat ' + (i + 1)), cast: s.cast || null, human: !!s.human, connected: s.connected !== false,
       hand: [], debts: [], wins: 0, points: 0, place: 1, streak: 0, said: false, missed: false, accusedAt: -1, tauntUntil: -1, propUntil: -1, propsPaused: 0, radioTok: RADIO.BURST, radioAt: -Infinity, radioPaused: 0, beerAt: -Infinity, pointing: -1, hold: null, shown: [], down: [], thingTok: THING.BURST, thingAt: -Infinity, thingPaused: 0,
       graceUntil: -Infinity, reach: null, carry: null, pausesUsed: 0,
+      dk: freshDk(now), zz: null, hang: -Infinity, // (the drunk-high round: his pool, OUT / DEAD, the hangover's end)
     })),
     phase: 'cut', dir: 1, turn: -1, dealer: 0, cutter: 0, first: 0,
     wantSuit: null, pick: null, turnDeadline: null, turnSetAt: 0, turnWarn: 0, turnDrawn: false,
@@ -582,7 +662,8 @@ function giveCards(g, seat, ids) { const S = g.seats[seat]; for (const id of ids
 function dueList(g) {
   const L = [];
   if (g.pause) return L; // every clock of the round stands still
-  if (g.phase === 'cut' && g.cutDeadline != null) L.push({ t: g.cutDeadline, run: () => doCut(g, 0.3 + 0.4 * rnd(g)) });
+  if (g.phase === 'cut' && g.cutDeadline != null) L.push({ t: soon(g, g.cutter, g.cutDeadline, g.cutDeadline - TIMES.CUT), run: () => doCut(g, 0.3 + 0.4 * rnd(g)) });   // (the drunk-high round: OUT or DEAD, the table cuts for him: soon)
+  drunkDue(g, L);   // (the drunk-high round: the cough, the fuse, OUT, DEAD, waking, on time on every screen)
   if (g.phase === 'deal' && g.deal) L.push({ t: g.deal.at, run: () => dealOne(g) });
   if (g.phase === 'roundEnd' && g.nextAt != null) L.push({ t: g.nextAt, run: () => newRound(g) });
   for (const S of g.seats) { const h = S.hold; if (h && !h.shown) L.push({ t: h.since + TIMES.HOLD_SHOW, run: () => { h.shown = true; emit(g, 'revealed', { seat: S.seat, cards: h.ids.map((id) => pub(g.cards[id])) }); } }); }
@@ -590,15 +671,17 @@ function dueList(g) {
   if (g.phase !== 'play') return L;
   if (g.final) { L.push({ t: g.final.at, run: () => finalGrab(g) }); return L; }
   for (const h of g.held) { const t = heldDue(g, h); if (t != null) L.push({ t, run: () => resolveHeld(g, h) }); }
-  if (g.pick) L.push({ t: g.pick.deadline, run: () => resolvePick(g, g.pick.seat, mostHeld(g, g.pick.seat), true) });
+  if (g.pick) L.push({ t: soon(g, g.pick.seat, g.pick.deadline, g.pick.deadline - TIMES.PICK), run: () => resolvePick(g, g.pick.seat, mostHeld(g, g.pick.seat), true) });
   if (g.openAce && g.openAce.mustDraw && g.openAce.drawDeadline != null) {
-    const A = g.openAce, d = A.drawDeadline;
+    const A = g.openAce, d = soon(g, A.seat, A.drawDeadline, A.setAt);
+    if (gone(g, A.seat)) A.warn = 3;
     if (!(A.warn & 1) && d - 3 > A.setAt) L.push({ t: d - 3, run: () => { A.warn |= 1; emit(g, 'stall', { seat: A.seat, left: 3, what: 'ace' }); } });
     else if (!(A.warn & 2) && d - 1 > A.setAt) L.push({ t: d - 1, run: () => { A.warn |= 3; emit(g, 'stall', { seat: A.seat, left: 1, what: 'ace' }); } });
     L.push({ t: Math.max(d, g.now), run: () => aceDraw(g, true) });
   }
   if (g.turn >= 0 && g.turnDeadline != null) {
-    const d = g.turnDeadline;
+    const d = soon(g, g.turn, g.turnDeadline, g.turnAt ?? g.turnSetAt);
+    if (gone(g, g.turn)) g.turnWarn = 3;   // (nobody to warn)
     if (!(g.turnWarn & 1) && d - 3 > g.turnSetAt) L.push({ t: d - 3, run: () => { g.turnWarn |= 1; emit(g, 'stall', { seat: g.turn, left: 3, what: 'turn' }); } });
     else if (!(g.turnWarn & 2) && d - 1 > g.turnSetAt) L.push({ t: d - 1, run: () => { g.turnWarn |= 3; emit(g, 'stall', { seat: g.turn, left: 1, what: 'turn' }); } });
     L.push({ t: d, run: () => turnTimeout(g) });
@@ -607,6 +690,7 @@ function dueList(g) {
     const d = S.debts[0];
     if (!d || !d.active) continue;
     if (d.clicks > 0) L.push({ t: Math.max(d.nextGrabAt, g.now), run: () => { d.clicks--; grab(g, S.seat, false); } });
+    if (gone(g, S.seat)) { L.push({ t: Math.max(soon(g, S.seat, d.deadline, d.actAt ?? d.setAt), d.nextGrabAt), run: () => grab(g, S.seat, true) }); continue; }
     if (!(d.warn & 1) && d.deadline - 3 > d.setAt) L.push({ t: d.deadline - 3, run: () => { d.warn |= 1; emit(g, 'stall', { seat: S.seat, left: 3, what: d.kind }); } });
     else if (!(d.warn & 2) && d.deadline - 1 > d.setAt) L.push({ t: d.deadline - 1, run: () => { d.warn |= 3; emit(g, 'stall', { seat: S.seat, left: 1, what: d.kind }); } });
     L.push({ t: Math.max(d.deadline, d.nextGrabAt), run: () => grab(g, S.seat, true) });
@@ -676,7 +760,7 @@ function startPlay(g) {
 // ---------------------------------------------------------------------------------------------
 // turns
 function setTurn(g, seat) {
-  g.turn = seat; g.turnDrawn = false; g.turnWarn = 0; g.turnSetAt = g.now;
+  g.turn = seat; g.turnDrawn = false; g.turnWarn = 0; g.turnSetAt = g.now; g.turnAt = g.now;   // (turnAt: when the turn came to him; an OUT seat's turn is played SKIP s after it, his grabs first)
   g.turnDeadline = g.seats[seat].debts.length || g.pick ? null : g.now + TIMES.TURN;
   emit(g, 'turn', { seat });
 }
@@ -768,7 +852,7 @@ function addDebt(g, seat, d) {
 function activate(g, seat) {
   const d = g.seats[seat].debts[0]; if (!d || d.active) return;
   d.active = true; d.deadline = g.now + TIMES.HIT_GRACE + (d.kind === 'ten' ? TIMES.TEN_GRAB : TIMES.FIRST_GRAB); d.setAt = g.now; d.warn = 0; d.clicks = 0;
-  d.nextGrabAt = g.now;
+  d.nextGrabAt = g.now; d.actAt = g.now;   // (actAt: the drunk-high round, an OUT seat's grabs come one after another from SKIP s after it)
 }
 function removeDebt(g, d) {
   const S = g.seats[d.seat], i = S.debts.indexOf(d);
@@ -863,6 +947,7 @@ function shiftClocks(g, dt) {
   for (const S of g.seats) {
     for (const d of S.debts) { sh(d, 'deadline'); sh(d, 'setAt'); sh(d, 'nextGrabAt'); }
     sh(S.hold, 'since'); sh(S, 'graceUntil'); sh(S.reach, 'lands'); sh(S.carry, 'endAt'); sh(S, 'beerAt');
+    sh(S.dk, 'at'); if (S.dk) for (const q of S.dk.d) q[1] += dt; sh(S.zz, 'at'); sh(S.zz, 'end'); sh(S, 'hang');   // (the drunk-high round: the pool stands still in a pause too)
   }
   if (!pauseLimited(g)) for (const id in g.things || {}) { const T = g.things[id]; sh(T.auto, 'until'); for (const o of [T.pour, T.drink]) if (o) { sh(o, 'since'); sh(o, 'from'); } } // (the drinks round: alone with bots a pause stops the pour and the drink with the picture)
 }
@@ -937,6 +1022,7 @@ function validate(g, seat, intent) {
   const no = (why) => ({ ok: false, why });
   if (!intent || typeof intent !== 'object' || !(seat >= 0 && seat < g.n)) return no('bad');
   const S = g.seats[seat];
+  if (gone(g, seat)) return no('out');   // (the drunk-high round: OUT or DEAD, nothing he does counts)
   if (g.pause && FROZEN.has(intent.type)) return intent.type === 'play' ? validatePlay(g, seat, intent.cards) : no('paused');
   switch (intent.type) {
     case 'pause':
@@ -1127,7 +1213,7 @@ function apply(g, seat, intent, r) {
         emit(g, 'prop', { by: seat, g: intent.g, id: typeof intent.id === 'string' ? intent.id : 'radio', target: -1, v: intent.v, radio: { ...R } }); return;
       }
       if (intent.g === 'swig' && isGlass(intent.id) && g.things && g.things[intent.id]) { // (the drinks round: a bot's swig drinks what is in its glass)
-        const T = g.things[intent.id], amt = Math.min(T.lv || 0, DRINK.BOT_SIP); T.lv = Math.max(0, (T.lv || 0) - amt); addDrunk(g, S, amt / DRINK.UNIT);
+        const T = g.things[intent.id], amt = Math.min(T.lv || 0, DRINK.BOT_SIP); T.lv = Math.max(0, (T.lv || 0) - amt); addDrunk(g, S, amt);
         if (g.pause) S.propsPaused++; else S.propUntil = g.now + PROP_GAP; emit(g, 'prop', { by: seat, g: 'swig', id: intent.id, target: -1, v: 0, got: r4(amt), ...drinkState(g) }); return;
       }
       if (g.pause) S.propsPaused++; else S.propUntil = g.now + PROP_GAP; emit(g, 'prop', { by: seat, g: intent.g, ...(typeof intent.id === 'string' ? { id: intent.id } : {}), target: Number.isInteger(intent.target) ? intent.target : -1, v: Number.isFinite(intent.v) ? Math.max(0, Math.min(15, Math.round(intent.v))) : 0 }); return; }
@@ -1326,12 +1412,14 @@ function newRound(g) {
   g.round++;
   g.phase = 'cut'; g.cutDeadline = g.now + TIMES.CUT;
   emit(g, 'newround', { dealer: g.dealer, cutter: g.cutter, first: g.first, round: g.round });
+  // (the drunk-high round) DEAD sat the deal out: back at Loose (AFTER_DEAD), the hangover
+  for (const S of g.seats) if (S.zz && S.zz.k === 'dead') { const R = poolTo(g, S); R.c = SOUSE.AFTER_DEAD; R.d = []; S.zz = null; S.hang = g.now + SOUSE.HANG; emit(g, 'drunk', { seat: S.seat, act: 'back', c: R.c, hang: S.hang }); }
 }
 // a fresh match at the same table (the page's "play again")
 export function newMatch(g, now) {
   const out = []; const prev = g.out; g.out = out;
   g.now = Math.max(g.now, now);
-  for (const S of g.seats) { S.wins = 0; S.points = 0; S.place = 1; S.streak = 0; }
+  for (const S of g.seats) { S.wins = 0; S.points = 0; S.place = 1; S.streak = 0; S.dk = freshDk(g.now); S.zz = null; S.hang = -Infinity; }   // (the drunk-high round: a new game, everyone sober)
   for (const id in g.things || {}) if (isGlass(id)) { g.things[id].lv = 0; if (g.things[id].drink) g.things[id].drink.from = g.now; } // (the drinks round: a new game, the glasses empty)
   g.round = 0; newRound(g);
   g.out = prev; return out;
@@ -1380,6 +1468,7 @@ export function snapshotFor(g, seat = -1) {
         down: S.down.filter((id) => S.hand.includes(id)).length, // how many of his cards lie face down in front of him (a count only: the down round)
         beerAt: Number.isFinite(S.beerAt) ? at(S.beerAt) : null, // his last beer thrown this deal (host seconds; in a pause as if it ended now)
         shown: S.shown.filter((id) => S.hand.includes(id)).map(F), // turned round to the table: every screen sees them (the flip round)
+        dk: dkFor(g, S, sh), // (the drunk-high round: his pool, what is going down, OUT / DEAD, the hangover; src/drunk.js poolAt draws it at any moment)
         holding: S.hold ? { n: S.hold.ids.length, since: at(S.hold.since), ...(g.now - S.hold.since > TIMES.HOLD_SHOW - 1e-9 && S.hold.shown ? { faces: S.hold.ids.map(F) } : {}) } : null,
       };
     }),

@@ -4,6 +4,7 @@
 // src/plain-view.js; both have the face written in CONTRACT.md.
 import * as E from './engine.js';
 import { createBots, CAST_IDS } from './bots.js';
+import { parseTipsy } from './drunk.js';   // (the drunk-high round: ?tipsy=)
 import { createRunner, createHost, createGuest, tableOf } from './net/session.js';
 import { peerTransport, bcTransport } from './net/transports.js';
 import { createSoundDirector } from './sound-director.js';
@@ -38,6 +39,9 @@ const SOUND_MIX = 2;
 if (settings.soundMix !== SOUND_MIX) { settings.volume = 0.6; settings.sfx = 0.8; settings.music = 1; settings.soundMix = SOUND_MIX; save(settings); }
 initLang(settings, save);
 // the place around the table (the room round): his saved choice, or ?place= for a test; a friend's screen shows the host's (ses.place, the welcome)
+// (the drunk-high round) ?tipsy=<glasses>,<hits>: he starts a game at that drunk level and that many hits of the joint (tests, and him reaching any stage at once)
+const TIPSY_TEST = parseTipsy(params.get('tipsy'));
+function tipsyStart(g, me) { if (!TIPSY_TEST || !g.seats[me]) return; g.seats[me].dk = { c: TIPSY_TEST[0], at: g.now, d: [] }; if (view && view.tipsy) view.tipsy.startAt(TIPSY_TEST[1]); }
 const PLACE_TEST = params.get('place') ? cleanPlace(params.get('place')) : null;
 const myPlace = () => PLACE_TEST || cleanPlace(settings.place);
 const curPlace = () => (ses.mode === 'friend' && ses.place ? ses.place : myPlace());
@@ -119,6 +123,7 @@ const castName = (id) => { const c = castList().find((x) => x.id === id); return
 const ses = { place: null, mode: 'menu', g: null, runner: null, bots: null, host: null, guest: null, me: 0, snap: null, table: [], lastEaten: null, link: '', ended: false, clock: 0, hostFrame: null, fstep: -1, fbase: 0 };
 function sendIntent(i) {
   if (!i || typeof i !== 'object') return;
+  if (view && view.inputOff && view.inputOff()) return;   // (the drunk-high round: OUT or DEAD, nothing he does counts)
   // (the beers) a throw the engine refuses comes back to his view, so his hand puts the bottle back (a friend's: the host's `no` message)
   // (the things: a refused take, put or throw comes back the same way; the phones are things since the phone round)
   const beer = (i.type === 'prop' && i.g === 'beer') || i.type === 'thing', refused = (why) => { const f = view && (i.type === 'thing' ? view.thingRefused : view.beerRefused); if (f) f({ id: i.id, act: i.act, why }); };
@@ -245,6 +250,7 @@ function newTable(mode) {
   const n = Math.max(2, Math.min(6, Number(settings.seats) || 4));
   const g = E.createGame({ seats: makeSeats(n, settings.cast, settings.name, seed), uletanje: settings.uletanje, scoring: settings.scoring, target: settings.target, seed, now: realNow() });
   { const R = menuRadio(false); if (R && R.on && g.radio) g.radio = { on: 1, st: R.st, vol: R.vol }; } // (the radio he put on in the menu plays on at the table: the table's radio starts as it is)
+  tipsyStart(g, 0);
   ses.g = g; ses.me = 0; ses.mode = mode; ses.ended = false; ses.snap = null; ses.place = null; ses.roomPicks = null; ses.hostFrame = null; ses.fstep = -1; for (const w of ['S', 'N']) { FSTATE[w].step = -1; FSTATE[w].host = null; }
   ses.bots = createBots(g, { seats: [...Array(n).keys()].filter((s) => s !== 0), seed: seed ^ 0x51ed });
   ses.runner = createRunner({ game: g, bots: ses.bots, wait: () => (ses.host ? ses.host.wait() : 0) });
@@ -701,17 +707,19 @@ function rightEdge(e) {
   const now = e.buttons != null ? !!(e.buttons & UB.bit) : e.type === 'pointerdown' ? e.button === UB.button : rightHeld;
   if (now === rightHeld) return false;
   rightHeld = now;
-  if (!now) { if (view && view.thingRight) view.thingRight(e.clientX, e.clientY, false); return true; }   // (let go: the arm comes down)
+  const P = view && view.drawnXY ? view.drawnXY(e) : { x: e.clientX, y: e.clientY };   // (the drunk-high round: where his drawn hand is)
+  if (!now) { if (view && view.thingRight) view.thingRight(P.x, P.y, false); return true; }   // (let go: the arm comes down)
+  if (view && view.inputOff && view.inputOff()) return true;
   if (!hudLive(e)) return true;
   e.preventDefault(); e.stopPropagation(); // the right button: no insult wheel any more (his call: it was UVREDA); it closes an open wheel; with a thing in his hand it drinks (held) or works the radio; else turns a card of his, flicks a glass over or squares the pile
   if (wheel) { cancelPress(); closeWheel(false); return true; }
-  if (view && view.things && view.things.holding()) { view.thingRight(e.clientX, e.clientY, true); return true; } // (the glass fix: his hand is busy: card play waits)
+  if (view && view.things && view.things.holding()) { view.thingRight(P.x, P.y, true); return true; } // (the glass fix: his hand is busy: card play waits)
   // on one of his own cards: turns it round to the table, or back (the flip round; his words of 17 Dec 16:06: "pressing
   // right click on a card you are holding should turn it around"). Not while a card of his is dragged or landing.
-  const id = view && view.cardAt ? view.cardAt(e.clientX, e.clientY) : -1;
+  const id = view && view.cardAt ? view.cardAt(P.x, P.y) : -1;
   if (id >= 0 && ses.snap && ses.snap.you && ses.snap.you.hand.some((c) => c.id === id)) { sendIntent({ type: 'flip', cards: [id] }); return true; }
-  if (view && view.thingRight && view.thingRight(e.clientX, e.clientY, true)) return true; // (the glass fix: a standing glass or bottle flicked over, away from him)
-  if (view && view.pileRight) view.pileRight(e.clientX, e.clientY); // on the pile: his hand squares it (the pile round, 17 Dec; the engine's tidy)
+  if (view && view.thingRight && view.thingRight(P.x, P.y, true)) return true; // (the glass fix: a standing glass or bottle flicked over, away from him)
+  if (view && view.pileRight) view.pileRight(P.x, P.y); // on the pile: his hand squares it (the pile round, 17 Dec; the engine's tidy)
   return true;
 }
 for (const t of ['pointerdown', 'pointermove', 'pointerup']) window.addEventListener(t, rightEdge, true);

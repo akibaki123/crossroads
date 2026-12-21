@@ -13,6 +13,7 @@
 import { idsForBot } from './view/shared-layout.js';
 import { bodyOf, tableR, CLOTH_Y, homes } from './things/table.js';   // (the table-life round: where a bot's hand is over the even table)
 import { PACE } from './pace.js';
+import { SOUSE } from './drunk.js';
 import { check, catchable, forgotLast, topCard, identical, cardName, cardValue, mulberry, lockedIds, TIMES, SUITS, BEER, PHONE, DRINK, drunkNow, thingIds } from './engine.js';
 import { TEXT_BACK } from './gimmick-lines.js';   // (the phone round: a bot's rude answer to a text)
 
@@ -195,7 +196,7 @@ export function createBots(g, { seats = [], seed = 1 } = {}) {
           if (B.rnd() < p && sideN(B) < 2) B.side.push({ at: now + between(B, BOT_TIMES.TAUNT_BACK) * 0.6, intent: sign(B.rnd() < (RUDE.has(B.cast) ? 0.8 : 0.55) ? 'bird' : 'slit', doer) });
         }
         if (size >= BEER_BOT.EATEN) beerBack(e.seat, doer, now);
-        if (size >= DRINK_BOT.EATEN && api.seats.includes(e.seat) && hash(g.landings + 7, e.seat, 811) < DRINK_BOT.CHUG) { const B = brain(e.seat), k = hash(g.landings, e.seat, 813); if (B.side.length < 3) B.side.push({ at: now + 1.2 + k, intent: { type: 'thing', act: 'drink', id: 'rakija', on: true, dur: DRINK_BOT.CHUG_FOR[0] + (DRINK_BOT.CHUG_FOR[1] - DRINK_BOT.CHUG_FOR[0]) * k } }); }   // (the drinks round: a big disaster, a chug from the bottle)
+        if (size >= DRINK_BOT.EATEN && api.seats.includes(e.seat) && hash(g.landings + 7, e.seat, 811) < DRINK_BOT.CHUG) { const B = brain(e.seat), k = hash(g.landings, e.seat, 813); const room = SOUSE.BOT_CAP - 0.25 - drunkNow(g, g.seats[e.seat]); if (B.side.length < 3 && room > 0.3) B.side.push({ at: now + 1.2 + k, intent: { type: 'thing', act: 'drink', id: 'rakija', on: true, dur: Math.min(DRINK.LEAD + room / DRINK.CHUG, DRINK_BOT.CHUG_FOR[0] + (DRINK_BOT.CHUG_FOR[1] - DRINK_BOT.CHUG_FOR[0]) * k) } }); }   // (the drunk-high round: never past its cap, SOUSE.BOT_CAP)   // (the drinks round: a big disaster, a chug from the bottle)
       }
       else if (e.type === 'thing' && e.act === 'raise' && e.on && api.seats.includes(e.target) && g.things && g.things['shot' + e.target] && g.things[e.id] && g.things[e.id].raise && g.things[e.id].raise.to === e.target) {   // (only a raise still up: one that was the answer clinked at once) // (the drinks round: živeli: a glass raised toward a bot is raised back)
         const B = brain(e.target), k = hash(Math.round(e.t * 10), e.target, 817);
@@ -463,7 +464,7 @@ export function createBots(g, { seats = [], seed = 1 } = {}) {
   function pourFor(s, into) {
     const R = g.things && g.things.rakija; if (!R || R.by >= 0 || !standing('rakija') || !standing(into) || R.lv < 0.2) return null;
     const lack = Math.max(0.1, DRINK.FULL - lvOf(into)), drunk = drunkNow(g, g.seats[s]);
-    return { type: 'thing', act: 'pour', id: 'rakija', on: true, into, at: glassAt(into), dur: Math.min(DRINK.MAX_DUR, DRINK.LEAD + lack / DRINK.POUR + DRINK_BOT.SPILL_PER * Math.min(6, drunk)) };   // (drunk: on past the brim a moment: a little spill)
+    return { type: 'thing', act: 'pour', id: 'rakija', on: true, into, at: glassAt(into), dur: Math.min(DRINK.MAX_DUR, DRINK.LEAD + lack / DRINK.POUR + DRINK_BOT.SPILL_PER * Math.min(6, 4 * drunk)) };   // (drunk: on past the brim a moment: a little spill; drunkNow is in glasses since the drunk-high round, SPILL_PER per quarter glass as before)
   }
   function drinkIntent(s, now) {
     const own = 'shot' + s, k = hash(g.landings * 13 + g.round, s, 821);

@@ -735,7 +735,7 @@ const STEPS = {
     if (t > 0.6 && !F.g1) { F.g1 = 1; gm.sfx('gl_glug', { gain: 0.9 }); }
     if (t > 0.78 && !F.g2) { F.g2 = 1; gm.sfx('gl_glug', { gain: 0.85, pitch: 1.1 }); }
     if (t > 0.95 && !F.g3) { F.g3 = 1; gm.sfx('gl_glug', { gain: 0.8, pitch: 0.92 }); }
-    if (t > 1.16 && !F.burp) { F.burp = 1; gm.sfx('gl_burp', { gain: 1 }); if (gm.v.tipsy) gm.v.tipsy.drink(); } // (the shot is down: his screen goes blurry)
+    if (t > 1.16 && !F.burp) { F.burp = 1; gm.sfx('gl_burp', { gain: 1 }); } // (the shot is down; the drunk-high round: what he drank is the engine's pool)
     if (t > 1.42 && !F.down) { F.down = 1; gm.sfx('gl_clunk', { gain: 0.9 }); }
   },
   toke(gm, P, dt) {

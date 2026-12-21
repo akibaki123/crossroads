@@ -14,6 +14,7 @@
 //   taunt          the insult (the main one), a laugh, a slow clap: aimed at one seat or (target -1) at
 //                  the whole table; the target answers. Pointing is held from seats[i].pointing / `point`
 
+import { slur } from './drunk-view.js';
 import { ACTS, sizeOf, isAct, styleOf, INSULTED } from './acts.js';
 import { getLang } from '../i18n.js';
 import { insultText } from '../insults.js';
@@ -70,6 +71,7 @@ export class Reactions {
       try { text = this.lines.pick(cat, tier, { cast: a.id, rnd: r, ...ctx }); } catch (e) { text = null; }
     }
     if (!text) return;
+    if (a.drunk && a.drunk.lv) text = slur(text, a.drunk.lv);   // (the drunk-high round: a Drunk friend slurs)
     const last = this.lastSay.get(a.seat) || -9;
     if (this.v.T - last < 1.2 && !ctx.force) return;
     this.lastSay.set(a.seat, this.v.T);

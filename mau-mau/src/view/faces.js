@@ -361,7 +361,7 @@ export class Face {
     if (moved || mouthMoved) { this.posA.needsUpdate = true; this.norA.needsUpdate = true; }
     // --- cheeks and jaw
     const red = this.redK += ((a.red ? 1 : 0) - this.redK) * Math.min(1, dt * 5); if (a.red) a.red = Math.max(0, a.red - dt * 2.5);
-    this.cheekMat.color.copy(this.cheekC).lerp(_c.set(0xe02a22), 0.45 * red);
+    this.cheekMat.color.copy(this.cheekC).lerp(_c.set(0xe02a22), 0.45 * Math.max(red, a.drunkRed || 0));   // (the drunk-high round: pink cheeks from Warm)
     const cr = 0.235 * R * C.cheek, cy = S.mouthY + (0.15 + 0.06 * grin) * R, rest = 1.1 - 0.3 * Math.min(1, C.blush * 2.5);
     for (let i = 0; i < 2; i++) {
       const side = i ? -1 : 1, cx = side * (0.53 + 0.02 * grin) * this.hr.x, rr = cr * (0.95 + 0.15 * grin + 0.08 * red);

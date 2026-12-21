@@ -121,6 +121,7 @@ export class Things {
   event(ev) {
     if (!ev) return;
     this.drinks.event(ev);
+    if (ev.type === 'drunk' && ev.act === 'cough' && ev.seat === this.v.you && this.mine) { this.mine.coughUntil = this.v.T + Math.max(0.3, (ev.until ?? ev.t + 1) - ev.t); return; }   // (the drunk-high round: the bottle off his lips a moment)
     if (ev.type === 'thingrest') { for (const [id, p] of ev.b || []) { const T = this.list[id]; if (T) T.rest = p; } return; }
     if (ev.type === 'thingbump') { this.bump(ev); return; }
     if (ev.type === 'newround') { for (const id in this.list) { this.list[id].pred = null; this.refill(id); } return; }   // (the grips round: every glass full again at the deal)
@@ -145,6 +146,7 @@ export class Things {
     if (ev.act === 'knock') { this.knocked(ev, T); return; }
     if (ev.act === 'take') { T.by = ev.by; T.blendT = 0; T.pred = null; if (!mine) this.sfx('gl_tick', { gain: 0.35, pitch: 1.1, pan: this.panOf(ev.by) }); return; }
     // (the drinks round: a put with no `at` is a bot's timed act putting it back at its home)
+    if (ev.act === 'put' && mine && ev.home !== undefined && this.mine && this.mine.id === ev.id) this.passOut();   // (the drunk-high round: the table put it down for him: OUT or DEAD)
     if (ev.act === 'put') { T.by = -1; T.rest = ev.at ? [ev.at[0], ev.at[1] + T.K.h / 2, ev.at[2], 0, 0, 0, 1] : null; T.buf = []; T.pred = null; T.blendT = mine ? 9 : 0; if (!mine) this.sfx('gl_clunk', { gain: 0.35, pitch: 1.2, pan: this.panOf(ev.by) }); return; }
     if (ev.act === 'throw') {
       T.by = -1; T.blendT = 9;
@@ -187,6 +189,8 @@ export class Things {
     }
   }
   // ---------------------------------------------------------------------------------------------- his own hand
+  // (the drunk-high round) OUT or DEAD: whatever is in his hand goes (the engine puts it down where it stood), no button held any more
+  passOut() { this.press = null; const M = this.mine; if (!M) return; M.drink = null; M.raise = null; this.drop(false); this.log.push({ T: this.v.T, mine: 'passOut', id: M.id }); }
   holding() { return this.mine && this.mine.state !== 'gone' ? this.mine.id : null; }
   // the carry (gimmicks.js SETUPS.carry) for what he holds, started whenever his hand is free of other gimmicks
   carryOn() {
@@ -553,7 +557,7 @@ export class Things {
   // his own: the arm goes up while his right button is down (the carry reads M.dk, gimmicks.js SETUPS.carry), the glugs, a shot every full second
   drinking(M, dt) {
     const sad = !!(M.drink && M.drink.sad);   // (the drinks round: an empty glass comes up only to be looked into, not to his mouth)
-    M.dk = M.drink && !sad ? Math.min(1, M.dk + dt / HOLD.UP) : Math.max(0, M.dk - dt / HOLD.DOWN); if (M.drink && this.press) this.press.drank = true;
+    M.dk = M.drink && !sad && !(M.coughUntil > this.v.T) ? Math.min(1, M.dk + dt / HOLD.UP) : Math.max(0, M.dk - dt / HOLD.DOWN); if (M.drink && this.press) this.press.drank = true;
     M.sk = sad ? Math.min(1, (M.sk || 0) + dt / HOLD.UP) : Math.max(0, (M.sk || 0) - dt / HOLD.DOWN);
     M.uk = (M.spinOn || M.flameOn) ? Math.min(1, (M.uk || 0) + dt / HOLD.UP) : Math.max(0, (M.uk || 0) - dt / HOLD.DOWN);   // (the table-life review: a spinner spun or a lighter lit comes to his low right, where he sees it)
     const P = this.gm && this.gm.cur && this.gm.cur.g === 'carry' && this.gm.cur.e === M.e ? this.gm.cur : null; if (P) { P.dk = M.dk; P.sk = M.sk; P.uk = M.uk; P.rk = M.raise ? Math.min(1, (P.rk || 0) + dt / HOLD.UP) : Math.max(0, (P.rk || 0) - dt / HOLD.DOWN); if (M.raise) this.raiseAim(M, P); }
@@ -565,13 +569,13 @@ export class Things {
     D.at += dt;
     if (D.lv0 == null) { // a beer: seconds, as before (a unit a second)
       D.glug -= dt; if (D.glug <= 0) { D.glug = HOLD.GLUG; this.sfx('gl_glug', { gain: 0.85, pitch: [1, 1.1, 0.92][(D.n = (D.n || 0) + 1) % 3] }); }
-      while (D.at - D.shots * HOLD.SHOT >= HOLD.SHOT) { D.shots++; if (this.v.tipsy) this.v.tipsy.drink(); this.log.push({ T: this.v.T, mine: 'shot', id: M.id, n: D.shots }); }
+      while (D.at - D.shots * HOLD.SHOT >= HOLD.SHOT) { D.shots++; this.log.push({ T: this.v.T, mine: 'shot', id: M.id, n: D.shots }); }   // (the drunk-high round: what he drank is the engine's pool now, not counted here)
       return;
     }
-    // rakija (his glass, or a chug from the bottle): what is really drunk, at the table's rate, never more than was in it; a unit of the sway for each quarter glass
+    // rakija (his glass, or a chug from the bottle): what is really drunk, at the table's rate, never more than was in it (the glugs; the engine counts it in him)
     const rate = M.id === 'rakija' ? DRINK.CHUG : DRINK.SIP, amt = Math.min(rate * dt, Math.max(0, D.lv0 - D.got));
-    if (amt > 0) { D.got += amt; D.glug -= dt; if (D.glug <= 0) { D.glug = M.id === 'rakija' ? HOLD.GLUG * 0.8 : HOLD.GLUG; this.sfx('gl_glug', { gain: 0.85, pitch: [1, 1.1, 0.92][(D.n = (D.n || 0) + 1) % 3] * (M.id === 'rakija' ? 0.85 : 1) }); } if (this.v.tipsy) this.v.tipsy.drink(amt / DRINK.UNIT); }
-    while (D.got - D.shots * DRINK.UNIT >= DRINK.UNIT - 1e-9) { D.shots++; this.log.push({ T: this.v.T, mine: 'shot', id: M.id, n: D.shots }); }
+    if (amt > 0) { D.got += amt; D.glug -= dt; if (D.glug <= 0) { D.glug = M.id === 'rakija' ? HOLD.GLUG * 0.8 : HOLD.GLUG; this.sfx('gl_glug', { gain: 0.85, pitch: [1, 1.1, 0.92][(D.n = (D.n || 0) + 1) % 3] * (M.id === 'rakija' ? 0.85 : 1) }); } }
+    while (D.got - D.shots * 0.25 >= 0.25 - 1e-9) { D.shots++; this.log.push({ T: this.v.T, mine: 'shot', id: M.id, n: D.shots }); }
   }
   // (the drinks round) his raised glass: out toward the one he raises it to, at about his chin
   raiseAim(M, P) {

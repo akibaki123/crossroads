@@ -13,6 +13,9 @@ export const GIM_CATEGORIES = {
   gim_phone: [1],      // a neighbour, about whatever just buzzed
   gim_phone_self: [1], // the one holding the phone, reading it
   gim_drank: [1],      // (fixes3) the one whose glass somebody else just drank from
+  gim_chug: [1],       // (the drunk-high round) a friend, when somebody starts chugging the bottle
+  gim_out: [1],        // (the drunk-high round) anyone, laughing at somebody face-down on the table
+  gim_wild: [1],       // (the drunk-high round) a friend, when he has smoked on top of the drink ("eeej, ovaj se razbio!")
 };
 
 export const GIM_LINES = {
@@ -184,6 +187,54 @@ export const GIM_LINES = {
       "{name} drinks for two now?",
       "Unbelievable. My own glass.",
       "Fine. I'll drink yours, {name}.",
+    ],
+  },
+  gim_chug: {
+    1: [
+      "Polako! Polako, {name}!",
+      "Whoa whoa, polako!",
+      "{name}, it's not water!",
+      "Polako, bre, there's a whole night!",
+      "He's chugging it. He's actually chugging it.",
+      "Leave some for the rest of us!",
+      "{name}, polako! You'll die!",
+      "Somebody stop him.",
+      "That's a bottle, not a glass, {name}!",
+      "Ooo, here we go...",
+      "Polako, sine, polako.",
+      "I'm not carrying you home, {name}.",
+    ],
+  },
+  gim_out: {
+    1: [
+      "Hahaha, gotov je!",
+      "{name} is done. Finished.",
+      "Look at him! Face in the cards!",
+      "Somebody take a picture of {name}!",
+      "Laku noć, {name}!",
+      "He's sleeping on my cards!",
+      "Hahaha, the champion!",
+      "I told you. Polako. I told you.",
+      "Leave him. He's happy there.",
+      "Is he breathing? He's breathing.",
+      "{name} folds. Literally.",
+      "Night night, legend.",
+    ],
+  },
+  gim_wild: {
+    1: [
+      "Eeej, ovaj se razbio!",
+      "Eeej, {name} se razbio!",
+      "Rakija and weed? Bravo, genius.",
+      "Look at his eyes. Gone.",
+      "{name}, where are you? Come back.",
+      "Oh no. He mixed them.",
+      "He's on another planet now.",
+      "Uuu, {name} is flying.",
+      "Nobody give him anything else.",
+      "He's staring at the wall again.",
+      "That's it, {name} is in space.",
+      "Eeej, gledaj ga, razbio se!",
     ],
   },
 };

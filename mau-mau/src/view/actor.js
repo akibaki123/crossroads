@@ -282,6 +282,22 @@ export class Actor {
     if (tm === 'doze') { tg.hPitch += 0.06; tg.lean += 0.04; } // Deda sinks a little
     if (tm === 'loud') tg.hYaw += 0.12 * Math.sin(T * 0.6 + this.seat); // Kum looks round the whole stadium
     if (tm === 'neat') { tg.lean -= 0.04; tg.side *= 0.3; } // Cica sits up straight
+    // (the drunk-high round) how drunk he is, as everyone sees him (index.js drunkBodies sets this.drunk = { lv, k, out, away, t }): pink cheeks from
+    // Warm, a grin and a little sway at Loose, the head wobbling at Drunk, slumped with the eyes half shut at Gone, face-down on the table OUT or
+    // DEAD; `away`: somebody this drunk sits beside him and he leans away (+1 / -1: the side). Slow moves only.
+    this.sleepy = 0; this.drunkRed = 0;
+    const dz = this.drunk;
+    if (dz) {
+      const lv = dz.lv || 0, sm = (a, b) => clamp((lv - a) / (b - a), 0, 1), loose = sm(2.2, 3), drunk = sm(3.2, 4.2), gone = sm(4.4, 7), w = this.seat * 1.7;
+      this.drunkRed = 0.9 * sm(1.2, 2.2);
+      tg.side += (0.025 * loose + 0.04 * drunk + 0.05 * gone) * Math.sin(T * 0.45 + w);
+      tg.hRoll += (0.06 * drunk + 0.1 * gone) * Math.sin(T * 0.7 + w) + 0.04 * loose * Math.sin(T * 0.4 + w);
+      tg.hPitch += (0.05 * drunk) * Math.sin(T * 0.9 + w * 2) + 0.22 * gone; tg.lean += 0.1 * gone;
+      this.sleepy = 0.25 * drunk + 0.35 * gone;
+      const down = dz.out ? clamp(dz.k ?? 1, 0, 1) : 0;   // (face-down: k eases in)
+      if (down > 0) { tg.lean += 0.75 * down; tg.hPitch += 0.6 * down; tg.hRoll += 0.25 * down; tg.hYaw *= 1 - down; this.sleepy = Math.max(this.sleepy, down); }
+      if (dz.away) { tg.lean -= 0.07; tg.side -= 0.06 * dz.away; tg.hRoll -= 0.05 * dz.away; }
+    }
     // add the act
     for (const key of POSE_KEYS) tg[key] += add[key];
     // --- arms: targets from their moves; a target out of reach makes the body lean (feed-forward)
@@ -454,7 +470,7 @@ export class Actor {
       F.brow[i].lift = fs.bl[i].x; F.brow[i].tilt = fs.bt[i].x;
     }
     // mouth
-    const mouth = live && m.mouth ? m.mouth : this.restMouth();
+    const mouth = live && m.mouth ? m.mouth : this.drunk && this.drunk.lv >= 2.5 && !this.drunk.out ? 'grin' : this.restMouth();   // (the drunk-high round: Loose grins)
     F.mouth = mouth; F.mside = m.mside || 1;
     spring(fs.open, live ? (m.open ?? 0.5) : this.restOpen(T), 400, 26, dt); F.open = clamp(fs.open.x, 0, 1.3);
     spring(fs.pop, this.pop || 1, 300, 14, dt); F.pop = fs.pop.x;
