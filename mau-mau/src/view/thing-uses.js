@@ -194,7 +194,7 @@ export const useMethods = {
     T.tossP = { P: tossPath({ ...ev, from }, v.n), t0: v.T, side: ev.side, landed: false, by: ev.by, ti: 0 };
     T.side = ev.side;
     if (mine && this.mine && this.mine.id === T.id) this.drop(true);
-    this.sfx('gl_flick', { gain: 0.7, pitch: 1.6, pan: this.panOf(ev.by) });
+    this.sfx('coin_flip', { pan: this.panOf(ev.by) });
     if (!mine) this.flick(ev.by);
     this.log.push({ T: v.T, ev: 'toss', id: T.id, by: ev.by, side: ev.side });
   },
@@ -203,7 +203,7 @@ export const useMethods = {
     const S = T.tossP; if (!S) { T.airK = 1; return null; }
     const t = this.v.T - S.t0;
     { const up = Math.min(1, t / 0.08), down = Math.min(1, Math.max(0, (S.P.Tf - t) / 0.15)); T.airK = 1 + (FLAME.AIR - 1) * Math.min(up, down); }   // (in the air it is drawn bigger: a 3 cm coin flipping across the table is a dot otherwise)
-    if (!S.landed && t >= S.P.Tf) { S.landed = true; this.sfx('gl_clunk', { gain: 0.45, pitch: 1.9 }); this.sfx('gl_ring', { gain: 0.35, pitch: 1.3 }); }
+    if (!S.landed && t >= S.P.Tf) { S.landed = true; this.sfx('coin_land', {}); }
     // (the coin round: the wobble's ticks, the rim touching down as it races round: faster, higher and fainter till it lies still: toss.js `ticks`)
     for (S.ti = S.ti || 0; S.ti < S.P.ticks.length && t >= S.P.ticks[S.ti].t; S.ti++) { const k = S.P.ticks[S.ti], f = S.ti / Math.max(1, S.P.ticks.length - 1); this.sfx('gl_tick', { gain: 0.1 + 0.3 * k.g, pitch: 1.5 + 0.9 * f, pan: this.panOf(S.by) }); }
     if (t >= S.P.T) { const p = S.P.pose(S.P.T); T.tossP = null; if (!this.world) { T.rest = p; T.buf = []; } T.popDue = { at: this.v.T + POP.WAIT, side: S.side }; this.sfx('gl_tick', { gain: 0.5, pitch: 1.7 }); this.log.push({ T: this.v.T, ev: 'tossed', id: T.id, side: S.side }); return p; }

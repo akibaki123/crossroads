@@ -2,6 +2,7 @@
 // these are made: short noise and tone shapes, the way the 7s' tension tone is. audio.js plays them through the table bus.
 //   gl_glug gl_burp gl_clunk   the beer: a swallow, the burp, the bottle put down
 //   gl_tick gl_flick           a seed picked up, a seed flicked; also a chip's click
+//   gl_crunch                  a potato chip bitten (the chips round)
 //   gl_spin                    a chip spun: a rattle that speeds up and ends in a buzz (2.7 s, matches gimmicks.js SPIN)
 //   gl_inhale gl_exhale gl_cough   the blunt: the drag (the ember crackles), the breath out, the cough of whoever got it
 //   gl_lighter gl_lighter_off  the flint and the flame, the little lid
@@ -10,7 +11,7 @@
 //   gl_whoosh gl_splash        a beer thrown (the beer round, 18 Dec): the air it cuts, the bottle bursting on the one hit
 //   gl_lastbell                not a gimmick: POSLEDNJA KARTA (the mpfix round, 18 Dec), made the same way: a boxing ring's bell
 //                              struck twice, ding-ding, "the last round", from the speaker's side
-export const GIM_SOUNDS = ['gl_shutter', 'gl_whoosh', 'gl_splash', 'gl_lastbell', 'gl_glug', 'gl_burp', 'gl_clunk', 'gl_tick', 'gl_flick', 'gl_spin', 'gl_inhale', 'gl_exhale', 'gl_cough', 'gl_lighter', 'gl_lighter_off', 'gl_buzz', 'gl_ping', 'gl_whirr', 'gl_ring', 'gl_clack', 'gl_rattle', 'gl_static'];
+export const GIM_SOUNDS = ['gl_shutter', 'gl_whoosh', 'gl_splash', 'gl_lastbell', 'gl_glug', 'gl_burp', 'gl_clunk', 'gl_tick', 'gl_flick', 'gl_spin', 'gl_inhale', 'gl_exhale', 'gl_cough', 'gl_lighter', 'gl_lighter_off', 'gl_buzz', 'gl_ping', 'gl_whirr', 'gl_ring', 'gl_clink', 'gl_clack', 'gl_rattle', 'gl_static', 'gl_crunch'];
 const SET = new Set(GIM_SOUNDS);
 let NOISE = null;
 function noise(ctx) {
@@ -52,6 +53,10 @@ export function gimSynth(ctx, out, name, o = {}) {
       const g = ctx.createGain(); env(g, t0, 0.03, 0.22, 0.32, 0.55 * G); os.connect(f); f.connect(g); g.connect(out); os.start(t0); lfo.start(t0); os.stop(t0 + 0.7); lfo.stop(t0 + 0.7); break;
     }
     case 'gl_clunk': { tone('sine', 170 * P, 55, t0, 0.14, 0.7, 0.003); puff(t0, 0.05, 0.18, 'bandpass', 1400, 700, 1.2, 0.002); break; }
+    case 'gl_crunch': { // (the chips round) a bite of a potato chip: a dry snap, then a burst of small crackles falling off, a low thud of the jaw
+      puff(t0, 0.03, 0.75, 'bandpass', 3800 * P, 2600 * P, 1.4, 0.001); tone('sine', 140 * P, 90, t0, 0.05, 0.25, 0.002);
+      for (let k = 0; k < 9; k++) { const d = 0.012 + k * 0.016 + Math.random() * 0.01; puff(t0 + d, 0.012 + Math.random() * 0.012, 0.55 * (1 - k / 11), 'bandpass', (2600 + Math.random() * 2600) * P, (1800 + Math.random() * 1500) * P, 2.2, 0.001); }
+      break; }
     case 'gl_tick': { puff(t0, 0.025, 0.7, 'bandpass', 3200 * P, 2400 * P, 3, 0.001); tone('sine', 1900 * P, 1300 * P, t0, 0.02, 0.22, 0.001); break; }
     case 'gl_whoosh': { puff(t0, 0.32, 0.5, 'bandpass', 500 * P, 2400 * P, 1.6, 0.06); break; } // (a bottle thrown: the air it cuts)
     case 'gl_splash': { // (a bottle bursting on someone: the glass knock, the beer slapping out, the fizz after)
@@ -81,6 +86,7 @@ export function gimSynth(ctx, out, name, o = {}) {
     // (the props round, 20:14) the fidget spinner's whirr: a short grain of filtered noise, its pitch given by the speed; played over and over while it spins
     case 'gl_whirr': { puff(t0, 0.11, 0.22, 'bandpass', 520 * P, 640 * P, 2.2, 0.012); tone('sine', 150 * P, 140 * P, t0, 0.1, 0.1, 0.012); break; }
     // a coin's flick ring, then the clack when it lies down, then the little ring-out
+    case 'gl_clink':   // (živeli's glasses: the same ring under its own name, so the coin's can be off while this stays: his grades, 21 Dec)
     case 'gl_ring': { tone('sine', 2400, 2350, t0, 0.5, 0.2, 0.002); tone('sine', 3620, 3580, t0, 0.32, 0.11, 0.002); tone('sine', 5100, 5050, t0, 0.18, 0.06, 0.002); break; }
     case 'gl_clack': { puff(t0, 0.02, 0.8, 'bandpass', 2600, 1800, 2, 0.001); tone('sine', 1300, 900, t0, 0.03, 0.3, 0.001); puff(t0 + 0.05, 0.018, 0.5, 'bandpass', 2300, 1600, 2, 0.001); tone('sine', 1150, 800, t0 + 0.05, 0.03, 0.2, 0.001); tone('sine', 2900, 2880, t0 + 0.07, 0.35, 0.09, 0.002); break; }
     // one tick of the coin's rattle (the caller plays it as often as the disc precesses)

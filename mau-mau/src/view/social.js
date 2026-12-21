@@ -263,7 +263,7 @@ export class Social {
   afterBig(v, list, r) {
     const R = this.R, vic = this.A(v);
     // a seed flicked at him by whoever sits by the bowl (a grudge holder always, the others more often than not)
-    let thrower = null; const B = SPOTS.seedBowl;
+    let thrower = null; const B = null;   // (the chips round: a chip thrown comes out of the table's bowl, so only the table's 'seed' prop throws one: no screen-only throw here)
     if (B && MOVES.seedFlick && MOVES.seedPinch) {
       const bowl = new THREE.Vector3(B[0], TABLE_Y + 0.04, B[1]);
       const can = list.filter((a) => this.idle(a) && !a.task && a.k.sh[1].distanceTo(bowl) < a.B.reach * 0.92 + a.B.grip && (this.grudgeOn(a.seat, v) > 0 || r() < 0.7));

@@ -239,7 +239,7 @@ export const beerMethods = {
     else to.set(0, TABLE_Y + 0.05, 0);
     const d = from.distanceTo(to), dur = 0.32 + d * 0.22;
     (this.flights || (this.flights = [])).push({ e, from, to, t: 0, dur, target, by, arc: 0.12 + d * 0.12, s0: o.scale0 || 1, spin: (Math.random() < 0.5 ? -1 : 1) * (9 + Math.random() * 4), axis: new V(Math.random() - 0.5, 0, Math.random() - 0.5).normalize() });
-    this.sfx('gl_whoosh', { gain: 0.8, pan: this.panOf(by) });
+    this.sfx('throw', { gain: 1.2, pan: this.panOf(by) });
   },
   beerHit(F) {
     const v = this.v, R = v.reactions, e = F.e;

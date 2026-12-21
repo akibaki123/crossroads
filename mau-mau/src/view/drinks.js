@@ -161,7 +161,7 @@ export class Drinks {
     const R = this.st.rakija, P = R && R.pour, M = this.th.mine, into = M && M.pour && M.pour.aim ? M.pour.aim.into : P ? P.into : null;
     this.splashT -= dt; this.pourSnd -= dt;
     if (this.splashT <= 0) { this.splashT = 0.08; if (this.gm && this.gm.smoke) this.gm.smoke.emit(to.clone().setY(to.y + 0.004), _c.set(0, 1, 0), into ? 1 : 3, { speed: 0.5, spread: 1.6, life: 0.3, small: 0.004, big: 0.008, alpha: 0.85, up: -6, drag: 0.4, fade: 0.5, tint: [0.95, 0.78, 0.4], stagger: 0.02, jit: 0.006 }); }
-    if (this.pourSnd <= 0) { this.pourSnd = 0.21; const pan = this.th.panOf(P ? P.by : this.v.you); this.th.sfx('gl_glug', { gain: into ? 0.45 : 0.35, pitch: into ? 1.5 + 0.5 * (this.levelNow(into) ?? 0) : 0.8, pan }); }
+    if (this.pourSnd <= 0) { this.pourSnd = 0.21; const pan = this.th.panOf(P ? P.by : this.v.you); this.th.sfx('pour', { gain: into ? 1 : 0.7, pan }); }
   }
   makeStream() {
     const m = new THREE.Mesh(new THREE.CylinderGeometry(0.0034, 0.0024, 1, 8, 1, true), new THREE.MeshBasicMaterial({ color: 0xf8cc66, transparent: true, opacity: 0.9, depthWrite: false }));
@@ -317,7 +317,7 @@ export class Drinks {
         if (on) { const at = this.clinkAt(C, s, back, c.act.mp || (c.act.mp = new V())); c.act.mk = at ? k : 0; c.act.ma = at ? at.axis : null; c.act.meetOn = !!at && C.t < C.clink + CLINK.HOLD; }
         else { c.act.mk = 0; c.act.meetOn = false; }
       }
-      if (!C.said && C.t >= C.clink) { C.said = true; this.th.sfx('gl_ring', { gain: 0.9, pitch: 1.35 }); this.th.sfx('gl_ring', { gain: 0.6, pitch: 1.62 }); this.say(C.p, 'ŽIVELI!'); C.gap = this.clinkGap(C); this.log.push({ T: v.T, ev: 'clink', a: C.a, b: C.b, gap: C.gap == null ? null : +C.gap.toFixed(4) }); }
+      if (!C.said && C.t >= C.clink) { C.said = true; this.th.sfx('gl_clink', { gain: 0.9, pitch: 1.35 }); this.th.sfx('gl_clink', { gain: 0.6, pitch: 1.62 }); this.say(C.p, 'ŽIVELI!'); C.gap = this.clinkGap(C); this.log.push({ T: v.T, ev: 'clink', a: C.a, b: C.b, gap: C.gap == null ? null : +C.gap.toFixed(4) }); }
       if (C.t > C.clink + 2) { if (C.spr) { C.spr.removeFromParent(); C.spr.material.dispose(); } this.cheers.splice(i, 1); continue; }
       if (C.spr) { const kk = clamp(C.t - C.clink, 0, 2); C.spr.position.copy(C.p).setY(C.p.y + 0.12 + 0.05 * kk); C.spr.material.opacity = 1 - clamp((C.t - C.clink - 1.4) / 0.6, 0, 1); }
     }

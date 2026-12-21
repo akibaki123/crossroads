@@ -40,7 +40,7 @@ export function toEven(x, z, E, V, out = {}) {
 // rule 1, "what's drawn is what the physics holds": the phones, the chips and the keys were slid over before; now a thrown thing stops at them or
 // rides over their edge). A number per kind, or one per circle of its footprint (shared-layout.js FOOT; null: that circle is a thing now):
 // [{ x, z, r } | { x, z, hx, hz, yaw }, h]
-export const PROP_H = { scen: { plate: 0.02, pack: 0.0145, cap: 0.0072, napkin: 0.0054 }, ash: 0.04, bowl: 0.08, chips: [0.048, 0.003], keys: 0.0095, chipBlue: 0.0075, chipRed: 0.0091, phone: 0.0104, phoneB: 0.0104, phoneC: 0.0104, weed: 0.045, cc: [null, 0.0028] };
+export const PROP_H = { scen: { plate: 0.02, pack: 0.0145, cap: 0.0072, napkin: 0.0054 }, ash: 0.04, bowl: [0.079, 0.022], chips: [0.048, 0.003], keys: 0.0095, chipBlue: 0.0075, chipRed: 0.0091, phone: 0.0104, phoneB: 0.0104, phoneC: 0.0104, weed: 0.045, cc: [null, 0.0028] };
 const THINGLIKE = /^(shot\d|bottleA|bottleB|rakija|radio|deck|spinner|coin|cl\d)$/;
 export function solidProps(n) {
   const E = evenAngles(n), L = layoutFor(n).items, out = [];
@@ -49,7 +49,7 @@ export function solidProps(n) {
     const it = L.find((i) => i.id === s.id), kind = it ? it.kind : s.id; let h = PROP_H[kind];
     if (Array.isArray(h)) h = h[s.k || 0]; else if (h && typeof h === 'object') h = h[s.pick || (it && it.pick)] ?? 0.02;
     if (h === null) continue; if (!(h > 0)) h = 0.015;
-    out.push({ ...s, h, ...(PHONE_LIKE.test(s.id) ? { thing: true } : {}) });
+    out.push({ ...s, h, ...(PHONE_LIKE.test(s.id) || (s.id === 'bowl' && !s.k) ? { thing: true } : {}) });   // (the chips round: the bowl's own circle is the bowl, a thing; its second one is the chips bag beside it, a prop)
   }
   return out;
 }
@@ -122,6 +122,8 @@ export function homes(n) {
   // yaw the turn table-set.js drew them with (shared-layout.js phoneTurn)
   for (const it of L0) if (PHONE_LIKE.test(it.id)) { const p = placeItem(it, n, th); out[it.id] = [Math.sin(p.ang) * p.rho, Math.cos(p.ang) * p.rho, p.ang + phoneTurn(it, n)]; }
   for (const [id, h] of Object.entries(PHONE_FIX[n] || {})) out[id] = h.slice();
+  // (the chips round) the bowl stands where the seed bowl stood (its first footprint circle: every other home was found clear of it)
+  { const b = solid.find((q) => q.id === 'bowl' && q.thing); if (b) out.bowl = [+b.x.toFixed(4), +b.z.toFixed(4)]; }
   for (const [id, h] of Object.entries(HOME_FIX[n] || {})) if (out[id]) out[id] = h.concat(out[id].slice(2));
   HOMES.set(n, out); return out;
 }

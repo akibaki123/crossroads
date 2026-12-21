@@ -126,7 +126,15 @@ const radioTokens = (g, S) => Math.min(RADIO.BURST, S.radioTok + Math.max(0, g.n
 // it somewhere else"; 14:30 "left click you take a sip of it and right click you throw where you aimed"; CONTRACT.md "Things"). The engine keeps
 // who holds what and judges every take, put, throw and knock; where a thing lies is the host page's physics (src/things/world.js), which tells
 // the engine where things came to rest (thingRest) so a snapshot carries the table as it is. Ids: bottleA, bottleB, shot<seat>, radio.
-export const THING = { BURST: 4, RATE: 2.5, PAUSE_MAX: 60, ACTS: ['take', 'put', 'throw', 'knock', 'drink', 'spin', 'flick', 'toss', 'pour', 'raise', 'up', 'text', 'snap'], MAX_SP: 6 };   // (up, text, snap: the phones, PHONE above)
+export const THING = { BURST: 4, RATE: 2.5, PAUSE_MAX: 60, ACTS: ['take', 'put', 'throw', 'knock', 'drink', 'spin', 'flick', 'toss', 'pour', 'raise', 'up', 'text', 'snap', 'eat'], MAX_SP: 6 };   // (eat: the chips, CHIPS below)
+// THE CHIPS (the chips round, 21 Dec; his 20 Dec 14:30 "we remove the seeds and add chips in a bowl. when people click they eat one. so the thing gets
+// emptied over time."; 21 Dec 18:23 "this shit dont look like chips and the bowl is not movable"). The bowl ('bowl') is a thing: taken, carried and
+// put down like the others, never thrown or flicked over (a bowl of chips flying is a mess). `left`: how many chips are in it, the same on every
+// screen, CHIPS.FULL again at every deal. Act 'eat' { id: 'bowl' }: one chip out of the bowl into his mouth, from the bowl on the table (his hand
+// empty) or the one in his hand; at most one a person every CHIPS.GAP s; an empty bowl is only looked into (the event's `none`). A chip thrown is
+// the old seed: prop 'seed' { id: 'bowl', target } takes a chip out of the bowl (refused 'empty' when there is none, 'held' when another holds it).
+// Event thing { by, act: 'eat', id: 'bowl', left, none? }; prop seed carries `left`. Snapshot things.bowl.left.
+export const CHIPS = { FULL: 30, GAP: 0.9 };   // (up, text, snap: the phones, PHONE above)
 // (the glass fix, 20 Dec; his 20:11 "left click hold you hold. you release the item drops"; "holding left and right click drinks if you stop right click
 // the arm stops doing it") a thing is held while his left button is down; 'drink' { on } is his right button held (true) and let go (false) while he
 // holds a glass of his own or a beer: everyone's screen brings his arm to his mouth and down at those moments. A knock is now his right click on a
@@ -139,12 +147,12 @@ export const THING = { BURST: 4, RATE: 2.5, PAUSE_MAX: 60, ACTS: ['take', 'put',
 // the event and the snapshot carry it (side 'glava' heads, 'pismo' tails) and every screen plays the same flip that ends on it (src/things/toss.js).
 export const SEAT_THINGS = 5;   // (shared-layout.js seatItems: the seat coins and lighters stand by every seat only below five players)
 export const thingIds = (n) => ['bottleA', 'bottleB', 'rakija', ...Array.from({ length: n }, (_, s) => 'shot' + s), 'radio', 'spinner', 'coin', 'lighter',
-  ...(n < SEAT_THINGS ? Array.from({ length: n }, (_, s) => ['cc' + s, 'cl' + s]).flat() : []), ...PHONE.IDS];   // (the phone round: the three phones last, so every other thing keeps its place)
-export const thingKind = (id) => (PHONE.IDS.includes(id) ? 'phone' : id === 'radio' ? 'radio' : id === 'rakija' ? 'rakija' : /^bottle[AB]$/.test(id) ? 'bottle' : /^shot\d$/.test(id) ? 'glass' : id === 'spinner' ? 'spinner' : id === 'coin' || /^cc\d$/.test(id) ? 'coin' : id === 'lighter' || /^cl\d$/.test(id) ? 'lighter' : null);
+  ...(n < SEAT_THINGS ? Array.from({ length: n }, (_, s) => ['cc' + s, 'cl' + s]).flat() : []), ...PHONE.IDS, 'bowl'];   // (the phone round: the three phones last, so every other thing keeps its place; the chips round: the bowl after them)
+export const thingKind = (id) => (id === 'bowl' ? 'bowl' : PHONE.IDS.includes(id) ? 'phone' : id === 'radio' ? 'radio' : id === 'rakija' ? 'rakija' : /^bottle[AB]$/.test(id) ? 'bottle' : /^shot\d$/.test(id) ? 'glass' : id === 'spinner' ? 'spinner' : id === 'coin' || /^cc\d$/.test(id) ? 'coin' : id === 'lighter' || /^cl\d$/.test(id) ? 'lighter' : null);
 // what his right button does with each kind while he holds it (the same table as src/mouse-map.js USE; the engine judges it)
-export const THING_USE = { bottle: 'drink', glass: 'drink', rakija: 'drink', radio: null, spinner: 'spin', lighter: 'flick', coin: 'toss', phone: 'up' };
+export const THING_USE = { bottle: 'drink', glass: 'drink', rakija: 'drink', radio: null, spinner: 'spin', lighter: 'flick', coin: 'toss', phone: 'up', bowl: 'eat' };
 export const COIN_SIDES = ['glava', 'pismo'];
-const freshThings = (n) => Object.fromEntries(thingIds(n).map((id) => [id, { by: -1, p: null, dr: false, ...(thingKind(id) === 'coin' ? { side: 'glava' } : {}), ...(thingKind(id) === 'phone' ? { up: null, typ: false, ...(PHONE.LIT.includes(id) ? { box: [] } : {}) } : {}), ...(id === 'rakija' ? { lv: DRINK.BOTTLE } : /^shot/.test(id) ? { lv: 0 } : {}) }]));   // (a phone: up = the app it shows while up in its holder's hand, or null; typ = he is typing or playing; box = a lit phone's inbox)   // (dr: its holder is drinking from it now, or spinning it, or has its flame lit; lv: how much rakija is in it, in glasses: DRINK)
+const freshThings = (n) => Object.fromEntries(thingIds(n).map((id) => [id, { by: -1, p: null, dr: false, ...(thingKind(id) === 'coin' ? { side: 'glava' } : {}), ...(thingKind(id) === 'phone' ? { up: null, typ: false, ...(PHONE.LIT.includes(id) ? { box: [] } : {}) } : {}), ...(id === 'rakija' ? { lv: DRINK.BOTTLE } : /^shot/.test(id) ? { lv: 0 } : {}), ...(id === 'bowl' ? { left: CHIPS.FULL } : {}) }]));   // (a phone: up = the app it shows while up in its holder's hand, or null; typ = he is typing or playing; box = a lit phone's inbox)   // (dr: its holder is drinking from it now, or spinning it, or has its flame lit; lv: how much rakija is in it, in glasses: DRINK)
 // THE DRINK (the drinks round, 21 Dec; his 20 Dec 14:30 "the rakija glasses should not be instantly just full. maybe we have a bottle we pour the drink
 // from ... maybe person wants to chug from bottle", "i think spilling is cool for drinks too"; 14:47, to the list of ideas (lasting spills, pouring for
 // a friend, a živeli clink): "Bro, everything is a yes."). The engine keeps how much rakija is where, the same on every screen:
@@ -311,6 +319,13 @@ export function thingWhy(g, seat, intent) {
   if (g.pause ? S.thingPaused >= THING.PAUSE_MAX : thingTokens(g, S) < 1) return 'busy';
   if (BEER.IDS.includes(intent.id) && !g.beers[intent.id]) return 'gone';
   const mine = Object.keys(g.things).find((k) => g.things[k].by === seat);
+  if (intent.act === 'eat') {   // (the chips round) from the bowl on the table with his hand empty, or from the bowl in his hand
+    if (kind !== 'bowl') return 'kind';
+    if (T.by >= 0 && T.by !== seat) return 'held';
+    if (T.by < 0 && mine) return 'full';
+    return g.now < (S.eatAt ?? -Infinity) + CHIPS.GAP - 1e-9 ? 'gap' : '';
+  }
+  if (kind === 'bowl' && (intent.act === 'throw' || intent.act === 'knock')) return 'kind';   // (never thrown, never flicked over)
   // (the drinks round) a bot's timed act: it takes the thing where it stands, if nobody has it, it stands on the cloth and his hand is free
   const auto = !S.human && Number.isFinite(intent.dur) && intent.dur > 0 && (intent.act === 'pour' || intent.act === 'drink' || intent.act === 'raise');
   if (auto && T.by !== seat) { if (T.by >= 0) return 'held'; if (mine) return 'full'; if (T.p && (T.p[1] < 0.6 || Math.abs(T.p[3]) > 0.2 || Math.abs(T.p[5]) > 0.2)) return 'down'; }
@@ -400,6 +415,7 @@ function applyThing(g, seat, intent) {
     emit(g, 'thing', { by: seat, act: 'text', id, via: intent.id, from: seat, to, body, k: m.k }); return;
   }
   const cost = () => { if (g.pause) S.thingPaused++; else { S.thingTok = thingTokens(g, S) - 1; S.thingAt = g.now; } };
+  if (intent.act === 'eat') { cost(); S.eatAt = g.now; const none = !(T.left > 0); if (!none) T.left--; emit(g, 'thing', { ...ev, left: T.left, ...(none ? { none: true } : {}) }); return; }   // (the chips round)
   // (the drinks round) a bot's timed act takes the thing first (every screen draws it in his hand from the event's `took`)
   if (!S.human && Number.isFinite(intent.dur) && intent.dur > 0 && T.by !== seat && intent.on !== false && (intent.act === 'pour' || intent.act === 'drink' || intent.act === 'raise')) {
     T.by = seat; T.auto = { until: g.now + Math.min(DRINK.MAX_DUR, intent.dur) }; ev.took = true; ev.dur = Math.min(DRINK.MAX_DUR, intent.dur);
@@ -1042,6 +1058,7 @@ function validate(g, seat, intent) {
       if (intent.g === 'glug') { const T = g.things && g.things[intent.id]; if (!BEER.IDS.includes(intent.id) || !T || T.by !== seat) return no('not'); } // (a swig of beer: from the bottle in his own hand)
       else if (intent.g === 'swig' && ownerOf(intent.id) >= 0) { const T = g.things && g.things[intent.id]; if (T && T.by >= 0 && T.by !== seat) return no('held'); } // (his glass in someone else's hand)
       if (RADIO_G.has(intent.g)) return radioOk(g, S, intent) ? { ok: true } : no('radio');
+      if (intent.g === 'seed') { const T = g.things && g.things.bowl; if (T && T.by >= 0 && T.by !== seat) return no('held'); if (T && !(T.left > 0)) return no('empty'); }   // (the chips round: a chip thrown comes out of the bowl)
       return PROPS.includes(intent.g) && propIdOk(intent.id, seat, intent.g) && (intent.target === undefined || intent.target === -1 || (Number.isInteger(intent.target) && intent.target >= 0 && intent.target < g.n && intent.target !== seat)) && (g.pause ? S.propsPaused < PROP_PAUSE_MAX : g.now >= S.propUntil) ? { ok: true } : no('prop');
     case 'thing': { const why = thingWhy(g, seat, intent); return why ? no(why) : { ok: true }; }
     case 'point': return intent.target === -1 || (Number.isInteger(intent.target) && intent.target >= 0 && intent.target < g.n && intent.target !== seat) ? { ok: true } : no('bad');
@@ -1216,6 +1233,7 @@ function apply(g, seat, intent, r) {
         const T = g.things[intent.id], amt = Math.min(T.lv || 0, DRINK.BOT_SIP); T.lv = Math.max(0, (T.lv || 0) - amt); addDrunk(g, S, amt);
         if (g.pause) S.propsPaused++; else S.propUntil = g.now + PROP_GAP; emit(g, 'prop', { by: seat, g: 'swig', id: intent.id, target: -1, v: 0, got: r4(amt), ...drinkState(g) }); return;
       }
+      if (intent.g === 'seed' && g.things && g.things.bowl) { const B = g.things.bowl; B.left = Math.max(0, B.left - 1); if (g.pause) S.propsPaused++; else S.propUntil = g.now + PROP_GAP; emit(g, 'prop', { by: seat, g: 'seed', id: 'bowl', target: Number.isInteger(intent.target) ? intent.target : -1, v: Number.isFinite(intent.v) ? Math.max(0, Math.min(15, Math.round(intent.v))) : 0, left: B.left }); return; }   // (the chips round: a chip out of the bowl)
       if (g.pause) S.propsPaused++; else S.propUntil = g.now + PROP_GAP; emit(g, 'prop', { by: seat, g: intent.g, ...(typeof intent.id === 'string' ? { id: intent.id } : {}), target: Number.isInteger(intent.target) ? intent.target : -1, v: Number.isFinite(intent.v) ? Math.max(0, Math.min(15, Math.round(intent.v))) : 0 }); return; }
     case 'pause': {
       const lim = pauseLimited(g);
@@ -1401,7 +1419,7 @@ function newRound(g) {
   g.held = []; g.beers = freshBeers(); // (the two beers stand again, nobody's gap runs)
   for (const id in g.things || {}) { const T = g.things[id]; if (T.p && T.p[1] < 0.5) T.p = null; } // (things: what lies on the grass goes home; a spent beer's place was cleared when it was thrown)
   // (the drinks round) every glass a little rakija more (a game's first deal starts them empty), a full bottle, the cloth dry again
-  if (g.things) { endPour(g); for (const id in g.things) { const T = g.things[id]; if (isGlass(id) && g.round > 0) { if (T.drink) settleDrink(g, id); T.lv = Math.max(T.lv || 0, Math.min(DRINK.FULL, (T.lv || 0) + DRINK.TOP)); } if (id === 'rakija') T.lv = DRINK.BOTTLE; } g.spills = []; }
+  if (g.things) { endPour(g); for (const id in g.things) { const T = g.things[id]; if (isGlass(id) && g.round > 0) { if (T.drink) settleDrink(g, id); T.lv = Math.max(T.lv || 0, Math.min(DRINK.FULL, (T.lv || 0) + DRINK.TOP)); } if (id === 'rakija') T.lv = DRINK.BOTTLE; if (id === 'bowl') T.left = CHIPS.FULL; } g.spills = []; }
   for (const p of g.pile) all.push(p.id);
   all.push(...g.deck);
   g.pile = []; g.deck = [];
@@ -1482,6 +1500,7 @@ export function snapshotFor(g, seat = -1) {
     radio: g.radio ? { ...g.radio } : null,
     beers: { ...(g.beers || freshBeers()) },
     things: Object.fromEntries(Object.entries(g.things || {}).map(([id, T]) => [id, { by: T.by, p: T.p ? T.p.slice() : null, dr: !!T.dr, ...(T.side ? { side: T.side } : {}), ...(T.up !== undefined ? { up: T.up, typ: !!T.typ } : {}), ...(T.box ? { box: T.box.map((m) => ({ ...m })) } : {}),
+      ...(typeof T.left === 'number' ? { left: T.left } : {}),   // (the chips round: the chips in the bowl)
       ...(typeof T.lv === 'number' ? { lv: r4(T.lv) } : {}), // (the drinks round: how much rakija is in it, the pour from the bottle, the drink from it, a raised glass)
       ...(T.pour ? { pour: { by: T.pour.by, into: T.pour.into, at: T.pour.at, since: T.pour.since, from: T.pour.from } } : {}),
       ...(T.drink ? { drink: { since: T.drink.since, from: T.drink.from } } : {}),

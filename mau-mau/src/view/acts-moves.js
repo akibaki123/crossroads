@@ -379,6 +379,24 @@ const FUN = {
       }, 0.3],
     ]);
   },
+  // (the chips round, 21 Dec) a chip from the bowl at P.at to his mouth: the hand over the bowl, down into it and a pinch (0..0.4), up to his lips
+  // (0.4..0.75), held there while he bites (to 1.15), back down. P.sad: the bowl is empty: the hand stops over it, open, and comes back
+  chipEat(A, s, t, P, o) {
+    const at = P.at || target(A, s, P, _t2);
+    if (t < 0.4 || P.sad) {
+      const S = A.k.sh[sIdx(s)], tt = Math.min(t, 0.4) / 0.4;
+      o.grip.copy(at); o.grip.y += (P.sad ? 0.11 : 0.09) - (P.sad ? 0 : 0.05 * pulse(tt, 0.35, 0.8));
+      o.dir.copy(at).sub(S); o.dir.y = -0.55; o.dir.normalize(); A.dv('seat', 0, -1, 0, o.palm); o.palm.addScaledVector(o.dir, -o.palm.dot(o.dir)).normalize();
+      A.dv('seat', s * 0.7, -0.6, -0.2, o.pole); o.shape = !P.sad && tt > 0.7 ? 'g:chip' : 'open'; o.raise = false; o.k = 3;
+      return;
+    }
+    // at his lips: the pinch just under and in front of the mouth, the fingers toward it (hush's place, a little lower and out)
+    const B = A.B, h = B.headR3, up = ease((t - 0.4) / 0.3), back = ease((t - 1.15) / 0.3);
+    A.at('head', -s * 0.02, B.headC.y - h.y * 0.55, B.headC.z + h.z * 0.95 + 0.06, _lp);
+    o.grip.copy(at).lerp(_lp, up * (1 - back)); o.grip.y += 0.08 * back * (1 - back) * 4;
+    A.dv('head', -s * 0.7, 0.45, -0.4, o.dir); A.dv('head', s * 0.3, -0.2, -1, o.palm); A.dv('seat', s * 0.6, -0.8, 0.1, o.pole);
+    o.shape = t < 1.05 ? 'g:chip' : 'open'; o.raise = true; o.k = 3.2;
+  },
   // from the chest a flick of the pinched seed toward P.at: cocked back 0..0.2, snaps at 0.25 (the seed leaves then), held out to 0.7
   seedFlick(A, s, t, P, o) {
     const snap = ease((t - 0.2) / 0.08);
@@ -524,7 +542,7 @@ Object.assign(INFO, {
   whoMe: { dur: 1.3 }, pointBack: { dur: 1.6 }, fingerUp: { dur: 1.4 }, wag: { dur: 1.6 }, watchingYou: { dur: 1.8 }, thumbsDown: { dur: 1.4 },
   beckon: { dur: 1.6 }, talkHand: { dur: 1.6 }, burnedShake: { dur: 0.9 }, swat: { dur: 1.2 },
   swig: { dur: 2.2, grab: 0.5, mouth: 0.9, tip: [0.9, 1.6], down: 1.6, bottleAxis: 'hand X (the knuckle line), neck toward the thumb side' },
-  seedPinch: { dur: 0.8 }, seedFlick: { dur: 0.7, release: 0.25 }, shoulderPat: { dur: 1.6 }, patAir: { dur: 1.6 },
+  seedPinch: { dur: 0.8 }, chipEat: { dur: 1.5, mouth: [0.7, 1.15] }, seedFlick: { dur: 0.7, release: 0.25 }, shoulderPat: { dur: 1.6 }, patAir: { dur: 1.6 },
   windup: { dur: 0.8, hit: 0.38 }, windupFist: { dur: 0.8 }, kissFlick: { dur: 1.1, release: 0.55 }, blowSmoke: { dur: 1.3 }, coy: { dur: 1.4 }, rubHands: { dur: 1.4 },
   birdUp: { dur: 3 }, okSign: { dur: 1.8 }, wagUp: { dur: 1.8 }, slitThroat: { dur: 0.8, stroke: [0.15, 0.57] }, thumbsUp: { dur: 1.4 },
 });

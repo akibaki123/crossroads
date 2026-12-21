@@ -1,5 +1,5 @@
 // The table set: soft shadows under the table, and the props that belong at a card table with friends: beer
-// bottles with a glass highlight and a label, a bowl of sunflower seeds with shells, an ashtray with butts,
+// bottles with a glass highlight and a label, a torn bag of chips (the bowl of chips is a thing: things.js), an ashtray with butts,
 // a lighter, keys, a phone with a lit screen, a bottle opener, beer mats. Built once per table (table.js).
 //
 // Rules it keeps: the cloth's top stays exactly at TABLE_Y + 0.002 (cards lie on it); nothing goes in the
@@ -232,28 +232,20 @@ export function buildTableSet(root, n, you) {
     GIM.spinner.spin = true;
   }
 
-  // ---- a bowl of sunflower seeds: a deep ceramic bowl heaped with seeds, shells all round it, a saucer of shells
-  function seedBowl(u, v) {
-    const SZ = 0.17, [x, z] = at(u, v), f = frame(x, z, ya + 0.4 + PI / 2);   // (the saucer lies along the rim, not out over it: the shared round)
-    const prof = [[0, 0.0], [0.045, 0.0], [0.058, 0.012], [0.09, 0.056], [0.1, 0.075], [0.095, 0.079], [0.086, 0.065], [0.058, 0.026], [0, 0.02]];
-    f.lathe(G, prof, { color: 0xf4f2ea, color2: 0xffffff, grad: 0.25 }, 22);
-    f.torus(G, 0.098, 0.005, { y: 0.074, rx: PI / 2, color: 0x2a5ab8, grad: 0 }, 5, 22);
-    f.torus(G, 0.07, 0.004, { y: 0.034, rx: PI / 2, color: 0x2a5ab8, grad: 0 }, 4, 16);               // a second blue band lower down
-    f.sphere(M, 0.086, { y: 0.045, sy: 0.62, color: 0x3a362f, grad: 0.4 }, 12, 5);                    // the heap, dark
-    for (let k = 0; k < 72; k++) {                                                                  // the seeds on the dome: black, grey, striped white
-      const a = rnd() * TAU, r = Math.sqrt(rnd()) * 0.08, hh = 0.045 + Math.sqrt(Math.max(0, 1 - (r / 0.086) ** 2)) * 0.0533 + 0.002;
-      f.sphere(M, 0.0082, { x: Math.cos(a) * r, y: hh, z: Math.sin(a) * r, sx: 0.55, sz: 1.35, sy: 0.6, ry: rnd() * PI, rx: (rnd() - 0.5) * 0.7, color: rnd() < 0.38 ? 0xe8e4d6 : rnd() < 0.5 ? 0x34342f : 0x76766c, grad: 0 }, 5, 2);
-    }
-    // shells scattered all round on the cloth: split husks in two tones, and a few spilled whole seeds
-    const onCloth = (lx, lz) => { const p = f.P(lx, lz), q = Math.hypot(p[0], p[1]); return q < R0 - 0.035 && q > 0.52; };   // shells only where there is cloth (a small table ends sooner) and never in the ring round the pile
-    for (let k = 0; k < 34; k++) { const a = rnd() * TAU, r = 0.112 + Math.pow(rnd(), 0.8) * 0.17; if (!onCloth(Math.cos(a) * r, Math.sin(a) * r)) continue; f.sphere(M, 0.0085, { x: Math.cos(a) * r, y: 0.0024, z: Math.sin(a) * r, sx: 0.55, sy: 0.22, sz: 1.35, ry: rnd() * PI, color: rnd() < 0.5 ? 0xd8d0be : rnd() < 0.5 ? 0x4a443c : 0x9a9080, grad: 0 }, 4, 2); }
-    for (let k = 0; k < 6; k++) { const a = rnd() * TAU, r = 0.11 + rnd() * 0.08; if (!onCloth(Math.cos(a) * r, Math.sin(a) * r)) continue; f.sphere(M, 0.0078, { x: Math.cos(a) * r, y: 0.0034, z: Math.sin(a) * r, sx: 0.55, sy: 0.6, sz: 1.35, ry: rnd() * PI, color: 0x34342f, grad: 0 }, 5, 2); }
-    // a saucer for the shells, heaped
-    f.cyl(G, 0.054, 0.04, 0.013, 16, { x: 0.0, z: SZ, y: 0.0065, color: 0xd8d4c8, color2: 0xf0ece0, grad: 0.2 });
-    f.torus(G, 0.053, 0.003, { x: 0, z: SZ, y: 0.0125, rx: PI / 2, color: 0x2a5ab8, grad: 0 }, 4, 16);
-    for (let k = 0; k < 18; k++) { const a = rnd() * TAU, r = Math.sqrt(rnd()) * 0.041; f.sphere(M, 0.0082, { x: Math.cos(a) * r, y: 0.0155 + rnd() * 0.008, z: SZ + Math.sin(a) * r, sx: 0.6, sy: 0.3, sz: 1.35, ry: rnd() * PI, rx: (rnd() - 0.5) * 0.5, color: rnd() < 0.5 ? 0xd8d0be : 0x4a443c, grad: 0 }, 4, 2); }
-    shadow(x, z, 0.32, 0.32, 0.55, 0.06);
-    const sp = f.P(0, SZ); shadow(sp[0], sp[1], 0.14, 0.14, 0.4, 0.01);
+  // ---- (the chips round, 21 Dec) the bowl of chips is a thing now (src/things/kinds.js 'bowl', drawn by things.js, thing-looks.js bowlLook); what
+  // stays here is what lies by it: the torn bag it was poured from (where the seed bowl's saucer of shells lay: its footprint, shared-layout.js
+  // FOOT.bowl's second circle) with a few chips spilled out of its mouth, and crumbs on the cloth round both
+  function chipsBag(u, v) {
+    const SZ = 0.17, [x, z] = at(u, v), f = frame(x, z, ya + 0.4 + PI / 2), B = frame(...f.P(0, SZ), ya + 0.4 + PI / 2 + 0.5);
+    B.sphere(M, 1, { y: 0.014, sx: 0.036, sy: 0.016, sz: 0.03, color: 0xe0a810, color2: 0xffd440, grad: 0.35 }, 16, 9);                 // the bag, a pillow of yellow foil
+    B.sphere(M, 1, { y: 0.014, x: -0.004, sx: 0.014, sy: 0.0168, sz: 0.0306, color: 0xc8281e, color2: 0xf04030, grad: 0.2 }, 14, 8);   // its red band, round it
+    B.sphere(M, 1, { y: 0.027, x: -0.004, sx: 0.009, sy: 0.0035, sz: 0.012, color: 0xfff4d0, grad: 0 }, 10, 4);                      // the white spot on the band (the brand's)
+    B.box(G, 0.006, 0.004, 0.058, { x: -0.038, y: 0.009, color: 0xd8d8d0, color2: 0xffffff, grad: 0.2 });                              // the crimped seal at its closed end
+    B.sphere(M, 1, { y: 0.012, x: 0.036, sx: 0.006, sy: 0.011, sz: 0.026, color: 0x8a6a0c, grad: 0.2 }, 8, 5);                        // the torn end, open
+    for (const [lx, lz, ry] of [[0.05, -0.008, 0.4], [0.056, 0.014, 1.9], [0.046, 0.024, 3.1]]) { const p = B.P(lx, lz), q = Math.hypot(p[0], p[1]); if (q < R0 - 0.03 && q > 0.52) B.sphere(M, 1, { x: lx, z: lz, y: 0.0016, sx: 0.016, sy: 0.0016, sz: 0.013, ry, color: 0xf4d27a, color2: 0xe0a640, grad: 0 }, 9, 3); }   // chips spilled out of it
+    const onCloth = (lx, lz) => { const p = f.P(lx, lz), q = Math.hypot(p[0], p[1]); return q < R0 - 0.035 && q > 0.52; };
+    for (let k = 0; k < 16; k++) { const a = rnd() * TAU, r = 0.112 + Math.pow(rnd(), 0.8) * 0.15; if (!onCloth(Math.cos(a) * r, Math.sin(a) * r)) continue; f.sphere(M, 0.004, { x: Math.cos(a) * r, y: 0.0012, z: Math.sin(a) * r, sx: 1.1 + rnd(), sy: 0.3, sz: 0.8 + rnd() * 0.6, ry: rnd() * PI, color: rnd() < 0.6 ? 0xf0d080 : 0xd8a040, grad: 0 }, 4, 2); }   // chip flakes
+    const sp = B.P(0, 0); shadow(sp[0], sp[1], 0.1, 0.08, 0.35, 0.01);
   }
 
   // ---- an ashtray with butts, and a lit BLUNT resting on its rim (the smoke starts at the lit end), a pack of cigarettes beside it
@@ -514,7 +506,7 @@ export function buildTableSet(root, n, you) {
       case 'scen': scenery(it.pick, 0, rho, 0.35 * (it.s + 1)); break;
       case 'weed': weed(0, rho, 0); crumbs(0, rho, 0.22, 5); break;
       case 'ash': ashtray(0, rho, 1); crumbs(0, rho, 0.18, 5); break;
-      case 'bowl': seedBowl(-0.06, rho); SPOTS.seedBowl = at(-0.06, rho); crumbs(0, rho, 0.3, 10); break;
+      case 'bowl': chipsBag(-0.06, rho); SPOTS.seedBowl = null; crumbs(0, rho, 0.3, 10); break;   // (the chips round: the bowl is a thing, things.js; the bag stays)
       case 'spinner': void fidget; break;   // (the table-life round: the spinner is a thing, drawn by things.js)
       case 'chips': chips(0, rho); break;
       case 'keys': keys(0, rho); break;

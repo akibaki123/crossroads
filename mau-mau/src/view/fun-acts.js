@@ -359,6 +359,20 @@ class Seed extends Act {
     this.flickAt = 0.8 + 0.25; // the seed leaves the hand (social.js reads it)
   }
 }
+// (the chips round, 21 Dec) a chip from the bowl (o.at, where it stands on this screen) to his mouth, bitten, chewed; o.sad: the bowl is empty: his hand
+// stops over it, he looks into it, a pout and a small shake of the head
+class ChipEat extends Act {
+  constructor(a, o) { super(a, o, o.sad ? 1.6 : 2.0); this.tag = 'chipEat'; this.peak = null; this.bowlAt = o.at || null; this.sad = !!o.sad; }
+  run(t, add) {
+    const a = this.a, at = this.bowlAt;   // (bowlAt: `at` is Act's own method)
+    if (at && (t < 0.5 || this.sad)) a.look('point', -1, 0.3, 0, at); else a.look('pile', -1, 0.3, 0.1);
+    this.aim(add, -1, { k: 0.35 * ease(t / 0.3), kb: 0, open: 0.3, pitch: this.sad ? 0.25 : 0.12 });
+    if (at && t < (this.sad ? 1.1 : 1.5)) this.arm(-1, 'chipEat', 'ce', { at, sad: this.sad });
+    if (this.sad) { this.face('pout', { brow: -0.6, lift: 0.3, lid: 0.3 }); if (t > 0.6) add.hYaw += 0.1 * Math.sin((t - 0.6) * 14) * (1 - ease((t - 0.6) / 0.8)); return; }
+    const chew = t > 0.75 && t < 1.9 ? 0.5 + 0.5 * Math.sin((t - 0.75) * 22) : 0;
+    this.face(t < 0.7 ? 'smirk' : 'grin', { lift: 0.3, open: t > 0.6 && t < 0.78 ? 0.75 : 0.12 + 0.3 * chew });
+  }
+}
 // the side neighbour's mock-sympathy pat on the victim's shoulder, then the snicker he cannot hold
 class Pat extends Act {
   constructor(a, o) { super(a, o, 2.2); this.tag = 'pat'; this.peak = [0.4, 1.8]; this.spot = o.spot || null; }
@@ -401,6 +415,7 @@ const PROPS = {
   pourHold: { sizes: [1], needs: 'pour', make: (a, o) => new PourHold(a, o) },   // (the drinks round: the rakija bottle poured)
   toastHold: { sizes: [1], needs: 'toast', make: (a, o) => new ToastHold(a, o) },   // (the drinks round: a glass raised toward somebody, živeli)
   seed: { sizes: [1], needs: 'seedFlick', make: (a, o) => new Seed(a, o) },
+  chipEat: { sizes: [1], needs: 'chipEat', make: (a, o) => new ChipEat(a, o) },   // (the chips round)
   pat: { sizes: [1], needs: 'shoulderPat', make: (a, o) => new Pat(a, o) },
 };
 Object.assign(NEW, gestureActs(K));

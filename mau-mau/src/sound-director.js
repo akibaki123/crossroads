@@ -158,10 +158,8 @@ export function createSoundDirector({ audio, me, castOf, nSeats, cueContext, sta
     const gap = tier === 1 ? 0 : tier === 2 ? 260 : tier === 3 ? 150 : 70;
     for (let k = 0; k < count; k++) laugh(w[k], 0.55 + 0.15 * tier, 120 + k * gap + rnd(0, 120));
     if (tier >= 2) later(60, () => play(isF(victim) ? 'sigh_f' : (tier >= 3 ? 'groan' : 'sigh_m'), { gain: 0.5 + 0.12 * tier, pan: pan(victim) }));
-    if (tier >= 3) { later(260, () => play('table_slap', { gain: 0.8, pan: pan(w[0]) })); tableHotUntil = clock() + 4000; }
+    if (tier >= 3) tableHotUntil = clock() + 4000;   // (the hands on the table are heard when they are seen to land: view/index.js tableHits, 21 Dec)
     if (tier >= 4) {
-      later(380, () => play('table_bang', { gain: 0.9, pan: pan(w[1 % w.length]) }));
-      later(820, () => play('table_bang', { gain: 0.75, pan: pan(w[2 % w.length]) }));
       later(200, () => play('laugh_group', { gain: 0.7 }));
       later(150, () => play('crowd_roar', { gain: 0.9 }));
       for (let k = 0; k < Math.min(2, w.length); k++) laugh(w[k], 0.75, 1900 + k * 350 + rnd(0, 200));   // still going
@@ -239,7 +237,7 @@ export function createSoundDirector({ audio, me, castOf, nSeats, cueContext, sta
             if (ev.stack >= 2) play('crowd_ooh', { gain: Math.min(0.9, 0.25 + 0.12 * ev.stack) });   // the stands' "oooo" climbs with the stack
           } else { try { A.stack(0); } catch { /* */ } sevenStack = 0; }
           if (ev.kind === 'diamonds') hunt = 0;
-          if (ev.left && ev.left[m] != null) cues.sting(); // you are hit
+          if (ev.left && ev.left[m] != null) { play('table_bang', { gain: 1.3, pitch: 0.8 }); play('card_slap', { gain: 0.9, pitch: 0.85 }); } // you are hit: a fist and a card on the table right in front of him (the synth sting was trash: his grades, 21 Dec)
           break;
         }
         case 'paid':
@@ -251,7 +249,7 @@ export function createSoundDirector({ audio, me, castOf, nSeats, cueContext, sta
         case 'block': play('whistle', { gain: 0.6 }); break;
         case 'reverse': play('crowd_ooh', { gain: 0.45 }); break;
         case 'suit': play('card_flip', { gain: 0.5, pitch: 1.2 }); break;
-        case 'lastcard': play('gl_lastbell', { gain: CUE_LEVEL.lastbell, pan: pan(ev.seat) }); bump(0.1); break; // no voice: a ring bell, ding-ding, from his side (the mpfix round; his own too)
+        case 'lastcard': { for (const ms of [0, 150]) later(ms, () => play('table_slap', { gain: 1.1, pitch: 1.35, pan: pan(ev.seat) })); } bump(0.1); break;   // (21 Dec: he knocks twice on the table, as people do; the bell was trash)
         case 'accuse':
           play('table_slap', { gain: 0.8, pan: pan(ev.by) });
           if (!ev.right) laughAt(ev.by, 1);

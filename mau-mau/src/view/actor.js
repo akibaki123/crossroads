@@ -374,6 +374,12 @@ export class Actor {
         if (A.g[1].v < -0.6) { this.impact = Math.max(this.impact, Math.min(1, -A.g[1].v / 3)); }
         req.grip.y = fl; A.g[1].x = fl; if (A.g[1].v < 0) A.g[1].v *= -0.15; A.contact = true;
       }
+      // a slap or a fist coming down on the table: heard as it lands (view/index.js tableHits). The arm's spring brakes just over the cloth, so
+      // the landing is where a fast way down (over 0.5 m/s) has nearly stopped, the hand within 7 cm of the table
+      if (A.mode === 'slap' || A.mode === 'pound') {
+        const vy = A.g[1].v; A.down = Math.min(A.down || 0, vy);
+        if (A.down < -0.5 && vy > -0.3) { if (req.grip.y < TABLE_Y + 0.07) this.tableHit = { k: Math.min(1, -A.down / 1.4), fist: A.mode === 'pound' }; A.down = 0; }
+      } else A.down = 0;
       const r = 1 - Math.exp(-dt * 14 * (o.k || 1));
       A.dir.lerp(o.dir, first ? 1 : r).normalize(); A.palm.lerp(o.palm, first ? 1 : r).normalize(); A.pole.lerp(o.pole, first ? 1 : r).normalize();
       req.dir.copy(A.dir); req.palm.copy(A.palm); req.pole.copy(A.pole); req.raise = o.raise; req.relax = o.relax;

@@ -25,6 +25,12 @@ export const RAKIJA_S = 1;   // (measured, test/rakija-spot.mjs: even 3% bigger 
 export const RAKIJA_BASE = [[0, 0.004], [0.03, 0.004], [0.0355, 0.01], [0.037, 0.028], [0.037, 0.168], [0.0345, 0.19], [0.026, 0.212], [0.0165, 0.232], [0.0152, 0.24], [0.0148, 0.292], [0.0168, 0.296], [0.0168, 0.303], [0.0152, 0.306]];
 export const RAKIJA_PROF = RAKIJA_BASE.map(([r, y]) => [+(r * RAKIJA_S).toFixed(5), +(y * RAKIJA_S).toFixed(5)]);
 export const RAKIJA_IN = { y0: 0.008 * RAKIJA_S, y1: 0.19 * RAKIJA_S, wall: 0.0024 * RAKIJA_S };
+// (the chips round, 21 Dec) the bowl of chips: the old seed bowl's white enamel bowl with its blue bands (table-set.js drew it), 200 mm across its
+// rim and 79 mm tall: its outside, foot to rim (the inside is the look's own)
+export const BOWL_PROF = [[0, 0], [0.045, 0], [0.058, 0.012], [0.09, 0.056], [0.1, 0.075], [0.095, 0.079]];
+// a potato chip (gimmicks.js and the bowl's look draw it): about 40 x 32 mm, a wavy saddle 1.2 mm thick; held by its edge between the thumb and the
+// index and middle pads (HELD.chip: the part of it in the pinch)
+export const CHIP = { w: 0.04, d: 0.032, wave: 0.0045, t: 0.0012 };
 export const KINDS = {
   bottle: { r: 0.042, h: 0.285, mass: 0.6, bounce: 0.3, friction: 0.5, tip: 1.0, grip: 0.1, use: 'glug', spin: 9,
     shape: { lathe: BOTTLE_PROF },
@@ -70,13 +76,20 @@ export const KINDS = {
   // use is his right button: up in front of him (src/mouse-map.js 'phone'). `keep`: the screen the fingers stop at the rim of (the grips round);
   // `tap`: where his thumb taps the glass while he types (the screen's plane, measured by test/grips-check.mjs). r: how far round it a click
   // takes it (half its width and a bit: its own box decides where it lies)
+  // (the chips round, 21 Dec; his 21 Dec 18:23 "the bowl is not movable") the bowl of chips: taken by its rim (the palm across its rim, the fingers
+  // over it: 'top' at its `top`), carried, put down; never thrown or flicked over. Its body is what is drawn (the table's one-world rule 1): its
+  // flared side as four short cylinders. Its use is eating a chip (src/mouse-map.js)
+  bowl: { r: 0.1, h: 0.079, mass: 0.45, bounce: 0.12, friction: 0.6, tip: 2.4, grip: 0.079, use: 'eat', spin: 3,
+    parts: [[0, 0, 0.052, 0, 0.012], [0, 0, 0.068, 0.012, 0.032], [0, 0, 0.084, 0.032, 0.052], [0, 0, 0.1, 0.052, 0.079]],   // (four steps up its flared side: each within 13 mm of it, check.mjs chips)
+    shape: { lathe: BOWL_PROF },
+    points: { grip: [0, 0.079, 0], top: [0, 0.079, 0], heap: [0, 0.07, 0] } },
   phone: { r: 0.05, h: 0.0104, mass: 0.19, bounce: 0.15, friction: 0.55, tip: 0.3, grip: 0.0052, use: 'phone', spin: 5, flat: true,
     box: [0.039, 0.0052, 0.077], boxAt: [0, 0.0052, 0],
     shape: { box: [[0, 0.0052, 0], [0.039, 0.0052, 0.077]] },
     keep: { box: [[0, 0.0216, 0], [0.032, 0.01, 0.068]] },
     points: { grip: [0, 0.0052, 0], screen: [0, 0.0116, 0], tap: [0.008, 0.0116, 0.02] } },
 };
-export const kindOf = (id) => (/^phone[BC]?$/.test(id) ? 'phone' : id === 'radio' ? 'radio' : id === 'rakija' ? 'rakija' : /^bottle[AB]$/.test(id) ? 'bottle' : /^shot\d$/.test(id) ? 'glass' : id === 'spinner' ? 'spinner' : id === 'coin' || /^cc\d$/.test(id) ? 'coin' : id === 'lighter' || /^cl\d$/.test(id) ? 'lighter' : null);
+export const kindOf = (id) => (id === 'bowl' ? 'bowl' : /^phone[BC]?$/.test(id) ? 'phone' : id === 'radio' ? 'radio' : id === 'rakija' ? 'rakija' : /^bottle[AB]$/.test(id) ? 'bottle' : /^shot\d$/.test(id) ? 'glass' : id === 'spinner' ? 'spinner' : id === 'coin' || /^cc\d$/.test(id) ? 'coin' : id === 'lighter' || /^cl\d$/.test(id) ? 'lighter' : null);
 // (the glass fix, 20 Dec: the sweep-knock and its KNOCK thresholds went; a knock is his flick, things.js HOLD.FLICK, the wobble world.js KNOCK_WOBBLE)
 
 // The table's other things a hand holds (props, not things: they are not thrown or knocked, gimmicks.js lifts them), their outline for the grips.
@@ -91,5 +104,9 @@ export const HELD = {
     points: { grip: [0, 0.03, 0], mouth: [0, 0, 0] } },
   // a sunflower seed (gimmicks.js seed()): 8 x 6 x 17 mm
   seed: { shape: { lathe: [[0, -0.0085], [0.0035, -0.006], [0.0039, 0], [0.0035, 0.006], [0, 0.0085]] },
+    points: { grip: [0, 0, 0] } },
+  // (the chips round) a potato chip held by its edge: the part in the pinch, 18 mm of its edge (along y) through its waves (7 mm); the rest of the chip
+  // (CHIP) stands out of the fingers along +x of this frame (gimmicks.js handChip)
+  chip: { shape: { lathe: [[0, -0.009], [0.003, -0.0065], [0.0035, 0], [0.003, 0.0065], [0, 0.009]] },
     points: { grip: [0, 0, 0] } },
 };

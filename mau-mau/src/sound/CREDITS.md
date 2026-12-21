@@ -101,3 +101,26 @@ Notes
 
 - His three cues (your turn, you are hit, the last-3-seconds tick) and the 7s tension tone are synthesised in
   `sound-director.js` and `audio.js`.
+
+## The 21 Dec picks (his, from the page of 68 candidates; cut by `test/sound-cuts.py`)
+
+| Freesound id | title | author | seconds used | file | link |
+|---|---|---|---|---|---|
+| 330025 | pouring with two drips at the end | Mafon2 | 0.06-3.26 | pour_1 | https://freesound.org/s/330025/ |
+| 320139 | Drink Sip and Swallow | OwlStorm | 0.16-1.96 | gulp_1 | https://freesound.org/s/320139/ |
+| 466791 | Setting Down Glass On Table | HogantheLogan | 0.88-1.21 | glass_down_1 | https://freesound.org/s/466791/ |
+| 766150 | SFX_INT_Bottle set on a table _Kistin_OwSfx | Kris-B.05+03 | 1.4-1.93 | bottle_down_1 | https://freesound.org/s/766150/ |
+| 212698 | Breaking a glass bottle | dasebr | 0.5-1.15 | bottle_burst_1 | https://freesound.org/s/212698/ |
+| 346373 | Throwing / Whip Effect | denao270 | 0.08-0.3 | throw_1 | https://freesound.org/s/346373/ |
+| 344583 | Cigarette_Lighter_Sparking.wav | vcspran | 0.52-0.72 | lighter_on_1 | https://freesound.org/s/344583/ |
+| 743360 | Strong Double Cough | qubodup | 0.02-0.88 | cough_1 | https://freesound.org/s/743360/ |
+| 401334 | Man Coughing | ckvoiceover | 1.76-3.22 | cough_2 | https://freesound.org/s/401334/ |
+| 316926 | Bite potato chips | sammy214 | 0-0.96 | crunch_1 | https://freesound.org/s/316926/ |
+| 548624 | eating a chip | Beenjamone | 0.1-0.79 | crunch_2 | https://freesound.org/s/548624/ |
+| 235533 | coin toss.wav | simosco | 0-1.0 | coin_flip_1 | https://freesound.org/s/235533/ |
+| 324760 | coin drop on concrete | PetervH | 0-1.34 | coin_land_1 | https://freesound.org/s/324760/ |
+| 431588 | iPhone Camera Capture.wav | pooky1 | 0.08-0.52 | shutter_1 | https://freesound.org/s/431588/ |
+| 432812 | Radio FM search tuning whistling pulsating | Nimlos | 0-1.4 | tune_1 | https://freesound.org/s/432812/ |
+| 812929 | COMRadio_Static AM Transmission | harrisonlace | 0-1.4 | tune_2 | https://freesound.org/s/812929/ |
+| 339114 | thud.wav | xggw | 0.22-1.1 | pass_out_1 | https://freesound.org/s/339114/ |
+| 268500 | door_knock.wav | wjtaylor | 0.26-1.86 | wall_knock_1 | https://freesound.org/s/268500/ |

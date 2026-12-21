@@ -23,7 +23,7 @@ import { TABLE_Y, seatAngle, viewAngle } from './rig.js';
 import { SPOTS } from './table-set.js';
 import { RH } from './youhands.js';
 import { CARRY_S } from './gimmicks.js';
-import { lookFor, radioFace, radioButtons, markerY, glassFill } from './thing-looks.js';
+import { lookFor, radioFace, radioButtons, markerY, glassFill, bowlFill } from './thing-looks.js';
 import { radioBoost } from './radio-face.js';
 import { radioSpot, layoutFor, shiftedPlace } from './shared-layout.js';
 import { KINDS, kindOf } from '../things/kinds.js';
@@ -38,7 +38,8 @@ import { Drinks, CLINK } from './drinks.js';
 import { DRINK } from '../engine.js';
 import { useMethods, SWING_TOSS } from './thing-uses.js';
 import { useOf, rowOf } from '../mouse-map.js';
-import { phoneMethods } from './phone-use.js';   // (the phone round: the phones' up, apps, texts, photos)   // (the table-life round: the spinner, the lighters and the coins: their uses)
+import { phoneMethods } from './phone-use.js';
+import { chipMethods } from './chips.js';   // (the chips round: the bowl's eat, the chip thrown, the bowl offered)   // (the phone round: the phones' up, apps, texts, photos)   // (the table-life round: the spinner, the lighters and the coins: their uses)
 
 const V = THREE.Vector3, Q = THREE.Quaternion, PI = Math.PI, MINI = RH.mini;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -113,7 +114,7 @@ export class Things {
       // (the glass fix) the table says it is in his hand, his screen holds nothing: a take answered after he had let go. It goes down where it is
       if (st.by === this.v.you && !(this.mine && this.mine.id === id)) { if (T.ghost == null) T.ghost = this.v.T; else if (this.v.T - T.ghost > 1) { T.ghost = null; const e = this.evenAt(id) || this.H[id] || [0, 0]; this.v.onIntent({ type: 'thing', act: 'put', id, at: [e[0], CLOTH_Y, e[1]] }); this.log.push({ T: this.v.T, mine: 'put', id, how: 'ghost' }); } } else T.ghost = null;
       T.spent = !!(snap.beers && /^bottle/.test(id) && !snap.beers[id]);
-      this.useSnap(T, st); if (T.ph) this.phSnapApply(T, st);
+      this.useSnap(T, st); if (T.ph) this.phSnapApply(T, st); if (typeof st.left === 'number') this.bowlLeft(T, st.left);   // (the chips round: the chips in the bowl)
       if (T.by >= 0 && T.by !== this.v.you && !T.K.flat && !!st.dr !== !!T.drinkAct) this.remoteDrink(id, T.by, !!st.dr);   // (a spinner spun or a lighter lit says dr too: not a drink, thing-uses.js useSnap)   // (somebody drinking from what he holds: his arm up, as the table has it, also for one who came late)
     }
     this.drinks.apply(snap);
@@ -125,6 +126,7 @@ export class Things {
     if (ev.type === 'thingrest') { for (const [id, p] of ev.b || []) { const T = this.list[id]; if (T) T.rest = p; } return; }
     if (ev.type === 'thingbump') { this.bump(ev); return; }
     if (ev.type === 'newround') { for (const id in this.list) { this.list[id].pred = null; this.refill(id); } return; }   // (the grips round: every glass full again at the deal)
+    if (ev.type === 'prop' && ev.g === 'seed' && typeof ev.left === 'number' && this.list.bowl) { this.bowlLeft(this.list.bowl, ev.left); return; }   // (the chips round: a chip thrown came out of the bowl)
     if (ev.type === 'prop' && ev.g === 'beer') { const T = this.list[ev.id]; if (T) { T.by = -1; T.rest = null; T.buf = []; T.pred = null; } if (ev.by === this.v.you && this.mine && this.mine.id === ev.id) { this.mine = null; } return; } // (a beer at a person: beer.js flies it from his fist; gone till the next deal)
     if (ev.type === 'prop' && ev.g === 'swig' && /^shot\d$/.test(ev.id || '') && ev.by !== this.v.you) { // his glass is down or off the cloth: stood up first, as the host's world does (src/things/world.js)
       const T = this.list[ev.id]; if (!T || T.by >= 0 || !T.drawn.ok) return;
@@ -140,6 +142,7 @@ export class Things {
     this.log.push({ T: v.T, ev: ev.act, id: ev.id, by: ev.by });
     if (T.ph && this.phEvent(ev, T, mine)) return;   // (the phone round: up, text, snap)
     if (this.useEvent(ev, T, mine)) return;   // (the table-life round: spin, flick, toss)
+    if (ev.act === 'eat') { this.eaten(ev, T, mine); return; }   // (the chips round: chips.js)
     if (ev.act === 'drink') { if (!mine) this.remoteDrink(ev.id, ev.by, !!ev.on, ev); if (ev.on) this.drankFrom(ev, T); return; }
     if (ev.act === 'pour' || ev.act === 'raise' || ev.act === 'cheers') return;   // (the drinks round: drinks.js draws them from the table's word)
     if (T.drinkAct) this.remoteDrink(ev.id, T.by, false);
@@ -147,19 +150,21 @@ export class Things {
     if (ev.act === 'take') { T.by = ev.by; T.blendT = 0; T.pred = null; if (!mine) this.sfx('gl_tick', { gain: 0.35, pitch: 1.1, pan: this.panOf(ev.by) }); return; }
     // (the drinks round: a put with no `at` is a bot's timed act putting it back at its home)
     if (ev.act === 'put' && mine && ev.home !== undefined && this.mine && this.mine.id === ev.id) this.passOut();   // (the drunk-high round: the table put it down for him: OUT or DEAD)
-    if (ev.act === 'put') { T.by = -1; T.rest = ev.at ? [ev.at[0], ev.at[1] + T.K.h / 2, ev.at[2], 0, 0, 0, 1] : null; T.buf = []; T.pred = null; T.blendT = mine ? 9 : 0; if (!mine) this.sfx('gl_clunk', { gain: 0.35, pitch: 1.2, pan: this.panOf(ev.by) }); return; }
+    if (ev.act === 'put') { T.by = -1; T.rest = ev.at ? [ev.at[0], ev.at[1] + T.K.h / 2, ev.at[2], 0, 0, 0, 1] : null; T.buf = []; T.pred = null; T.blendT = mine ? 9 : 0; if (!mine) this.downSnd(T.kind, { gain: 0.7, pan: this.panOf(ev.by) }); return; }
     if (ev.act === 'throw') {
       T.by = -1; T.blendT = 9;
       const T0 = flightTime(ev.from, ev.to); T.pred = { p0: ev.from.slice(), v: ev.fall ? [0, 0, 0] : launchVel(ev.from, ev.to, T0), t: 0, dur: T0 + 0.4 }; T.buf = [];
       if (mine && this.mine && this.mine.id === ev.id) this.drop(true);
-      if (!ev.fall) this.sfx('gl_whoosh', { gain: 0.6, pan: this.panOf(ev.by) });
+      if (!ev.fall) this.sfx('throw', { gain: 1, pan: this.panOf(ev.by) });
       if (!mine && !ev.fall) this.flick(ev.by);
     }
   }
+  // a glass or a bottle meeting the table (his picks, 21 Dec); the bowl and the radio as a bottle, heavy; the light things (coin, lighter, phone, spinner) silent
+  downSnd(kind, o) { const n = kind === 'glass' ? 'glass_down' : ['bottle', 'rakija', 'bowl', 'radio'].includes(kind) ? 'bottle_down' : null; if (n) this.sfx(n, o); }
   // a thrown thing hit a person: he flinches, and glares at the thrower
   bump(ev) {
     const v = this.v, R = v.reactions, a = v.actors[ev.seat];
-    this.sfx('gl_clunk', { gain: 0.8, pitch: 0.8, pan: this.panOf(ev.seat) });
+    this.downSnd((this.list[ev.id] || {}).kind, { gain: 1.2, pan: this.panOf(ev.seat) });
     if (ev.seat === v.you) { if (v.kick) v.kick(0.8); return; }
     if (a && R) { try { R.play(a, 'flinch', { target: ev.by, seed: 11 }, 2.2); } catch { /* no act */ } if (this.gm) this.gm.later(0.7, () => { try { a.look('seat', ev.by, 1.6, 0.05); } catch { /* gone */ } }); }
   }
@@ -171,7 +176,7 @@ export class Things {
     const p = this.footOf(ev.id, new V()); if (!p) return;
     const act = PROP_ACTS.swig.make(a, { bottle: p, grip: this.list[ev.id] ? this.list[ev.id].kind : 'bottle', gesture: !!a.human, seed: (ev.t * 1000) | 0 });   // (the grips round: its foot; the hand in its grip)
     a.act = act; act.pri = 2.5;   // (the drinks round: this line had gone into the comment above, so a friend's swig never raised his arm)
-    for (const [t, nm, o] of [[1.0, 'gl_glug', { gain: 0.8 }], [1.2, 'gl_glug', { gain: 0.75, pitch: 1.1 }], [1.75, 'gl_burp', { gain: 0.9 }]]) if (this.gm) this.gm.later(t, () => this.sfx(nm, { ...o, pan: this.panOf(ev.by) }));
+    for (const [t, nm, o] of [[1.0, 'gulp', { gain: 0.8 }], [1.35, 'gulp', { gain: 0.8 }], [1.75, 'gl_burp', { gain: 0.9 }]]) if (this.gm) this.gm.later(t, () => this.sfx(nm, { ...o, pan: this.panOf(ev.by) }));
   }
   // the host's world (its own page): the poses come straight from it, no lag
   setWorld(W) { this.world = W; }
@@ -238,7 +243,7 @@ export class Things {
     this.v.onIntent({ type: 'thing', act: 'put', id: M.id, at });
     this.log.push({ T: this.v.T, mine: 'put', id: M.id, how, at });
     const T = this.list[M.id]; T.by = -1; T.rest = [at[0], at[1] + K.h / 2, at[2], 0, 0, 0, 1]; T.buf = []; T.pred = null;
-    this.drop(false); this.sfx('gl_clunk', { gain: 0.5, pitch: 1.15 }); return true;
+    this.drop(false); this.downSnd(T.kind, { gain: 1 }); return true;
   }
   // (the glass fix) put what he holds back where it stood (a quick click: lifted and let go at once changes nothing), at an even-table point
   putEven(at, how) {
@@ -246,7 +251,7 @@ export class Things {
     this.v.onIntent({ type: 'thing', act: 'put', id: M.id, at });
     this.log.push({ T: this.v.T, mine: 'put', id: M.id, how, at });
     const T = this.list[M.id]; T.by = -1; T.rest = [at[0], at[1] + M.e.K.h / 2, at[2], 0, 0, 0, 1]; T.buf = []; T.pred = null;
-    this.drop(false); this.sfx('gl_clunk', { gain: 0.4, pitch: 1.2 }); return true;
+    this.drop(false); this.downSnd(T.kind, { gain: 0.9 }); return true;
   }
   // (the glass fix) where a free thing is now, on the even table ([x, z]), or null
   evenAt(id) { const T = this.list[id]; if (!T) return null; const p = this.world ? this.world.pose(id) : T.rest; return p ? [+p[0].toFixed(4), +p[2].toFixed(4)] : (this.H[id] || null); }
@@ -270,6 +275,7 @@ export class Things {
     if (M.state === 'throwing') return true;
     if (M.e.K.use === 'phone') return this.phToggle();   // (the phone round: up in front of him, or down)
     if (this.useDown(M, v.hand ? v.hand.mouse.clone() : new THREE.Vector2())) return true;   // (the table-life round: the spinner, the lighter, the coin)
+    if (M.e.K.use === 'eat') { if (M.state === 'held') this.eatClick(); return true; }   // (the chips round: a chip from the bowl in his hand)
     if (M.e.K.use === 'radio') { if (gm && gm.radioToggleHeld) gm.radioToggleHeld(); this.log.push({ T: v.T, mine: 'radio', id: M.id }); return true; }
     if (M.drink || M.pour || M.raise) return true;
     // (the drinks round) the bottle: over a glass it pours (drinks.js), anywhere else he chugs from it; his own glass or a beer over a person: raised to him
@@ -282,7 +288,7 @@ export class Things {
     this.log.push({ T: v.T, mine: 'drink', id: M.id });
     return true;
   }
-  rightUp() { this.drinkStop(); this.useUp(this.mine); if (this.mine) this.mine.noRaise = false; }
+  rightUp() { if (this.gm && this.gm.pend && this.gm.pend.chip) this.gm.release(); this.drinkStop(); this.useUp(this.mine); if (this.mine) this.mine.noRaise = false; }
   // (the drinks round) živeli: his glass (or a beer) raised toward somebody while his right button is down; when that one raises his back, they clink
   raiseStart(M, to) {
     const v = this.v; M.raise = { to, t0: v.T };
@@ -303,6 +309,7 @@ export class Things {
     const v = this.v, gm = this.gm; if (this.off || this.mine || !gm || !gm.canClick()) return false;
     const cam = v.camera; cam.updateMatrixWorld(); _ray.origin.setFromMatrixPosition(cam.matrixWorld); _ray.direction.set(ndc.x, ndc.y, 0.5).unproject(cam).sub(_ray.origin).normalize();
     const hit = this.pickRay(_ray, null); if (!hit || hit.id === 'radio' || this.list[hit.id].K.flat || this.propNearer(ndc, hit)) return false;   // (a flat thing lies already: nothing to knock over)
+    if (this.list[hit.id].kind === 'bowl') return this.bowlRight();   // (the chips round: the right button held on the bowl takes a chip to throw; a click eats one)
     const T = this.list[hit.id], g = T.e.group, up = _b.set(0, 1, 0).applyQuaternion(g.quaternion);
     if (up.y < 0.9 || g.position.y > CLOTH_Y + 0.02) return false;   // (one already down is stood up by taking it and setting it down)
     const A = this.screenAngles(), e = toEven(g.position.x, g.position.z, this.E, A), me = toEven(cam.position.x, cam.position.z, this.E, A);
@@ -353,12 +360,13 @@ export class Things {
     const T = this.list[hit.id], up = _b.set(0, 1, 0).applyQuaternion(T.e.group.quaternion);
     this.press = { t0: v.T, r0, x: cx, y: cy, id: hit.id, from: this.evenAt(hit.id), standing: up.y > 0.9 && T.e.group.position.y < CLOTH_Y + 0.02 };
     this.samples = []; this.sample(Number.isFinite(ts) ? ts / 1000 : v.T, ndc);
+    if (T.kind === 'bowl') { this.press.wait = true; return true; }   // (the chips round: a quick click eats a chip; held, or moved, it is taken: chips.js bowlWait)
     this.take(hit.id); if (this.mine && this.mine.id === hit.id) this.mine.from = this.press.from;
     return true;
   }
   // the mouse moved (index.js): a press that moved is a carry; every move is kept a moment for the swing
   move(cx, cy, ndc, ts) {
-    const p = this.press; if (p && !p.drag && Math.hypot(cx - p.x, cy - p.y) > THING_T.MOVE_PX) { p.drag = true; if (this.gm.cur && this.gm.cur.g === 'carry') this.gm.cur.lift = 0.012; }
+    const p = this.press; if (p && !p.drag && Math.hypot(cx - p.x, cy - p.y) > THING_T.MOVE_PX) { p.drag = true; if (p.wait) this.bowlTake(p); if (this.gm.cur && this.gm.cur.g === 'carry') this.gm.cur.lift = 0.012; }
     if (p && ndc) this.sample(Number.isFinite(ts) ? ts / 1000 : this.v.T, ndc);
   }
   sample(t, ndc) { const S = this.samples; S.push({ t, x: ndc.x, y: ndc.y }); while (S.length > 2 && t - S[0].t > 0.4) S.shift(); if (S.length > 24) S.shift(); }
@@ -372,6 +380,7 @@ export class Things {
   // the left button let go: what he holds drops where his hand is, or flies the way he swung (seat: the person under the mouse, or -1)
   up(ndc, ts, seat = -1) {
     const p = this.press; this.press = null; if (!p) return false;
+    if (p.wait) { this.eatClick(); return true; }   // (the chips round: the bowl clicked and let go before it was taken: a chip)
     const v = this.v, M = this.mine; if (!M || M.id !== p.id) return true;   // (refused, or a sign key took his hand: it is down already)
     if (M.up || M.e.K.use === 'phone') {   // (fixes3: a phone let go goes back where he took it from; a quick click on the switched-off one wakes its battery alert)
       const t = Number.isFinite(ts) ? ts / 1000 : v.T, quick = !p.drag && t - p.r0 < THING_T.CLICK, dead = !!(this.list[M.id].ph && !this.list[M.id].ph.lit);
@@ -387,6 +396,7 @@ export class Things {
     const sw = this.swing(t);
     this.log.push({ T: v.T, mine: 'letgo', id: M.id, sp: +sw.sp.toFixed(2), dk: +dk.toFixed(2), seat });
     if (dk > HOLD.FALL_DK) return this.throwAt(ndc, -1, { drop: true });   // (let go at his mouth: it falls from there)
+    if (M.e.K.use === 'eat') return this.bowlLetGo(ndc, seat);   // (the chips round: never thrown; over a person it is put down in front of him)
     if (seat >= 0 && seat !== v.you && v.actors[seat]) return this.throwAt(ndc, seat);   // (let go onto a person, the aim's glow on him: at him; a beer is today's beer, as the beer's hold-and-swing was)
     if (sw.sp >= HOLD.THROW) { // a swing: it flies the way he swung
       const c1 = this.cursorCloth(ndc, new V()), c0 = sw.from ? this.cursorCloth(sw.from, new V()) : null;
@@ -408,6 +418,7 @@ export class Things {
   hint() {
     const M = this.mine; if (!M || M.state === 'gone') return null;
     const T = this.list[M.id], kind = T ? T.kind : 'glass', rows = [], use = useOf(kind), put = rowOf('put'), thr = rowOf('throw');
+    if (kind === 'bowl') return this.bowlHint(M);   // (the chips round: chips.js)
     if (M.up || kind === 'phone') { const ui = this.ui, msg = !ui || ui.msg, lit = !ui || ui.lit, ph = useOf('phone') || { button: 'right', how: 'click' }; return { kind: 'phone', up: true, at: this.v.hand ? this.v.hand.mouse : null, rows: [...(lit ? [{ button: ph.button, how: ph.how, word: msg ? 'aplikacije' : 'poruka' }] : []), { button: put.button, how: 'release', word: 'vrati telefon' }, { key: 'Esc', word: 'vrati telefon' }, ...(lit && !msg ? [{ key: '1 2 3', word: 'aplikacije' }, { key: '⌫', word: 'nazad' }] : [])] }; }   // (fixes3: up while held; the right click flips the message and the apps; let go, it goes back)
     const A = M.id === 'rakija' && this.v.hand ? this.drinks.aim(this.v.hand.mouse) : null, aimed = this.gm && this.gm.aimed >= 0 && this.gm.aimed !== this.v.you, toast = aimed && this.canDrink() && M.e.K.use !== 'pour';
     const WORD = { drink: kind === 'bottle' ? 'gutaš' : 'piješ', radio: 'uklj / isklj', spin: 'vrtiš', flick: 'pališ', toss: 'baci novčić', pour: 'nad čašom: sipaš', chug: 'drugde: gutaš', raise: 'nad čovekom: živeli', phone: 'podigni telefon' };
@@ -454,6 +465,7 @@ export class Things {
   update(dt) {
     const v = this.v; if (!v.n || !v.camera) return;
     const A = this.screenAngles();
+    if (this.press && this.press.wait && v.T - this.press.t0 > THING_T.CLICK) this.bowlTake(this.press);   // (the chips round: the bowl held: taken)
     if (this.mine) {
       const M = this.mine;
       if (M.state === 'taking' && v.T - M.t0 > THING_T.WAIT && !this.press) { this.putAt(this.handPoint() || this.homeScreen(M.id), 'late'); }   // (no answer yet and he has let go: down where his hand is; while the button is down it waits for the table's answer however slow)
@@ -473,6 +485,7 @@ export class Things {
     this.drinks.update(dt);
     this.stepUses(dt);   // (the table-life round: the spinner's turn, the lighter's flame, the coin's GLAVA / PISMO)
     this.stepPhones(dt); this.phGlows(dt);   // (the phone round)
+    this.chipsStep();   // (the chips round: the chip in another's fingers)
     this.topples(dt);
     this.remoteGlugs(dt);
     // the hover glow, and where the glasses stand for the others' swigs (social.js reads home.p)
@@ -568,13 +581,13 @@ export class Things {
     if (M.dk < HOLD.AT_MOUTH) return;
     D.at += dt;
     if (D.lv0 == null) { // a beer: seconds, as before (a unit a second)
-      D.glug -= dt; if (D.glug <= 0) { D.glug = HOLD.GLUG; this.sfx('gl_glug', { gain: 0.85, pitch: [1, 1.1, 0.92][(D.n = (D.n || 0) + 1) % 3] }); }
+      D.glug -= dt; if (D.glug <= 0) { D.glug = HOLD.GLUG; this.sfx('gulp', { gain: 1 }); }
       while (D.at - D.shots * HOLD.SHOT >= HOLD.SHOT) { D.shots++; this.log.push({ T: this.v.T, mine: 'shot', id: M.id, n: D.shots }); }   // (the drunk-high round: what he drank is the engine's pool now, not counted here)
       return;
     }
     // rakija (his glass, or a chug from the bottle): what is really drunk, at the table's rate, never more than was in it (the glugs; the engine counts it in him)
     const rate = M.id === 'rakija' ? DRINK.CHUG : DRINK.SIP, amt = Math.min(rate * dt, Math.max(0, D.lv0 - D.got));
-    if (amt > 0) { D.got += amt; D.glug -= dt; if (D.glug <= 0) { D.glug = M.id === 'rakija' ? HOLD.GLUG * 0.8 : HOLD.GLUG; this.sfx('gl_glug', { gain: 0.85, pitch: [1, 1.1, 0.92][(D.n = (D.n || 0) + 1) % 3] * (M.id === 'rakija' ? 0.85 : 1) }); } }
+    if (amt > 0) { D.got += amt; D.glug -= dt; if (D.glug <= 0) { D.glug = M.id === 'rakija' ? HOLD.GLUG * 0.8 : HOLD.GLUG; this.sfx('gulp', { gain: M.id === 'rakija' ? 1.2 : 1 }); } }
     while (D.got - D.shots * 0.25 >= 0.25 - 1e-9) { D.shots++; this.log.push({ T: this.v.T, mine: 'shot', id: M.id, n: D.shots }); }
   }
   // (the drinks round) his raised glass: out toward the one he raises it to, at about his chin
@@ -599,7 +612,7 @@ export class Things {
     for (const id in this.list) {
       const T = this.list[id], act = T.drinkAct; if (!act) continue;
       if (act.ended || T.by !== T.drinkBy) { T.drinkAct = null; continue; }
-      if ((T.glugT -= dt) <= 0) { T.glugT = HOLD.GLUG * 1.2; this.sfx('gl_glug', { gain: 0.6, pitch: 0.95 + 0.1 * Math.random(), pan: this.panOf(T.drinkBy) }); }
+      if ((T.glugT -= dt) <= 0) { T.glugT = HOLD.GLUG * 1.2; this.sfx('gulp', { gain: 0.7, pan: this.panOf(T.drinkBy) }); }
       if (act.t > 0.6 && (T.sipT = (T.sipT || 0) + dt) >= HOLD.SHOT) { T.sipT -= HOLD.SHOT; this.sip(id); }   // (a full second at his mouth: a step down in the glass)
     }
   }
@@ -643,7 +656,7 @@ export class Things {
   }
   spill(T, g) {
     const v = this.v, gm = this.gm, beer = T.kind === 'bottle';
-    this.sfx('gl_clunk', { gain: 0.55, pitch: beer ? 1.25 : 1.7 }); if (gm) gm.later(0.12, () => this.sfx('gl_tick', { gain: 0.4, pitch: 1.9 }));   // (the clink on the cloth, and a small ring after)
+    this.downSnd(T.kind, { gain: 1.1 }); if (gm) gm.later(0.12, () => this.sfx('gl_tick', { gain: 0.4, pitch: 1.9 }));   // (the clink on the cloth, and a small ring after)
     const ax = _b.set(0, 1, 0).applyQuaternion(g.quaternion), mouth = _c.copy(g.position).addScaledVector(ax, T.K.h * (T.drawn.s || 1)); mouth.y = Math.max(mouth.y, g.position.y) + 0.01;
     if (gm && gm.smoke) gm.smoke.emit(mouth, _a.set(ax.x, 0.6, ax.z).normalize(), beer ? 14 : 10, { speed: 0.9, spread: 1.3, life: 0.55, small: 0.008, big: 0.014, alpha: 0.9, up: -7, drag: 0.4, fade: 0.55, tint: beer ? [0.95, 0.85, 0.45] : [0.9, 0.9, 0.82], stagger: 0.01, jit: 0.01 });
     // (the drinks round) the wet patch is the table's spill now (the host's physics tells the engine, thingSpill), drawn by drinks.js the same on every screen
@@ -655,4 +668,4 @@ export class Things {
   sfx(name, o) { if (this.gm) this.gm.sfx(name, o); }
 }
 const T_SEAT = (id) => { const m = /^shot(\d)$/.exec(id); return m ? +m[1] : -1; };
-Object.assign(Things.prototype, useMethods, phoneMethods);
+Object.assign(Things.prototype, useMethods, phoneMethods, chipMethods);

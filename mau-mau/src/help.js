@@ -46,10 +46,8 @@ export const THINGS = {
     ...mapLines('glass', { drink: ['piješ koliko ima u njoj (samo svoju); prazna: samo pogledaš u nju', 'you drink what is in it (your own only); empty: you only look into it'] }),
     L('oborenu', 'one knocked over', 'uzmi i spusti: stoji', 'take it and set it down: it stands'),
   ] },
-  seed: { title: ['SEMENKE', 'SEEDS'], lines: [
-    l1('baci semenku na onog na koga pokazuješ', 'flick a seed at whoever you point at'),
-    L('drži levi + zamahni', 'hold left + swing', 'baci ga onom na koga zamahneš', 'throw it at whoever you swing to'),
-  ] },
+  // (the chips round, 21 Dec: the bowl of chips is a thing; its lines are the mouse map's)
+  chips: { title: ['ČIPS', 'CHIPS'], lines: mapLines('bowl') },
   spin: { title: ['ŽETON', 'CHIP'], lines: [
     l1('zavrti', 'spin it'),
     L('klik dok se vrti', 'click while it spins', 'ponovo je podigne', 'stands it back up'),
@@ -85,8 +83,8 @@ export const THINGS = {
   ] },
 };
 // which prop (its gimmick) is which tag
-const KIND_OF_G = { swig: 'swig', seed: 'seed', spin: 'spin', toke: 'smoke', puff: 'smoke', light: 'light', fidget: 'fidget', phone: 'phone', dead: 'dead', beer: 'beer' };
-const KIND_OF_THING = { coin: 'coin', lighter: 'light', spinner: 'fidget', phone: 'phone' };
+const KIND_OF_G = { swig: 'swig', seed: 'chips', spin: 'spin', toke: 'smoke', puff: 'smoke', light: 'light', fidget: 'fidget', phone: 'phone', dead: 'dead', beer: 'beer' };
+const KIND_OF_THING = { bowl: 'chips', coin: 'coin', lighter: 'light', spinner: 'fidget', phone: 'phone' };
 export const thingOfProp = (name) => (/^radio/.test(name || '') ? 'radio' : name === 'rakija' ? 'rakija' : name === 'phoneC' ? 'dead' : KIND_OF_THING[kindOf(name || '')] || KIND_OF_G[gimmickOf(name)] || null);
 export const HELP_THINGS = Object.keys(THINGS);
 

@@ -42,7 +42,7 @@ export class DrunkView {
     this.log.push({ T: v.T, act: ev.act, seat: ev.seat });
     if (ev.act === 'cough' && A && A.play) try { A.play('gl_cough', { gain: 1, pan: me ? 0 : pan(ev.seat) }); } catch (e) { /* none */ }
     if (ev.act === 'out') {   // face-down on the table, everyone laughing
-      if (A && A.play) { try { A.play('gl_clunk', { gain: 0.9, pitch: 0.6, pan: me ? 0 : pan(ev.seat) }); } catch (e) { /* none */ } this.later(0.5, () => { try { A.play('laugh_group', { gain: 0.9 }); } catch (e) { /* none */ } }); }
+      if (A && A.play) { try { if (!me) A.play('pass_out', { gain: 0.8, pan: pan(ev.seat) }); } catch (e) { /* none */ } this.later(0.5, () => { try { A.play('laugh_group', { gain: 0.9 }); } catch (e) { /* none */ } }); }
       if (R) for (const w of others(ev.seat)) { const d = 0.4 + rr() * 0.8; try { R.play(w, 'watch', { size: 2, target: ev.seat, delay: d, seed: Math.floor(rr() * 1e6), openMin: 0.9 }, 1.5); } catch (e) { /* busy */ } }
       const w = others(ev.seat); if (R && w.length) { const p = w[Math.floor(rr() * w.length)]; this.later(1.4, () => { try { R.say(p, 'gim_out', 1, { name: R.nameOf(ev.seat), force: true }, rr, 1); } catch (e) { /* none */ } }); }
     }

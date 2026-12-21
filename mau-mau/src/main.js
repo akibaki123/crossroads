@@ -129,6 +129,7 @@ function sendIntent(i) {
   const beer = (i.type === 'prop' && i.g === 'beer') || i.type === 'thing', refused = (why) => { const f = view && (i.type === 'thing' ? view.thingRefused : view.beerRefused); if (f) f({ id: i.id, act: i.act, why }); };
   if (ses.mode === 'friend') ses.guest.send(i);
   else if (beer && ses.runner && !(ses.host && ses.host.lobby)) ses.runner.push(ses.me, i, ses.mode === 'film' ? ses.clock : realNow(), { onRefuse: refused }); // (in a film too: the clips of his own throw)
+  else if (ses.runner && ses.mode === 'film' && i.type === 'prop' && i.g === 'seed') ses.runner.push(ses.me, i, ses.clock);   // (the chips round: in a film his chip thrown comes out of the bowl too)
   else if (ses.runner && ses.mode !== 'film' && !(ses.host && ses.host.lobby)) ses.runner.push(ses.me, i, realNow());
   else if (beer) refused('phase');
 }

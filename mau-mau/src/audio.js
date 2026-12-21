@@ -36,6 +36,8 @@ const FILES = {
   laugh_sef: 3, laugh_mica: 3, laugh_cica: 4, laugh_seka: 3, laugh_group: 4,
   groan: 3, sigh_m: 2, sigh_f: 3, gasp_m: 2, gasp_f: 2, tsk: 1, gasp: 1, table_ooh: 1, table_groan: 1,
   whistle: 2, final_whistle: 1, airhorn: 1, firework: 3, flare: 1, crowd_roar: 3, crowd_ooh: 5, crowd_groan: 5,
+  // his picks of 21 Dec 23:38 (real recordings in place of the made ones he called trash)
+  pour: 1, gulp: 1, glass_down: 1, bottle_down: 1, bottle_burst: 1, throw: 1, lighter_on: 1, cough: 2, crunch: 2, coin_flip: 1, coin_land: 1, shutter: 1, tune: 2, pass_out: 1, wall_knock: 1,
 };
 // the crowd's loops: [loopStart, loopEnd] in seconds (the files carry their own continuation round the ends)
 const LOOPS = { bed_murmur: [0.25, 30.75], bed_match: [0.25, 18.95], bed_hot: [0.25, 18.35] };
@@ -59,7 +61,7 @@ const SPEC = {
   card_place: { ...CARD, lvl: 0.78 }, card_flick: { ...CARD, lvl: 0.7 }, card_slap: { ...CARD, lvl: 0.78 }, card_bang: { ...CARD, lvl: 0.8 },
   card_draw: { ...CARD, lvl: 0.6 }, card_flip: { ...CARD, lvl: 0.55 }, deal: { ...CARD, lvl: 0.65 }, card_bounce: { ...CARD, lvl: 0.6 },
   cut: { ...CARD, lvl: 0.7, poly: 1 }, shuffle: { ...CARD, lvl: 0.65, poly: 1, pw: 0.02 },
-  table_slap: { ...CARD, lvl: 0.55, poly: 3 }, table_bang: { ...CARD, lvl: 0.6, poly: 3 },
+  table_slap: { ...CARD, lvl: 0.55, poly: 6 }, table_bang: { ...CARD, lvl: 0.6, poly: 3 },
   clap: { ...CARD, lvl: 0.42, poly: 4 }, clap_lively: { ...CARD, lvl: 0.4, poly: 1, pw: 0.02 },
   laugh: { ...VOICE, lvl: 0.62 }, laugh_group: { ...VOICE, lvl: 0.45, poly: 2 },
   groan: { ...VOICE, lvl: 0.55 }, sigh_m: { ...VOICE, lvl: 0.5 }, sigh_f: { ...VOICE, lvl: 0.5 }, gasp_m: { ...VOICE, lvl: 0.5 },
@@ -69,6 +71,15 @@ const SPEC = {
   airhorn: { ...CROWD, lvl: 0.22, pk: 0.3, pw: 0.015, poly: 1 }, firework: { ...CROWD, lvl: 0.3, poly: 4 }, flare: { ...CROWD, lvl: 0.22, poly: 2 },
   crowd_roar: { ...CROWD, lvl: 0.62 }, crowd_ooh: { ...CROWD, lvl: 0.55 }, crowd_groan: { ...CROWD, lvl: 0.55 }, crowd_clap: { ...CROWD, lvl: 0.4, poly: 4 },
 };
+Object.assign(SPEC, {   // (levels: each cut's loudest 100 ms measured beside a card slapped, -16 dB; the small things sit under a card)
+  pour: { ...CARD, lvl: 0.42, poly: 1, pw: 0 }, gulp: { ...CARD, lvl: 0.45, poly: 1, pw: 0.02 }, glass_down: { ...CARD, lvl: 0.5, poly: 3 }, bottle_down: { ...CARD, lvl: 0.55, poly: 3 },
+  bottle_burst: { ...CARD, lvl: 1, poly: 2 }, throw: { ...CARD, lvl: 0.45, poly: 2 }, lighter_on: { ...CARD, lvl: 0.65, poly: 2 }, cough: { ...CARD, lvl: 0.55, poly: 2, pw: 0.03 },
+  crunch: { ...CARD, lvl: 0.9, poly: 2 }, coin_flip: { ...CARD, lvl: 0.45, poly: 2 }, coin_land: { ...CARD, lvl: 0.45, poly: 2 }, shutter: { ...CARD, lvl: 0.45, poly: 2, pw: 0 },
+  tune: { ...CARD, lvl: 0.3, poly: 1, pw: 0 }, pass_out: { ...CARD, lvl: 0.95, poly: 2, pw: 0 }, wall_knock: { ...CARD, lvl: 0.6, poly: 1, pw: 0 },
+});
+// the props' old made sounds that now have one recording each: whoever asks for the old name gets the new sound (the ones with several meanings,
+// a glass or a bottle put down, a drink or a pour, are asked for by their own names where they happen)
+const REAL_FOR = { gl_splash: 'bottle_burst', gl_lighter: 'lighter_on', gl_cough: 'cough', gl_crunch: 'crunch', gl_shutter: 'shutter', gl_static: 'tune' };
 const specOf = (name) => SPEC[name] || (name.startsWith('laugh_') ? SPEC.laugh : null);
 // the made sounds that measured louder than a card (18 Dec, loudest 100 ms at volume 0.6; a card played is -20 to -22): the radio's
 // tuning hiss -22.7 (it should not be louder than the music it finds), the burp -18.4; the rest sit at or under a card and stay
@@ -102,7 +113,21 @@ const RADIO_LEVEL = 0.85;
 const RADIO_HP = 150, RADIO_LP = 7500;
 
 import { radioTrip, applyRadioTrip, dreamLoop, tripShot } from './trip-sound.js';   // (the drunk-high round)
+// His grades on the sound check page (21 Dec 22:40-23:08, every sound rated one by one; test/sound-rate.html): what he called trash is not
+// played at all until something better is in. Kept: the cards, the shuffle, the cut, the deal, the hand and fist on the table, the turn chime, the
+// ticks, the sevens' tone, the živeli clink, the phone's buzz, the heartbeat, the flatline, the siren. A name comes off this list when its new
+// sound passes his ear. createAudio({ all: true }) plays everything (the page he grades on).
+export const SOUND_OFF = {
+  play: ['laugh_*', 'groan', 'sigh_*', 'gasp', 'gasp_*', 'tsk', 'table_ooh', 'table_groan', 'clap', 'clap_lively', 'slow_clap', 'crowd_*', 'whistle', 'final_whistle', 'airhorn',
+    'firework', 'flare', 'gl_lastbell', 'gl_glug', 'gl_burp', 'gl_clunk', 'gl_whoosh', 'gl_splash', 'gl_inhale', 'gl_exhale', 'gl_cough', 'gl_lighter', 'gl_lighter_off', 'gl_tick',
+    'gl_flick', 'gl_spin', 'gl_whirr', 'gl_ring', 'gl_clack', 'gl_rattle', 'gl_shutter', 'gl_static'],
+  trip: ['thud', 'whoomp', 'sweep', 'breath'],
+  beds: true,    // the stadium's loops, and in the room the crowd on the TV
+  room: true,    // the room's clock, street, car and knock
+};
+export const isOff = (name, list = SOUND_OFF.play) => list.some((k) => (k.endsWith('*') ? name.startsWith(k.slice(0, -1)) : k === name));
 export function createAudio(opts) {
+  const ALL = !!(opts && opts.all);
   const injected = (opts && opts.context) || null;
   const onError = (opts && opts.onError) || null;      // the check listens here; the page never does
   let base = (opts && opts.base) || null;
@@ -200,6 +225,7 @@ export function createAudio(opts) {
     const all = [];
     for (const [name, n] of Object.entries(FILES)) for (let i = 1; i <= n; i++) all.push(`${name}_${i}`);
     for (const name of Object.keys(LOOPS)) all.push(name);
+    if (!ALL) for (let i = all.length - 1; i >= 0; i--) if (LOOPS[all[i]] ? SOUND_OFF.beds : isOff(all[i].replace(/_\d+$/, ''))) all.splice(i, 1);   // (not fetched either)
     const rank = (f) => { for (let k = 0; k < ORDER.length; k++) if (f.startsWith(ORDER[k])) return k; return ORDER.length; };
     return all.sort((a, b) => rank(a) - rank(b));
   }
@@ -313,6 +339,8 @@ export function createAudio(opts) {
   function play(name, o) {
     try {
       if (!live() || isMuted) return;
+      if (!ALL && REAL_FOR[name]) { name = REAL_FOR[name]; o = { ...o, pitch: 1 }; }   // (a recording at its own pitch)
+      if (!ALL && isOff(String(name))) return;       // (he called it trash)
       if (name === 'slow_clap') { slowClap(o); return; }
       if (name.startsWith('gl_')) { gimSound(name, o); return; }   // the gimmicks' made sounds (gimmick-sound.js)
       const sp = specOf(name);
@@ -340,6 +368,23 @@ export function createAudio(opts) {
       tail.connect(buses[sp.bus]);
       s.start(t, off);
     } catch (e) { if (onError) onError(e); }   // a sound that fails is a sound that is not heard
+  }
+  // a sound that lasts as long as something is being done (a pour, a drink): asked for again and again while it goes on, it loops, and it fades out by
+  // itself HOLD_FOR s after the last time it was asked for
+  const holds = {}, HOLD_FOR = 0.42;
+  function hold(name, o) {
+    try {
+      if (!live() || isMuted) return;
+      const sp = specOf(name), pan = clamp(o && Number.isFinite(o.pan) ? o.pan : 0, -1, 1), key = name + '|' + pan.toFixed(1), t = ctx.currentTime; let H = holds[key];
+      if (!H || t > H.until + 0.25) {
+        const file = takeOf(name); if (!sp || !file) return;
+        const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = buffers[file]; s.loop = true; s.loopStart = (startAt[file] || 0) + Math.min(0.15, s.buffer.duration * 0.1); s.loopEnd = s.buffer.duration * 0.94;
+        g.gain.value = 0.0001; s.connect(g); let tail = g; if (pan && ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = pan; g.connect(p); tail = p; }
+        tail.connect(buses[sp.bus]); s.start(t, startAt[file] || 0); H = holds[key] = { s, g, until: 0 };
+      }
+      const lv = clamp(o && Number.isFinite(o.gain) ? o.gain : 1, 0, 3) * sp.lvl; H.until = t + HOLD_FOR;
+      H.g.gain.cancelScheduledValues(t); H.g.gain.setTargetAtTime(lv, t, 0.03); H.g.gain.setTargetAtTime(0.0001, H.until, 0.05); H.s.stop(H.until + 0.4);   // (stop() again moves the end)
+    } catch (e) { if (onError) onError(e); }
   }
   // the gimmicks' sounds are made, not recorded (nothing in ./sound/ is a swig or a spinning chip): one gain and pan per call
   function gimSound(name, o) {
@@ -390,6 +435,7 @@ export function createAudio(opts) {
     const e = wantCrowd, tc = 0.6;
     const hot = clamp((e - 0.35) / 0.65, 0, 1);
     const PS = PLACE_SOUND[placeId], lv = { bed_murmur: (0.45 + 0.45 * e) * PS.bed[0], bed_match: (0.3 + 0.55 * e) * PS.bed[1], bed_hot: 0.9 * hot * hot * PS.bed[2] };
+    if (!ALL && SOUND_OFF.beds) for (const k of Object.keys(lv)) lv[k] = 0;
     for (const k of Object.keys(lv)) if (bed[k].g) bed[k].g.gain.setTargetAtTime(Math.max(0.0001, lv[k]), now, tc);
     bedTone.frequency.setTargetAtTime(Math.min(PS.toneMax, 1600 + 9000 * Math.pow(e, 1.3)), now, tc);
   }
@@ -399,15 +445,22 @@ export function createAudio(opts) {
     const PS = PLACE_SOUND[placeId], t = ctx.currentTime, tc = now0 ? 0.001 : 0.25;
     try {
       crowdHP.frequency.setTargetAtTime(PS.hp, t, tc); crowdLP.frequency.setTargetAtTime(PS.lp, t, tc); buses.crowd.gain.setTargetAtTime(BUS.crowd * PS.crowd, t, tc);
-      if (PS.room) { if (!roomSnd) roomSnd = createRoomSound(ctx, bedBus, buses.table); roomSnd.start(); } else if (roomSnd) roomSnd.stop();
+      if (PS.room && (ALL || !SOUND_OFF.room)) { if (!roomSnd) roomSnd = createRoomSound(ctx, bedBus, buses.table); roomSnd.start(); } else if (roomSnd) roomSnd.stop();
       applyCrowd();
     } catch (e) { if (onError) onError(e); }
   }
   function setPlace(id) { const k = PLACE_SOUND[id] ? id : 'stadion'; if (k === placeId) return; placeId = k; applyPlace(false); }
+  // the neighbour in SOBA (his pick, 21 Dec 23:38, "for now"): the table loud for 5 s, and he knocks, at most every 90 s (the rest of the room's sound is off)
+  let loudFor = 0, loudT = 0, knockT = -999;
+  function wallKnock(e) {
+    if (ALL || !ctx || !PLACE_SOUND[placeId].room || bedsHeld) return; const t = ctx.currentTime, dt = clamp(t - loudT, 0, 0.5); loudT = t;
+    loudFor = e > 0.72 ? loudFor + dt : Math.max(0, loudFor - dt * 0.5);
+    if (loudFor > 5 && t - knockT > 90) { loudFor = 0; knockT = t; play('wall_knock', { pan: Math.random() < 0.5 ? -0.7 : 0.7 }); }
+  }
   let lastCrowd = -2, bedsUp = 0;
   function crowd(e) {
     try {
-      if (roomSnd) roomSnd.loud(typeof e === 'number' ? e : 0);
+      if (roomSnd) roomSnd.loud(typeof e === 'number' ? e : 0); else wallKnock(typeof e === 'number' ? e : 0);
       wantCrowd = (typeof e === 'number' && Number.isFinite(e) && e >= 0) ? clamp(e, 0, 1) : null;
       // called every frame: only touch the graph when the level really moved or a loop has just arrived
       const key = wantCrowd === null ? -1 : wantCrowd;
@@ -488,6 +541,8 @@ export function createAudio(opts) {
   function trip(name, o) {
     if (!live() || isMuted || !tripOut) return 0;
     if (name === 'dream') { const on = !!(o && o.on); if (on !== dreamOn) { dreamOn = on; dreamLoop(ctx, radioT, on); } return 0; }
+    if (!ALL && name === 'thud') { play('pass_out', { gain: 1 }); return 0.9; }   // (his pick: his head on the table)
+    if (!ALL && isOff(name, SOUND_OFF.trip)) return 0;
     try { return tripShot(ctx, tripOut, name, o || {}); } catch (e) { if (onError) onError(e); return 0; }
   }
   function setHaze(k) { if (!ctx || !bedTone) return; try { const kk = Math.max(0, Math.min(1, k)); bedTone.frequency.setTargetAtTime(2500 - 1900 * kk, ctx.currentTime, 0.4); if (radioLP) radioLP.frequency.setTargetAtTime(RADIO_LP - (RADIO_LP - 800) * kk, ctx.currentTime, 0.4); } catch (e) { /* ignore */ } }
@@ -513,7 +568,7 @@ export function createAudio(opts) {
 
   const NAMES = [...new Set([...Object.keys(FILES), ...Object.keys(POOL), 'slow_clap', 'say'])];
   return {
-    unlock, play, crowd, stack, setPlace, get placeId() { return placeId; }, get roomOn() { return PLACE_SOUND[placeId].room; }, roomKnock: () => { if (roomSnd) roomSnd.knock(); }, setVolume, setSfx, setMusic, musicNode, levels: () => ({ sfx: sfxLevel, music: musicLevel, sfxGain: sfxOut ? sfxOut.gain.value : null, musicGain: musicOut ? musicOut.gain.value : null }), setHaze, setTrip, trip, dispose, setPaused, addPauseHook, radioInput, radioVolume, radioPlaying, get radioOn() { return radioOn; },
+    unlock, play, hold, crowd, stack, setPlace, get placeId() { return placeId; }, get roomOn() { return PLACE_SOUND[placeId].room; }, roomKnock: () => { if (roomSnd) roomSnd.knock(); }, setVolume, setSfx, setMusic, musicNode, levels: () => ({ sfx: sfxLevel, music: musicLevel, sfxGain: sfxOut ? sfxOut.gain.value : null, musicGain: musicOut ? musicOut.gain.value : null }), setHaze, setTrip, trip, dispose, setPaused, addPauseHook, radioInput, radioVolume, radioPlaying, get radioOn() { return radioOn; },
     get muted() { return isMuted; },
     set muted(v) { isMuted = !!v; applyVolume(); },
     get volume() { return volume; },

@@ -17,7 +17,7 @@
 export const MOUSE = [
   { act: 'take', on: 'any', button: 'left', how: 'hold', say: ['u ruci je dok držiš', 'it is in your hand while you hold'], sayFor: { phone: ['ispred lica ti je dok držiš (poruka)', 'it is up at your face while you hold (a message)'] } },
   { act: 'put', on: 'any', button: 'left', how: 'release', say: ['spusti ga gde ti je ruka', 'set it down where your hand is'], sayFor: { phone: ['vrati se gde je bio', 'it goes back where it was'] } },
-  { act: 'throw', on: 'any', not: ['phone'], button: 'left', how: 'swing', say: ['baci ga kud zamahneš (na čoveka: na njega)', 'throw it the way you swing (at a person: at him)'] },
+  { act: 'throw', on: 'any', not: ['phone', 'bowl'], button: 'left', how: 'swing', say: ['baci ga kud zamahneš (na čoveka: na njega)', 'throw it the way you swing (at a person: at him)'] },
   { act: 'drink', on: ['glass', 'bottle'], button: 'right', how: 'hold', say: ['piješ dok držiš (i tuđu čašu)', 'you drink while you hold it (anyone\'s glass too)'] },
   { act: 'radio', on: ['radio'], button: 'right', how: 'click', say: ['uključi / isključi', 'on / off'] },
   { act: 'spin', on: ['spinner'], button: 'right', how: 'hold', say: ['vrtiš ga u prstima; svaki pritisak dodaje brzinu', 'spin it in your fingers; every press adds speed'] },
@@ -29,6 +29,14 @@ export const MOUSE = [
   { act: 'pour', on: ['rakija'], button: 'right', how: 'hold', when: 'over-glass', say: ['sipaš dok držiš (i drugom u čašu); pomeriš li ruku, prospe se', 'you pour while you hold (into anyone\'s glass too); move your hand and it spills'] },
   { act: 'chug', on: ['rakija'], button: 'right', how: 'hold', when: 'not-over-glass', say: ['gutaš iz flaše dok držiš', 'you chug from the bottle while you hold'] },
   { act: 'raise', on: ['glass', 'bottle'], button: 'right', how: 'hold', when: 'over-person', say: ['podigneš je ka njemu; podigne li i on svoju: živeli!', 'you raise it to him; if he raises his: živeli!'] },
+  // (the chips round, 21 Dec; his 20 Dec 14:30 "when people click they eat one"; 17 Dec 20:10 the seed's hold-and-swing) the bowl of chips: a quick
+  // click eats one (held, it is taken: take); with it in his hand the use button eats one; let go over a person it is set down in front of him (never
+  // thrown); the use button held on it with his hand empty takes a chip into his fingers, swung at a person and let go it hits him. (The left click
+  // and the right hold on the bowl are read in src/view/things.js and src/view/chips.js; the hint, the help and KONTROLE read these rows)
+  { act: 'eat', on: ['bowl'], button: 'left', how: 'click', hand: 'empty', say: ['pojedeš jedan čips (prazna činija: samo pogledaš u nju)', 'you eat a chip (an empty bowl: you only look into it)'] },
+  { act: 'eat', on: ['bowl'], button: 'right', how: 'click', say: ['pojedeš jedan čips iz nje', 'you eat a chip from it'] },
+  { act: 'offer', on: ['bowl'], button: 'left', how: 'release', when: 'over-person', say: ['spustiš je pred njega (ponudiš ga)', 'set it down in front of him (offer him some)'] },
+  { act: 'chip', on: ['bowl'], button: 'right', how: 'swing', hand: 'empty', say: ['čips u prste; zamahni ka čoveku i pusti: gađaš ga', 'a chip in your fingers; swing at a person and let go: it hits him'] },
 ];
 // the coin: a fast swing and let go tosses it too (not thrown), wherever the swing sends it (his "how it lands and how it throws decide also")
 export const SWING_TOSS = ['coin'];
@@ -63,7 +71,7 @@ export function linesFor(kind) {
   return out;
 }
 // the names of the kinds, for KONTROLE's lines: [Serbian, English]
-export const KIND_SAY = { phone: ['telefon', 'phone'], glass: ['čaša', 'glass'], bottle: ['flaša', 'bottle'], rakija: ['flaša rakije', 'rakija bottle'], radio: ['radio', 'radio'], spinner: ['spiner', 'spinner'], lighter: ['upaljač', 'lighter'], coin: ['novčić', 'coin'] };
+export const KIND_SAY = { bowl: ['čips', 'bowl of chips'], phone: ['telefon', 'phone'], glass: ['čaša', 'glass'], bottle: ['flaša', 'bottle'], rakija: ['flaša rakije', 'rakija bottle'], radio: ['radio', 'radio'], spinner: ['spiner', 'spinner'], lighter: ['upaljač', 'lighter'], coin: ['novčić', 'coin'] };
 // KONTROLE's mouse lines (main.js), one per row of the map (or of some acts): [Serbian, English]
 export function controlLines(acts = null) {
   const out = [], names = (r, g) => (r.on === 'any' ? ['stvar na stolu', 'a thing on the table'][g] : r.on.map((k) => (KIND_SAY[k] || [k, k])[g]).join(g ? ' or ' : ' ili '));

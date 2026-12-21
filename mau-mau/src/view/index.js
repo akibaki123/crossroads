@@ -189,6 +189,7 @@ export function createView(canvas, opts = {}) {
   // ------------------------------------------------------------------------------------------------
   const W = { T: 0, cam: new THREE.Vector3(), pile: new THREE.Vector3(0, TABLE_Y, 0), deck: new THREE.Vector3(DECK.x, TABLE_Y + 0.03, DECK.z), turn: -1, actors: null, you: 0, ball: new THREE.Vector3() };
   view.W = W;
+  const _hitV = new THREE.Vector3();
   const shake = { x: 0, v: 0 }, breathe = { t: 0 }; let slamAt = 0;
   let last = performance.now();
   view.frame = function (dt) {
@@ -216,6 +217,13 @@ export function createView(canvas, opts = {}) {
     if (reactions) reactions.update(dt, W);
     remoteHands();
     for (const a of view.actors) if (a) a.update(dt, W);
+    // a hand that slaps or a fist that pounds the table is heard when it lands, from the side of the one doing it (21 Dec, his 23:13 "it just
+    // fires off randomly": the sound used to pick its own people at its own moments, not the ones he saw)
+    for (const a of view.actors) if (a && a.tableHit) {
+      const h = a.tableHit; a.tableHit = null; if (!view.audio || !view.audio.play) continue;
+      const m = a.seatM ? a.seatM.elements : a.mat.elements, side = _hitV.set(m[12], 0, m[14]).applyMatrix4(camera.matrixWorldInverse).x;
+      try { view.audio.play(h.fist ? 'table_bang' : 'table_slap', { gain: 0.35 + 0.6 * h.k, pan: Math.max(-0.7, Math.min(0.7, side / 1.6)) }); } catch (e) { /* sound is optional */ }
+    }
     for (const p of view.persons) if (p) p.update(dt);
     for (const k in cloudHold) { const a = view.actors[k]; if (!a || view.T > cloudHold[k] || a.count > 1) { if (a && !(view.snap && cloudOn(view.snap, view.snap.seats[k]))) view.bubbles.setLast(a, false); delete cloudHold[k]; } }
     if (view.turnFx) view.turnFx.update(dt);

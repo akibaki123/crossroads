@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import { Mesher, lambert } from './gfx.js';
 import { atlas, remapUV } from './table-set.js';
-import { KINDS, BOTTLE_PROF, GLASS_PROF, GLASS_IN, RAKIJA_BASE, RAKIJA_S, kindOf } from '../things/kinds.js';
+import { KINDS, BOTTLE_PROF, GLASS_PROF, GLASS_IN, RAKIJA_BASE, RAKIJA_S, kindOf, BOWL_PROF, CHIP } from '../things/kinds.js';
 import { paintRadio, FACE_W, FACE_H, RADIO_BODY, RADIO_K, RADIO_BUTTONS, radioButtonMesh } from './radio-face.js';
 
 const PI = Math.PI;
@@ -298,7 +298,74 @@ export function phoneFace(grp, kind, keep = (o) => o) {
   const sm = new THREE.Mesh(g, keep(new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }))); sm.position.set(0, S.y, 0); sm.name = 'screen'; grp.add(sm);
   Object.assign(out, { canvas: c, tex, mesh: sm }); return out;
 }
-export const LOOKS = { phone: phoneLook, bottleA: () => bottleLook(true), bottleB: () => bottleLook(false), glass: glassLook, radio: radioLook, rakija: rakijaLook, coin: coinLook, spinner: spinnerLook, lighter: () => lighterLook(0x2fc060) };
+// ---- THE CHIPS (the chips round, 21 Dec; his 21 Dec 18:23 "this shit dont look like chips"). A potato chip: a thin oval saddle (CHIP: 40 x 32 mm,
+// its edges waved), pale yellow going golden at its rim, a few browned spots; shared by the bowl's heap, the chip in flight and the one in a hand.
+// Its own frame: lying flat on +y, its long side along x. Three shapes, so a heap is not one chip copied
+export const CHIP_COLS = { mid: 0xfce494, rim: 0xe0a238, spot: 0xb07428 };
+const CHIP_GEO = [];
+export function chipGeo(k = 0) {
+  k = ((k % 3) + 3) % 3; if (CHIP_GEO[k]) return CHIP_GEO[k];
+  const R = 6, S = 22, pos = [], col = [], idx = [], a = CHIP.w / 2 * (1 - 0.08 * k), b = CHIP.d / 2 * (1 + 0.06 * k), c0 = new THREE.Color(CHIP_COLS.mid), c1 = new THREE.Color(CHIP_COLS.rim), c2 = new THREE.Color(CHIP_COLS.spot), cc = new THREE.Color();
+  let seed = 7 + k * 13; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const spots = [0, 1, 2].map(() => [(rnd() - 0.5) * 1.2 * a, (rnd() - 0.5) * 1.2 * b, 0.003 + rnd() * 0.003]);
+  const ph = rnd() * PI * 2, curl = (0.6 + 0.4 * rnd()) * CHIP.wave;
+  for (let i = 0; i <= R; i++) for (let j = 0; j < (i ? S : 1); j++) {
+    const u = i / R, th = j / S * PI * 2, wob = 1 + 0.07 * Math.sin(th * 3 + ph) * u, x = Math.cos(th) * a * u * wob, z = Math.sin(th) * b * u * wob;
+    const y = curl * u * u * Math.cos(2 * th) + 0.0016 * u * u * u * Math.sin(th * 6 + ph);   // (the saddle, and the ripple at its rim)
+    pos.push(x, y, z); cc.copy(c0).lerp(c1, u * u * 0.9);
+    for (const [sx, sz, sr] of spots) { const d = Math.hypot(x - sx, z - sz); if (d < sr) cc.lerp(c2, 0.55 * (1 - d / sr)); }
+    col.push(cc.r, cc.g, cc.b);
+  }
+  const at = (i, j) => (i === 0 ? 0 : 1 + (i - 1) * S + (j % S));
+  for (let j = 0; j < S; j++) idx.push(0, at(1, j + 1), at(1, j));
+  for (let i = 1; i < R; i++) for (let j = 0; j < S; j++) { const p0 = at(i, j), p1 = at(i, j + 1), q0 = at(i + 1, j), q1 = at(i + 1, j + 1); idx.push(p0, p1, q1, p0, q1, q0); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+  // the light baked in (chipMat is unlit: lit, a chip's far side under the grass's green bounce went olive): its crown bright, its tilted waves and its rim deeper
+  const nr = g.attributes.normal; for (let i = 0; i < nr.count; i++) { const sh = 0.78 + 0.22 * Math.abs(nr.getY(i)); col[i * 3] *= sh; col[i * 3 + 1] *= sh * 0.98; col[i * 3 + 2] *= sh * 0.95; }
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  return (CHIP_GEO[k] = g);
+}
+export const chipMat = () => new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, color: 0xf2f2f2 });   // (unlit, its shading baked in chipGeo: lit, a chip's shaded side under the grass's green light went olive)
+// where the bowl's chips lie (its own frame), bottom first: a heap that fills the bowl and domes over its rim; the bowl shows `left` of them, so the
+// top ones go first and the heap sinks as it empties (bowlFill)
+export const BOWL_HEAP = 30;   // (engine.js CHIPS.FULL: one drawn chip a chip)
+const wallAt = (y) => { const P = BOWL_PROF; for (let i = 1; i < P.length; i++) if (P[i][1] >= y) { const [r0, y0] = P[i - 1], [r1, y1] = P[i]; return r0 + (r1 - r0) * (y - y0) / Math.max(1e-6, y1 - y0); } return P[P.length - 1][0]; };
+function heapPoses() {
+  let seed = 4242; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647, out = [];
+  for (let i = 0; i < BOWL_HEAP; i++) {
+    const f = i / (BOWL_HEAP - 1), y = 0.032 + f * 0.058, dome = Math.sqrt(Math.max(0, 1 - ((y - 0.03) / 0.068) ** 2)), rr = Math.max(0.008, Math.min(wallAt(Math.min(y, 0.075)) - 0.024, 0.08 * dome));
+    const ang = i * 2.39996 + rnd() * 0.5, r = (i === BOWL_HEAP - 1 ? 0 : Math.sqrt(0.25 + 0.75 * rnd())) * rr;
+    out.push({ p: [Math.cos(ang) * r, y, Math.sin(ang) * r], e: [(rnd() - 0.5) * 1.4 + Math.cos(ang) * 0.5 * (r / 0.08), rnd() * PI * 2, (rnd() - 0.5) * 1.4 + Math.sin(ang) * 0.5 * (r / 0.08)], k: i % 3 });
+  }
+  return out;
+}
+// the bowl of chips: the seed bowl's white enamel bowl with its two blue bands, heaped with chips; crumbs on its bottom when it is empty
+function bowlLook() {
+  const G = new Mesher(), M = new Mesher(), f = frame();
+  f.lathe(G, [...BOWL_PROF, [0.086, 0.065], [0.058, 0.026], [0, 0.02]], { color: 0xf4f2ea, color2: 0xffffff, grad: 0.25 }, 26);
+  f.add(G, new THREE.TorusGeometry(0.098, 0.005, 5, 26), { y: 0.074, rx: PI / 2, color: 0x2a5ab8, grad: 0 });
+  f.add(G, new THREE.TorusGeometry(0.07, 0.004, 4, 20), { y: 0.034, rx: PI / 2, color: 0x2a5ab8, grad: 0 });
+  // the crumbs on its bottom (seen when it is empty) and a golden bed under the heap so no white shows through it
+  for (let i = 0; i < 26; i++) { const a = i * 2.4, r = 0.006 + (i % 7) * 0.0068; f.add(M, new THREE.IcosahedronGeometry(0.0022 + (i % 3) * 0.0008, 0), { x: Math.cos(a) * r, y: 0.0215 + (r / 0.05) ** 2 * 0.006, z: Math.sin(a) * r, color: i % 4 ? CHIP_COLS.mid : CHIP_COLS.rim, grad: 0 }); }
+  const grp = groupOf('bowl', [[G, glossy], [M, () => lambert({})]]);
+  const bed = new THREE.Mesh(new THREE.CircleGeometry(1, 24), chipMat()); bed.rotation.x = -PI / 2; bed.name = 'bed'; grp.add(bed); grp.userData.mats.push(bed.material);
+  const poses = heapPoses(), mat = chipMat(), heap = [];
+  for (let k = 0; k < 3; k++) { const ids = poses.map((q, i) => i).filter((i) => poses[i].k === k), im = new THREE.InstancedMesh(chipGeo(k), mat, ids.length), m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
+    ids.forEach((i, n) => { const P = poses[i]; q.setFromEuler(e.set(P.e[0], P.e[1], P.e[2])); m.compose(new THREE.Vector3(...P.p), q, new THREE.Vector3(1.3, 1.3, 1.3)); im.setMatrixAt(n, m); im.setColorAt(n, new THREE.Color().setScalar(0.84 + 0.2 * (((i * 37) % 11) / 10))); });   // (each chip a little lighter or darker than its neighbours: the heap reads as many chips, not one lump)
+    im.name = 'heap' + k; im.userData.ids = ids; grp.add(im); heap.push(im); }
+  grp.userData.mats.push(mat); grp.userData.heap = heap; grp.userData.heapY = poses.map((q) => q.p[1]);
+  bowlFill(grp, BOWL_HEAP);
+  return markers(grp, 'bowl');
+}
+// how many chips the bowl shows (0..BOWL_HEAP): the lowest ones stay; the golden bed under them sinks with the heap and goes when it is empty
+export function bowlFill(grp, left) {
+  const H = grp && grp.userData.heap; if (!H) return;
+  const n = Math.max(0, Math.min(BOWL_HEAP, Math.round(left)));
+  if (grp.userData.left === n) return; grp.userData.left = n;
+  for (const im of H) { const ids = im.userData.ids; let c = 0; while (c < ids.length && ids[c] < n) c++; im.count = c; }
+  const bed = grp.getObjectByName('bed'), y = 0.03; if (bed) { bed.visible = n > 3; bed.position.y = y; bed.scale.setScalar(wallAt(y) - 0.003); }   // (a layer of chips at the bottom: never the bowl's white between the heap's chips)
+}
+export const LOOKS = { bowl: bowlLook, phone: phoneLook, bottleA: () => bottleLook(true), bottleB: () => bottleLook(false), glass: glassLook, radio: radioLook, rakija: rakijaLook, coin: coinLook, spinner: spinnerLook, lighter: () => lighterLook(0x2fc060) };
 // the look for a thing id (a .glb look, when one is loaded for its kind, wins)
 export const GLB = {};
 export function lookFor(id) {

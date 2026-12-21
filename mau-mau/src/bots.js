@@ -96,6 +96,11 @@ export const DRINK_BOT = { BACK: 0.4, BACK_AT: [5, 14], BACK_FOR: 1.6, LOW: 0.12
 export const BOT_THING = { USE: [1.6, 2.6], PUT: 0.5 };
 export const ARGUE = { WIN: 10, GAP: 40, CHANCE: 0.6 };
 export const BOT_COIN_R = 0.3;   // (how far from the middle a bot's coin lands, toward the midpoint of the two who argue)
+// (the chips round, 21 Dec; the prompt: "bots eat now and then, more when they're drunk or high") every bot eats a chip from the bowl every EVERY s
+// (a hash of the moment picks where in that span: no draw from the bots' streams, so the card game stays the same game), that wait divided by
+// 1 + DRUNK a glass in its pool (engine.js drunkNow, in glasses since the drunk-high round; at most 4 counted, SOUSE.BOT_CAP) and by HIGH more for HIGH_FOR s after its last drag of the joint; never with
+// the bowl empty or in someone's hand, never while a card of its is due
+export const BOT_CHIPS = { FIRST: [8, 30], EVERY: [35, 80], DRUNK: 0.35, HIGH: 1.5, HIGH_FOR: 90 };
 const PROP_WEIGHTS = [['swig', 3], ['seed', 2], ['spin', 2], ['toke', 0.8], ['phone', 1.6], ['puff', 1], ['light', 0.9], ['fidget', 1.3]];
 // the rude ones: they flip the middle finger back rather than wag one
 const RUDE = new Set(['zoki', 'gaga', 'kum', 'zile', 'laki', 'mica']);
@@ -516,7 +521,7 @@ export function createBots(g, { seats = [], seed = 1 } = {}) {
         B.propAt = now + pbetween(B, BOT_TIMES.PROP_EVERY) / (0.6 + B.N.taunty);
         if ((g.phase === 'play' || g.phase === 'roundEnd') && !g.final && now >= B.busyUntil && !(B.main && Number.isFinite(B.main.at) && B.main.at - now < 2.5) && sideN(B) < 2) {
           let r = prnd(B) * 10, gk = 'swig'; for (const [k, w] of PROP_WEIGHTS) { if ((r -= w) < 0) { gk = k; break; } }
-          let target = -1;
+          let target = -1; if (gk === 'toke') B.highAt = now;   // (the chips round: a drag of the joint: hungrier for a while)
           if (gk === 'seed') { const others = []; for (let t = 0; t < g.n; t++) if (t !== s) others.push(t); const humans = others.filter((t) => g.seats[t].human); const pool = humans.length && prnd(B) < 0.6 ? humans : others; target = pool[Math.floor(prnd(B) * pool.length)]; }
           const di = gk === 'swig' ? drinkIntent(s, now) : null;   // (the drinks round: a pour, for itself or a friend, or a glass raised: instead of the swig)
           if (di) B.side.push({ at: now + 0.1, intent: di });
@@ -533,6 +538,13 @@ export function createBots(g, { seats = [], seed = 1 } = {}) {
         B.side.splice(i--, 1);
         if (x.lower !== undefined) { if (g.seats[s].pointing === x.lower) out.push({ seat: s, intent: { type: 'point', target: -1 } }); continue; }
         if (check(g, s, x.intent).ok) { if (x.intent.type === 'taunt' && x.intent.target >= 0) pointAt(B, s, x.intent.target, now, out); out.push({ seat: s, intent: x.intent }); }
+      }
+      // (the chips round) a chip now and then
+      if (B.eatAt === undefined) B.eatAt = now + BOT_CHIPS.FIRST[0] + (BOT_CHIPS.FIRST[1] - BOT_CHIPS.FIRST[0]) * hash(s, 31, 977);
+      if (now >= B.eatAt) {
+        const high = now - (B.highAt ?? -1e9) < BOT_CHIPS.HIGH_FOR, k = 1 + BOT_CHIPS.DRUNK * Math.min(4, drunkNow(g, g.seats[s])) + (high ? BOT_CHIPS.HIGH : 0), bowl = g.things && g.things.bowl;
+        B.eatAt = now + (BOT_CHIPS.EVERY[0] + (BOT_CHIPS.EVERY[1] - BOT_CHIPS.EVERY[0]) * hash(s, g.landings + g.round * 97, Math.round(now * 10))) / k;
+        if (bowl && bowl.left > 0 && bowl.by < 0 && (g.phase === 'play' || g.phase === 'roundEnd' || g.phase === 'deal') && !g.final && now >= B.busyUntil && !(B.main && Number.isFinite(B.main.at) && B.main.at - now < 2) ) { const it = { type: 'thing', act: 'eat', id: 'bowl' }; if (check(g, s, it).ok) out.push({ seat: s, intent: it }); }   // (straight out, never in its side plans: those gate its other choices and their draws)
       }
       // the main move (thought over again only when something happened at the table)
       if (now < B.busyUntil) continue; // its card is in the air

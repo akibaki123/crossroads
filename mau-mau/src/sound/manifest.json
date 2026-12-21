@@ -226,5 +226,53 @@
 0.25,
 18.35
 ]
-}
+},
+"pour": [
+"pour_1"
+],
+"gulp": [
+"gulp_1"
+],
+"glass_down": [
+"glass_down_1"
+],
+"bottle_down": [
+"bottle_down_1"
+],
+"bottle_burst": [
+"bottle_burst_1"
+],
+"throw": [
+"throw_1"
+],
+"lighter_on": [
+"lighter_on_1"
+],
+"cough": [
+"cough_1",
+"cough_2"
+],
+"crunch": [
+"crunch_1",
+"crunch_2"
+],
+"coin_flip": [
+"coin_flip_1"
+],
+"coin_land": [
+"coin_land_1"
+],
+"shutter": [
+"shutter_1"
+],
+"tune": [
+"tune_1",
+"tune_2"
+],
+"pass_out": [
+"pass_out_1"
+],
+"wall_knock": [
+"wall_knock_1"
+]
 }

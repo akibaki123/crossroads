@@ -173,6 +173,8 @@ export const SPECS = {
   joint: { thing: 'joint', s: 1.0, hold: 'pinch' },
   cigar: { thing: 'cigar', s: 1.0, hold: 'pinch' },
   seed: { thing: 'seed', s: 1.0, hold: 'pinch' },
+  chip: { thing: 'chip', s: 1.0, hold: 'pinch' },   // (the chips round: a chip by its edge, kinds.js HELD.chip)
+  bowl: { thing: 'bowl', s: 0.8, hold: 'top' },   // (the chips round: the bowl by its rim, the palm across it)
   // (the table-life round, 21 Dec; his 01:00 "you are fucking dogshit at doing this position stuff where you grab objects corretcly. just pay
   // attention to that one ok?") the three small things, each held the way its use needs, measured the same way:
   //   spinner  'disc': pinched by its caps between the thumb's pad (on top) and the middle finger's pad (under), the index finger free beside a lobe
