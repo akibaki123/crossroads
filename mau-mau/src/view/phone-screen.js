@@ -69,3 +69,35 @@ export function paintPhone(x, W, H, msg, t = 0, kind = 'lerdi') {
   x.fillStyle = 'rgba(255,255,255,0.13)'; x.beginPath(); x.moveTo(0, 0); x.lineTo(40, 0); x.lineTo(0, 70); x.closePath(); x.fill();   // a glint
   x.restore();
 }
+// (fixes3, his 21 Dec 18:15 "bring back random message how it has been") his phone up shows the old screen with one canned message (msg); the texts
+// that reached this phone (texts: newest first, at most two) come first, above it, each a smaller card of the same kind. No texts: exactly the old
+// screen (paintPhone). t: seconds since it came up (the popup's little pulse).
+export function paintMsgs(x, W, H, msg, texts = [], t = 0) {
+  if (!texts.length) { paintPhone(x, W, H, msg, t); return; }
+  const k = W / 62; x.save(); x.setTransform(k, 0, 0, k, 0, 0);
+  const g = x.createLinearGradient(0, 0, 62, 128); g.addColorStop(0, '#2a56c8'); g.addColorStop(0.55, '#5a2a9a'); g.addColorStop(1, '#14082e');
+  x.fillStyle = g; x.fillRect(0, 0, 62, 128);
+  x.fillStyle = '#ffffff'; x.textAlign = 'center'; x.font = '800 13px Arial, sans-serif'; x.fillText('21:47', 31, 16);
+  let y = 22;
+  const card = (m, big) => {
+    const fsMax = big ? 7.2 : 6.4, w = 50; let fs = fsMax, lines = [];
+    for (; fs >= 5.2; fs -= 0.4) {
+      x.font = `700 ${fs}px Arial, sans-serif`; lines = []; let line = '';
+      for (const wd of String(m.text || '').split(' ')) { const tryL = line ? line + ' ' + wd : wd; if (x.measureText(tryL).width > w && line) { lines.push(line); line = wd; } else line = tryL; }
+      if (line) lines.push(line);
+      if (lines.length <= (big ? 4 : 2)) break;
+    }
+    lines = lines.slice(0, big ? 4 : 2);
+    const lh = fs * 1.18, hh = big ? 12 : 10, bh = hh + 4 + lines.length * lh;
+    x.fillStyle = 'rgba(0,0,0,0.35)'; x.beginPath(); x.roundRect(3, y + 2, 58, bh, 4); x.fill();
+    x.fillStyle = '#ffffff'; x.beginPath(); x.roundRect(2, y, 58, bh, 4); x.fill();
+    x.fillStyle = m.color || '#2f9a45'; x.beginPath(); x.roundRect(2, y, 58, hh, [4, 4, 0, 0]); x.fill();
+    x.fillStyle = '#ffffff'; x.textAlign = 'left'; x.font = `800 ${big ? 7 : 6}px Arial, sans-serif`; x.fillText(String(m.who || '').slice(0, 14), 6, y + hh - 3);
+    x.fillStyle = '#16161c'; x.font = `700 ${fs}px Arial, sans-serif`; lines.forEach((l, i) => x.fillText(l, 6, y + hh + 2 + (i + 0.8) * lh));
+    y += bh + 4;
+  };
+  for (const m of texts.slice(0, 2)) card(m, false);
+  y = Math.max(y + 2, 60); card(msg, true);
+  x.fillStyle = 'rgba(255,255,255,0.13)'; x.beginPath(); x.moveTo(0, 0); x.lineTo(40, 0); x.lineTo(0, 70); x.closePath(); x.fill();   // a glint
+  x.restore();
+}

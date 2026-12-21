@@ -19,8 +19,12 @@ export const GLASS_PROF = [[0, 0], [0.0218, 0], [0.0226, 0.004], [0.0229, 0.016]
 export const GLASS_IN = { y0: 0.016, y1: 0.066, wall: 0.0019 };
 // (the drinks round, 21 Dec; his 20 Dec 14:30 "maybe we have a bottle we pour the drink from"; 21 Dec 01:00 "why the fuck are bottles closed") the
 // rakija bottle: clear glass, a round body, a long neck, open: what the hand closes on; inside, the rakija from the base's top to the shoulder
-export const RAKIJA_PROF = [[0, 0.004], [0.03, 0.004], [0.0355, 0.01], [0.037, 0.028], [0.037, 0.168], [0.0345, 0.19], [0.026, 0.212], [0.0165, 0.232], [0.0152, 0.24], [0.0148, 0.292], [0.0168, 0.296], [0.0168, 0.303], [0.0152, 0.306]];
-export const RAKIJA_IN = { y0: 0.008, y1: 0.19, wall: 0.0024 };
+// (fixes3, his 21 Dec 18:15 "we need something to pur drink from right? a rakija bottle?": he did not spot the clear one) RAKIJA_S: its size, body
+// and look alike (the one-world rule 1); RAKIJA_BASE is the outline at the old size, the look's own unit (thing-looks.js draws it at RAKIJA_S)
+export const RAKIJA_S = 1;   // (measured, test/rakija-spot.mjs: even 3% bigger hides click spots or hands from its measured places at 2, 4 and 6 players; the look does the work)
+export const RAKIJA_BASE = [[0, 0.004], [0.03, 0.004], [0.0355, 0.01], [0.037, 0.028], [0.037, 0.168], [0.0345, 0.19], [0.026, 0.212], [0.0165, 0.232], [0.0152, 0.24], [0.0148, 0.292], [0.0168, 0.296], [0.0168, 0.303], [0.0152, 0.306]];
+export const RAKIJA_PROF = RAKIJA_BASE.map(([r, y]) => [+(r * RAKIJA_S).toFixed(5), +(y * RAKIJA_S).toFixed(5)]);
+export const RAKIJA_IN = { y0: 0.008 * RAKIJA_S, y1: 0.19 * RAKIJA_S, wall: 0.0024 * RAKIJA_S };
 export const KINDS = {
   bottle: { r: 0.042, h: 0.285, mass: 0.6, bounce: 0.3, friction: 0.5, tip: 1.0, grip: 0.1, use: 'glug', spin: 9,
     shape: { lathe: BOTTLE_PROF },
@@ -30,10 +34,10 @@ export const KINDS = {
     fill: GLASS_IN,
     points: { grip: [0, 0.024, 0], rim: [0, 0.0705, 0], mouth: [0, 0.0705, 0], base: [0, 0.009, 0] } },   // (base: where a hand holds it raised to clink, the drinks round)
   // the rakija bottle (the drinks round): carried like a beer; his right button tips it and pours (its stream from the mouth), or he chugs from it
-  rakija: { r: 0.038, h: 0.306, mass: 0.75, bounce: 0.25, friction: 0.5, tip: 1.0, grip: 0.1, use: 'pour', spin: 8,
+  rakija: { r: 0.038 * RAKIJA_S, h: 0.306 * RAKIJA_S, mass: 0.75, bounce: 0.25, friction: 0.5, tip: 1.0, grip: 0.1 * RAKIJA_S, use: 'pour', spin: 8,
     shape: { lathe: RAKIJA_PROF },
     fill: RAKIJA_IN,
-    points: { grip: [0, 0.1, 0], mouth: [0, 0.306, 0], label: [0, 0.1, 0.038] } },
+    points: { grip: [0, 0.1 * RAKIJA_S, 0], mouth: [0, 0.306 * RAKIJA_S, 0], label: [0, 0.1 * RAKIJA_S, 0.038 * RAKIJA_S] } },
   // (the table-life round: the table's one-world rule 1) it collides as the upright cylinder through its box's corners (colR): every screen turns
   // its box to face its own eye, so no one box is right for every screen, and inside that cylinder no turn of the box is ever entered
   radio: { r: 0.06, colR: Math.hypot(RADIO_BODY.w / 2, RADIO_BODY.d / 2), h: RH, mass: 1.6, bounce: 0.08, friction: 0.8, tip: 2.6, grip: RH * 0.55, use: 'radio', spin: 2.5,

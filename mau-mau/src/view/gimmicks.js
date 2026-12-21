@@ -829,7 +829,9 @@ SETUPS.carry = (gm, P, e) => {
     // (the phone round) a phone up (his right button: phone-use.js): his hand brings it in front of his face, its screen to his eyes, and holds it
     // there whatever the mouse does (PHONE_UP); his thumb resting beside the screen, off its text, and on the glass at each key (the grip's rest and tap poses, grips.js fitRest, fitTap)
     const pu = GR.tapPose ? ease(0, 1, P2.pu || 0) : 0;
-    if (pu > 0) { reachHand(g, gn, PHONE_UP.a, PHONE_UP.z, PHONE_UP.at, gpL, frP, memP, wrist); fr.W.lerp(frP.W, pu); fr.Z.lerp(frP.Z, pu).normalize(); fr.Y.lerp(frP.Y, pu).normalize(); hint.lerp(frP.hint, pu); }
+    // (fixes3, his 21 Dec 18:17 "this animation is awful ... phone goes to you like pic 2": up at once, held by its lower part, grips.js phoneUp)
+    const gU = pu > 0.5 && GRIPS.phoneUp ? 'phoneUp' : gn;
+    if (pu > 0) { reachHand(g, gU, PHONE_UP.a, PHONE_UP.z, PHONE_UP.at, gpL, frP, memP, wrist); fr.W.lerp(frP.W, pu); fr.Z.lerp(frP.Z, pu).normalize(); fr.Y.lerp(frP.Y, pu).normalize(); hint.lerp(frP.hint, pu); }
     g.poseFrom(gp, { W: fr.W, Zd: fr.Z, Yd: fr.Y, hint, wrist }, g.v.youHands);
     // (drinking) the hand his arm really makes may turn the thing a little off the wanted way: the wrist is moved so its mouth is on his lips all the same
     if (dk > 0) for (let i = 0; i < 2; i++) { thingInHand(gn, gp.X, gp.Y, gp.Z, gp.W, 1, out); _d.set(...mouthL).multiplyScalar(out.scale).applyQuaternion(out.quat).add(out.pos); _c.copy(lipsFor(GR.thing)).sub(_d).multiplyScalar(dk); if (_c.lengthSq() < 1e-8) break; fr.W.copy(gp.W).add(_c); g.poseFrom(gp, { W: fr.W, Zd: gp.Z.clone(), Yd: gp.Y.clone(), hint, wrist }, g.v.youHands); }
@@ -875,10 +877,10 @@ SETUPS.carry = (gm, P, e) => {
       blendSign(o, gp, 1, wrist * 1.02);
     }
     // the thing where the hand really is (a far reach is clamped): the grip on the hand's frame
-    thingInHand(gn, o.X, o.Y, o.Z, o.W, 1, out);
+    thingInHand(gU, o.X, o.Y, o.Z, o.W, 1, out);
     // (his pour) the bottle turns round in his fist: from the carry's grip to the pour's as the pour starts, and back
     const turn = gnP !== gn ? ease(0.3, 0.7, pk) : 0; if (turn > 0) { thingInHand(gnP, o.X, o.Y, o.Z, o.W, 1, out2); out.pos.lerp(out2.pos, turn); out.quat.slerp(out2.quat, turn); }
-    P2.shape = turn >= 0.5 ? GRIPS[gnP].pose : GR.tapPose && pu > 0.5 ? (P2.tap ? GR.tapPose : GR.restPose) : GR.pose;   // (the phone up: the thumb's tap at a key, else its rest off the text)
+    P2.shape = turn >= 0.5 ? GRIPS[gnP].pose : GR.tapPose && pu > 0.5 ? (P2.msg ? GRIPS[gU].pose : P2.tap ? GRIPS[gU].tapPose : GRIPS[gU].restPose) : GR.pose;   // (fixes3: reading the message, his thumb holds its side edge; in the apps it hovers and taps)   // (the phone up: the thumb's tap at a key, else its rest off the text)
     if (round && pk < 0.05) faceEye(out.pos, out.quat, eye);   // (a round thing turns its label to him: the grip is the same all round; not while it pours)
     gm.setCarried(P2, out.pos, out.quat, out.scale); P2.mini.copy(out.pos); P2.up = _a.set(0, 1, 0).applyQuaternion(out.quat).clone();
     (P2.spoutMini || (P2.spoutMini = new V())).set(...mouthL).multiplyScalar(out.scale).applyQuaternion(out.quat).add(out.pos);   // (the drinks round: its mouth, where a stream leaves it)
@@ -888,7 +890,10 @@ SETUPS.carry = (gm, P, e) => {
 // fingers' way (across to his left, round its far edge), where its grip spot (the middle of its back) is: right of the middle and low, close
 // enough that its screen fills about half his screen's height and reads (66 degrees of view: a phone at arm's length is a stamp), the left of the
 // table and the pile still in view
-export const PHONE_UP = { a: LV(-0.16, 0.14, 0.97).normalize(), z: LV(-0.95, 0.1, -0.3).normalize(), at: LV(0.062, -0.03, -0.185) };
+// (fixes3, his 21 Dec 18:17: pic 2's fingers "big and blurry" across the view) right and low, a little further out: the hand at its lower edge and right
+// side (grips.js phoneUp holds it by its lower part), the middle of his view clear; measured in check.mjs grips (none of the hand over the screen, its
+// middle-third share)
+export const PHONE_UP = { a: LV(-0.55, 0.22, 0.8).normalize(), z: LV(-0.8, 0.05, -0.55).normalize(), at: LV(0.15, -0.06, -0.21) };
 const frP = { X: new V(), Y: new V(), Z: new V(), W: new V() }, memP = {};   // (the phone up's own reach, apart from the drinks' fr3)
 const SAD_A = new V(), SAD_P = new V(0.07, -0.11, -0.28);   // (where an empty glass is held to be looked into, in the small copy: low, a little right, close)
 // (his pour: the bottle's axis, foot to mouth, and the back of his hand's way, each in his view's right / up / level ahead; how far his wrist may bend

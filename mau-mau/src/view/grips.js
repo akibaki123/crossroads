@@ -167,6 +167,9 @@ export const SPECS = {
   radio: { thing: 'radio', s: 0.8, hold: 'top', at: 'top' },
   phone: { thing: 'phone', s: 0.8, hold: 'palm', tap: true },
   phoneBig: { thing: 'phone', s: 1.2, hold: 'palm', tap: true },   // (tap: the phone round's thumb on the glass, fitTap below)
+  // (fixes3, his 21 Dec 18:17: the fingers in pic 2 "big and blurry" across his view) his phone up at his face: held by its lower part (its middle 4 cm
+  // further toward the thumb's side), the hand at its lower edge and side; the roll that keeps it upright on the arm (PHONE_UP, measured in check.mjs grips)
+  phoneUp: { thing: 'phone', s: 0.8, hold: 'palm', tap: true, gx: [0.04], rolls: [0] },
   joint: { thing: 'joint', s: 1.0, hold: 'pinch' },
   cigar: { thing: 'cigar', s: 1.0, hold: 'pinch' },
   seed: { thing: 'seed', s: 1.0, hold: 'pinch' },
@@ -209,7 +212,7 @@ function candidates(sp) {
     }
   } else if (sp.hold === 'palm') {
     // the screen (its +y) out of the palm (-Y), its long side (z) along the thumb's side (X, its top that way), its width across the hand (Z)
-    for (const gx of [-0.01, 0.005, 0.02]) for (const gz of [0.05, 0.065, 0.08, 0.095, 0.11, 0.125]) for (const roll of [-0.25, 0, 0.25]) {
+    for (const gx of sp.gx || [-0.01, 0.005, 0.02]) for (const gz of sp.gz || [0.05, 0.065, 0.08, 0.095, 0.11, 0.125]) for (const roll of sp.rolls || [-0.25, 0, 0.25]) {
       const yv = new V(0, -1, 0), zv = nrm(-Math.cos(roll), 0, -Math.sin(roll)), xv = new V().crossVectors(yv, zv);   // (its top, -z, toward the thumb's side: held up in a right hand, its screen reads upright)
       const q = basisQ(xv, yv, zv), G = { q, s: sp.s, t: new V() }, c = pointOf(sp.thing, 'grip');
       G.t.set(gx, -0.3, gz).sub(new V(...c).multiplyScalar(sp.s).applyQuaternion(q));

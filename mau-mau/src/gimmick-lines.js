@@ -12,6 +12,7 @@ export const GIM_CATEGORIES = {
   gim_toke_self: [1],  // the one who took a drag
   gim_phone: [1],      // a neighbour, about whatever just buzzed
   gim_phone_self: [1], // the one holding the phone, reading it
+  gim_drank: [1],      // (fixes3) the one whose glass somebody else just drank from
 };
 
 export const GIM_LINES = {
@@ -166,6 +167,23 @@ export const GIM_LINES = {
       "Delete. Delete. Delete.",
       "Sorry, sorry. Zoran again.",
       "I'm reading. I'm allowed to read.",
+    ],
+  },
+  gim_drank: {
+    1: [
+      "Hey! That's mine, {name}!",
+      "{name}, that's my glass.",
+      "Get your own, {name}.",
+      "Did I say you could, {name}?",
+      "Thief! Pour me another, {name}.",
+      "{name}. My rakija. Really?",
+      "Oi! I was saving that.",
+      "You owe me a glass, {name}.",
+      "Hands off my glass, {name}!",
+      "That was mine, you animal.",
+      "{name} drinks for two now?",
+      "Unbelievable. My own glass.",
+      "Fine. I'll drink yours, {name}.",
     ],
   },
 };

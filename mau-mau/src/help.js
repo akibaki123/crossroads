@@ -62,11 +62,11 @@ export const THINGS = {
   coin: { title: ['NOVČIĆ: PISMO ILI GLAVA', 'COIN: HEADS OR TAILS'], lines: mapLines('coin', { toss: ['baci ga, pismo ili glava (i zamah pa pusti)', 'toss it, heads or tails (a swing and let go too)'] }, ['put', 'throw']) },
   // (the phone round, 21 Dec: the phones are things: taken like every thing, the right click brings one up; while it is up the keys are its)
   phone: { title: ['TELEFON (bilo čiji)', 'PHONE (anyone\'s)'], lines: [
-    ...mapLines('phone', {}, ['put', 'throw']),
-    L('gore: 1 2 3', 'up: 1 2 3', 'PORUKE, KAMERA, ZMIJA', 'MESSAGES, CAMERA, SNAKE'),
-    L('Enter · ⌫ · Esc', 'Enter · ⌫ · Esc', 'pošalji, slikaj · nazad · spusti', 'send, photo · back · lower'),   // (two lines: a short tag (the help page: a tall one flipped between two places at 6 players); every key is in KONTROLE and the hint)
+    ...mapLines('phone', {}, ['put']),
+    L('aplikacije: 1 2 3', 'apps: 1 2 3', 'PORUKE, KAMERA, ZMIJA', 'MESSAGES, CAMERA, SNAKE'),
+    L('Enter · ⌫ · Esc', 'Enter · ⌫ · Esc', 'pošalji, slikaj · nazad · vrati', 'send, photo · back · put back'),   // (two lines: a short tag (the help page: a tall one flipped between two places at 6 players); every key is in KONTROLE and the hint)
   ] },
-  dead: { title: ['ISKLJUČEN TELEFON', 'SWITCHED-OFF PHONE'], lines: [l1('BATERIJA PRAZNA na tren', 'BATTERY EMPTY for a moment'), L('drži levi', 'hold left', 'uzmeš ga; gore pokaže samo bateriju', 'take it; up it shows only the battery')] },
+  dead: { title: ['ISKLJUČEN TELEFON', 'SWITCHED-OFF PHONE'], lines: [l1('BATERIJA PRAZNA na tren', 'BATTERY EMPTY for a moment'), L('drži levi', 'hold left', 'ispred lica: pokaže samo bateriju', 'up at your face: it shows only the battery')] },
   // (the drinks round, 21 Dec) the rakija bottle everyone pours from (src/mouse-map.js rows pour, chug)
   rakija: { title: ['FLAŠA RAKIJE', 'RAKIJA BOTTLE'], lines: [
     ...mapLines('rakija', { pour: ['sipaš (i drugom); pomeriš li ruku, prospe se po stolnjaku', 'you pour (into anyone\'s); move your hand and it spills on the cloth'], knock: ['kucneš je i padne (i prospe se)', 'flick it over (and it spills)'] }),

@@ -234,7 +234,7 @@ export function createView(canvas, opts = {}) {
   // and puts it down (index.js onDown); main.js sets view.onPhoto (a photo for the frame's list, in SOBA)
   view.phoneUp = () => things.phoneUp();
   view.phoneKey = (e) => things.phKey(e);
-  view.phoneLower = () => { if (!things.phoneUp()) return false; things.phLower(!things.press); return true; };
+  view.phoneLower = () => { if (!things.phoneUp()) return false; things.phLower(true); return true; };   // (fixes3: Esc puts it back where it was taken from)
   // the things (CONTRACT.md "Things"; the glass fix): the right button pressed (down) or let go: while he holds something it drinks (held) or turns
   // the radio on/off; with his hand empty it flicks a standing glass or bottle over (false: not the things': a card turns, the pile is squared);
   // the hint by his hand; the host's world or a friend's stream of the moving things, a refusal from the host

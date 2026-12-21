@@ -261,7 +261,7 @@ export function thingWhy(g, seat, intent) {
     case 'drink': {
       if (T.by !== seat && !auto) return 'not';
       if (kind === 'radio' || (kind && THING_USE[kind] !== 'drink')) return 'kind';
-      if (kind === 'glass' && ownerOf(intent.id) !== seat) return 'mine';   // (another's glass: never drunk, his 17 Dec 20:14)
+      // (fixes3, his 21 Dec 18:15 "give option to drink other peopls drink": anyone's glass, his 17 Dec 20:14 "mine" replaced)
       if (T.pour) return 'busy';   // (the bottle: pouring or a chug, not both)
       return typeof intent.on === 'boolean' ? '' : 'bad';
     }
@@ -272,10 +272,10 @@ export function thingWhy(g, seat, intent) {
       if (T.drink) return 'busy';
       return pourAim(g, intent);
     }
-    case 'raise': {   // (živeli: his own glass or a beer, toward another person)
+    case 'raise': {   // (živeli: a glass (anyone's, fixes3) or a beer, toward another person)
       if (kind !== 'glass' && kind !== 'bottle') return 'kind';
-      if (kind === 'glass' && ownerOf(intent.id) !== seat) return 'mine';
-      const tg = intent.target; if (!(Number.isInteger(tg) && tg >= 0 && tg < g.n && tg !== seat)) return 'target';
+      const tg = intent.target;   // (fixes3: anyone's glass, as the drink)
+      if (!(Number.isInteger(tg) && tg >= 0 && tg < g.n && tg !== seat)) return 'target';
       return intent.on === true ? '' : 'bad';
     }
     case 'knock': return T.by >= 0 ? 'held' : Array.isArray(intent.dir) && intent.dir.length >= 2 && intent.dir.slice(0, 2).every(Number.isFinite) && Number.isFinite(intent.sp) ? '' : 'bad';

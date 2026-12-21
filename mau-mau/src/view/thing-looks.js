@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import { Mesher, lambert } from './gfx.js';
 import { atlas, remapUV } from './table-set.js';
-import { KINDS, BOTTLE_PROF, GLASS_PROF, GLASS_IN, RAKIJA_PROF, RAKIJA_IN, kindOf } from '../things/kinds.js';
+import { KINDS, BOTTLE_PROF, GLASS_PROF, GLASS_IN, RAKIJA_BASE, RAKIJA_S, kindOf } from '../things/kinds.js';
 import { paintRadio, FACE_W, FACE_H, RADIO_BODY, RADIO_K, RADIO_BUTTONS, radioButtonMesh } from './radio-face.js';
 
 const PI = Math.PI;
@@ -97,10 +97,14 @@ export function glassFill(grp, f) {
   const T = grp.getObjectByName('rakija-top'); if (T) { const y = GLASS_IN.y0 + (GLASS_IN.y1 - GLASS_IN.y0) * f; T.position.y = y + 0.0002; T.scale.setScalar(innerR(y) - 0.0004); T.visible = f > 0.02; }
 }
 // ---- the rakija bottle (the drinks round, 21 Dec; his 20 Dec 14:30 "maybe we have a bottle we pour the drink from"): clear glass, open, the rakija in it
-// to a level (bottleFill: what is left in it, the engine's), a plain paper label with a made-up name (no real brand), a cork-coloured lip
-const bInnerR = (y) => { const P = RAKIJA_PROF; for (let i = 0; i < P.length - 1; i++) { const [r0, y0] = P[i], [r1, y1] = P[i + 1]; if (y >= y0 && y <= y1) return r0 + (r1 - r0) * (y - y0) / (y1 - y0 || 1) - RAKIJA_IN.wall; } return 0.012; };
+// to a level (bottleFill: what is left in it, the engine's), a paper label with a made-up name (no real brand).
+// (fixes3, his 21 Dec 18:15 "we need something to pur drink from right? a rakija bottle?": he did not spot it) it reads at a glance from every seat with
+// the text off: a bold yellow label all the way round (it stands on a red cloth: RAKIJA in red on it, blue bands), a blue foil down its neck, a gold lip, the glass a little greener and
+// RAKIJA_S bigger (kinds.js: its body grew with it). Drawn in the old size's unit inside a group scaled RAKIJA_S.
+const RAKIJA_IN0 = { y0: 0.008, y1: 0.19, wall: 0.0024 };
+const bInnerR = (y) => { const P = RAKIJA_BASE; for (let i = 0; i < P.length - 1; i++) { const [r0, y0] = P[i], [r1, y1] = P[i + 1]; if (y >= y0 && y <= y1) return r0 + (r1 - r0) * (y - y0) / (y1 - y0 || 1) - RAKIJA_IN0.wall; } return 0.012; };
 function bottleLiquidGeo(f) {
-  const y0 = RAKIJA_IN.y0, y1 = y0 + (RAKIJA_IN.y1 - y0) * Math.max(0.02, Math.min(1, f)), pts = [new THREE.Vector2(0, y0)];
+  const y0 = RAKIJA_IN0.y0, y1 = y0 + (RAKIJA_IN0.y1 - y0) * Math.max(0.02, Math.min(1, f)), pts = [new THREE.Vector2(0, y0)];
   for (let k = 0; k <= 8; k++) { const y = y0 + (y1 - y0) * k / 8; pts.push(new THREE.Vector2(Math.max(0.001, bInnerR(y) - 0.0004), y)); }
   pts.push(new THREE.Vector2(0, y1)); return new THREE.LatheGeometry(pts, 16);
 }
@@ -109,30 +113,36 @@ function labelTex() {
   if (LABEL !== null) return LABEL;
   LABEL = false; if (typeof document === 'undefined') return LABEL;
   try {
-    const c = document.createElement('canvas'); c.width = 256; c.height = 128; const x = c.getContext('2d'); if (!x || !x.fillRect) return LABEL;
-    x.fillStyle = '#f3e7c6'; x.fillRect(0, 0, 256, 128); x.strokeStyle = '#7a1e14'; x.lineWidth = 5; x.strokeRect(8, 8, 240, 112);
-    x.fillStyle = '#7a1e14'; x.textAlign = 'center'; x.font = 'bold 40px Georgia, serif'; x.fillText('DEKINA', 128, 58);
-    x.font = 'bold 22px Georgia, serif'; x.fillStyle = '#3a2a10'; x.fillText('ŠLJIVOVICA', 128, 88); x.font = '14px Georgia, serif'; x.fillText('domaća · 45%', 128, 110);
+    // all the way round (the bottle turns to each eye, but a hand turns it too): the word twice, so one always faces out
+    const c = document.createElement('canvas'); c.width = 512; c.height = 128; const x = c.getContext('2d'); if (!x || !x.fillRect) return LABEL;
+    x.fillStyle = '#ffd21f'; x.fillRect(0, 0, 512, 128); x.fillStyle = '#1d2a8a'; x.fillRect(0, 0, 512, 14); x.fillRect(0, 114, 512, 14);
+    for (const cx of [0, 256, 512]) {   // (u 0 is the bottle's front, +z: the side that turns to each eye; the word at the front and the back)
+      x.fillStyle = '#b3121a'; x.textAlign = 'center'; x.font = '900 46px "Arial Black", Arial, sans-serif'; x.fillText('RAKIJA', cx, 74);
+      x.fillStyle = '#1d2a8a'; x.font = 'bold 17px Georgia, serif'; x.fillText('DEKINA ŠLJIVOVICA', cx, 102);
+    }
     LABEL = new THREE.CanvasTexture(c); LABEL.colorSpace = THREE.SRGBColorSpace;
   } catch { LABEL = false; }
   return LABEL;
 }
 function rakijaLook() {
   const grp = new THREE.Group(); grp.name = 'thing-rakija'; grp.userData.mats = [];
+  const S = new THREE.Group(); S.name = 'rakija-scale'; S.scale.setScalar(RAKIJA_S); grp.add(S);
   const liq = new THREE.MeshPhongMaterial({ color: RAKIJA, emissive: 0x3a2000, specular: 0x886633, shininess: 40, transparent: true, opacity: 0.85 });
-  const L = new THREE.Mesh(bottleLiquidGeo(1), liq); L.name = 'rakija'; L.renderOrder = 1; grp.add(L); grp.userData.mats.push(liq);
-  const P = RAKIJA_PROF, wall = RAKIJA_IN.wall, top = P[P.length - 1][1];
-  const prof = [...P, [0.0128, top], [0.0124, top - 0.02], [0.0124, RAKIJA_IN.y1], [Math.max(0, bInnerR(RAKIJA_IN.y0)), RAKIJA_IN.y0], [0, RAKIJA_IN.y0]].map((p) => new THREE.Vector2(p[0], p[1]));
-  const gm = new THREE.MeshPhongMaterial({ color: 0xe2f0ee, specular: 0xffffff, shininess: 110, transparent: true, opacity: 0.32, depthWrite: false, side: THREE.DoubleSide });
-  const G = new THREE.Mesh(new THREE.LatheGeometry(prof, 20), gm); G.renderOrder = 2; grp.add(G); grp.userData.mats.push(gm);
-  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.033, 0.03, RAKIJA_IN.y0, 18), new THREE.MeshPhongMaterial({ color: 0xd8ecea, specular: 0xffffff, shininess: 90, transparent: true, opacity: 0.6, depthWrite: false }));
-  base.position.y = RAKIJA_IN.y0 / 2 + 0.002; base.renderOrder = 2; grp.add(base);
-  const lip = new THREE.Mesh(new THREE.TorusGeometry(0.0152, 0.0022, 5, 18), new THREE.MeshPhongMaterial({ color: 0xffffff, specular: 0xffffff, shininess: 120, emissive: 0x404448 })); lip.rotation.x = Math.PI / 2; lip.position.y = top - 0.002; grp.add(lip);
-  const tex = labelTex(), lm = tex ? new THREE.MeshLambertMaterial({ map: tex }) : new THREE.MeshLambertMaterial({ color: 0xf3e7c6 }), lg = new THREE.CylinderGeometry(0.0375, 0.0375, 0.07, 18, 1, true, -1.3, 2.6);
-  const lab = new THREE.Mesh(lg, lm); lab.position.y = 0.095; lab.renderOrder = 3; grp.add(lab); grp.userData.mats.push(lm);
-  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.0158, 0.0158, 0.016, 14, 1, true), new THREE.MeshLambertMaterial({ color: 0x7a1e14 })); neck.position.y = 0.258; grp.add(neck);
+  const L = new THREE.Mesh(bottleLiquidGeo(1), liq); L.name = 'rakija'; L.renderOrder = 1; S.add(L); grp.userData.mats.push(liq);
+  const P = RAKIJA_BASE, top = P[P.length - 1][1];
+  const prof = [...P, [0.0128, top], [0.0124, top - 0.02], [0.0124, RAKIJA_IN0.y1], [Math.max(0, bInnerR(RAKIJA_IN0.y0)), RAKIJA_IN0.y0], [0, RAKIJA_IN0.y0]].map((p) => new THREE.Vector2(p[0], p[1]));
+  const gm = new THREE.MeshPhongMaterial({ color: 0xcfeee0, specular: 0xffffff, shininess: 110, transparent: true, opacity: 0.4, depthWrite: false, side: THREE.DoubleSide });
+  const G = new THREE.Mesh(new THREE.LatheGeometry(prof, 20), gm); G.renderOrder = 2; S.add(G); grp.userData.mats.push(gm);
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.033, 0.03, RAKIJA_IN0.y0, 18), new THREE.MeshPhongMaterial({ color: 0xd8ecea, specular: 0xffffff, shininess: 90, transparent: true, opacity: 0.6, depthWrite: false }));
+  base.position.y = RAKIJA_IN0.y0 / 2 + 0.002; base.renderOrder = 2; S.add(base);
+  const lip = new THREE.Mesh(new THREE.TorusGeometry(0.0152, 0.0024, 5, 18), new THREE.MeshPhongMaterial({ color: 0xf6d23a, specular: 0xffffff, shininess: 90, emissive: 0x3a2a00 })); lip.rotation.x = Math.PI / 2; lip.position.y = top - 0.002; S.add(lip);
+  const tex = labelTex(), lm = tex ? new THREE.MeshLambertMaterial({ map: tex, emissive: 0x2a2004 }) : new THREE.MeshLambertMaterial({ color: 0xffd21f, emissive: 0x2a2004 }), lg = new THREE.CylinderGeometry(0.0376, 0.0376, 0.085, 24, 1, true);
+  const lab = new THREE.Mesh(lg, lm); lab.position.y = 0.1; lab.renderOrder = 3; S.add(lab); grp.userData.mats.push(lm);
+  // the foil down the neck: from the shoulder to just under the lip (a band of the neck's outline, a hair proud of the glass)
+  const fp = []; for (let i = 0; i <= 6; i++) { const y = 0.226 + (0.29 - 0.226) * i / 6; fp.push(new THREE.Vector2(bInnerR(y) + RAKIJA_IN0.wall + 0.0007, y)); }
+  const foil = new THREE.Mesh(new THREE.LatheGeometry(fp, 16), new THREE.MeshPhongMaterial({ color: 0x2438b8, specular: 0xb0c0ff, shininess: 70, emissive: 0x060a30 })); foil.renderOrder = 3; S.add(foil);
   const gl = new THREE.Mesh(new THREE.PlaneGeometry(0.005, 0.12), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5, depthWrite: false }));
-  gl.position.set(-0.6 * 0.0375, 0.1, 0.8 * 0.0375); gl.rotation.y = Math.atan2(-0.6, 0.8); gl.renderOrder = 3; grp.add(gl);
+  gl.position.set(-0.6 * 0.039, 0.16, 0.8 * 0.039); gl.rotation.y = Math.atan2(-0.6, 0.8); gl.renderOrder = 3; S.add(gl);
   return markers(grp, 'rakija');
 }
 // the rakija left in the bottle (0..1 of its body: lv / DRINK.BOTTLE)
@@ -251,9 +261,9 @@ export const LIGHTER_COLS = [0x2f6fd0, 0xd33a2c, 0x2aa04a, 0xf0b020, 0x8a4ad0, 0
 function lighterLook(col) {
   const B = new Mesher(), S = new Mesher(), f = frame();
   f.box(B, 0.025, 0.014, 0.057, { y: 0.007, z: -0.0015, color: col, color2: col, grad: 0.3 });                       // (the body: z -0.030 .. 0.027)
-  f.box(S, 0.023, 0.0125, 0.012, { y: 0.007, z: 0.033, color: 0xc0c4c8, color2: 0xe8ecf0, grad: 0.1 });            // (the steel hood)
+  f.box(S, 0.023, 0.0125, 0.0125, { y: 0.007, z: 0.03275, color: 0xc0c4c8, color2: 0xe8ecf0, grad: 0.1 });         // (the steel hood: 0.5 mm into the body, no face at the body's front face's depth; fixes3)
   f.cyl(S, 0.0045, 0.0045, 0.012, 14, { y: 0.0045, z: 0.039, rz: PI / 2, color: 0x7a8088, color2: 0xa0a8b0, grad: 0 });   // (the wheel, its axis across)
-  f.box(B, 0.011, 0.0035, 0.008, { y: 0.0115, z: 0.034, color: 0x2a2a2a, grad: 0 });                                // (the gas button)
+  f.box(B, 0.011, 0.0035, 0.008, { y: 0.0125, z: 0.034, color: 0x2a2a2a, grad: 0 });                                // (the gas button: 1 mm proud of the hood's top, fixes3: his 21 Dec 18:16 "this thing exactly where my finger ends on the lighter is shimmering": its top was the hood's top's depth)
   f.cyl(S, 0.0022, 0.0022, 0.004, 8, { y: 0.0105, z: 0.0405, rx: PI / 2, color: 0x404448, grad: 0 });               // (the nozzle)
   const grp = groupOf('lighter', [[B, glossy], [S, glossy]]);
   // the flame: two additive cones, a warm outer and a pale core (gimmicks.js's flame, along +z)

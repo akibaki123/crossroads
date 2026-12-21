@@ -2,11 +2,15 @@
 // it"; 14:41 "we can easily circumvent that by having keys do different things when you access the phone ... My biggest concern is making it fun for
 // people when they play multiplayer"; 19 Dec 00:02 "put it so other people can use other peoples phones"). Methods of things.js's Things (installed
 // by Object.assign, as thing-uses.js), so the three phones are things like the beers, and this is what a phone does beyond being carried:
-//   - his right button while he holds one (src/mouse-map.js 'phone') brings it up in front of him, its screen to him (gimmicks.js SETUPS.carry's
-//     `pu`): it stays in his hand with no button held (the one exception to "you release the item drops": he cannot type holding a button), the
-//     mouse no longer moves his hand, every key is the phone's (main.js asks phoneKey first; Esc lowers it first), his thumb taps the glass as he
-//     types (the grip's 'tap' pose, grips.js fitTap). A right click lowers it (into his held hand if the left button is down, else onto the cloth
-//     in front of him); a left click anywhere lowers it and puts it down. The cards do not wait.
+//   - (fixes3, his 21 Dec 18:17 "this animation is awful. lets just skip it. when you hold left click phone goes to you like pic 2 so you dont have to
+//     hold left and right button") his left button held on one brings it straight up in front of him, its screen to him (gimmicks.js SETUPS.carry's
+//     `pu`, at once, held by its lower part: grips.js phoneUp); let go and it goes back where he took it from (it slides home). While it is up the
+//     mouse no longer moves his hand, every key is the phone's (main.js asks phoneKey first; Esc puts it back first), his thumb taps the glass as he
+//     types (the grip's 'tap' pose, grips.js fitTap). He never throws a phone (his 18:18-18:19). The cards do not wait.
+//   - (fixes3, his 18:15 "bring back random message how it has been but save this shit as an option ... if you can have the option to click to show
+//     these 3 things also") up, a lit phone shows one of the old canned messages (gimmicks.js MESSAGES, picked at random each time, on the old
+//     screen, phone-screen.js), the texts that reached it above it; his right click flips to the three apps and back (Backspace on the apps' home
+//     too). The apps' code stays: they come back into the default view later (his "when we add more shit later").
 //   - the apps (phone-apps.js): PORUKE, a text to anyone at the table ('text': the host sends it to the lit phone nearest the receiver, it buzzes,
 //     creeps over the cloth and lights up with it on every screen); KAMERA, a photo from his eyes (a small render of his view, his own page only;
 //     in SOBA, R puts it in the frame's list, main.js onPhoto) and the flash everyone sees ('snap'); ZMIJA, the snake (best in browser storage).
@@ -14,8 +18,8 @@
 //     (the 'up' act's typing, never the letters), its screen a glow of the app, not what is on it; the flash; the buzz and the text arriving.
 //   - the switched-off phone: a quick click still wakes it with its battery alert (his 18 Dec 00:03); held up, it shows only that.
 import * as THREE from 'three';
-import { phoneUI, phoneKey, phoneStep, paintUI, paintRest, paintGlow, SNAKE } from './phone-apps.js';
-import { paintPhone } from './phone-screen.js';
+import { phoneUI, phoneKey, phoneStep, paintUI, paintRest, paintGlow, SNAKE, textOf } from './phone-apps.js';
+import { paintPhone, paintMsgs } from './phone-screen.js';
 import { PHONE_KIND, phoneFace } from './thing-looks.js';
 import { MESSAGES, msgText } from './gimmicks.js';
 // a white soft dot (table-set.js softTex is black: it only gives alpha to its own shaders, so an additive sprite of it shows nothing)
@@ -30,7 +34,7 @@ import { CLOTH_Y } from '../things/table.js';
 
 const V = THREE.Vector3;
 // a text in pops up on the phone it reached for POP s; the photo's size; how long his thumb stays on the glass at a tap; how fast the phone comes up
-export const PHONE_T = { POP: 6, PHOTO: [256, 192], TAP: 0.11, UP: 0.32, DOWN: 0.24, BLINK: 0.5, TAPS: 7 };
+export const PHONE_T = { POP: 6, PHOTO: [256, 192], TAP: 0.18, UP: 0.32, DOWN: 0.24, BLINK: 0.5, TAPS: 7 };
 // each lit phone's canned lines (his own, 17 Dec 22:00: "lerdi: kakva je dzeja? :)", "ortak: jel imas 10 soma do utorka?? gori mi", "murija: znamo
 // de si", "mama: GDE SI UMIREM OD BRIGE"): the first in its PORUKE, before the texts it receives (gimmicks.js MESSAGES keeps the words, both languages)
 const CANNED = { phone: [1, 3], phoneB: [7, 8] };
@@ -51,12 +55,24 @@ export const phoneMethods = {
   phoneUp() { const M = this.mine; return !!(M && M.up); },
   phMine() { const M = this.mine; return M && this.list[M.id] && this.list[M.id].kind === 'phone' ? M : null; },
   // his right button while he holds a phone: up, or down (true: it was the phone's)
-  phToggle() { const M = this.phMine(); if (!M || M.state === 'throwing') return !!M; if (M.up) this.phLower(!this.press); else this.phRaise(); return true; },
+  // (fixes3) while it is up his right button flips between the message and the three apps; a phone in his hand not up (a take not yet answered) comes up
+  phToggle() { const M = this.phMine(); if (!M || M.state === 'throwing') return !!M; if (M.up) this.phFlip(); else this.phRaise(); return true; },
+  // the message <-> the apps (the table hears 'home' for the message: everyone else sees a phone's glow, never what is on it)
+  phFlip() {
+    const M = this.phMine(), ui = this.ui, v = this.v; if (!M || !M.up || !ui || !ui.lit) return;
+    ui.msg = !ui.msg; ui.dirty = true; ui.note = null;
+    if (ui.typing) ui.typing = false;
+    ui.app = 'home'; ui.snake = null; ui.sel = 0;
+    v.onIntent({ type: 'thing', act: 'up', id: M.id, on: true, app: 'home', typing: false });
+    this.sfx('gl_tick', { gain: 0.3, pitch: 1.8 }); this.log.push({ T: v.T, mine: ui.msg ? 'phoneMsg' : 'phoneApps', id: M.id });
+  },
   phRaise() {
     const M = this.phMine(), v = this.v; if (!M || M.up) return;
     const T = this.list[M.id], st = store(); let best = 0; try { best = +(st && st.getItem(SNAKE.KEY)) || 0; } catch { /* none */ }
-    M.up = true; M.pu = M.pu || 0; M.tapAt = -9;
+    M.up = true; M.pu = 1; M.tapAt = -9;   // (fixes3: up at once, his "lets just skip it")
+    { const P = this.gm && this.gm.cur; if (P && P.g === 'carry' && P.e === M.e) P.pu = 1; }   // (no frame of it lying in his palm)
     this.ui = phoneUI({ id: M.id, lit: T.ph.lit, names: this.phNames(), you: v.you, best });
+    this.ui.msg = T.ph.lit; this.ui.canned = Math.floor(Math.random() * MESSAGES.length); this.ui.upAt = v.T;   // (fixes3: the message first, one of the old canned ones at random)
     this.ui.alert = T.ph.kind === 'alert';
     if (this.phPhoto) this.ui.photo = this.phPhoto;
     if (this.ui.to < 0 || !this.ui.contacts.includes(this.ui.to)) this.ui.to = this.ui.contacts[0] ?? -1;
@@ -65,19 +81,19 @@ export const phoneMethods = {
     this.sfx('gl_tick', { gain: 0.4, pitch: 1.6 }); this.log.push({ T: v.T, mine: 'phoneUp', id: M.id });
     if (!T.ph.lit && this.gm && this.gm.deadPhone) this.gm.deadPhone(T.e);   // (the switched-off phone: only its alert)
   },
-  // down: into his held hand while the left button is down; else (put) onto the cloth in front of him
-  phLower(put) {
+  // down (fixes3): back where he took it from (it slides home from his hand: things.js drop); put false: only lowered (the checks)
+  phLower(put = true) {
     const M = this.phMine(), v = this.v; if (!M || !M.up) return;
-    M.up = false; const ui = this.ui; this.ui = null;
+    M.up = false; M.pu = 0; const ui = this.ui; this.ui = null;
     if (ui) this.phLastTo = ui.to;
     v.onIntent({ type: 'thing', act: 'up', id: M.id, on: false });
     this.log.push({ T: v.T, mine: 'phoneDown', id: M.id, put: !!put });
-    if (put) this.putAt(this.phFront(), 'phone');
+    if (put) { const f = M.from; if (f) this.putEven([f[0], CLOTH_Y, f[1]], 'phone'); else this.putAt(this.homeScreen(M.id), 'phone'); }
   },
   // the switched-off phone clicked (lifted and let go at once): it wakes with its battery alert on every screen (the gimmick 'dead', as before)
   phDead(id) { const T = this.list[id]; if (!T || !this.gm) return; this.gm.deadPhone(T.e); this.v.onIntent({ type: 'prop', g: 'dead', id, target: -1, v: 0 }); this.log.push({ T: this.v.T, mine: 'dead', id }); },
   // a left click anywhere while it is up: down, and put down in front of him (nothing else: his hand is busy)
-  phLeftClick() { if (!this.phoneUp()) return false; this.phLower(true); return true; },
+  phLeftClick() { if (!this.phoneUp()) return false; this.press = null; this.phLower(true); return true; },
   // the cloth in front of him, a little to his right: where a phone he lowers is set down
   phFront() {
     const cam = this.v.camera.position, L = Math.hypot(cam.x, cam.z) || 1, ux = cam.x / L, uz = cam.z / L, r = this.TR - 0.17;
@@ -87,6 +103,8 @@ export const phoneMethods = {
   phKey(e) {
     const M = this.phMine(), ui = this.ui, v = this.v; if (!M || !M.up || !ui) return false;
     if (e.repeat && !/^(Arrow|Backspace)/.test(e.key)) return true;
+    if (ui.msg) return true;   // (fixes3: the message: the keys do nothing but stay the phone's)
+    if (ui.app === 'home' && e.key === 'Backspace' && ui.lit) { this.phFlip(); return true; }   // (the apps' home: back to the message)
     this.phEffects(phoneKey(ui, e.key, v.T));
     return true;
   },
@@ -180,7 +198,7 @@ export const phoneMethods = {
     if (M) {
       M.pu = M.up ? Math.min(1, (M.pu || 0) + dt / PHONE_T.UP) : Math.max(0, (M.pu || 0) - dt / PHONE_T.DOWN);
       const P = this.gm && this.gm.cur && this.gm.cur.g === 'carry' && this.gm.cur.e === M.e ? this.gm.cur : null;
-      if (P) { P.pu = M.pu; P.tap = M.up && v.T - (M.tapAt ?? -9) < PHONE_T.TAP; P.typing = !!(M.up && this.ui && this.ui.typing); }
+      if (P) { P.pu = M.pu; P.tap = M.up && v.T - (M.tapAt ?? -9) < PHONE_T.TAP; P.typing = !!(M.up && this.ui && this.ui.typing); P.msg = !!(M.up && this.ui && (this.ui.msg || !this.ui.lit)); }
       if (M.up && this.ui) { this.phEffects(phoneStep(this.ui, dt, v.T)); if (this.ui.typing && this.ui.app === 'zmija' && v.T - (M.tapAt ?? -9) > 0.22) M.tapAt = v.T; }   // (the snake: his thumb going all the time)
     }
     if (this._phFlash && this._phFlash.visible) { const f = this._phFlash; f.t += dt; const k = Math.max(0, 1 - f.t / 0.22); f.material.opacity = k; f.scale.setScalar(0.25 + 0.9 * (1 - k) + (f.mine ? 0 : 0.4)); if (k <= 0) f.visible = false; }
@@ -207,6 +225,11 @@ export const phoneMethods = {
       return;
     }
     const x = sc.canvas.getContext('2d'), W = sc.canvas.width, H = sc.canvas.height;
+    if (this.mine && this.mine.id === T.id && this.mine.up && this.ui && this.ui.msg) {   // (fixes3: the old screen with a canned message, the texts in above it)
+      const ui = this.ui, t = v.T - (ui.upAt ?? v.T), key = 'msg:' + ui.canned + ':' + P.box.length + ':' + (t < 0.4 ? Math.floor(t * 30) : 'p');
+      if (ui.dirty || key !== P.key) { P.key = key; ui.dirty = false; const m = MESSAGES[ui.canned % MESSAGES.length]; paintMsgs(x, W, H, { who: m[0], text: msgText(m), color: m[2] }, P.box.slice(-2).reverse().map((b) => ({ who: (this.phNames()[b.from] || '?').toUpperCase(), text: textOf(b.body), color: '#2a6ad8' })), t); sc.tex.needsUpdate = true; }
+      return;
+    }
     if (this.mine && this.mine.id === T.id && this.mine.up && this.ui) {
       const ui = this.ui, blink = Math.floor(v.T / PHONE_T.BLINK), key = 'ui:' + blink;
       const banner = ui.newMsg && v.T - ui.newMsg.t < 3.4;
@@ -244,7 +267,7 @@ export const phoneMethods = {
     }
   },
   // (the checks) what this screen has of a phone now
-  phoneState(id) { const T = this.list[id]; if (!T || !T.ph) return null; return { by: T.by, up: T.ph.up, typ: T.ph.typ, box: T.ph.box.length, pop: !!(T.ph.pop && this.v.T - T.ph.pop.t0 < PHONE_T.POP), mine: !!(this.mine && this.mine.id === id), mineUp: !!(this.mine && this.mine.id === id && this.mine.up), app: this.ui && this.mine && this.mine.id === id ? this.ui.app : null, act: !!(T.ph.act && !T.ph.act.ended) }; },
+  phoneState(id) { const T = this.list[id]; if (!T || !T.ph) return null; return { by: T.by, up: T.ph.up, typ: T.ph.typ, box: T.ph.box.length, pop: !!(T.ph.pop && this.v.T - T.ph.pop.t0 < PHONE_T.POP), mine: !!(this.mine && this.mine.id === id), mineUp: !!(this.mine && this.mine.id === id && this.mine.up), app: this.ui && this.mine && this.mine.id === id ? (this.ui.msg ? 'msg' : this.ui.app) : null, act: !!(T.ph.act && !T.ph.act.ended) }; },
   phDispose() { for (const id in this.list) { const P = this.list[id].ph; if (P && P.glow) { P.glow.removeFromParent(); P.glow.material.dispose(); P.glow = null; } if (P && P.bglow) { P.bglow.removeFromParent(); P.bglow.material.dispose(); P.bglow = null; } } if (this._phFlash) { this._phFlash.removeFromParent(); this._phFlash = null; } if (this._rt) { this._rt.dispose(); this._rt = null; } },
 };
 export { GRIPS };

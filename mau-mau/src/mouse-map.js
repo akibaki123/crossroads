@@ -11,19 +11,19 @@
 //   - take, put, throw share one button (the take button: put and throw are letting go of it);
 //   - every use (drink, radio, spin, flick, toss) and the knock share one button (the use button); each says hold or click for itself.
 // (the drinks round, 21 Dec) the rakija bottle pours over a glass and is chugged anywhere else; a glass or a beer held over a person is raised to him.
-// (the phone round, 21 Dec) the phone's row: the use button's click brings a phone he holds up in front of him, and down again. While it is up it
-// stays in his hand with no button held (he cannot type holding one: the one exception to "you release the item drops"), the keys are the phone's
-// (PHONE_KEYS) and a left click anywhere sets it down in front of him.
+// (fixes3, 21 Dec; his 18:15 and 18:17) a phone held (the take button) is straight up at his face, showing a message; the phone's row: the use button's
+// click flips it to the three apps and back. Let go, it goes back where it was (`sayFor` gives a row its words for one kind). He never throws a
+// phone (his 18:18-18:19: `not` leaves a kind out of a row). While it is up the keys are the phone's (PHONE_KEYS).
 export const MOUSE = [
-  { act: 'take', on: 'any', button: 'left', how: 'hold', say: ['u ruci je dok držiš', 'it is in your hand while you hold'] },
-  { act: 'put', on: 'any', button: 'left', how: 'release', say: ['spusti ga gde ti je ruka', 'set it down where your hand is'] },
-  { act: 'throw', on: 'any', button: 'left', how: 'swing', say: ['baci ga kud zamahneš (na čoveka: na njega)', 'throw it the way you swing (at a person: at him)'] },
-  { act: 'drink', on: ['glass', 'bottle'], button: 'right', how: 'hold', say: ['piješ dok držiš (čašu samo svoju)', 'you drink while you hold it (a glass: your own only)'] },
+  { act: 'take', on: 'any', button: 'left', how: 'hold', say: ['u ruci je dok držiš', 'it is in your hand while you hold'], sayFor: { phone: ['ispred lica ti je dok držiš (poruka)', 'it is up at your face while you hold (a message)'] } },
+  { act: 'put', on: 'any', button: 'left', how: 'release', say: ['spusti ga gde ti je ruka', 'set it down where your hand is'], sayFor: { phone: ['vrati se gde je bio', 'it goes back where it was'] } },
+  { act: 'throw', on: 'any', not: ['phone'], button: 'left', how: 'swing', say: ['baci ga kud zamahneš (na čoveka: na njega)', 'throw it the way you swing (at a person: at him)'] },
+  { act: 'drink', on: ['glass', 'bottle'], button: 'right', how: 'hold', say: ['piješ dok držiš (i tuđu čašu)', 'you drink while you hold it (anyone\'s glass too)'] },
   { act: 'radio', on: ['radio'], button: 'right', how: 'click', say: ['uključi / isključi', 'on / off'] },
   { act: 'spin', on: ['spinner'], button: 'right', how: 'hold', say: ['vrtiš ga u prstima; svaki pritisak dodaje brzinu', 'spin it in your fingers; every press adds speed'] },
   { act: 'flick', on: ['lighter'], button: 'right', how: 'hold', say: ['plamen gori dok držiš', 'the flame burns while you hold'] },
   { act: 'toss', on: ['coin'], button: 'right', how: 'click', say: ['baci novčić: pismo ili glava', 'toss the coin: heads or tails'] },
-  { act: 'phone', on: ['phone'], button: 'right', how: 'click', say: ['podigneš ga ispred sebe / spustiš (dok je gore: levi klik ga spusti na sto)', 'bring it up in front of you / lower it (while it is up: a left click puts it on the table)'] },
+  { act: 'phone', on: ['phone'], button: 'right', how: 'click', say: ['aplikacije (PORUKE, KAMERA, ZMIJA) / nazad na poruku', 'the apps (MESSAGES, CAMERA, SNAKE) / back to the message'] },
   { act: 'knock', on: ['glass', 'bottle', 'rakija'], button: 'right', how: 'click', hand: 'empty', say: ['kucneš je i padne', 'flick it over'] },
   // (the drinks round, 21 Dec) the rakija bottle: what the right button does is decided the moment it is pressed, by where the bottle is
   { act: 'pour', on: ['rakija'], button: 'right', how: 'hold', when: 'over-glass', say: ['sipaš dok držiš (i drugom u čašu); pomeriš li ruku, prospe se', 'you pour while you hold (into anyone\'s glass too); move your hand and it spills'] },
@@ -35,7 +35,7 @@ export const SWING_TOSS = ['coin'];
 // the pointer's numbers for the buttons (PointerEvent.button and the bit in .buttons)
 export const BUTTONS = { left: { button: 0, bit: 1 }, middle: { button: 1, bit: 4 }, right: { button: 2, bit: 2 } };
 const row = (act) => MOUSE.find((r) => r.act === act);
-const forKind = (r, kind) => r.on === 'any' || r.on.includes(kind);
+const forKind = (r, kind) => (r.on === 'any' || r.on.includes(kind)) && !(r.not || []).includes(kind);
 // the take button (left, as shipped) and the use button (right)
 export const takeButton = () => BUTTONS[row('take').button] || BUTTONS.left;
 export const useButton = () => BUTTONS[(MOUSE.find((r) => r.act !== 'take' && r.act !== 'put' && r.act !== 'throw') || {}).button] || BUTTONS.right;
@@ -58,7 +58,7 @@ export function inputSay(r) {
 // every line for one kind, in order (the help's tag and the hint read these): [{ act, i: [sr, en], t: [sr, en], r }]
 export function linesFor(kind) {
   const out = [];
-  for (const r of MOUSE) if (forKind(r, kind)) { const i = inputSay(r); out.push({ act: r.act, i: r.hand === 'empty' ? [i[0] + ', prazna ruka', i[1] + ', empty hand'] : ['take', 'put', 'throw'].includes(r.act) ? i : ['+ ' + i[0], '+ ' + i[1]], t: r.say, r }); }
+  for (const r of MOUSE) if (forKind(r, kind)) { const i = inputSay(r); out.push({ act: r.act, i: r.hand === 'empty' ? [i[0] + ', prazna ruka', i[1] + ', empty hand'] : ['take', 'put', 'throw'].includes(r.act) ? i : ['+ ' + i[0], '+ ' + i[1]], t: (r.sayFor && r.sayFor[kind]) || r.say, r }); }
   if (SWING_TOSS.includes(kind)) { const t = out.find((l) => l.act === 'throw'); if (t) t.t = ['baci novčić kud zamahneš (na čoveka: na njega)', 'toss the coin the way you swing (at a person: at him)']; }
   return out;
 }
@@ -81,11 +81,11 @@ export function controlLines(acts = null) {
 // (the phone round) the phone's keys while it is up (main.js gives the phone every key then; Esc's first press lowers it): [key, Serbian, English].
 // The "?" help, KONTROLE and the hint by his hand read these
 export const PHONE_KEYS = [
-  ['1 2 3', 'PORUKE, KAMERA, ZMIJA', 'MESSAGES, CAMERA, SNAKE'],
-  ['⌫', 'nazad (u porukama briše slovo)', 'back (in messages: deletes a letter)'],
+  ['1 2 3', 'PORUKE, KAMERA, ZMIJA (u aplikacijama)', 'MESSAGES, CAMERA, SNAKE (in the apps)'],
+  ['⌫', 'nazad (u porukama briše slovo; sa aplikacija na poruku)', 'back (in messages: deletes a letter; from the apps: to the message)'],
   ['A–Z', 'kucaš poruku', 'type a text'],
   ['← →', 'kome je poruka; u zmiji skreće (i WASD)', 'who the text is for; in the snake it steers (and WASD)'],
   ['Enter', 'pošalji / slikaj', 'send / take a photo'],
   ['R', 'slika u ram (u SOBI)', 'the photo into the frame (in the ROOM)'],
-  ['Esc', 'spusti telefon', 'lower the phone'],
+  ['Esc', 'vrati telefon', 'put the phone back'],
 ];

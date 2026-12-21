@@ -86,7 +86,7 @@ export const BOT_PHONE = { UP: [2.6, 5.2], CHANCE: 0.35, AFTER: [2.5, 6] };
 // the brim a moment for each unit it has had: a little spill); now and then it pours for the human next to it when his glass is low; after a big
 // disaster (EATEN cards or more) it chugs from the bottle (CHUG of the time); a glass raised toward it is raised back (ANSWER s later: živeli); now and
 // then (RAISE of its swigs) it raises its own toward somebody. Decided by hashes of the moment, so the bots' own dice stay as they were
-export const DRINK_BOT = { LOW: 0.12, FRIEND: 0.35, FRIEND_LOW: 0.3, EATEN: 5, CHUG: 0.6, CHUG_FOR: [1.4, 2.4], ANSWER: [0.5, 1.1], RAISE: 0.25, RAISE_FOR: 2.6, SPILL_PER: 0.12 };
+export const DRINK_BOT = { BACK: 0.4, BACK_AT: [5, 14], BACK_FOR: 1.6, LOW: 0.12, FRIEND: 0.35, FRIEND_LOW: 0.3, EATEN: 5, CHUG: 0.6, CHUG_FOR: [1.4, 2.4], ANSWER: [0.5, 1.1], RAISE: 0.25, RAISE_FOR: 2.6, SPILL_PER: 0.12 };
 // (the table-life round, 21 Dec; the prompt: "bots now and then spin the spinner, flick a lighter, or toss the coin when two of them argue") the
 // spinner and the lighter take the two old gimmicks' turns in the props' draw (fidget, light: the same draws, so every other prop a bot picks stays
 // as it was): it takes it, spins it (or lights it) a few seconds, and puts it back down. The coin: when two seats argue (one taunts or accuses the
@@ -200,6 +200,13 @@ export function createBots(g, { seats = [], seed = 1 } = {}) {
       else if (e.type === 'thing' && e.act === 'raise' && e.on && api.seats.includes(e.target) && g.things && g.things['shot' + e.target] && g.things[e.id] && g.things[e.id].raise && g.things[e.id].raise.to === e.target) {   // (only a raise still up: one that was the answer clinked at once) // (the drinks round: živeli: a glass raised toward a bot is raised back)
         const B = brain(e.target), k = hash(Math.round(e.t * 10), e.target, 817);
         B.side.push({ at: now + DRINK_BOT.ANSWER[0] + (DRINK_BOT.ANSWER[1] - DRINK_BOT.ANSWER[0]) * k, intent: { type: 'thing', act: 'raise', id: 'shot' + e.target, on: true, target: e.by, dur: DRINK_BOT.RAISE_FOR } });
+        continue;
+      }
+      // (fixes3, his 21 Dec 18:15 "give option to drink other peopls drink") a bot whose glass somebody drank from now and then drinks his back a few
+      // seconds later (a hash decides: the bots' own random streams stay as they were)
+      else if (e.type === 'thing' && e.act === 'drink' && e.on && /^shot\d$/.test(e.id || '') && +e.id.slice(4) !== e.by && api.seats.includes(+e.id.slice(4)) && g.things && g.things['shot' + e.by]) {
+        const o = +e.id.slice(4), k = hash(Math.round((e.t ?? now) * 10), o, 827);
+        if (k < DRINK_BOT.BACK) { const B = brain(o); if (B.side.length < 3) B.side.push({ at: now + DRINK_BOT.BACK_AT[0] + (DRINK_BOT.BACK_AT[1] - DRINK_BOT.BACK_AT[0]) * (k / DRINK_BOT.BACK), intent: { type: 'thing', act: 'drink', id: 'shot' + e.by, on: true, dur: DRINK_BOT.BACK_FOR } }); }
         continue;
       }
       else if (e.type === 'accuse') { victim = e.right ? e.target : e.by; size = e.right ? 4 : 2; argue(e.by, e.target, now); }
