@@ -22,7 +22,9 @@ export const ARC = { 1: [0], 2: [62, -62], 3: [86, 0, -86], 4: [92, 31, -31, -92
 export const TABLE_R_OF = { 2: 0.68, 3: 0.74, 4: 0.74, 5: 0.75, 6: 0.76 };
 
 // the gimmick each kind of prop does (engine.js PROPS)
-export const G_OF = { shot: 'swig', bowl: 'seed', chipBlue: 'spin', chipRed: 'spin', coin: 'spin', cc: 'spin', blunt: 'puff', joint: 'toke', spinner: 'fidget', phone: 'phone', phoneB: 'phone', phoneC: 'dead', radio: 'radio', radioPow: 'radio', radioVdn: 'rvol', radioVup: 'rvol', radioPrev: 'rtune', radioNext: 'rtune', cl: 'light', lighter: 'light', bottleA: 'beer', bottleB: 'beer' };
+export const G_OF = { shot: 'swig', bowl: 'seed', chipBlue: 'spin', chipRed: 'spin', blunt: 'puff', joint: 'toke', phone: 'phone', phoneB: 'phone', phoneC: 'dead', radio: 'radio', radioPow: 'radio', radioVdn: 'rvol', radioVup: 'rvol', radioPrev: 'rtune', radioNext: 'rtune', bottleA: 'beer', bottleB: 'beer' };
+// (the table-life round, 21 Dec) the coins (coin, cc<seat>), the lighters (lighter, cl<seat>) and the spinner are things now (src/things/kinds.js):
+// taken in the hand and used with the right button (src/mouse-map.js), no longer clicked as gimmicks
 // (bottleA the amber JELEN, bottleB the green LAV: the deal's two beers to throw, engine.js BEER; not 'swig', which is the rakija shot glass)
 // (phoneC is the switched-off phone: a click only wakes it with a low-battery alert, his 18 Dec 00:02-00:03: "the one mobile that is turned off should not be doing shit when you click it" "it can do battery low alert actually")
 export function gimmickOf(id) { const m = /^([a-zA-Z]+?)(\d*)$/.exec(id || ''); return (m && (G_OF[id] || G_OF[m[1]])) || null; }
@@ -184,7 +186,7 @@ export function radioShapes(n, thetaOf, shift = null) {
     const p = shiftedPlace(it, n, thetaOf, shift), c = Math.cos(p.ang), sn = Math.sin(p.ang), x = sn * p.rho, z = c * p.rho;
     if (PHONE_YAW[it.kind] !== undefined) out.push({ x, z, hx: 0.039, hz: 0.077, yaw: p.ang + phoneTurn(it, n), id: it.id });
     else if (it.kind === 'weed') out.push({ x, z, hx: 0.178, hz: 0.102, yaw: p.ang, id: it.id });
-    else for (const [dx, dr, r] of FOOT[it.kind] || []) out.push({ x: sn * (p.rho + dr) + c * dx, z: c * (p.rho + dr) - sn * dx, r, id: it.id });
+    else for (const [k, [dx, dr, r]] of (FOOT[it.kind] || []).entries()) out.push({ x: sn * (p.rho + dr) + c * dx, z: c * (p.rho + dr) - sn * dx, r, id: it.id, k, kind: it.kind, pick: it.pick });   // (k: which of its circles; the physics gives each its own height)
   }
   return out;
 }

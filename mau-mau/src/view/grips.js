@@ -162,6 +162,16 @@ export const SPECS = {
   joint: { thing: 'joint', s: 1.0, hold: 'pinch' },
   cigar: { thing: 'cigar', s: 1.0, hold: 'pinch' },
   seed: { thing: 'seed', s: 1.0, hold: 'pinch' },
+  // (the table-life round, 21 Dec; his 01:00 "you are fucking dogshit at doing this position stuff where you grab objects corretcly. just pay
+  // attention to that one ok?") the three small things, each held the way its use needs, measured the same way:
+  //   spinner  'disc': pinched by its caps between the thumb's pad (on top) and the middle finger's pad (under), the index finger free beside a lobe
+  //            to flick it (the prompt: "between thumb and middle finger, so the index finger can flick it")
+  //   lighter  'wrapz': in the fist, its long axis (+z) up along the thumb's side, the thumb over its top end on the wheel
+  //   coin     'rest': lying flat on the curled index finger and the thumbnail tucked under it, the way a coin is tossed
+  // (the table-life review, 21 Dec: these three at life size against the hand, s 1: at 0.8 they were specks in a hand of a real hand's size)
+  spinner: { thing: 'spinner', s: 1.0, hold: 'disc' },
+  lighter: { thing: 'lighter', s: 1.0, hold: 'wrapz', ax: [0, 0, 1], thumbAt: 'wheel' },
+  coin: { thing: 'coin', s: 1.0, hold: 'rest' },
 };
 const TUCK = [1.5, 1.6, 0.7];   // a finger not on the thing, curled into the palm
 // the candidate ways to lay the thing in the hand, for one spec: [{ G, pose, press }]
@@ -172,6 +182,14 @@ function candidates(sp) {
     for (const tilt of [0, 0.15, 0.3, 0.45]) for (const lean of [-0.15, 0, 0.15]) for (const gx of sp.gx || [-0.012, 0, 0.012]) for (const gz of [0.03, 0.045, 0.06, 0.075]) {
       const up = nrm(Math.cos(tilt), Math.sin(lean), Math.sin(tilt)), z0 = new V(0, -1, 0).addScaledVector(up, up.y).normalize(), x0 = new V().crossVectors(up, z0);
       out.push({ G: at(basisQ(x0, up, z0), gx, -0.12, gz), press: true, thumbs: 'wrap' });
+    }
+  } else if (sp.hold === 'wrapz') {
+    // (the lighter) its long axis (+z) up along the thumb's side, a broad face (+y or -y) on the palm, its middle `gx` along X: its top end just past
+    // the index so the thumb comes over onto the wheel
+    for (const tilt of [0, 0.15, 0.3]) for (const lean of [-0.15, 0, 0.15]) for (const sgn of [1, -1]) for (const gx of [-0.02, -0.01, 0, 0.01]) for (const gz of [0.035, 0.05, 0.065]) {
+      const zv = nrm(Math.cos(tilt), Math.sin(lean), Math.sin(tilt)), yv = new V(0, -sgn, 0).addScaledVector(zv, sgn * zv.y).normalize(), xv = new V().crossVectors(yv, zv);
+      const q = basisQ(xv, yv, zv), G = { q, s: sp.s, t: new V() }; G.t.set(gx, -0.12, gz).sub(new V(...pointOf(sp.thing, 'grip')).multiplyScalar(sp.s).applyQuaternion(q));
+      out.push({ G, press: true, thumbs: 'wrapz' });
     }
   } else if (sp.hold === 'top') {
     // its up = the back of the hand's way (the palm on its top), its front toward the wrist
@@ -204,6 +222,7 @@ const THUMBS = {
   top: [-0.3, 0, 0.3, 0.6, 0.9].flatMap((a) => [-0.8, -1.2, -1.6, -2.0, -2.4].map((b) => [a, b])),
   palm: [[0.3, -1.2], [0.6, -1.6], [0.0, -1.6], [0.9, -1.0], [-0.2, -2.0]],
   pinch: [[0.0, -2.7], [0.1, -2.4], [0.2, -2.0], [-0.1, -3.0], [0.3, -1.6]],
+  wrapz: [-0.4, -0.1, 0.2, 0.5, 0.8].flatMap((a) => [-0.6, -1.0, -1.4, -1.8, -2.2].map((b) => [a, b])),
 };
 // how far the fingertips stick out past a flat thing's far edge (its own +x: the edge the fingers go round), summed over the four (m)
 function past(name, G, pose, k) {
@@ -216,6 +235,7 @@ function handPointTip(B, f, k, out) { return out.set(0, 0, (FL[f] + FR[f] * 0.55
 // fit one spec: the best of its candidates (the thumb and the most fingers on it, nothing inside, the thing between them)
 export function fit(name, o = {}) {
   const sp = SPECS[name], parts = handParts(1), sdf0 = sdfOf(sp.thing), keep = keepOf(sp.thing), k = 1;   // (his own hand's detail: the others' coarser hand lies inside it)
+  if (sp.hold === 'disc' || sp.hold === 'rest' || sp.hold === 'wrapz') return fitNamed(name, o);
   const sdf = keep ? (x, y, z) => Math.min(sdf0(x, y, z), keep(x, y, z)) : sdf0;   // (the fingers close on the thing or on what they must keep off, whichever they meet first)
   let best = null;
   for (const c of candidates(sp)) {
@@ -235,10 +255,12 @@ export function fit(name, o = {}) {
       closeDigit(p, 4, G, sp.thing, parts, k, sdf, {});
       const st = gripStats(sp.thing, G, p, k, 1);
       if (sp.hold === 'pinch') { const s0 = gripStats(sp.thing, G, p, k, 0); st.between = Math.max(st.between, s0.between); st.thumb = st.thumb && s0.thumb; }   // (a small thing: the others' coarser hand must pinch it too)
-      const score = (st.thumb ? 10 : -st.gaps[4] * 200) + st.fingers * 2 - Math.max(0, st.between + 0.35) * 12 - st.pen * 3000 - (st.thumb ? 0 : 5);
+      const ta = sp.thumbAt ? thumbOn(sp, G, p, k) : 0; st.thumbAt = ta;
+      const score = (st.thumb ? 10 : -st.gaps[4] * 200) + st.fingers * 2 - Math.max(0, st.between + 0.35) * 12 - st.pen * 3000 - (st.thumb ? 0 : 5) - (sp.thumbAt ? Math.max(0, ta - 0.004) * 1500 : 0);   // (the lighter: the thumb on the wheel)
       if (!bestT || score > bestT.score) bestT = { p, st, score };
     }
     const st = bestT.st, pen = st.pen;
+    if (sp.thumbAt) st.ok = st.ok && st.thumbAt <= 0.008;
     let score = bestT.score + (st.ok ? 20 : 0) - st.gaps.slice(0, 4).reduce((a, g) => a + Math.min(0.03, Math.max(0, g)), 0) * 40 - pen * 2000;
     if (sp.hold === 'palm') score -= past(sp.thing, G, bestT.p, k) * 600;   // (the fingertips round the far edge to its rim, not sticking out past it: the coordinator's 21 Dec review)
     if (!best || score > best.score) best = { name, score, st, pose: bestT.p, G: { q: G.q.clone(), t: G.t.clone(), s: G.s } };
@@ -247,10 +269,169 @@ export function fit(name, o = {}) {
   return best;
 }
 
+// ------------------------------------------------------------------------------------------------ the small things' grips (the table-life round)
+// where a digit touches the thing: the middle of its vertices within 3 mm of the surface, in the hand's frame (null: none that close)
+export function digitContact(name, G, pose, d, k = 1, detail = 1, within = 0.003) {
+  const parts = handParts(detail), B = handBones(pose, k), sdf = sdfOf(name), qi = G.q.clone().invert(), w = new V(), l = new V(), acc = new V(); let n = 0;
+  for (const b of DIGITS[d]) { const e = B[b].elements, a = parts[b]; for (let i = 0; i < a.length; i += 3) { const x = a[i] * k, y = a[i + 1] * k, z = a[i + 2] * k; w.set(e[0] * x + e[4] * y + e[8] * z + e[12], e[1] * x + e[5] * y + e[9] * z + e[13], e[2] * x + e[6] * y + e[10] * z + e[14]); l.copy(w).sub(G.t).applyQuaternion(qi).divideScalar(G.s); if (sdf(l.x, l.y, l.z) * G.s < within) { acc.add(w); n++; } } }
+  return n ? acc.divideScalar(n) : null;
+}
+// a digit's nearest point to the thing (hand frame)
+export function nearestOf(name, G, pose, d, k = 1, detail = 1) {
+  const parts = handParts(detail), B = handBones(pose, k), sdf = sdfOf(name), qi = G.q.clone().invert(), w = new V(), l = new V(); let best = Infinity, at = null;
+  for (const b of DIGITS[d]) { const e = B[b].elements, a = parts[b]; for (let i = 0; i < a.length; i += 3) { const x = a[i] * k, y = a[i + 1] * k, z = a[i + 2] * k; w.set(e[0] * x + e[4] * y + e[8] * z + e[12], e[1] * x + e[5] * y + e[9] * z + e[13], e[2] * x + e[6] * y + e[10] * z + e[14]); l.copy(w).sub(G.t).applyQuaternion(qi).divideScalar(G.s); const dd = sdf(l.x, l.y, l.z); if (dd < best) { best = dd; at = w.clone(); } } }
+  return at;
+}
+// how near a digit comes to a cap's face (the disc of radius 10.5 mm at height y of the spinner's own frame), in the hand's metres
+function capGap(name, G, pose, d, y, k = 1, detail = 1) {
+  const parts = handParts(detail), B = handBones(pose, k), qi = G.q.clone().invert(), w = new V(), l = new V(); let best = Infinity;
+  for (const b of DIGITS[d]) { const e = B[b].elements, a = parts[b]; for (let i = 0; i < a.length; i += 3) { const x = a[i] * k, yy = a[i + 1] * k, z = a[i + 2] * k; w.set(e[0] * x + e[4] * yy + e[8] * z + e[12], e[1] * x + e[5] * yy + e[9] * z + e[13], e[2] * x + e[6] * yy + e[10] * z + e[14]); l.copy(w).sub(G.t).applyQuaternion(qi).divideScalar(G.s); best = Math.min(best, Math.hypot(Math.max(0, Math.hypot(l.x, l.z) - 0.0105), l.y - y) * G.s); } }
+  return best;
+}
+const toLocal = (G, h) => h.clone().sub(G.t).applyQuaternion(G.q.clone().invert()).divideScalar(G.s);
+// (the lighter) how far the thumb's touch is from the named point (thumbAt: the wheel), in the hand's metres; 1 when the thumb touches nothing
+function thumbOn(sp, G, pose, k = 1, detail = 1) { const c = digitContact(sp.thing, G, pose, 4, k, detail); if (!c) return 1; return toHand(G, pointOf(sp.thing, sp.thumbAt), new V()).distanceTo(c); }
+// what a small thing's grip must measure, beyond gripStats (nothing inside; touches), by its hold:
+//   disc   the thumb on the top cap and the middle finger on the bottom one (each within the cap's radius of the axis, on its own face), the index
+//          finger free (more than 3 mm from it)
+//   rest   the coin on the index finger and the thumb (both within 5 mm), both under it (on its bottom face's side), its middle between them
+//   wrapz  the thumb within 8 mm of the wheel (and the usual wrap: the thumb and two fingers on it, between them)
+// (the table-life review, 21 Dec: the coordinator's and a fresh reviewer's look at the stills: "the pictures don't show what the checks claim". The
+// first judge counted any part of a digit near the thing; now the named points of the hand as drawn must be where the grip says)
+// The named points, in each bone's own frame: a fingertip's pad (the palm side near the tip), the thumb's pad and its nail, the index finger's
+// middle bone's thumb-side flank (a coin lies on it)
+const FLEN = [[0.034, 0.022, 0.02], [0.038, 0.025, 0.021], [0.034, 0.023, 0.02], [0.026, 0.018, 0.017]], FRAD = [0.0136, 0.014, 0.0134, 0.012], TLEN = [0.036, 0.028, 0.025], TRAD = 0.0152;
+export const HAND_PTS = {
+  pad: (d) => (d === 4 ? [15, [0, -TRAD * 0.85, TLEN[2] * 0.62]] : [d * 3 + 3, [0, -FRAD[d] * 0.85, FLEN[d][2] * 0.62]]),
+  nail: () => [15, [0, TRAD * 0.7, TLEN[2] * 0.62]],
+  flank: () => [2, [FRAD[0] * 0.9, 0, FLEN[0][1] * 0.5]],
+};
+const _hp = new V();
+export function handPt(B, which, d, k = 1, out = new V()) { const [b, p] = HAND_PTS[which](d); return out.set(p[0] * k, p[1] * k, p[2] * k).applyMatrix4(B[b]); }
+// one pass over the hand as drawn against the thing: the deepest any vertex goes in, each digit's and each bone's nearest gap
+function scan(name, G, pose, k = 1, detail = 1) {
+  const parts = handParts(detail), B = handBones(pose, k), sdf = sdfOf(name), qi = G.q.clone().invert(), w = new V(), l = new V();
+  let pen = 0; const bone = new Array(16).fill(Infinity), digit = [Infinity, Infinity, Infinity, Infinity, Infinity];
+  for (let b = 0; b < 16; b++) { const e = B[b].elements, a = parts[b], d = b === 0 ? -1 : b >= 13 ? 4 : Math.floor((b - 1) / 3);
+    for (let i = 0; i < a.length; i += 3) { const x = a[i] * k, y = a[i + 1] * k, z = a[i + 2] * k; w.set(e[0] * x + e[4] * y + e[8] * z + e[12], e[1] * x + e[5] * y + e[9] * z + e[13], e[2] * x + e[6] * y + e[10] * z + e[14]);
+      l.copy(w).sub(G.t).applyQuaternion(qi).divideScalar(G.s); const sd = sdf(l.x, l.y, l.z) * G.s; if (-sd > pen) pen = -sd; if (sd < bone[b]) bone[b] = sd; if (d >= 0 && sd < digit[d]) digit[d] = sd; } }
+  return { pen, bone, digit, B };
+}
+const loc = (G, h) => h.clone().sub(G.t).applyQuaternion(G.q.clone().invert()).divideScalar(G.s);
+// what each small grip must measure, on the hand as drawn (m, the hand's frame):
+//   spinner  the thumb's pad on the top cap and the middle finger's pad on the bottom cap (each pad within 3 mm of its cap's middle face, on its
+//            own side), the index finger 5 mm or more clear of it, nothing of the hand more than 1 mm inside;
+//   lighter  the thumb's pad on the wheel (within 4 mm of it), the middle and ring fingertips on its body (3 mm), the index on it or just
+//            over it (6 mm), its top end 2 cm or more out past the index finger (the hood, the wheel, a strip of its body);
+//   coin     lying on the index finger's flank and the thumb's nail (each within 2 mm, under it), its middle between them, the thumb tucked up
+//            under the index (the two 3 cm apart at most).
+export function smallJudge(name, G, pose, k = 1, detail = 1) {
+  const sp = SPECS[name], K = KINDS[sp.thing], S = scan(sp.thing, G, pose, k, detail), sdf = sdfOf(sp.thing), out = { pen: S.pen, gaps: S.digit.map((x) => Math.max(0, x)), fingers: S.digit.slice(0, 4).filter((x) => x <= 0.005).length, between: 1 };
+  const tipGap = (d) => S.bone[d === 4 ? 15 : d * 3 + 3];
+  const padAt = (which, d) => { const p = handPt(S.B, which, d, k), l = loc(G, p); return { p, l, sd: sdf(l.x, l.y, l.z) * G.s }; };
+  if (sp.hold === 'disc') {
+    const t = padAt('pad', 4), m = padAt('pad', 1), skin = (r) => r * 0.85 * k;
+    out.thumbCap = Math.hypot(t.l.x, t.l.z) * G.s <= 0.006 && t.l.y > K.h * 0.5 && Math.abs(t.sd - skin(TRAD)) <= 0.003;
+    out.middleCap = Math.hypot(m.l.x, m.l.z) * G.s <= 0.006 && m.l.y < K.h * 0.5 && Math.abs(m.sd - skin(FRAD[1])) <= 0.003;
+    out.capT = Math.abs(t.sd - skin(TRAD)); out.capM = Math.abs(m.sd - skin(FRAD[1])); out.indexFree = S.digit[0] >= 0.005; out.between = out.thumbCap && out.middleCap ? -1 : 1;
+    out.tips = [tipGap(4), tipGap(1)];
+    out.ok = S.pen <= 0.001 && out.thumbCap && out.middleCap && out.indexFree && out.tips.every((g) => g <= 0.003);
+  } else if (sp.hold === 'wrapz') {
+    const t = handPt(S.B, 'pad', 4, k), wheel = toHand(G, pointOf(sp.thing, 'wheel'), new V());
+    out.thumbAt = Math.max(0, t.distanceTo(wheel) - TRAD * 0.85 * k); out.tips = [0, 1, 2, 3].map(tipGap);
+    const top = toHand(G, [0, K.h / 2, K.boxAt[2] + K.box[2]], new V()), idx = handPt(S.B, 'flank', 0, k);
+    out.topOut = top.x - idx.x;
+    out.ok = S.pen <= 0.001 && out.thumbAt <= 0.004 && out.tips[1] <= 0.003 && out.tips[2] <= 0.003 && out.tips[0] <= 0.006 && out.topOut >= 0.02;   // (the little finger curls in under its end: a 73 mm lighter, the top 2 cm out)
+  } else if (sp.hold === 'rest') {
+    const f = padAt('flank', 0), n = padAt('nail', 4);
+    out.flank = S.bone[2]; out.nail = S.bone[15];
+    out.under = f.l.y < K.h * 0.5 && n.l.y < K.h * 0.5;
+    const a = new V(f.l.x, 0, f.l.z), b = new V(n.l.x, 0, n.l.z); out.between = a.lengthSq() > 1e-10 && b.lengthSq() > 1e-10 ? a.normalize().dot(b.normalize()) : 1;
+    out.tuck = handPt(S.B, 'flank', 0, k).distanceTo(handPt(S.B, 'nail', 4, k));
+    out.ok = S.pen <= 0.001 && S.bone[2] <= 0.002 && S.bone[15] <= 0.002 && out.under && out.between < -0.2 && out.tuck <= 0.03;
+  }
+  return out;
+}
+// every hand vertex of a pose in the hand's frame, with its digit (-1 the palm, 0..3 the fingers, 4 the thumb)
+function handVerts(pose, k = 1, detail = 1) {
+  const parts = handParts(detail), B = handBones(pose, k), P = [], D = [], w = new V();
+  for (let b = 0; b < 16; b++) { const e = B[b].elements, a = parts[b], d = b === 0 ? -1 : b >= 13 ? 4 : Math.floor((b - 1) / 3); for (let i = 0; i < a.length; i += 3) { const x = a[i] * k, y = a[i + 1] * k, z = a[i + 2] * k; w.set(e[0] * x + e[4] * y + e[8] * z + e[12], e[1] * x + e[5] * y + e[9] * z + e[13], e[2] * x + e[6] * y + e[10] * z + e[14]); P.push(w.x, w.y, w.z); D.push(d); } }
+  return { P, D };
+}
+// (the table-life review) the three small grips' fit: one search over the thing's place and turn and the joints of the digits that hold it, by
+// coordinate descent from many starts, its cost the named points' misses (smallJudge's rule as squares), what goes inside the thing, and a turn
+// the eye can read (the lighter upright along the thumb's side, the coin flat across it, the spinner's face out of the palm)
+const THUMB_BASE = new V(0.03, -0.007, 0.026);   // (youarm.js THUMB.k: the thumb's root in the hand's frame)
+function fitNamed(name, o = {}) {
+  const sp = SPECS[name], K = KINDS[sp.thing], s = sp.s, sdf = sdfOf(sp.thing), pz = handParts(1);
+  const base = Float32Array.from(POSES.fist); base[12] = 0.25;
+  // the joints each grip moves (pose indices) and their ranges; the rest stay as `base` says
+  const J = sp.hold === 'disc' ? [3, 4, 5, 13, 14, 15, 16, 17, 6] : sp.hold === 'wrapz' ? [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 14, 15, 16, 17] : [0, 1, 2, 13, 14, 15, 16, 17];
+  const JLO = { 0: -0.2, 1: -0.1, 2: -0.1, 3: -0.2, 4: -0.1, 5: -0.1, 6: 0, 7: -0.1, 8: -0.1, 9: -0.1, 10: -0.1, 11: -0.1, 13: -0.6, 14: -0.4, 15: -3.1, 16: -0.3, 17: -0.3 };
+  const JHI = { 0: 1.65, 1: 1.95, 2: 1.35, 3: 1.65, 4: 1.95, 5: 1.35, 6: 1.5, 7: 1.95, 8: 1.35, 9: 1.65, 10: 1.95, 11: 1.35, 13: 1.0, 14: 1.4, 15: -0.4, 16: 1.0, 17: 1.4 };
+  if (sp.hold === 'disc') { base[0] = 0.1; base[1] = 0.15; base[2] = 0.1; JLO[6] = 0.55; }   // (the index straight and free; the ring and little finger follow pose[6], curled in: straight, the hand read as open and palm up, the review's "on top of an open, palm-up hand")
+  if (sp.hold === 'rest') { JLO[0] = 1.0; JLO[1] = 1.0; JLO[2] = 0.4; }   // (the index curled into a hook, a loose fist: never a pointing finger, the review's "a pointing hand")
+  const P0 = { disc: [0.02, -0.06, 0.13], wrapz: [0.02, -0.035, 0.07], rest: [0.04, -0.02, 0.08] }[sp.hold];
+  const n = 6 + J.length, LO = [-Math.PI, -1.5, 0, P0[0] - 0.06, P0[1] - 0.05, P0[2] - 0.06, ...J.map((j) => JLO[j])], HI = [Math.PI, 1.5, 2 * Math.PI, P0[0] + 0.06, P0[1] + 0.05, P0[2] + 0.06, ...J.map((j) => JHI[j])];
+  const qi = new Q(), w = new V(), l = new V();
+  const build = (x) => {
+    const a = new V(Math.cos(x[1]) * Math.cos(x[0]), Math.sin(x[1]), Math.cos(x[1]) * Math.sin(x[0])), e1 = Math.abs(a.x) > 0.9 ? new V(0, 0, 1) : new V(1, 0, 0);
+    const ex = e1.addScaledVector(a, -e1.dot(a)).normalize().applyAxisAngle(a, x[2]), ez = new V().crossVectors(ex, a);
+    // (the wrapz: a is the lighter's long axis, its own +z; its +y then is ex)
+    const q = sp.hold === 'wrapz' ? basisQ(new V().crossVectors(ex, a), ex, a) : basisQ(ex, a, ez);
+    const pose = Float32Array.from(base); J.forEach((j, i) => { pose[j] = x[6 + i]; });
+    if (sp.hold === 'disc') { pose[9] = pose[6]; pose[7] = pose[10] = pose[6] * 1.1; pose[8] = pose[11] = pose[6] * 0.6; }
+    return { G: { q, s, t: new V(x[3], x[4], x[5]) }, pose, a };
+  };
+  const cost = (x) => {
+    const { G, pose, a } = build(x), B = handBones(pose, 1); qi.copy(G.q).invert();
+    let pen = 0; const bone = new Array(16).fill(Infinity);
+    for (let b = 0; b < 16; b++) { const e = B[b].elements, A = pz[b]; for (let i = 0; i < A.length; i += 3) { w.set(e[0] * A[i] + e[4] * A[i + 1] + e[8] * A[i + 2] + e[12], e[1] * A[i] + e[5] * A[i + 1] + e[9] * A[i + 2] + e[13], e[2] * A[i] + e[6] * A[i + 1] + e[10] * A[i + 2] + e[14]); l.copy(w).sub(G.t).applyQuaternion(qi).divideScalar(s); const sd = sdf(l.x, l.y, l.z) * s; if (-sd > pen) pen = -sd; if (sd < bone[b]) bone[b] = sd; } }
+    let c = 4e4 * Math.max(0, pen - 0.0004) ** 2;
+    const at = (which, d) => { const p = handPt(B, which, d, 1), q = loc(G, p); return { p, q, sd: sdf(q.x, q.y, q.z) * s }; };
+    if (sp.hold === 'disc') {
+      const t = at('pad', 4), m = at('pad', 1);
+      c += (t.sd - TRAD * 0.85) ** 2 + (Math.hypot(t.q.x, t.q.z) * s) ** 2 + 4 * Math.max(0, K.h * 0.8 - t.q.y) ** 2 * s * s + 4 * Math.max(0, bone[15] - 0.0015) ** 2 + 4 * Math.max(0, bone[6] - 0.0015) ** 2;   // (the thumb's and the middle finger's ends touching, as drawn)
+      c += (m.sd - FRAD[1] * 0.85) ** 2 + (Math.hypot(m.q.x, m.q.z) * s) ** 2 + 4 * Math.max(0, m.q.y - K.h * 0.2) ** 2 * s * s;
+      c += 20 * Math.max(0, 0.007 - bone[3]) ** 2 + 20 * Math.max(0, 0.007 - bone[2]) ** 2;   // (the index well clear)
+      c += 0.0004 * (1 - Math.abs(a.y)) ** 2;   // (its face out of the palm, a little: the blades seen)
+    } else if (sp.hold === 'wrapz') {
+      const t = handPt(B, 'pad', 4, 1), wheel = toHand(G, pointOf(sp.thing, 'wheel'), new V());
+      c += (Math.max(0, t.distanceTo(wheel) - TRAD * 0.85)) ** 2 * 4;
+      for (const d of [1, 2, 3]) c += Math.max(0, bone[d * 3 + 3] - 0.001) ** 2 * 2;   // (the middle, ring and little fingers round its body; the index rests above them)
+      c += Math.max(0, bone[3] - 0.004) ** 2 * 2;
+      const top = toHand(G, [0, K.h / 2, K.boxAt[2] + K.box[2]], new V()), idx = handPt(B, 'flank', 0, 1);
+      c += 4 * Math.max(0, 0.036 - (top.x - idx.x)) ** 2;   // (its top end well out past the index: the hood, the wheel, a strip of its body and the flame in sight)
+      c += 0.0004 * (1 - a.x) ** 2;   // (upright along the thumb's side)
+    } else {
+      const f = at('flank', 0), nl = at('nail', 4);
+      c += Math.max(0, bone[2]) ** 2 * 4 + Math.max(0, bone[15]) ** 2 * 4;
+      c += 4 * (Math.max(0, f.q.y - K.h * 0.3) ** 2 + Math.max(0, nl.q.y - K.h * 0.3) ** 2) * s * s;
+      const A2 = new V(f.q.x, 0, f.q.z), B2 = new V(nl.q.x, 0, nl.q.z); if (A2.lengthSq() > 1e-10 && B2.lengthSq() > 1e-10) c += 0.0002 * Math.max(0, A2.normalize().dot(B2.normalize()) + 0.5) ** 2;
+      c += 0.0004 * (1 - a.x) ** 2;   // (flat across the thumb's side: lying on the fist's top when the fist stands thumb up)
+      c += 4 * Math.max(0, f.p.distanceTo(nl.p) - 0.022) ** 2;   // (the thumb tucked up under the index, as for a toss: not a C with a hole under the coin)
+    }
+    return c;
+  };
+  let seed = o.seed || 12345; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  let bestX = null, bestC = Infinity;
+  for (let r = 0; r < (o.starts || 40); r++) {
+    const x = LO.map((lo, i) => lo + (HI[i] - lo) * rnd()); if (r === 0) { x[3] = P0[0]; x[4] = P0[1]; x[5] = P0[2]; }
+    let c = cost(x), step = HI.map((h, i) => (h - LO[i]) * 0.12);
+    for (let it = 0; it < (o.iters || 90); it++) { let moved = false;
+      for (let i = 0; i < n; i++) for (const sg of [1, -1]) { const y = x.slice(); y[i] = Math.max(LO[i], Math.min(HI[i], y[i] + sg * step[i])); const cy = cost(y); if (cy < c) { c = cy; x[i] = y[i]; moved = true; break; } }
+      if (!moved) { step = step.map((v) => v * 0.5); if (step[3] < 2e-5) break; } }
+    if (c < bestC) { bestC = c; bestX = x.slice(); }
+  }
+  const { G, pose } = build(bestX), st = smallJudge(name, G, pose, 1, 1);
+  if (o.log) o.log(`${name}: ${st.ok ? 'ok' : 'NOT OK'} cost ${bestC.toExponential(2)} pen ${(st.pen * 1000).toFixed(2)} mm ${JSON.stringify(Object.fromEntries(Object.entries(st).filter(([k2]) => !['gaps', 'pen'].includes(k2)).map(([k2, v]) => [k2, Array.isArray(v) ? v.map((q) => +(q * 1000).toFixed(1)) : typeof v === 'number' ? +v.toFixed(4) : v])))}`);
+  return { name, score: -bestC, st, pose, G: { q: G.q.clone(), t: G.t.clone(), s: G.s } };
+}
 // ------------------------------------------------------------------------------------------------ the fitted grips, as the game uses them
 export const GRIPS = {};
+const Y_AX = [0, 1, 0];
 for (const [name, F] of Object.entries(GRIP_FIT)) {
-  GRIPS[name] = { name, thing: SPECS[name] ? SPECS[name].thing : name, pose: 'g:' + name, q: new Q(...F.q), t: new V(...F.t), s: F.s };
+  GRIPS[name] = { name, thing: SPECS[name] ? SPECS[name].thing : name, pose: 'g:' + name, q: new Q(...F.q), t: new V(...F.t), s: F.s, ax: (SPECS[name] && SPECS[name].ax) || null };   // (ax: the thing's own axis the carry holds up: its +y, the lighter's +z)
   POSES['g:' + name] = Float32Array.from(F.pose);
 }
 export const gripPose = (name) => 'g:' + name;
@@ -281,7 +462,7 @@ export function handFor(name, quat, pt, at, k, out) {
 const _e1 = new V(), _e2 = new V(), _e3 = new V(), _f1 = new V(), _f2 = new V(), _f3 = new V(), _Me = new THREE.Matrix4(), _Mf = new THREE.Matrix4(), _qh = new Q();
 export function handForAxis(name, axisW, zh, pt, at, k, out) {
   const G = GRIPS[name]; if (!G) return null;
-  _e1.set(0, 1, 0).applyQuaternion(G.q); _e2.set(0, 0, 1).addScaledVector(_e1, -_e1.z); if (_e2.lengthSq() < 1e-8) _e2.set(1, 0, 0).addScaledVector(_e1, -_e1.x); _e2.normalize(); _e3.crossVectors(_e1, _e2);
+  _e1.set(...(G.ax || Y_AX)).applyQuaternion(G.q); _e2.set(0, 0, 1).addScaledVector(_e1, -_e1.z); if (_e2.lengthSq() < 1e-8) _e2.set(1, 0, 0).addScaledVector(_e1, -_e1.x); _e2.normalize(); _e3.crossVectors(_e1, _e2);
   _f1.copy(axisW).normalize(); _f2.copy(zh).addScaledVector(_f1, -zh.dot(_f1)); if (_f2.lengthSq() < 1e-8) _f2.set(0, 0, -1).addScaledVector(_f1, _f1.z); _f2.normalize(); _f3.crossVectors(_f1, _f2);
   _Me.makeBasis(_e1, _e2, _e3).transpose(); _Mf.makeBasis(_f1, _f2, _f3).multiply(_Me); _qh.setFromRotationMatrix(_Mf);
   out.X.set(1, 0, 0).applyQuaternion(_qh); out.Y.set(0, 1, 0).applyQuaternion(_qh); out.Z.set(0, 0, 1).applyQuaternion(_qh);
@@ -322,7 +503,7 @@ export function propFrame(e, thing) {
 // point `at` at `pt` (handForAxis the other way round: for an arm whose wrist can only bend so far, the fingers go on from the forearm)
 export function handForZ(name, zw, axisW, pt, at, k, out) {
   const G = GRIPS[name]; if (!G) return null;
-  _e1.set(0, 0, 1); _e2.set(0, 1, 0).applyQuaternion(G.q); _e2.addScaledVector(_e1, -_e2.z); if (_e2.lengthSq() < 1e-8) _e2.set(1, 0, 0); _e2.normalize(); _e3.crossVectors(_e1, _e2);
+  _e1.set(0, 0, 1); _e2.set(...(G.ax || Y_AX)).applyQuaternion(G.q); _e2.addScaledVector(_e1, -_e2.z); if (_e2.lengthSq() < 1e-8) _e2.set(1, 0, 0); _e2.normalize(); _e3.crossVectors(_e1, _e2);
   _f1.copy(zw).normalize(); _f2.copy(axisW).addScaledVector(_f1, -axisW.dot(_f1)); if (_f2.lengthSq() < 1e-8) _f2.set(0, 1, 0).addScaledVector(_f1, -_f1.y); _f2.normalize(); _f3.crossVectors(_f1, _f2);
   _Me.makeBasis(_e1, _e2, _e3).transpose(); _Mf.makeBasis(_f1, _f2, _f3).multiply(_Me); _qh.setFromRotationMatrix(_Mf);
   out.X.set(1, 0, 0).applyQuaternion(_qh); out.Y.set(0, 1, 0).applyQuaternion(_qh); out.Z.set(0, 0, 1).applyQuaternion(_qh);

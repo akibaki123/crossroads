@@ -1,0 +1,68 @@
+// THE MOUSE MAP (the table-life round, 21 Dec; his 00:53: he'll edit the controls for objects himself, "literally just the what holds how left mouse
+// hold vs button vs rightclik stuff like that"). Every thing's mouse action in ONE table: which button, and how (held, a click, let go, a swing and
+// let go). The input (src/view/index.js, src/view/things.js, main.js's right button), the hint by his hand (src/hold-hint.js), the "?" help
+// (src/help.js) and KONTROLE (main.js) all read it, so an edit here is the whole change. Plain data, no DOM: Node reads it in the checks.
+//
+// A row: act (what it does), on (the kinds of thing it is for: src/things/kinds.js; 'any' = every thing), button ('left' | 'right' | 'middle'),
+// how ('hold': for as long as the button is down; 'click': one press; 'release': letting go of the take button; 'swing': letting go of it while
+// the mouse moves fast), hand ('empty': only with his hand empty, on a thing standing on the table; otherwise while he holds that thing), and
+// say [Serbian, English]: what it does, in the help's words.
+//   - take, put, throw share one button (the take button: put and throw are letting go of it);
+//   - every use (drink, radio, spin, flick, toss) and the knock share one button (the use button); each says hold or click for itself.
+// The drinks round adds pouring here (one more row).
+export const MOUSE = [
+  { act: 'take', on: 'any', button: 'left', how: 'hold', say: ['u ruci je dok držiš', 'it is in your hand while you hold'] },
+  { act: 'put', on: 'any', button: 'left', how: 'release', say: ['spusti ga gde ti je ruka', 'set it down where your hand is'] },
+  { act: 'throw', on: 'any', button: 'left', how: 'swing', say: ['baci ga kud zamahneš (na čoveka: na njega)', 'throw it the way you swing (at a person: at him)'] },
+  { act: 'drink', on: ['glass', 'bottle'], button: 'right', how: 'hold', say: ['piješ dok držiš (čašu samo svoju)', 'you drink while you hold it (a glass: your own only)'] },
+  { act: 'radio', on: ['radio'], button: 'right', how: 'click', say: ['uključi / isključi', 'on / off'] },
+  { act: 'spin', on: ['spinner'], button: 'right', how: 'hold', say: ['vrtiš ga u prstima; svaki pritisak dodaje brzinu', 'spin it in your fingers; every press adds speed'] },
+  { act: 'flick', on: ['lighter'], button: 'right', how: 'hold', say: ['plamen gori dok držiš', 'the flame burns while you hold'] },
+  { act: 'toss', on: ['coin'], button: 'right', how: 'click', say: ['baci novčić: pismo ili glava', 'toss the coin: heads or tails'] },
+  { act: 'knock', on: ['glass', 'bottle'], button: 'right', how: 'click', hand: 'empty', say: ['kucneš je i padne', 'flick it over'] },
+];
+// the coin: a fast swing and let go tosses it too (not thrown), wherever the swing sends it (his "how it lands and how it throws decide also")
+export const SWING_TOSS = ['coin'];
+// the pointer's numbers for the buttons (PointerEvent.button and the bit in .buttons)
+export const BUTTONS = { left: { button: 0, bit: 1 }, middle: { button: 1, bit: 4 }, right: { button: 2, bit: 2 } };
+const row = (act) => MOUSE.find((r) => r.act === act);
+const forKind = (r, kind) => r.on === 'any' || r.on.includes(kind);
+// the take button (left, as shipped) and the use button (right)
+export const takeButton = () => BUTTONS[row('take').button] || BUTTONS.left;
+export const useButton = () => BUTTONS[(MOUSE.find((r) => r.act !== 'take' && r.act !== 'put' && r.act !== 'throw') || {}).button] || BUTTONS.right;
+// what the use button does with this kind in his hand: the row ({ act, how, ... }) or null
+export const useOf = (kind) => MOUSE.find((r) => r.button === useButton().name && r.hand !== 'empty' && !['take', 'put', 'throw'].includes(r.act) && forKind(r, kind)) || MOUSE.find((r) => r.hand !== 'empty' && !['take', 'put', 'throw'].includes(r.act) && forKind(r, kind)) || null;
+for (const [k, b] of Object.entries(BUTTONS)) b.name = k;
+// what the use button does on a thing standing on the table with his hand empty (the knock), or null
+export const emptyUseOf = (kind) => MOUSE.find((r) => r.hand === 'empty' && forKind(r, kind)) || null;
+export const rowOf = row;
+// the words for a row's input: [Serbian, English] ("drži desni" / "hold right", "desni klik" / "right click", ...)
+const BTN_SAY = { left: ['levi', 'left'], right: ['desni', 'right'], middle: ['srednji', 'middle'] };
+export function inputSay(r) {
+  const b = BTN_SAY[r.button] || BTN_SAY.left;
+  if (r.how === 'hold') return ['drži ' + b[0], 'hold ' + b[1]];
+  if (r.how === 'click') return [b[0] + ' klik', b[1] + ' click'];
+  if (r.how === 'release') return ['pusti ' + b[0], 'let go of ' + b[1]];
+  return ['zamahni i pusti ' + b[0], 'swing and let go of ' + b[1]];
+}
+// every line for one kind, in order (the help's tag and the hint read these): [{ act, i: [sr, en], t: [sr, en], r }]
+export function linesFor(kind) {
+  const out = [];
+  for (const r of MOUSE) if (forKind(r, kind)) { const i = inputSay(r); out.push({ act: r.act, i: r.hand === 'empty' ? [i[0] + ', prazna ruka', i[1] + ', empty hand'] : ['take', 'put', 'throw'].includes(r.act) ? i : ['+ ' + i[0], '+ ' + i[1]], t: r.say, r }); }
+  if (SWING_TOSS.includes(kind)) { const t = out.find((l) => l.act === 'throw'); if (t) t.t = ['baci novčić kud zamahneš (na čoveka: na njega)', 'toss the coin the way you swing (at a person: at him)']; }
+  return out;
+}
+// the names of the kinds, for KONTROLE's lines: [Serbian, English]
+export const KIND_SAY = { glass: ['čaša', 'glass'], bottle: ['flaša', 'bottle'], radio: ['radio', 'radio'], spinner: ['spiner', 'spinner'], lighter: ['upaljač', 'lighter'], coin: ['novčić', 'coin'] };
+// KONTROLE's mouse lines (main.js), one per row of the map: [Serbian, English]
+export function controlLines() {
+  const out = [], names = (r, g) => (r.on === 'any' ? ['stvar na stolu', 'a thing on the table'][g] : r.on.map((k) => (KIND_SAY[k] || [k, k])[g]).join(g ? ' or ' : ' ili '));
+  for (const r of MOUSE) {
+    const i = inputSay(r);
+    if (r.act === 'take') out.push([`${i[0]} na stvar = u ruci je`, `${i[1]} on a thing = it is in your hand`]);
+    else if (r.act === 'put' || r.act === 'throw') out.push([`${i[0]} = ${r.say[0]}`, `${i[1]} = ${r.say[1]}`]);
+    else if (r.hand === 'empty') out.push([`${i[0]} na ${names(r, 0)}, prazna ruka = ${r.say[0]}`, `${i[1]} on a ${names(r, 1)}, empty hand = ${r.say[1]}`]);
+    else out.push([`${names(r, 0)} u ruci, ${i[0]} = ${r.say[0]}`, `${names(r, 1)} in your hand, ${i[1]} = ${r.say[1]}`]);
+  }
+  return out;
+}

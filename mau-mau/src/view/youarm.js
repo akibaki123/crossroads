@@ -127,9 +127,10 @@ export function handBase(detail = 1) {
   // (polish round) the back of the hand: four knuckles, and the palm's three lines (heart, head, life), thin ridges tinted darker
   for (let i = 0; i < 4; i++) { const F = FING[i]; m.sphere(1, { x: F.k[0], y: F.k[1] + 0.012, z: F.k[2] - 0.006, sx: 0.0105, sy: 0.0052, sz: 0.0085, color: KNUCK, grad: 0, bone: 0 }, 8, 5); }
   if (hi) {
-    m.rod([-0.03, -0.0178, 0.066], [0.03, -0.0188, 0.076], 0.0022, { color: CREASE, grad: 0, seg: 4, bone: 0 });
-    m.rod([-0.026, -0.0188, 0.052], [0.026, -0.0196, 0.064], 0.0022, { color: CREASE, grad: 0, seg: 4, bone: 0 });
-    m.rod([0.026, -0.0185, 0.07], [0.012, -0.019, 0.032], 0.0022, { color: CREASE, grad: 0, seg: 4, bone: 0 });
+    // (the table-life review, 21 Dec: rods of 2.2 mm standing out of the palm read as "thin tan sticks" across an open palm; now thin lines sunk into it)
+    m.rod([-0.03, -0.0172, 0.066], [0.03, -0.0182, 0.076], 0.0011, { color: CREASE, grad: 0, seg: 4, bone: 0 });
+    m.rod([-0.026, -0.0182, 0.052], [0.026, -0.019, 0.064], 0.0011, { color: CREASE, grad: 0, seg: 4, bone: 0 });
+    m.rod([0.026, -0.0179, 0.07], [0.012, -0.0184, 0.032], 0.0011, { color: CREASE, grad: 0, seg: 4, bone: 0 });
   }
   // the wrist: a rounded oval (no flat ends: it was a capped cylinder whose back face showed when the wrist
   // bent) a little slimmer than any forearm's wrist, so the forearm's dome closes into it and it runs on into the palm

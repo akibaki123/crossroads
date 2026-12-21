@@ -19,6 +19,7 @@ import { YouHands } from './youhands.js';
 import { Tipsy } from './tipsy.js';
 import { Gimmicks } from './gimmicks.js';
 import { Things } from './things.js'; // the things you take, carry, throw and knock over (the things round)
+import { takeButton } from '../mouse-map.js'; // (the table-life round: which button takes a thing)
 export { loadGlbLooks } from './thing-looks.js'; // (?things=glb: the swap proof)
 import { buildLook } from './look.js';
 import { buildTurn } from './turn.js';
@@ -318,14 +319,15 @@ export function createView(canvas, opts = {}) {
     if (e.button === 0 && e.buttons != null) { if (e.buttons & 1) onDown(e); else onUp(e); }
   }
   function onDown(e) {
-    if (e.button !== 0) return;
+    const TB = takeButton().button;   // (the table-life round: the things' take button from the mouse map, src/mouse-map.js; the cards are the left button's)
+    if (e.button !== 0) { if (e.button === TB) { toNdc(e); if (hand.pick(ndc) < 0 && !(flow && flow.deckHit(ndc)) && things.down(ndc, e.clientX, e.clientY, e.timeStamp)) { try { canvas.setPointerCapture && e.pointerId != null && canvas.setPointerCapture(e.pointerId); } catch (err) { /* a pretend mouse */ } } } return; }
     toNdc(e);
     const id = hand.pick(ndc);
     // (the down round) his cards lying face down: a click on them picks them up (before any prop: the stack lies nearer)
     if (id < 0 && flow && flow.mineDown() && flow.downHit(ndc)) { if (gimmicks.cur) gimmicks.cancel(); flow.setMyDown(false); return; }
     // a click on the deck while they are down picks them up and the draw goes on
     if (gimmicks.cur && (id >= 0 || (flow && flow.deckHit(ndc)))) gimmicks.cancel(); // a card or the deck: the hand is the game's again
-    else if (id < 0 && !(flow && flow.deckHit(ndc)) && things.down(ndc, e.clientX, e.clientY, e.timeStamp)) { try { canvas.setPointerCapture && e.pointerId != null && canvas.setPointerCapture(e.pointerId); } catch (err) { /* a pretend mouse */ } return; } // a thing on the table: taken (or, while he holds one, its use or a drag to set it down)
+    else if (id < 0 && !(flow && flow.deckHit(ndc)) && TB === 0 && things.down(ndc, e.clientX, e.clientY, e.timeStamp)) { try { canvas.setPointerCapture && e.pointerId != null && canvas.setPointerCapture(e.pointerId); } catch (err) { /* a pretend mouse */ } return; } // a thing on the table: taken (or, while he holds one, its use or a drag to set it down)
     else if (id < 0 && !(flow && flow.deckHit(ndc)) && gimmicks.click(ndc)) { try { canvas.setPointerCapture && e.pointerId != null && canvas.setPointerCapture(e.pointerId); } catch (err) { /* a pretend mouse */ } return; } // a prop on the table: a gimmick (never over a card or the deck; a prop is nearer than the person behind it)
     else if (id < 0 && !(flow && flow.deckHit(ndc)) && stadium && stadium.click && view.seatAt(e.clientX, e.clientY) < 0 && stadium.click(ndc, camera)) return; // (the room round: a click on the picture frame on the wall flips its pictures; nobody stands in the way)
     if (id < 0 && flow && flow.mineDown() && flow.deckHit(ndc) && flow.cutAt(ndc) === null) flow.setMyDown(false);
@@ -335,7 +337,10 @@ export function createView(canvas, opts = {}) {
     try { canvas.setPointerCapture && e.pointerId != null && canvas.setPointerCapture(e.pointerId); } catch (err) { /* a pretend mouse */ }
   }
   function onUp(e) {
-    if (e.button != null && e.button !== 0) return; // (the right button's own handler is the page's: throw, flip, tidy)
+    const TB = takeButton().button;
+    if (e.button != null && e.button !== 0 && e.button !== TB) return; // (the right button's own handler is the page's: throw, flip, tidy)
+    if (e.button != null && e.button !== TB && things.press) return;   // (the take button holds a thing: only its let-go puts it down)
+    if (e.button != null && e.button !== 0 && !things.press) return;
     hand.pressing = false;
     if (things.press) { toNdc(e); let seat = e.clientX != null ? view.seatAt(e.clientX, e.clientY) : -1; toNdc(e); if (seat < 0) seat = hand.overSeat; things.up(ndc, e.timeStamp, seat); return; } // (the glass fix: let go, it drops, or flies the way he swung; onto a person: at him)
     if (gimmicks.pend) { toNdc(e); gimmicks.release(); return; } // (the bowl: a quick click or a held seed let go)

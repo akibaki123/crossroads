@@ -121,21 +121,32 @@ const radioTokens = (g, S) => Math.min(RADIO.BURST, S.radioTok + Math.max(0, g.n
 // it somewhere else"; 14:30 "left click you take a sip of it and right click you throw where you aimed"; CONTRACT.md "Things"). The engine keeps
 // who holds what and judges every take, put, throw and knock; where a thing lies is the host page's physics (src/things/world.js), which tells
 // the engine where things came to rest (thingRest) so a snapshot carries the table as it is. Ids: bottleA, bottleB, shot<seat>, radio.
-export const THING = { BURST: 4, RATE: 2.5, PAUSE_MAX: 60, ACTS: ['take', 'put', 'throw', 'knock', 'drink'], MAX_SP: 6 };
+export const THING = { BURST: 4, RATE: 2.5, PAUSE_MAX: 60, ACTS: ['take', 'put', 'throw', 'knock', 'drink', 'spin', 'flick', 'toss'], MAX_SP: 6 };
 // (the glass fix, 20 Dec; his 20:11 "left click hold you hold. you release the item drops"; "holding left and right click drinks if you stop right click
 // the arm stops doing it") a thing is held while his left button is down; 'drink' { on } is his right button held (true) and let go (false) while he
 // holds a glass of his own or a beer: everyone's screen brings his arm to his mouth and down at those moments. A knock is now his right click on a
 // standing glass or bottle with an empty hand (a flick, away from him); his hand passing through one no longer knocks anything.
-export const thingIds = (n) => ['bottleA', 'bottleB', ...Array.from({ length: n }, (_, s) => 'shot' + s), 'radio'];
-export const thingKind = (id) => (id === 'radio' ? 'radio' : /^bottle[AB]$/.test(id) ? 'bottle' : /^shot\d$/.test(id) ? 'glass' : null);
-const freshThings = (n) => Object.fromEntries(thingIds(n).map((id) => [id, { by: -1, p: null, dr: false }]));   // (dr: its holder is drinking from it now)
+// (the table-life round, 21 Dec; his 01:00 "you pickup fidget spinner and you can spin it. lighter same. coin make it so you can toss on table heads
+// or tails") the fidget spinner, the table's coin, the weed tray's lighter and, at two to four players, every seat's coin (cc<seat>) and lighter
+// (cl<seat>) are things too. Their use is his right button while he holds one (src/mouse-map.js): 'spin' { on } and 'flick' { on } are held
+// actions like 'drink' (one start, one stop: only the start costs), the spinner spins in his fingers / the lighter's flame burns while it is down;
+// 'toss' { from, to } throws a coin up: the engine draws the side from its own coin stream (never the cards' dice: a toss changes no shuffle),
+// the event and the snapshot carry it (side 'glava' heads, 'pismo' tails) and every screen plays the same flip that ends on it (src/things/toss.js).
+export const SEAT_THINGS = 5;   // (shared-layout.js seatItems: the seat coins and lighters stand by every seat only below five players)
+export const thingIds = (n) => ['bottleA', 'bottleB', ...Array.from({ length: n }, (_, s) => 'shot' + s), 'radio', 'spinner', 'coin', 'lighter',
+  ...(n < SEAT_THINGS ? Array.from({ length: n }, (_, s) => ['cc' + s, 'cl' + s]).flat() : [])];
+export const thingKind = (id) => (id === 'radio' ? 'radio' : /^bottle[AB]$/.test(id) ? 'bottle' : /^shot\d$/.test(id) ? 'glass' : id === 'spinner' ? 'spinner' : id === 'coin' || /^cc\d$/.test(id) ? 'coin' : id === 'lighter' || /^cl\d$/.test(id) ? 'lighter' : null);
+// what his right button does with each kind while he holds it (the same table as src/mouse-map.js USE; the engine judges it)
+export const THING_USE = { bottle: 'drink', glass: 'drink', radio: null, spinner: 'spin', lighter: 'flick', coin: 'toss' };
+export const COIN_SIDES = ['glava', 'pismo'];
+const freshThings = (n) => Object.fromEntries(thingIds(n).map((id) => [id, { by: -1, p: null, dr: false, ...(thingKind(id) === 'coin' ? { side: 'glava' } : {}) }]));   // (dr: its holder is drinking from it now, or spinning it, or has its flame lit)
 const vec3 = (a, lo = -4, hi = 4) => Array.isArray(a) && a.length >= 3 && a.slice(0, 3).every(Number.isFinite) ? a.slice(0, 3).map((x) => Math.max(lo, Math.min(hi, x))) : null;
 const thingTokens = (g, S) => Math.min(THING.BURST, S.thingTok + Math.max(0, g.now - S.thingAt) * THING.RATE);
 export function thingWhy(g, seat, intent) {
   const S = g.seats[seat], T = g.things && g.things[intent.id];
   if (!T || !THING.ACTS.includes(intent.act)) return 'id';
   if (g.phase === 'lobby') return 'phase';
-  if (intent.act === 'drink' && intent.on === false && T.by === seat) return '';   // (letting go of the right button always goes through, whatever the rate: no arm is left up)
+  if ((intent.act === 'drink' || intent.act === 'spin' || intent.act === 'flick') && intent.on === false && T.by === seat) return '';   // (letting go of the right button always goes through, whatever the rate: no arm is left up, no flame left burning)
   if (g.pause ? S.thingPaused >= THING.PAUSE_MAX : thingTokens(g, S) < 1) return 'busy';
   if (BEER.IDS.includes(intent.id) && !g.beers[intent.id]) return 'gone';
   const mine = Object.keys(g.things).find((k) => g.things[k].by === seat);
@@ -150,9 +161,20 @@ export function thingWhy(g, seat, intent) {
       if (thingKind(intent.id) === 'bottle' && tg >= 0) return beerWhy(g, seat, { id: intent.id, target: tg }); // (a beer at a person: today's beer, his gap and the deal's two)
       return '';
     }
+    case 'spin': case 'flick': {
+      if (T.by !== seat) return 'not';
+      if (THING_USE[thingKind(intent.id)] !== intent.act) return 'kind';
+      return typeof intent.on === 'boolean' ? '' : 'bad';
+    }
+    case 'toss': {
+      if (thingKind(intent.id) !== 'coin') return 'kind';
+      if (T.by >= 0 && T.by !== seat) return 'held';
+      if (T.by < 0 && mine) return 'full';   // (one hand: a coin from the table only with his hand empty, taken and tossed in one go: a bot's)
+      return vec3(intent.to, -9, 9) && (intent.from == null || vec3(intent.from)) ? '' : 'bad';
+    }
     case 'drink': {
       if (T.by !== seat) return 'not';
-      const k = thingKind(intent.id); if (k === 'radio') return 'kind';
+      const k = thingKind(intent.id); if (k === 'radio' || (k && THING_USE[k] !== 'drink')) return 'kind';
       if (k === 'glass' && ownerOf(intent.id) !== seat) return 'mine';   // (another's glass: never drunk, his 17 Dec 20:14)
       return typeof intent.on === 'boolean' ? '' : 'bad';
     }
@@ -163,11 +185,15 @@ export function thingWhy(g, seat, intent) {
 function applyThing(g, seat, intent) {
   const S = g.seats[seat], T = g.things[intent.id];
   const ev = { by: seat, act: intent.act, id: intent.id };
-  if (intent.act === 'drink') { if (intent.on) { if (g.pause) S.thingPaused++; else { S.thingTok = thingTokens(g, S) - 1; S.thingAt = g.now; } } T.dr = !!intent.on; ev.on = T.dr; emit(g, 'thing', ev); return; } // (only the start costs: the stop is free)
+  if (intent.act === 'drink' || intent.act === 'spin' || intent.act === 'flick') { if (intent.on) { if (g.pause) S.thingPaused++; else { S.thingTok = thingTokens(g, S) - 1; S.thingAt = g.now; } } T.dr = !!intent.on; ev.on = T.dr; emit(g, 'thing', ev); return; } // (only the start costs: the stop is free)
   if (g.pause) S.thingPaused++; else { S.thingTok = thingTokens(g, S) - 1; S.thingAt = g.now; }
   T.dr = false;   // (taken, put, thrown or knocked: nobody drinks from it now)
   if (intent.act === 'take') T.by = seat;
-  else if (intent.act === 'put') { T.by = -1; ev.at = vec3(intent.at); }
+  else if (intent.act === 'put') { T.by = -1; ev.at = vec3(intent.at); if (T.side) ev.side = T.side; }   // (a coin is set down the way it lay: the side up stays)
+  else if (intent.act === 'toss') { // a coin up in the air: the side from the coin stream, where it lands (the even table), and the flip's own number
+    T.by = -1; ev.from = intent.from == null ? null : vec3(intent.from); ev.to = vec3(intent.to, -9, 9);
+    ev.was = T.side || 'glava'; T.side = COIN_SIDES[coinRnd(g) < 0.5 ? 0 : 1]; ev.side = T.side; ev.k = Math.floor(coinRnd(g) * 1e6); T.p = null;   // (k: how it flips and spins, the same on every screen)
+  }
   else if (intent.act === 'knock') { ev.dir = [intent.dir[0], intent.dir[1]]; ev.sp = Math.max(0, Math.min(THING.MAX_SP, intent.sp)); }
   else { // throw
     T.by = -1; ev.from = vec3(intent.from); ev.to = vec3(intent.to, -9, 9); ev.target = Number.isInteger(intent.target) ? intent.target : -1;
@@ -179,10 +205,12 @@ function applyThing(g, seat, intent) {
   }
   emit(g, 'thing', ev);
 }
+// the coin's own stream (mulberry32, its state in the game): seeded from the game's seed, apart from the cards' (g.rs), so a toss never moves a shuffle
+function coinRnd(g) { if (!Number.isInteger(g.cs)) g.cs = ((g.seed ^ 0x5bd1e995) >>> 0) || 1; g.cs = (g.cs + 0x6d2b79f5) >>> 0; let t = g.cs; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }
 // the host's physics: these things came to rest at these poses (null: home). No rule depends on it; the snapshot carries it
 export function thingRest(g, list) {
   const b = [];
-  for (const [id, p] of list || []) { const T = g.things && g.things[id]; if (!T) continue; T.p = Array.isArray(p) && p.length === 7 && p.every(Number.isFinite) ? p.map((x) => Math.round(x * 1000) / 1000) : null; b.push([id, T.p]); }
+  for (const [id, p] of list || []) { const T = g.things && g.things[id]; if (!T) continue; T.p = Array.isArray(p) && p.length === 7 && p.every(Number.isFinite) ? p.map((x) => Math.round(x * 1000) / 1000) : null; if (T.side && T.p) { const up = 1 - 2 * (T.p[3] * T.p[3] + T.p[5] * T.p[5]); if (Math.abs(up) > 0.7) T.side = up > 0 ? 'glava' : 'pismo'; } b.push([id, T.p]); }   // (a coin the physics turned over: the side up is the one it shows)
   return b.length ? emit(g, 'thingrest', { b }) : null;
 }
 // the host's physics: a thrown thing hit a person (he flinches); no rule depends on it
@@ -1178,7 +1206,7 @@ export function snapshotFor(g, seat = -1) {
     radio: g.radio ? { ...g.radio } : null,
     beers: { ...(g.beers || freshBeers()) },
     phones: Object.fromEntries(PHONE.IDS.map((id) => { const h = phoneHeld(g, id); return [id, h ? { by: h.by, at: h.at, v: h.v, until: phoneFrozen(g) ? at(h.until) : h.until } : null]; })),
-    things: Object.fromEntries(Object.entries(g.things || {}).map(([id, T]) => [id, { by: T.by, p: T.p ? T.p.slice() : null, dr: !!T.dr }])),
+    things: Object.fromEntries(Object.entries(g.things || {}).map(([id, T]) => [id, { by: T.by, p: T.p ? T.p.slice() : null, dr: !!T.dr, ...(T.side ? { side: T.side } : {}) }])),
   };
 }
 // an event as one seat may see it: the faces of cards drawn into another hand are stripped

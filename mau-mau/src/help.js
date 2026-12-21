@@ -11,10 +11,14 @@
 import { getLang } from './i18n.js';
 import { placeTags, nearestOnRect } from './help-layout.js';
 import { gimmickOf } from './view/shared-layout.js';
+import { kindOf } from './things/kinds.js';
+import { linesFor } from './mouse-map.js';   // (the table-life round: every thing's mouse lines come from the one mouse map)
 
 const L = (is, ie, ts, te) => ({ i: [is, ie], t: [ts, te] });
 const LEFT = ['levi klik', 'left click'], RIGHT = ['desni klik', 'right click'];
 const l1 = (ts, te) => L(LEFT[0], LEFT[1], ts, te);
+// a thing's lines from the mouse map (src/mouse-map.js), in its order; `swap` replaces a line's words by its act, `skip` drops acts
+const mapLines = (kind, swap = {}, skip = []) => linesFor(kind).filter((l) => !skip.includes(l.act)).map((l) => (swap[l.act] ? { i: l.i, t: swap[l.act] } : { i: l.i, t: l.t }));
 
 // the table's things. title, lines, `far`: whether a tag may be drawn small (it is the far props that read small anyway)
 export const THINGS = {
@@ -39,32 +43,28 @@ export const THINGS = {
   ] },
   // the things (the things round, 20 Dec; the glass fix, 20 Dec: held while the left button is down, drunk with the right held, flicked over with the right)
   swig: { title: ['RAKIJA (svaka čaša)', 'RAKIJA (every glass)'], lines: [
-    L('drži levi', 'hold left', 'u ruci je; pusti: spusti je', 'it is in your hand; let go: set it down'),
-    L('+ drži desni', '+ hold right', 'piješ dok držiš (samo svoju)', 'you drink while you hold it (your own only)'),
-    L('zamahni i pusti', 'swing and let go', 'baci je', 'throw it'),
-    L('desni, prazna ruka', 'right, empty hand', 'kucneš je i padne', 'flick it over'),
+    ...mapLines('glass', { drink: ['piješ dok držiš (samo svoju)', 'you drink while you hold it (your own only)'] }),
     L('oborenu', 'one knocked over', 'uzmi i spusti: stoji', 'take it and set it down: it stands'),
   ] },
   seed: { title: ['SEMENKE', 'SEEDS'], lines: [
     l1('baci semenku na onog na koga pokazuješ', 'flick a seed at whoever you point at'),
     L('drži levi + zamahni', 'hold left + swing', 'baci ga onom na koga zamahneš', 'throw it at whoever you swing to'),
   ] },
-  spin: { title: ['ŽETON / MONETA', 'CHIP / COIN'], lines: [
+  spin: { title: ['ŽETON', 'CHIP'], lines: [
     l1('zavrti', 'spin it'),
     L('klik dok se vrti', 'click while it spins', 'ponovo je podigne', 'stands it back up'),
   ] },
   smoke: { title: ['DŽOINT / CIGARA', 'JOINT / CIGAR'], lines: [l1('povuci dim (preko stola: prvo dođe do tebe)', 'take a drag (across the table: it slides to you first)')] },
-  light: { title: ['UPALJAČ', 'LIGHTER'], lines: [l1('upali plamen', 'light the flame')] },
-  fidget: { title: ['FIDGET SPINNER', 'FIDGET SPINNER'], lines: [l1('zavrti (svaki klik dodaje brzinu)', 'spin it (each click adds speed)')] },
+  // (the table-life round, 21 Dec: the lighters, the spinner and the coins are things: their lines are the mouse map's)
+  // (kept short, two lines each: taking, putting down and throwing are the same as every thing's, said on the glass's and the beer's tags)
+  light: { title: ['UPALJAČ (svaki)', 'LIGHTER (every one)'], lines: mapLines('lighter', {}, ['put', 'throw']) },
+  fidget: { title: ['FIDGET SPINNER', 'FIDGET SPINNER'], lines: mapLines('spinner', { spin: ['vrtiš ga u prstima (svaki pritisak brže); spušten se i dalje vrti', 'spin it in your fingers (every press faster); set down it keeps spinning'] }, ['put', 'throw']) },
+  coin: { title: ['NOVČIĆ: PISMO ILI GLAVA', 'COIN: HEADS OR TAILS'], lines: mapLines('coin', { toss: ['baci ga, pismo ili glava (i zamah pa pusti)', 'toss it, heads or tails (a swing and let go too)'] }, ['put', 'throw']) },
   phone: { title: ['TELEFON', 'PHONE'], lines: [l1('uzmeš ga (i tuđi) i čitaš glupu poruku', 'pick it up (anyone\'s) and read a stupid message')] },
   dead: { title: ['ISKLJUČEN TELEFON', 'SWITCHED-OFF PHONE'], lines: [l1('BATERIJA PRAZNA na tren', 'BATTERY EMPTY for a moment')] },
   // the two beer bottles (the beer round, 18 Dec; src/view/beer.js): the deal's two throws
   beer: { title: ['PIVO (2 po deljenju)', 'BEER (2 a deal)'], lines: [
-    L('drži levi', 'hold left', 'u ruci je; pusti: spusti je', 'it is in your hand; let go: set it down'),
-    L('+ drži desni', '+ hold right', 'gutaš dok držiš', 'you swig while you hold it'),
-    L('zamahni na čoveka, pusti', 'swing at a person, let go', 'flaša na njega; druga tek za 5 s', 'the bottle at him; the other only after 5 s'),
-    L('zamahni i pusti', 'swing and let go', 'baci je, ništa nije potrošeno', 'throw it, nothing spent'),
-    L('desni, prazna ruka', 'right, empty hand', 'kucneš je i padne', 'flick it over'),
+    ...mapLines('bottle', { drink: ['gutaš dok držiš', 'you swig while you hold it'], throw: ['baci je (ništa nije potrošeno); na čoveka: flaša na njega, druga tek za 5 s', 'throw it (nothing spent); at a person: the bottle at him, the other only after 5 s'] }),
   ] },
   // the radio (src/view/radio-face.js: − ⏻ + over ◀◀ ▶▶): shown only when a radio prop exists in the layout; each button is a left click
   radio: { title: ['RADIO', 'RADIO'], lines: [
@@ -72,14 +72,13 @@ export const THINGS = {
     L('− i +', '− and +', 'jačina, 6 koraka', 'volume, 6 steps'),
     L('◀◀ i ▶▶', '◀◀ and ▶▶', 'prethodna / sledeća stanica (kruži)', 'previous / next station (wraps)'),
     L('isključen', 'while it is off', 'ostala četiri dugmeta ne rade', 'the other four buttons do nothing'),
-    L('drži levi na kutiji', 'hold left on its body', 'nosiš ga; pusti: spusti ga', 'carry it; let go: set it down'),
-    L('+ desni', '+ right', '⏻', '⏻'),
-    L('zamahni i pusti', 'swing and let go', 'baci ga', 'throw it'),
+    ...mapLines('radio', { radio: ['⏻', '⏻'] }),
   ] },
 };
 // which prop (its gimmick) is which tag
 const KIND_OF_G = { swig: 'swig', seed: 'seed', spin: 'spin', toke: 'smoke', puff: 'smoke', light: 'light', fidget: 'fidget', phone: 'phone', dead: 'dead', beer: 'beer' };
-export const thingOfProp = (name) => (/^radio/.test(name || '') ? 'radio' : KIND_OF_G[gimmickOf(name)] || null);
+const KIND_OF_THING = { coin: 'coin', lighter: 'light', spinner: 'fidget' };
+export const thingOfProp = (name) => (/^radio/.test(name || '') ? 'radio' : KIND_OF_THING[kindOf(name || '')] || KIND_OF_G[gimmickOf(name)] || null);
 export const HELP_THINGS = Object.keys(THINGS);
 
 // the buttons on screen: `el` = [data-help] of the element; act = the key chip that follows a rebind; chip = a fixed chip; dir = the side its note takes

@@ -30,19 +30,21 @@ export function createHoldHint(parent) {
   parent.appendChild(box);
   let key = '';
   const row = (svg, text, on) => { const r = document.createElement('div'); r.className = 'hh-row' + (on ? ' on' : ''); r.style.cssText = `display:flex;align-items:center;gap:6px;${on ? 'color:#ffd36a;' : ''}`; const sp = document.createElement('span'); sp.textContent = text; r.append(svg, sp); return r; };
+  // (the table-life round) the rows come from the mouse map (src/mouse-map.js, through view.thingHint): its button lit ('L' | 'R'), let go
+  // (release, swing) or held, and a swing arrow; the words are tr()'d here (the Serbian: piješ, gutaš, uklj / isklj, vrtiš, pališ, baci novčić,
+  // spusti, baci)
+  const LIT = { left: 'L', right: 'R', middle: 'R' };
   function build(h) {
     box.textContent = '';
-    if (h.kind === 'radio') box.appendChild(row(mouseSvg('R', false, false), tr('uklj / isklj'), false));
-    else if (h.drink) box.appendChild(row(mouseSvg('R', false, false), tr(h.kind === 'beer' ? 'gutaš' : 'piješ'), h.drinking));
-    box.appendChild(row(mouseSvg('L', true, false), tr('spusti'), false));
-    box.appendChild(row(mouseSvg('L', true, true), tr('baci'), false));
+    const rows = h.rows || [...(h.kind === 'radio' ? [{ button: 'right', how: 'click', word: 'uklj / isklj' }] : h.drink ? [{ button: 'right', how: 'hold', word: h.kind === 'beer' ? 'gutaš' : 'piješ', on: h.drinking }] : []), { button: 'left', how: 'release', word: 'spusti' }, { button: 'left', how: 'swing', word: 'baci' }];
+    for (const r of rows) box.appendChild(row(mouseSvg(LIT[r.button] || 'L', r.how === 'release' || r.how === 'swing', r.how === 'swing'), tr(r.word), !!r.on));
   }
   return {
     el: box,
     // h: view.thingHint() (null: nothing in his hand), x, y: the mouse in client px
     update(h, x, y) {
       if (!h || x == null) { if (!box.classList.contains('off')) { box.classList.add('off'); box.style.opacity = '0'; } key = ''; return; }
-      const k = [h.kind, h.drink, h.drinking, tr('baci')].join('|'); if (k !== key) { key = k; build(h); }
+      const k = [h.kind, h.drink, h.drinking, tr('baci'), JSON.stringify(h.rows || null)].join('|'); if (k !== key) { key = k; build(h); }
       box.classList.remove('off'); box.style.opacity = '1';
       const W = window.innerWidth, H = window.innerHeight, w = box.offsetWidth || 120, hh = box.offsetHeight || 100;
       let px = x + 34, py = y + 8; if (px + w > W - 4) px = x - 34 - w; if (py + hh > H - 4) py = H - 4 - hh;   // (beside the hand, never under it, inside the screen)

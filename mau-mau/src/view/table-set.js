@@ -14,6 +14,7 @@ import { Mesher, lambert, canvasTex, rng } from './gfx.js';
 import { TABLE_Y, TABLE_R, seatAngle, viewAngle, DECK } from './rig.js';
 import { layoutFor, placeItem, radioSpot, phoneTurn, shiftedPlace } from './shared-layout.js';
 import { paintPhone } from './phone-screen.js';
+import { homes, toScreen, evenAngles } from '../things/table.js';
 import { paintRadio, FACE_W, FACE_H, RADIO_BODY, RADIO_BUTTONS, RADIO_K, radioButtonMesh } from './radio-face.js';
 
 const PI = Math.PI, TAU = PI * 2;
@@ -168,8 +169,8 @@ export function buildTableSet(root, n, you) {
   const faceCam = (x, z) => Math.atan2(VTX * 1.25 - x, VTZ * 1.25 - z);       // the direction from a point to your eye, as the angle round y
 
   // ---- a beer bottle: a lathe body, a printed label that faces you, a neck label, a gold foil neck, a crown cap, glints; on a beer mat
-  function bottle(u, v, kind) {
-    const [x, z] = at(u, v), f = frame(x, z, 0), amber = kind === 0, mat = amber ? 0 : 1;
+  function bottle(u, v, kind, xz = null) {
+    const [x, z] = xz || at(u, v), f = frame(x, z, 0), amber = kind === 0, mat = amber ? 0 : 1;   // (xz: the table-life round, the mat under the bottle's home on this screen)
     // the mat stays on the cloth when the bottle goes up
     const mg = new THREE.CircleGeometry(0.056, 28); mg.rotateX(-PI / 2); remapUV(mg, mat);
     f.add(F, mg, { y: 0.0049, color: 0xffffff, grad: 0 });   // (0.4 mm over the mat's top: the two at one height flickered)
@@ -346,7 +347,7 @@ export function buildTableSet(root, n, you) {
     decal(kf, 7, 0.072, 0.044, { y: 0.0092 });
     kf.box(M, 0.05, 0.0012, 0.022, { x: -0.03, z: -0.026, y: 0.0066, rx: -0.12, color: 0xf6f2e4, grad: 0 });
     { const lp = f.P(0.02, 0.066), ly = yaw + 1.9;
-      solo('lighter', lp[0], Y0 + B, lp[1], ly, () => {
+      if (false) solo('lighter', lp[0], Y0 + B, lp[1], ly, () => {
         const lf = frame(lp[0], lp[1], ly, Y0 + B);
         lf.box(G, 0.027, 0.012, 0.072, { y: 0.006, color: 0x2fc060, color2: 0x62e08a, grad: 0.3 });
         lf.box(G, 0.027, 0.013, 0.02, { y: 0.0066, z: 0.043, color: 0xc0c4c8, grad: 0.1 });
@@ -412,10 +413,8 @@ export function buildTableSet(root, n, you) {
   // and one bit of scenery (a crown cap, a pack of cigarettes, a plate of peanuts, a folded napkin)
   function seatCoin(name, u, v) {
     const [x, z] = at(u, v), f = frame(x, z, 0);
-    solo(name, x, Y0, z, 0, () => f.cyl(G, 0.0165, 0.0165, 0.0032, 14, { y: 0.0016, color: 0xe0b84a, color2: 0xf2d064, grad: 0 }), { r: 0.03, h: 0.008 });
-    GIM[name].disc = { a: 0.0165, h: 0.0032, col: 0xffd24a };
+    void name;   // (the table-life round: the gold coin is a thing now, things.js draws it where it lies)
     f.cyl(G, 0.0148, 0.0148, 0.0028, 12, { x: 0.036, z: 0.01, y: 0.0014, color: 0xc9ccd0, grad: 0 });   // a silver one beside it (scenery)
-    shadow(x, z, 0.06, 0.06, 0.3, 0.004);
   }
   function seatLighter(name, u, v, yawV, col) {
     const [x, z] = at(u, v), ly = ya + yawV, lf = frame(x, z, ly);
@@ -499,6 +498,7 @@ export function buildTableSet(root, n, you) {
   // screen draws the same things in the same places round the table, each screen turned to its own viewer (the other seats stand on the screen's
   // own arc: thetaOf). Each builder is run in its place's own frame (setAnchor), so it is written once, "right, toward the anchor".
   const LAY = layoutFor(n), thetaOf = (s) => (s === you ? VYA : viewAngle(s, n, you));
+  const homeXZ = (id) => { const h = homes(n)[id]; if (!h) return null; const V = Array.from({ length: n }, (_, s) => thetaOf(s)), p = toScreen(h[0], h[1], evenAngles(n), V); return [p.x, p.z]; };
   const PLACED = {}; SPOTS.shots = {}; SPOTS.items = PLACED;
   const LCOL = [0x2f6fd0, 0xd33a2c, 0x2aa04a, 0xf0b020, 0x8a4ad0, 0x20b8c0];
   // the radio on this screen first (shared-layout.js radioSpot): where it stands, and the one bottle that stands aside here if it would hide it
@@ -509,22 +509,23 @@ export function buildTableSet(root, n, you) {
     PLACED[it.id] = { x: wx, z: wz, ang: p.ang, rho, seat: it.s, kind: it.kind, mode: it.mode };
     switch (it.kind) {
       case 'shot': SPOTS.shots[it.s] = [wx, wz]; void shot; break;      // (the things round: every glass is a thing, drawn by things.js; this is only its home on this screen)
-      case 'cc': seatCoin('cc' + it.s, 0, rho); break;
-      case 'cl': seatLighter('cl' + it.s, 0, rho, p.yaw, LCOL[it.s % LCOL.length]); break;
+      case 'cc': seatCoin('cc' + it.s, 0, rho); break;   // (the table-life round: the gold coin is a thing, things.js; its silver neighbour stays)
+      case 'cl': void seatLighter; break;               // (the table-life round: every seat's lighter is a thing, drawn by things.js)
       case 'scen': scenery(it.pick, 0, rho, 0.35 * (it.s + 1)); break;
       case 'weed': weed(0, rho, 0); crumbs(0, rho, 0.22, 5); break;
       case 'ash': ashtray(0, rho, 1); crumbs(0, rho, 0.18, 5); break;
       case 'bowl': seedBowl(-0.06, rho); SPOTS.seedBowl = at(-0.06, rho); crumbs(0, rho, 0.3, 10); break;
-      case 'spinner': fidget(0, rho); break;
+      case 'spinner': void fidget; break;   // (the table-life round: the spinner is a thing, drawn by things.js)
       case 'chips': chips(0, rho); break;
       case 'keys': keys(0, rho); break;
-      case 'bottleA': bottle(0, rho, 0); break;
-      case 'bottleB': bottle(0, rho, 1); break;
+      case 'bottleA': bottle(0, rho, 0, homeXZ('bottleA')); break;   // (the table-life round: its mat lies where the bottle stands at home, src/things/table.js homes)
+      case 'bottleB': bottle(0, rho, 1, homeXZ('bottleB')); break;
       case 'phone': phone(0, rho, phoneTurn(it, n), 'phone', null); break;
       case 'phoneB': phone(0, rho, phoneTurn(it, n), 'phoneB', 'alert'); break;
       case 'phoneC': phone(0, rho, phoneTurn(it, n), 'phoneC', 'off'); break;
       case 'radio': PLACED.radio = { ...PLACED.radio }; void radio; break;   // (the things round: the radio is a thing, drawn by things.js)
-      case 'chipBlue': case 'chipRed': case 'coin': looseChip(it.kind, 0, rho); break;
+      case 'chipBlue': case 'chipRed': looseChip(it.kind, 0, rho); break;
+      case 'coin': break;   // (the table-life round: the table's coin is a thing, drawn by things.js)
       default: break;
     }
   }

@@ -20,6 +20,7 @@ const ease = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 const _fr = { X: new THREE.Vector3(), Y: new THREE.Vector3(), Z: new THREE.Vector3(), W: new THREE.Vector3() }, _sw = new THREE.Vector3(), _lp = new THREE.Vector3(), _ax3 = new THREE.Vector3(), _up3 = new THREE.Vector3(0, 1, 0);
 const _tq = new THREE.Quaternion(), _zz = new THREE.Vector3();
 const pointOfG = (gn, p) => pointOf(GRIPS[gn].thing, p) || [0, 0, 0];
+export const SHOW_UP = 0.6, SHOW_OUT = 0.24;   // (the table-life review: a spinner in another's hand faces the table this far up from level, radians; check.mjs grips measures it from every seat)
 
 export const MOVES = {
   // an arm thrown up (fist, open hand, a finger, or the fan), shaking with the laugh. P.shape, P.f (shake
@@ -308,6 +309,24 @@ const FUN = {
       oo.shape = G ? G.pose : 'fist'; oo.raise = true; oo.k = 6; oo.lips = true;   // (a stiff spring at the mouth: a lagging hand would carry the glass's mouth off his lips as it tips)
     };
     stages(A, s, t, P, o, [[0.5, toBottle], [0.9, atMouth(0)], [1.6, (A2, s2, tt, PP, oo) => atMouth(ease((tt - 0.9) / 0.25))(A2, s2, tt, PP, oo)], [99, toBottle, 0.4]]);
+  },
+  // (the table-life review, 21 Dec) a spinner spun in somebody's hand: held up in front of the chest, its face turned to the table (the axis
+  // from the hand toward the table's middle, tilted up SHOW_UP), so every other seat sees its face and the blades turning, never edge on; the
+  // fingers' way along the forearm, the wrist bent no more than it can (as the swig's mouth hold)
+  show(A, s, t, P, o) {
+    const gn = P.grip || 'spinner', hs = A.B.handScale || 1, G = GRIPS[gn], B = A.B, h = B.headR3;
+    A.at('head', s * 0.07, B.headC.y - h.y * 0.34 - 0.2, B.headC.z + h.z + SHOW_OUT, _lp);   // (below his chin, a forearm out in front, a little to its own side)
+    _ax3.set(-_lp.x, 0, -_lp.z); if (_ax3.lengthSq() < 1e-6) A.dv('seat', 0, 0, 1, _ax3); _ax3.y = 0; _ax3.normalize().multiplyScalar(Math.cos(SHOW_UP)); _ax3.y = Math.sin(SHOW_UP);
+    const arm = A.arms[s > 0 ? 0 : 1].out;
+    if (arm && arm.E && arm.W && arm.W.distanceToSquared(arm.E) > 1e-6) _sw.subVectors(arm.W, arm.E).normalize(); else _sw.copy(_lp).sub(A.k.sh[s > 0 ? 0 : 1]).normalize();
+    // (a disc is the same seen from either face: the axis's way, or its opposite, whichever the wrist bends less for; things.js then tips the
+    //  spun spinner on its hub between the two fingertips until its face is to the table, SPIN_FACE)
+    handForAxis(gn, _ax3, _sw, _lp, pointOfG(gn, 'grip'), hs, _fr); const d1 = _sw.dot(_fr.Z);
+    _ax3.negate(); handForAxis(gn, _ax3, _sw, _lp, pointOfG(gn, 'grip'), hs, _fr); if (_sw.dot(_fr.Z) < d1) { _ax3.negate(); handForAxis(gn, _ax3, _sw, _lp, pointOfG(gn, 'grip'), hs, _fr); }
+    const WB = 0.45;
+    if (arm && arm.E && arm.W) { const ang = Math.acos(Math.max(-1, Math.min(1, _sw.dot(_fr.Z)))); if (ang > WB) { _zz.copy(_sw).lerp(_fr.Z, WB / ang).normalize(); handForZ(gn, _zz, _ax3, _lp, pointOfG(gn, 'grip'), hs, _fr); } }
+    o.grip.copy(_fr.W).addScaledVector(_fr.Z, B.grip); o.dir.copy(_fr.Z); o.palm.copy(_fr.Y).negate(); o.relax = 0;
+    A.dv('seat', s * 1.0, -0.6, 0, o.pole); o.shape = G ? G.pose : 'fist'; o.raise = true; o.k = 4;
   },
   // a seed from the bowl at P.at: the hand over the bowl and a pinch (0..0.45), back to the chest (0.45..0.8)
   seedPinch(A, s, t, P, o) {

@@ -831,11 +831,16 @@ SETUPS.carry = (gm, P, e) => {
     G.copy(o.W).addScaledVector(o.X, atH.x).addScaledVector(o.Y, atH.y).addScaledVector(o.Z, atH.z).addScaledVector(ax.up, (P2.lift ?? (gpL[1] * 0.7 + 0.02)) * MINI + hang);
     A.copy(ax.up).addScaledVector(ax.fw, 0.1).normalize(); zh.copy(o.Z).applyAxisAngle(A, globalThis.__gripRoll ?? CARRY_ROLL);
     // (his right button held) the arm brings its mouth to his lips and tips it (the hand stays where it holds)
+    { const SH0 = SHOW[GR.thing]; if (SH0) { A.copy(SH0.a); zh.copy(SH0.z); } }   // (the table-life review: the lighter and the spinner carried turned as shown, so his hand never hides them)
     const dk = ease(0, 1, P2.dk || 0);
     if (dk > 0) { const D = GR.thing === 'glass' ? DRINK_SMALL : DRINK; A.lerp(D.a, dk).normalize(); zh.lerp(D.z, dk).normalize(); }
     reachHand(g, gn, A, zh, G, gpL, fr, mem1);
     const wrist = MAX_WRIST * 0.95 + (DRINK_WRIST - MAX_WRIST * 0.95) * dk;   // (drinking, his wrist bends back further: a drinker's wrist does)
     if (dk > 0) { reachHand(g, gn, A, zh, lipsFor(GR.thing), mouthL, fr2, mem2, wrist); fr.W.lerp(fr2.W, dk); fr.Z.lerp(fr2.Z, dk).normalize(); fr.Y.lerp(fr2.Y, dk).normalize(); hint.copy(fr.hint).lerp(fr2.hint, dk); } else hint.copy(fr.hint);
+    // (the table-life review, 21 Dec) a spinner spun or a lighter lit: his hand comes low at the right of his screen, as for a drink, the thing turned
+    // so he sees it (the lighter upright, its top and flame over his thumb; the spinner's face toward him), never over the middle or his cards
+    const uk = ease(0, 1, P2.uk || 0), SH = SHOW[GR.thing];
+    if (uk > 0 && SH) { reachHand(g, gn, SH.a, SH.z, SHOW.pt, gpL, fr2, mem2, wrist); fr.W.lerp(fr2.W, uk); fr.Z.lerp(fr2.Z, uk).normalize(); fr.Y.lerp(fr2.Y, uk).normalize(); hint.lerp(fr2.hint, uk); }
     g.poseFrom(gp, { W: fr.W, Zd: fr.Z, Yd: fr.Y, hint, wrist }, g.v.youHands);
     // (drinking) the hand his arm really makes may turn the thing a little off the wanted way: the wrist is moved so its mouth is on his lips all the same
     if (dk > 0) for (let i = 0; i < 2; i++) { thingInHand(gn, gp.X, gp.Y, gp.Z, gp.W, 1, out); _d.set(...mouthL).multiplyScalar(out.scale).applyQuaternion(out.quat).add(out.pos); _c.copy(lipsFor(GR.thing)).sub(_d).multiplyScalar(dk); if (_c.lengthSq() < 1e-8) break; fr.W.copy(gp.W).add(_c); g.poseFrom(gp, { W: fr.W, Zd: gp.Z.clone(), Yd: gp.Y.clone(), hint, wrist }, g.v.youHands); }
@@ -850,6 +855,16 @@ SETUPS.carry = (gm, P, e) => {
 // right: with his head tipped back, things.js HOLD.TILT, its base is about 50 degrees over level in the world), and the back of his hand's way
 // (out to the right: he sees his hand from its thumb side, round the bottle, never a fist face on); the fingers' way follows from the two
 const DRINK = { a: LV(-0.3, -0.85, 0.42).normalize(), y: LV(0.85, 0, 0.5).normalize() };
+// (the table-life review) where a thing in use is shown (the small copy's camera space): its grip point low at the right, and per kind its axis (the
+// lighter's +z, the spinner's +y) and the fingers' way
+export const SHOW = { pt: LV(0.19, -0.19, -0.32),
+  // (the third pass: its top leaning away from him, so he looks down its length past his thumb on the wheel: 67% of it in sight lit, against
+  //  29% upright and leaning to him; of 22 turns tried in check.mjs grips)
+  lighter: { a: LV(0.1, 0.9, -0.5).normalize(), z: LV(-0.6, -0.5, -0.6).normalize() },
+  // (the spinner held up at his fingertips with its face to him, pinched by its caps, never lying on an open palm; of 15 turns tried in
+  //  check.mjs grips, this one shows the most of it past his hand: 74% carried, 83% in use; the turn with his thumb's cap toward him puts his hand
+  //  in front of it: 5-17%)
+  spinner: { a: LV(0, 0.5, 0.87).normalize(), z: LV(-0.6, 0.5, -0.6).normalize() } };
 DRINK.z = new V().crossVectors(DRINK.a, DRINK.y).normalize();
 // a glass is small, and the hand that holds it hides it when it points at him: it lies across, tipped, its mouth down and to the left toward his
 // lips, the hand at its foot on the right, the fingers on along his forearm, so the glass and its rakija show beyond his thumb

@@ -18,7 +18,8 @@ import { cleanPlace, DEFAULT_PLACE, wallsOf } from './places.js'; // (the room r
 import { parsePicks, picksLine } from './view/room/slots.js';
 import * as FP from './frame-pics.js'; // the frame's pictures: his own short list in his browser (the room round)
 import { Radio, VOLS } from './radio.js'; // (the radio in the start menu: the snap round)
-import { createWorld } from './things/world.js'; // the things' physics, on the host's page (the things round) // the keymap (what sits on which key, the chip text)
+import { createWorld } from './things/world.js';
+import * as MM from './mouse-map.js'; // the things' mouse: which button takes, uses, tosses (the table-life round; his to edit) // the things' physics, on the host's page (the things round) // the keymap (what sits on which key, the chip text)
 
 export const PUBLIC_URL = 'https://akibaki123.github.io/crossroads/mau-mau/';
 const KEY = 'game-review/mau-mau/settings';
@@ -672,7 +673,8 @@ function digitPick(d) {
 // comes as a move, so its edges are read from e.buttons on every pointer event; the glass fix, 20 Dec)
 let rightHeld = false;
 function rightEdge(e) {
-  const now = e.buttons != null ? !!(e.buttons & 2) : e.type === 'pointerdown' ? e.button === 2 : rightHeld;
+  const UB = MM.useButton();   // (the use button: the right one as shipped; src/mouse-map.js)
+  const now = e.buttons != null ? !!(e.buttons & UB.bit) : e.type === 'pointerdown' ? e.button === UB.button : rightHeld;
   if (now === rightHeld) return false;
   rightHeld = now;
   if (!now) { if (view && view.thingRight) view.thingRight(e.clientX, e.clientY, false); return true; }   // (let go: the arm comes down)
@@ -883,7 +885,7 @@ function fillKeysPanel(p) {
   reset.addEventListener('click', () => { binding = null; bindNote = ''; K.reset(); fillMenuPanel(); });
   back.addEventListener('click', () => { panelView = 'main'; binding = null; bindNote = ''; fillMenuPanel(); });
   r.append(back, reset);
-  const mouse = el('div', 'kmouse'); for (const t of ['MIŠ', 'drži levi na čaši, flaši ili radiju = u ruci je, pusti = spustiš', 'uz to drži desni = piješ', 'zamahni i pusti = baciš', 'desni na čašu = obori je']) mouse.append(el(t === 'MIŠ' ? 'b' : 'div', null, tr(t))); // (the glass fix: the things' mouse, under the keys)
+  const mouse = el('div', 'kmouse'); mouse.append(el('b', null, tr('MIŠ'))); for (const L of MM.controlLines()) mouse.append(el('div', null, pickLang(L))); // (the things' mouse, under the keys: the table-life round, every line from the one mouse map, src/mouse-map.js)
   p.append(list, mouse, el('div', 'knote', bindNote || (binding ? tr('Esc odustaje') : tr('klikni red, pa pritisni taster'))), r);
 }
 // the key a waiting row gets: the next key press (before the game sees it)

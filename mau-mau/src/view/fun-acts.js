@@ -264,6 +264,24 @@ class DrinkHold extends Act {
     this.face(tip > 0.3 ? 'kiss' : 'smile', { lift: 0.3, open: 0.3 });
   }
 }
+// (the table-life round) somebody spins the spinner or lights a lighter in his hand: the hand comes up halfway to his face (the swig move held at
+// SHOW_T: from the table to the mouth is 0.5 to 0.9), in front of his chest, where everyone sees it spin or burn; down when he stops
+const SHOW_T = 0.6;
+class ShowHold extends DrinkHold {
+  constructor(a, o) { super(a, o); this.tag = 'show'; }
+  // (stopped, it ends at once where it is: going back down the swig move took the hand to where the thing was first seen, an arm thrown out
+  // sideways in the review's clip; the arm's own rest takes it from there)
+  stop() { if (this.stopAt < 0) { this.stopAt = Math.max(0, this.t); this.dur = this.stopAt + 0.05; } }
+  tau(t) { return 0.5 + (SHOW_T - 0.5) * Math.min(1, t / 0.35); }
+  run(t, add) {
+    const a = this.a;
+    this.aim(add, -1, { k: 0.4 * ease(t / 0.3), kb: 0, open: 0.3, pitch: 0.1 });
+    a.look('pile', -1, 0.3, 0.2);
+    if (this.grip === 'spinner') this.arm(-1, 'show', 'sh', { grip: this.grip });   // (a spinner's face to the table: acts-moves.js show)
+    else if (this.bottle && this.arm(-1, 'swig', 'dr', { at: this.bottle, grip: this.grip })) a.arms[1].t = this.tau(t);
+    this.face('smirk', { lift: 0.3, open: 0.2 });
+  }
+}
 // (the glass fix) somebody's flick at a standing glass or bottle (o.at): his hand drops onto it and the finger snaps it over (the chip's flick)
 class FlickAt extends Act {
   constructor(a, o) { super(a, o, 1.0); this.tag = 'flick'; this.peak = null; this.spot = o.at || null; }
@@ -320,7 +338,8 @@ const NEW = {
 // the ones that need a prop or a spot only run where they are given one (the checks give none: skipped)
 const PROPS = {
   swig: { sizes: [1], needs: 'swig', make: (a, o) => new Swig(a, o) },
-  drinkHold: { sizes: [1], needs: 'swig', make: (a, o) => new DrinkHold(a, o) },   // (the glass fix: held while his right button is)
+  drinkHold: { sizes: [1], needs: 'swig', make: (a, o) => new DrinkHold(a, o) },
+  showHold: { sizes: [1], needs: 'swig', make: (a, o) => new ShowHold(a, o) },   // (the table-life round: a spinner spun, a lighter lit, shown in front of him)   // (the glass fix: held while his right button is)
   flickAt: { sizes: [1], needs: 'chipFlick', make: (a, o) => new FlickAt(a, o) },   // (the glass fix: a glass flicked over)
   seed: { sizes: [1], needs: 'seedFlick', make: (a, o) => new Seed(a, o) },
   pat: { sizes: [1], needs: 'shoulderPat', make: (a, o) => new Pat(a, o) },

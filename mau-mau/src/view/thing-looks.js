@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import { Mesher, lambert } from './gfx.js';
 import { atlas, remapUV } from './table-set.js';
-import { KINDS, BOTTLE_PROF, GLASS_PROF, GLASS_IN } from '../things/kinds.js';
+import { KINDS, BOTTLE_PROF, GLASS_PROF, GLASS_IN, kindOf } from '../things/kinds.js';
 import { paintRadio, FACE_W, FACE_H, RADIO_BODY, RADIO_K, RADIO_BUTTONS, radioButtonMesh } from './radio-face.js';
 
 const PI = Math.PI;
@@ -131,12 +131,93 @@ export function radioButtons(grp, keep = (o) => o) {
   const FZ = RADIO_BODY.d / 2 + 0.002;
   return RADIO_BUTTONS.map((b0) => { const b = { ...b0, z: FZ }; const m = radioButtonMesh(THREE, b, keep); m.position.set(b.x, b.y, b.z); grp.add(m); b.mesh = m; b.z0 = b.z; return b; });
 }
-export const LOOKS = { bottleA: () => bottleLook(true), bottleB: () => bottleLook(false), glass: glassLook, radio: radioLook };
+// ---- (the table-life round, 21 Dec; his 01:00 "you pickup fidget spinner and you can spin it. lighter same. coin make it so you can toss on table
+// heads or tails") the three small things. Each look keeps its moving part as a named child the game drives (things.js, the look's state only):
+// the spinner's 'rotor' (its lobes turn about its own y), the lighter's 'flame' (shown while it burns, things.js lighterFlame), the coin nothing.
+// the coin: gold, its rim milled; GLAVA (heads: a head in profile) on its +y face, PISMO (tails: a big 20) on its -y face, each a face of its own
+// that reads from across the table (a dark mark on bright gold)
+const COIN_GOLD = 0xe2b84a, COIN_GOLD2 = 0xf6d878, COIN_INK = '#4a2a08';
+function coinFace(which) {
+  const r = KINDS.coin.r;
+  if (typeof document === 'undefined') return null;
+  let c; try { c = document.createElement('canvas'); c.width = 128; c.height = 128; } catch { return null; }
+  const x = c.getContext && c.getContext('2d'); if (!x || !x.arc) return null;
+  const g = x.createRadialGradient ? x.createRadialGradient(54, 50, 8, 64, 64, 64) : null; if (g && g.addColorStop) { g.addColorStop(0, '#fbe49a'); g.addColorStop(1, '#d8a838'); x.fillStyle = g; } else x.fillStyle = '#e8c060';
+  x.beginPath(); x.arc(64, 64, 64, 0, Math.PI * 2); x.fill();
+  x.strokeStyle = COIN_INK; x.lineWidth = 5; x.beginPath(); x.arc(64, 64, 55, 0, Math.PI * 2); x.stroke();
+  x.fillStyle = COIN_INK;
+  if (which === 'glava') { // a head in profile, facing right: skull, nose, chin, neck
+    x.beginPath(); x.ellipse ? x.ellipse(60, 54, 24, 27, 0, 0, Math.PI * 2) : x.arc(60, 54, 25, 0, Math.PI * 2); x.fill();
+    x.beginPath(); x.moveTo(80, 50); x.lineTo(94, 66); x.lineTo(80, 70); x.closePath(); x.fill();          // (the nose)
+    x.beginPath(); x.moveTo(50, 72); x.lineTo(78, 74); x.lineTo(70, 98); x.lineTo(46, 98); x.closePath(); x.fill();   // (chin and neck)
+    x.fillStyle = '#fbe49a'; x.beginPath(); x.arc(70, 50, 3.5, 0, Math.PI * 2); x.fill();                  // (an eye)
+  } else { // a big 20
+    x.font = 'bold 62px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; if (x.fillText) x.fillText('20', 64, 68);
+  }
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+  const m = new THREE.Mesh(new THREE.CircleGeometry(r * 0.985, 28), new THREE.MeshPhongMaterial({ map: tex, specular: 0xfff0c0, shininess: 70, emissive: 0x3a2a08 }));   // (bright metal: it reads from the next seats)
+  m.name = 'face-' + which; return m;
+}
+function coinLook() {
+  const K = KINDS.coin, G = new Mesher(), f = frame();
+  f.cyl(G, K.r, K.r, K.h, 28, { y: K.h / 2, color: COIN_GOLD, color2: COIN_GOLD2, grad: 0.25 });
+  for (let i = 0; i < 28; i++) { const a = i / 28 * PI * 2; G.box(0.0012, K.h * 0.8, 0.0012, { x: Math.cos(a) * K.r, y: K.h / 2, z: Math.sin(a) * K.r, ry: -a, color: 0xb88a28, grad: 0 }); }   // (the milled rim)
+  const grp = groupOf('coin', [[G, glossy]]);
+  for (const side of ['glava', 'pismo']) {
+    const m = coinFace(side);
+    if (m) { m.rotation.x = side === 'glava' ? -PI / 2 : PI / 2; m.position.y = side === 'glava' ? K.h + 0.0002 : -0.0002; grp.add(m); grp.userData.mats.push(m.material); }
+    else { const M2 = new Mesher(); M2.cyl(K.r * 0.55, K.r * 0.55, 0.0003, 16, { y: side === 'glava' ? K.h + 0.00015 : -0.00015, color: side === 'glava' ? 0x4a2a08 : 0x8a6020, grad: 0 }); const mm = lambert({}); grp.add(new THREE.Mesh(M2.build(), mm)); grp.userData.mats.push(mm); }
+  }
+  return markers(grp, 'coin');
+}
+// the fidget spinner: bright blue plastic, three lobes with a steel bearing in each (the 'rotor'), the hub's caps on both faces (they stay still in
+// his fingers while the lobes turn)
+function spinnerLook() {
+  const K = KINDS.spinner, col = 0x1ea0e8, col2 = 0x6cc8ff, R = new Mesher(), H = new Mesher(), f = frame(), y0 = 0.0012, y1 = 0.0087, h = y1 - y0, ym = (y0 + y1) / 2;
+  f.cyl(R, 0.0125, 0.0125, h, 18, { y: ym, color: col, color2: col2, grad: 0.3 });
+  for (const [x, z, r] of K.parts.slice(2)) {
+    f.cyl(R, r, r, h, 18, { x, z, y: ym, color: col, color2: col2, grad: 0.3 });
+    f.box(R, 0.013, h, Math.hypot(x, z), { x: x / 2, z: z / 2, y: ym, ry: Math.atan2(x, z), color: col, color2: col2, grad: 0.3 });   // (a flat arm, as thick as the lobes: the round rods stuck out above and below them like sticks, the review's "thin tan sticks")
+    f.cyl(R, 0.0092, 0.0092, h + 0.0012, 14, { x, z, y: ym, color: 0xc4cad2, color2: 0xf0f4f8, grad: 0.4 });
+    f.cyl(R, 0.0036, 0.0036, h + 0.0022, 8, { x, z, y: ym, color: 0x4a5058, grad: 0 });
+  }
+  f.cyl(H, 0.0105, 0.0105, K.h, 18, { y: K.h / 2, color: 0xc4cad2, color2: 0xf0f4f8, grad: 0.4 });   // (the hub's caps, through it from face to face)
+  f.cyl(H, 0.004, 0.004, K.h + 0.0006, 10, { y: K.h / 2, color: 0x4a5058, grad: 0 });
+  const grp = new THREE.Group(); grp.name = 'thing-spinner'; grp.userData.mats = [];
+  const rotor = groupOf('rotor', [[R, glossy]]); rotor.name = 'rotor'; grp.add(rotor); grp.userData.mats.push(...rotor.userData.mats);
+  const hub = groupOf('hub', [[H, glossy]]); grp.add(hub); grp.userData.mats.push(...hub.userData.mats);
+  // the blur of fast lobes (things.js shows it as it speeds up: at 30 frames a second a three-lobed spinner past ~25 rad/s strobes, standing still)
+  for (const [y, nm] of [[0.0089, 'blur'], [0.001, 'blurB']]) { const bl = new THREE.Mesh(new THREE.RingGeometry(0.011, 0.05, 40), new THREE.MeshBasicMaterial({ color: 0x3aa8f0, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }));
+    bl.rotation.x = -PI / 2; bl.position.y = y; bl.name = nm; bl.visible = false; bl.renderOrder = 3; grp.add(bl); }
+  return markers(grp, 'spinner');
+}
+// the lighter: a plastic body in the seat's colour, a steel hood at its top end, the striking wheel, the gas button and the nozzle; its 'flame'
+// child (hidden) burns out of the nozzle along +z
+export const LIGHTER_COLS = [0x2f6fd0, 0xd33a2c, 0x2aa04a, 0xf0b020, 0x8a4ad0, 0x20b8c0];
+function lighterLook(col) {
+  const B = new Mesher(), S = new Mesher(), f = frame();
+  f.box(B, 0.025, 0.014, 0.057, { y: 0.007, z: -0.0015, color: col, color2: col, grad: 0.3 });                       // (the body: z -0.030 .. 0.027)
+  f.box(S, 0.023, 0.0125, 0.012, { y: 0.007, z: 0.033, color: 0xc0c4c8, color2: 0xe8ecf0, grad: 0.1 });            // (the steel hood)
+  f.cyl(S, 0.0045, 0.0045, 0.012, 14, { y: 0.0045, z: 0.039, rz: PI / 2, color: 0x7a8088, color2: 0xa0a8b0, grad: 0 });   // (the wheel, its axis across)
+  f.box(B, 0.011, 0.0035, 0.008, { y: 0.0115, z: 0.034, color: 0x2a2a2a, grad: 0 });                                // (the gas button)
+  f.cyl(S, 0.0022, 0.0022, 0.004, 8, { y: 0.0105, z: 0.0405, rx: PI / 2, color: 0x404448, grad: 0 });               // (the nozzle)
+  const grp = groupOf('lighter', [[B, glossy], [S, glossy]]);
+  // the flame: two additive cones, a warm outer and a pale core (gimmicks.js's flame, along +z)
+  const fl = new THREE.Group(); fl.name = 'flame'; fl.visible = false; fl.position.set(0, 0.0105, 0.0425); fl.rotation.x = PI / 2;
+  const mk = (r, h, c, op) => { const g = new THREE.ConeGeometry(r, h, 10); g.translate(0, h / 2, 0); const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: op, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false })); m.renderOrder = 6; fl.add(m); return m; };
+  mk(0.0085, 0.036, 0xff8a1e, 0.85); mk(0.0045, 0.022, 0xfff2a0, 0.95);
+  // (the table-life review: added onto a bright background the warm cone washed out pale; an orange one drawn over it keeps its colour anywhere)
+  { const o = fl.children[0].material; o.blending = THREE.NormalBlending; o.color.set(0xff7410); o.opacity = 0.88; }
+  grp.add(fl);
+  return markers(grp, 'lighter');
+}
+export const LOOKS = { bottleA: () => bottleLook(true), bottleB: () => bottleLook(false), glass: glassLook, radio: radioLook, coin: coinLook, spinner: spinnerLook, lighter: () => lighterLook(0x2fc060) };
 // the look for a thing id (a .glb look, when one is loaded for its kind, wins)
 export const GLB = {};
 export function lookFor(id) {
-  const kind = id === 'radio' ? 'radio' : /^bottle/.test(id) ? 'bottle' : 'glass';
+  const kind = kindOf(id) || 'glass';
   const key = id === 'bottleA' || id === 'bottleB' ? id : kind;
+  { const m = /^cl(\d)$/.exec(id); if (m && !GLB.lighter) return lighterLook(LIGHTER_COLS[+m[1] % LIGHTER_COLS.length]); }   // (a seat's lighter in its seat's colour)
   if (GLB[key]) { const g = GLB[key].clone(true); g.userData.mats = []; g.traverse((o) => { if (o.isMesh) { o.material = o.material.clone(); g.userData.mats.push(o.material); } }); g.userData.glb = true; return g; }
   return LOOKS[key]();
 }

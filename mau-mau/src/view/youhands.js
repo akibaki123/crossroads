@@ -238,6 +238,9 @@ export class YouHands {
     const dur = { insult: 1.0, laugh: 0.95, clap: 0.7, accuse: 0.45, last: 1.1, tidy: 1.9 }[kind]; if (dur) this.fl = { kind, t0: this.T, dur };
   }
   slapNow() { this.slap.v -= 3.2; }
+  // (the table-life third pass) after a coin toss his hand comes back to rest at once and stays there for secs, or till he moves the mouse
+  restAfter(secs) { const m = this.v.hand.mouse; this.restT = this.T + secs; this.restS = secs; this.restM = { x: m.x, y: m.y }; }
+  static REST = [0.7, -0.93];   // (where his hand lies at rest: low at the right of his screen, ndc)
   update(dt) {
     const v = this.v, cam = v.camera, hand = v.hand; this.T += dt; if (!(dt >= 0)) dt = 0;
     this.group.matrix.copy(cam.matrixWorld); this.group.matrixWorldNeedsUpdate = true;
@@ -248,7 +251,8 @@ export class YouHands {
     this.ring.visible = this.arrow.visible = !!a;
     if (a) { this.ring.position.set(a.k.seat.elements[12], 0.02, a.k.seat.elements[14]); this.ring.scale.setScalar(1 + 0.06 * Math.sin(this.T * 6)); const p = v.persons[t]; this.arrow.position.copy(a.k.hc); this.arrow.position.y += (p ? p.tagUp : 0.25) + 0.1 + 0.02 * Math.sin(this.T * 5); }
     // ---- the right hand: what it does by where the cursor is
-    const m = hand.mouse, inside = hand.mouseIn !== false && Math.abs(m.x) <= 1.2 && Math.abs(m.y) <= 1.2;
+    const m = hand.mouse; if (this.restT > this.T && Math.hypot(m.x - this.restM.x, m.y - this.restM.y) > 0.06) this.restT = 0;
+    const inside = hand.mouseIn !== false && Math.abs(m.x) <= 1.2 && Math.abs(m.y) <= 1.2;
     const jab = this.T - this.pointT < 0.7, far = this.out.reach > 0.5;
     let shape = 'open';
     if (hand.drag || hand.pressing) shape = 'pinch';
@@ -271,6 +275,7 @@ export class YouHands {
     const q = this.q || (this.q = {}); q.tip = this.tip; q.pinch = this.pw; q.point = this.ptw; q.thrust = this.thrust.x; q.hold = null;
     // (the pile round) while he peeks, the fingertips go to the lifted card's edge, not the cursor
     let mm = m; { const pf = v.pileFx; if (pf) { const pk = this.pkC || (this.pkC = new THREE.Vector2()), w = pf.mineCursor(pk); if (w > 0) { mm = this.mmC || (this.mmC = new THREE.Vector2()); mm.set(m.x + (pk.x - m.x) * w, m.y + (pk.y - m.y) * w); } } }
+    if (this.restT > this.T) { const k = Math.min(1, (this.T - (this.restT - this.restS)) / 0.25), R = YouHands.REST, rr = this.mmR || (this.mmR = new THREE.Vector2()); rr.set(mm.x + (R[0] - mm.x) * k, mm.y + (R[1] - mm.y) * k); mm = rr; }   // (back to rest after a toss, in a quarter second)
     let o = solveRightHand(mm, cf, q, this.out);
     // holding back from the pile, or coming on again, is eased (everything else is the cursor, at once)
     if (Math.abs(o.holdWant - this.hold) > 0.002 || Math.abs(o.dropWant - this.drop) > 0.0005) { const ke2 = 1 - Math.exp(-dt * 16); this.hold += (o.holdWant - this.hold) * ke2; this.drop += (o.dropWant - this.drop) * ke2; q.hold = this.hold; q.drop = this.drop; o = solveRightHand(mm, cf, q, this.out); } else { this.hold = o.holdWant; this.drop = o.dropWant; }

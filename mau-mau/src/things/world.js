@@ -11,6 +11,7 @@
 import { KINDS, kindOf } from './kinds.js';
 import { CLOTH_Y, tableR, homes, headOf, bodyOf, BODY, solidProps } from './table.js';
 import { thingIds } from '../engine.js';
+import { tossPath } from './toss.js';
 
 const G = 9.81, DT = 1 / 60;
 export const KNOCK_WOBBLE = { TIP: 0.22, DV: 0.2 };   // (the glass fix: a flick rocks it DV m/s back toward the flicker, and TIP s later tips it over away from him)
@@ -27,7 +28,17 @@ export const flightTime = (p0, p1) => Math.max(0.3, Math.min(0.8, 0.24 + 0.24 * 
 export function createWorld({ n, R = null, ids = thingIds(n), walls = null }) { // walls: { r, top } (the room round, places.js): a ring of invisible walls at r and a ceiling at top; null = none
   const W = { n, rapier: !!R, rested: [], bumps: [], T: 0, acc: 0, things: {} };
   const H = homes(n), TR = tableR(n);
-  const homePose = (id) => { const K = KINDS[kindOf(id)], h = H[id] || [0, 0]; return [h[0], CLOTH_Y + K.h / 2 + 0.003, h[1], 0, 0, 0, 1]; };   // (3 mm up: a tall cylinder set exactly on the cloth got a bad first contact, measured: it dropped 5 cm and slid 2)
+  const homePose = (id) => { const K = KINDS[kindOf(id)], h = H[id] || [0, 0], q = h[2] ? [0, Math.sin(h[2] / 2), 0, Math.cos(h[2] / 2)] : [0, 0, 0, 1]; return [h[0], CLOTH_Y + K.h / 2 + (K.flat ? 0.0005 : 0.003), h[1], ...q]; };   // (3 mm up: a tall cylinder set exactly on the cloth got a bad first contact, measured: it dropped 5 cm and slid 2; a flat thing half a mm; h[2]: a lighter's turn)
+  // a flat thing's shape in Rapier, as drawn (kinds.js): the lighter a box, the spinner its hub and lobes, the coin a disc; the rest upright cylinders
+  // (the radio: the cylinder round its box's corners, kinds.js; its box turns to face each eye, so no one box is right for every screen)
+  const colliders = (R, K) => {
+    const d = (desc) => desc.setRestitution(K.bounce).setFriction(K.friction).setActiveEvents(R.ActiveEvents.COLLISION_EVENTS);
+    if (K.box) return [d(R.ColliderDesc.cuboid(K.box[0], K.box[1], K.box[2]).setTranslation(K.boxAt[0], K.boxAt[1] - K.h / 2, K.boxAt[2])).setMass(K.mass)];
+    if (K.parts) { const m = K.mass / K.parts.length; return K.parts.map(([x, z, r, y0, y1]) => d(R.ColliderDesc.cylinder((y1 - y0) / 2, r).setTranslation(x, (y0 + y1) / 2 - K.h / 2, z)).setMass(m)); }
+    return [d(R.ColliderDesc.cylinder(K.h / 2, K.colR || K.r)).setMass(K.mass)];
+  };
+  // how a thing is set down: upright; a coin the side up it had (the engine's `side` on the put)
+  const putQ = (ev) => (ev.side === 'pismo' ? [1, 0, 0, 0] : [0, 0, 0, 1]);
   for (const id of ids) W.things[id] = { id, K: KINDS[kindOf(id)], on: true, held: -1, spent: false, by: -1, flying: 0, still: 0, awake: false, pose: homePose(id), bumped: false };
   // ---------------------------------------------------------------------------------------------- Rapier
   let world = null, eq = null; const byHandle = new Map(), bodies = {};
@@ -44,15 +55,15 @@ export function createWorld({ n, R = null, ids = thingIds(n), walls = null }) { 
     // the other props that stand 2 cm or more, as fixed shapes where the layout puts them on the even table (table.js solidProps)
     for (const S of solidProps(n)) {
       if (S.r !== undefined) fixed(R.ColliderDesc.cylinder(S.h / 2, S.r).setTranslation(S.x, CLOTH_Y + S.h / 2, S.z).setFriction(0.6));
-      else fixed(R.ColliderDesc.cuboid(S.hx, S.h / 2, S.hz).setTranslation(S.x, CLOTH_Y + S.h / 2, S.z).setRotation({ x: 0, y: Math.sin(-S.yaw / 2), z: 0, w: Math.cos(-S.yaw / 2) }).setFriction(0.6));
+      else fixed(R.ColliderDesc.cuboid(S.hx, S.h / 2, S.hz).setTranslation(S.x, CLOTH_Y + S.h / 2, S.z).setRotation({ x: 0, y: Math.sin(S.yaw / 2), z: 0, w: Math.cos(S.yaw / 2) }).setFriction(0.6));   // (table-set.js turns a prop's x to (cos yaw, -sin yaw): a turn of +yaw about the vertical; it was turned the other way, so the phones and the tray lay mirrored in the physics)
     }
     // every seat's body: a thrown thing bounces off him (and he flinches: bumps)
     for (let s = 0; s < n; s++) { const [x, z] = bodyOf(s, n), hh = (BODY.y1 - BODY.y0) / 2; fixed(R.ColliderDesc.capsule(hh, BODY.r).setTranslation(x, BODY.y0 + hh, z).setRestitution(0.3).setActiveEvents(R.ActiveEvents.COLLISION_EVENTS), { seat: s }); }
     for (const id of ids) {
       const T = W.things[id], K = T.K, p = T.pose;
-      const b = world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(p[0], p[1], p[2]).setCcdEnabled(true).setLinearDamping(0.05).setAngularDamping(0.35).setCanSleep(true));
-      const c = world.createCollider(R.ColliderDesc.cylinder(K.h / 2, K.r).setMass(K.mass).setRestitution(K.bounce).setFriction(K.friction).setActiveEvents(R.ActiveEvents.COLLISION_EVENTS), b);
-      byHandle.set(c.handle, { id }); bodies[id] = b;
+      const b = world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(p[0], p[1], p[2]).setRotation({ x: p[3], y: p[4], z: p[5], w: p[6] }).setCcdEnabled(true).setLinearDamping(0.05).setAngularDamping(0.35).setCanSleep(true));
+      for (const desc of colliders(R, K)) { const c = world.createCollider(desc, b); byHandle.set(c.handle, { id }); }
+      bodies[id] = b;
     }
   }
   const B = (id) => bodies[id];
@@ -63,7 +74,7 @@ export function createWorld({ n, R = null, ids = thingIds(n), walls = null }) { 
     b.setEnabled(true); b.setTranslation({ x: pose[0], y: pose[1], z: pose[2] }, true); b.setRotation({ x: pose[3], y: pose[4], z: pose[5], w: pose[6] }, true);
     b.setLinvel(vel ? { x: vel[0], y: vel[1], z: vel[2] } : { x: 0, y: 0, z: 0 }, true); b.setAngvel(ang ? { x: ang[0], y: ang[1], z: ang[2] } : { x: 0, y: 0, z: 0 }, true); b.wakeUp();
   }
-  function off(T) { T.on = false; T.awake = false; T.fly = null; T.knock = null; const b = B(T.id); if (b) b.setEnabled(false); }
+  function off(T) { T.on = false; T.awake = false; T.fly = null; T.knock = null; T.toss = null; const b = B(T.id); if (b) b.setEnabled(false); }
   W.pose = (id) => { const T = W.things[id]; return T && T.on ? (B(id) ? readPose(T) : T.pose).slice() : null; };
   W.home = (id) => homePose(id);
   W.upright = (id) => { const T = W.things[id]; if (!T) return false; const p = W.pose(id); return !!p && upOf(p.slice(3))[1] > 0.9 && p[1] > CLOTH_Y - 0.05; };
@@ -82,7 +93,11 @@ export function createWorld({ n, R = null, ids = thingIds(n), walls = null }) { 
     if (ev.type !== 'thing') return;
     const T = W.things[ev.id]; if (!T) return;
     if (ev.act === 'take') { T.held = ev.by; off(T); return; }
-    if (ev.act === 'put') { T.held = -1; const a = ev.at || [0, CLOTH_Y, 0]; place(T, [a[0], Math.max(a[1], 0) + T.K.h / 2 + 0.003, a[2], 0, 0, 0, 1]); W.rested.push(ev.id); if (!R) settle(T); return; }
+    if (ev.act === 'put') { T.held = -1; const a = ev.at || [0, CLOTH_Y, 0]; place(T, [a[0], Math.max(a[1], 0) + T.K.h / 2 + (T.K.flat ? 0.0005 : 0.003), a[2], ...putQ(ev)]); W.rested.push(ev.id); if (!R) settle(T); return; }
+    if (ev.act === 'toss') { // (the table-life round) a coin tossed: it plays the toss's one path (src/things/toss.js) out of the world, then lies where the path ends, a body again
+      const from = ev.from || (T.on ? W.pose(ev.id) : null) || homePose(ev.id);
+      off(T); T.held = -1; T.by = ev.by; T.toss = { P: tossPath({ ...ev, from }, n), t0: W.T }; return;
+    }
     if (ev.act === 'throw') {
       T.held = -1; T.by = ev.by; T.bumped = false; T.target = ev.target;
       const p0 = ev.from, p1 = ev.to.slice(); if (ev.target < 0 && p1[1] < CLOTH_Y + 0.05 && Math.hypot(p1[0], p1[2]) < TR) p1[1] = CLOTH_Y + T.K.r + 0.01; // (aimed at the cloth: its middle comes down a radius above it)
@@ -92,7 +107,7 @@ export function createWorld({ n, R = null, ids = thingIds(n), walls = null }) { 
       return;
     }
     if (ev.act === 'knock') { // (the glass fix: a flick of his finger, on purpose) a short wobble first, then it tips over, away from him
-      if (T.held >= 0 || !T.on) return;
+      if (T.held >= 0 || !T.on || T.K.flat) return;   // (a flat thing lies already)
       const sp = Math.min(6, ev.sp || 0), d = ev.dir || [1, 0], L = Math.hypot(d[0], d[1]) || 1;
       T.by = ev.by; T.bumped = true; T.knock = { at: W.T + KNOCK_WOBBLE.TIP, sp, dx: d[0] / L, dz: d[1] / L };
       if (R) { const b = B(T.id), t = b.translation(), m = T.K.mass; b.wakeUp(); T.awake = true; T.still = 0; b.applyImpulseAtPoint({ x: -T.knock.dx * m * KNOCK_WOBBLE.DV, y: 0, z: -T.knock.dz * m * KNOCK_WOBBLE.DV }, { x: t.x, y: t.y + T.K.h * 0.45, z: t.z }, true); }   // (the wobble: it rocks back toward him a hair)
@@ -111,7 +126,7 @@ export function createWorld({ n, R = null, ids = thingIds(n), walls = null }) { 
     while (W.acc >= DT - 1e-9) { W.acc -= DT; W.T += DT; tick(); }
   };
   function tick() {
-    for (const id in W.things) { const T = W.things[id]; if (T.knock && W.T >= T.knock.at) tipNow(T); }
+    for (const id in W.things) { const T = W.things[id]; if (T.knock && W.T >= T.knock.at) tipNow(T); if (T.toss && W.T - T.toss.t0 >= T.toss.P.T) { const p = T.toss.P.pose(T.toss.P.T); T.toss = null; p[1] += 0.0005; place(T, p); if (!R) settle(T); } }
     if (world) {
       world.step(eq);
       eq.drainCollisionEvents((h1, h2, started) => {
@@ -123,9 +138,12 @@ export function createWorld({ n, R = null, ids = thingIds(n), walls = null }) { 
       for (const id in W.things) {
         const T = W.things[id]; if (!T.on || !T.awake) continue;
         const b = B(id), v = b.linvel(), w = b.angvel();
-        { const t0 = b.translation(), low = t0.y < (Math.hypot(t0.x, t0.z) < TR ? CLOTH_Y : 0) + T.K.r + 0.012; if (low !== T.low) { T.low = low; b.setLinearDamping(low ? 1.2 : 0.05); b.setAngularDamping(low ? 4 : 0.35); } } // (lying on the cloth or the grass it rolls to a stop, as on a real cloth; in the air it flies free)
+        { const t0 = b.translation(), low = t0.y < (Math.hypot(t0.x, t0.z) < TR ? CLOTH_Y : 0) + (T.K.flat ? 0.02 : T.K.r) + 0.012; if (low !== T.low) { T.low = low; b.setLinearDamping(low ? 1.2 : 0.05); b.setAngularDamping(low ? 4 : 0.35); } } // (lying on the cloth or the grass it rolls to a stop, as on a real cloth; in the air it flies free)
         if (b.isSleeping()) { T.awake = false; readPose(T); W.rested.push(id); continue; }
-        if (Math.hypot(v.x, v.y, v.z) < 0.03 && Math.hypot(w.x, w.y, w.z) < 0.08 && !T.knock) { if ((T.still += DT) > 0.4) { T.awake = false; readPose(T); W.rested.push(id); } } else T.still = 0;   // (rested: Rapier puts it to sleep by itself; putting it to sleep by hand let it sink into the cloth and slide aside)
+        // (the table-life round: a bottle lying on the grass after hitting a glass was measured creeping 2.5 cm a second for good, never "still"
+        // by the first test: lying low and that slow for a second, it is stopped where it is)
+        const sp = Math.hypot(v.x, v.y, v.z), sw = Math.hypot(w.x, w.y, w.z), slow = sp < 0.03 && sw < 0.08, creep = T.low && sp < 0.06 && sw < 2.0;
+        if ((slow || creep) && !T.knock) { if ((T.still += DT) > (slow ? 0.4 : 1.0)) { if (!slow) { b.setLinvel({ x: 0, y: 0, z: 0 }, true); b.setAngvel({ x: 0, y: 0, z: 0 }, true); } T.awake = false; readPose(T); W.rested.push(id); } } else T.still = 0;   // (rested: Rapier puts it to sleep by itself; putting it to sleep by hand let it sink into the cloth and slide aside)
         const t = b.translation(); if (t.y < -1 || Math.hypot(t.x, t.z) > 12) { place(T, homePose(id)); settle(T); }   // (fell through the world: home)
       }
       return;
@@ -138,14 +156,16 @@ export function createWorld({ n, R = null, ids = thingIds(n), walls = null }) { 
       if (u >= 1) {
         T.fly = null;
         if (F.target >= 0 && !T.bumped) { T.bumped = true; W.bumps.push({ id, seat: F.target, by: T.by }); const [bx, bz] = bodyOf(F.target, n), L = Math.hypot(bx, bz); F.p1 = [bx / L * (TR - 0.08), CLOTH_Y, bz / L * (TR - 0.08)]; }
-        const onCloth = Math.hypot(F.p1[0], F.p1[2]) < TR - 0.02, hd0 = Math.hypot(F.v[0], F.v[2]), hd = hd0 || 1, up = T.K.tip > 2 || hd0 < 1e-6, lie = up ? ID_Q : qAxis(F.v[2] / hd, 0, -F.v[0] / hd, Math.PI / 2), r = up ? T.K.h / 2 : T.K.r;   // (a plain fall lands standing)
+        const onCloth = Math.hypot(F.p1[0], F.p1[2]) < TR - 0.02, hd0 = Math.hypot(F.v[0], F.v[2]), hd = hd0 || 1, up = T.K.tip > 2 || T.K.flat || hd0 < 1e-6, lie = up ? ID_Q : qAxis(F.v[2] / hd, 0, -F.v[0] / hd, Math.PI / 2), r = up ? T.K.h / 2 : T.K.r;   // (a plain fall lands standing)
         T.pose = [F.p1[0], (onCloth ? CLOTH_Y : 0) + r, F.p1[2], ...lie]; W.rested.push(id);
       }
     }
   }
   W.moving = () => { const out = []; for (const id in W.things) { const T = W.things[id]; if (T.on && (T.awake && (world || T.fly))) out.push([id, ...W.pose(id)]); } return out; };
+  W.tossing = (id) => { const T = W.things[id]; return T && T.toss ? { P: T.toss.P, t: W.T - T.toss.t0 } : null; };
   W.isMoving = (id) => { const T = W.things[id]; return !!(T && T.on && T.awake && (world || T.fly)); };
   W.drain = () => { const r = [...new Set(W.rested)], b = W.bumps; W.rested = []; W.bumps = []; return { rested: r, bumps: b }; };
+  W.body = (id) => bodies[id] || null;   // (tests: the Rapier body)
   W.dispose = () => { if (world) { world.free(); world = null; } if (eq) { eq.free(); eq = null; } };
   return W;
 }

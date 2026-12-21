@@ -3,6 +3,7 @@
 // carried between them (the same share of the gap), the distance from the middle kept, and the middle of the table (the pile and the deck, the
 // same on every screen) kept as it is, blending between 0.42 and 0.6 m out: the same warp as the hands' (index.js warpFrom). Pure.
 import { layoutFor, placeItem, TABLE_R_OF, radioShapes } from '../view/shared-layout.js';
+import { KINDS, kindOf } from './kinds.js';
 
 const PI = Math.PI, TAU = PI * 2;
 export const CLOTH_Y = 0.742;   // (rig.js TABLE_Y + 0.002: the cloth's top)
@@ -35,22 +36,42 @@ export function toEven(x, z, E, V, out = {}) {
   for (let i = 0; i < 12; i++) { const f = toScreen(Math.sin(th) * r, Math.cos(th) * r, E, V), fa = Math.atan2(f.x, f.z), e = Math.atan2(Math.sin(a - fa), Math.cos(a - fa)); if (Math.abs(e) < 1e-7) break; th += e; }
   out.x = Math.sin(th) * r; out.z = Math.cos(th) * r; out.dth = Math.atan2(Math.sin(a - th), Math.cos(a - th)); return out;
 }
-// the other props as the physics has them (src/things/world.js): only what stands 2 cm or more (flat things, the phones, coins, chips, keys, are
-// slid over): [{ x, z, r } | { x, z, hx, hz, yaw }, h]
-export const PROP_H = { cc: 0.012, cl: 0.022, scen: 0.02, ash: 0.04, bowl: 0.08, chips: 0.03, keys: 0.015, spinner: 0.012, chipBlue: 0.012, chipRed: 0.014, coin: 0.006, phone: 0.012, phoneB: 0.012, phoneC: 0.012, weed: 0.045 };
-const THINGLIKE = /^(shot\d|bottleA|bottleB|radio|deck)$/;
+// the other props as the physics has them (src/things/world.js), every one as tall as table-set.js draws it (the table-life round: the table's one-world
+// rule 1, "what's drawn is what the physics holds": the phones, the chips and the keys were slid over before; now a thrown thing stops at them or
+// rides over their edge). A number per kind, or one per circle of its footprint (shared-layout.js FOOT; null: that circle is a thing now):
+// [{ x, z, r } | { x, z, hx, hz, yaw }, h]
+export const PROP_H = { scen: { plate: 0.02, pack: 0.0145, cap: 0.0072, napkin: 0.0054 }, ash: 0.04, bowl: 0.08, chips: [0.048, 0.003], keys: 0.0095, chipBlue: 0.0075, chipRed: 0.0091, phone: 0.0104, phoneB: 0.0104, phoneC: 0.0104, weed: 0.045, cc: [null, 0.0028] };
+const THINGLIKE = /^(shot\d|bottleA|bottleB|radio|deck|spinner|coin|cl\d)$/;
 export function solidProps(n) {
   const E = evenAngles(n), L = layoutFor(n).items, out = [];
-  for (const s of radioShapes(n, (k) => E[k])) { if (THINGLIKE.test(s.id)) continue; const it = L.find((i) => i.id === s.id), h = PROP_H[it ? it.kind : s.id] || 0.015; if (h >= 0.02) out.push({ ...s, h }); }
+  for (const s of radioShapes(n, (k) => E[k])) {
+    if (THINGLIKE.test(s.id)) continue;
+    const it = L.find((i) => i.id === s.id), kind = it ? it.kind : s.id; let h = PROP_H[kind];
+    if (Array.isArray(h)) h = h[s.k || 0]; else if (h && typeof h === 'object') h = h[s.pick || (it && it.pick)] ?? 0.02;
+    if (h === null) continue; if (!(h > 0)) h = 0.015;
+    out.push({ ...s, h });
+  }
   return out;
 }
-const R_OF = { shot: 0.028, bottle: 0.042, radio: 0.06 };
+const R_OF = (id) => KINDS[kindOf(id)].colR || KINDS[kindOf(id)].r;
 // where each thing stands at the start: its shared-layout place on the even table, moved the least it takes to stand clear of the props and of the
 // things placed before it (the layout lets a glass and the radio's spot overlap a little, as each screen nudged the radio aside): { id: [x, z] }
 // (measured, 20 Dec) at three and four players the radio keeps its spot and the glass in its way moves (7.4 cm at three, 7 mm at four: from no
 // seat does the radio then hide it or stand on it); at five the glass's move would put it behind the radio from its own seat, so there the radio
 // moves (1.8 cm: each screen still draws it at its radioSpot while it is at home)
 const RADIO_FIRST = { 3: true, 4: true };
+// (the table-life round, 21 Dec: the table's one-world rule 2, "where a thing is comes from one place ... no screen nudges a thing on its own") the
+// radio's own home, and the glass or the bottle that stands aside for it: before, each screen drew the radio up to 8 cm from where the physics had
+// it (shared-layout.js radioSpot), so it hid nothing from that eye. Now one place on the even table, found by test/radio-home.mjs (a search of the
+// whole cloth near today's place, the things in the way moved the least it takes): from every seat at this table size the radio's buttons and display
+// are in sight and it stands in front of no click spot (rule 3), its cylinder (kinds.js colR) clear of every prop and thing. { id: [x, z] }
+export const HOME_FIX = {
+  2: { radio: [-0.243, -0.5211], shot1: [-0.129, -0.5227] },
+  3: { radio: [-0.5768, -0.1654], shot1: [-0.5787, -0.0273] },
+  4: { radio: [-0.5788, 0.2222], shot1: [-0.5469, 0.1049] },
+  5: { radio: [0.6575, 0.0575], bottleB: [0.5651, -0.33], shot4: [0.5462, 0.0872] },
+  6: { radio: [0.1566, 0.5844], shot0: [-0.0005, 0.558] },
+};
 const HOMES = new Map();
 export function homes(n) {
   if (HOMES.has(n)) return HOMES.get(n);
@@ -59,17 +80,31 @@ export function homes(n) {
     for (const S of solid) { if (S.r !== undefined) { if (Math.hypot(x - S.x, z - S.z) < r + S.r + 0.006) return false; continue; }
       const dx = x - S.x, dz = z - S.z, c = Math.cos(S.yaw), sn = Math.sin(S.yaw), lx = dx * c - dz * sn, lz = dx * sn + dz * c; if (Math.hypot(Math.max(Math.abs(lx) - S.hx, 0), Math.max(Math.abs(lz) - S.hz, 0)) < r + 0.006) return false; }
     const rr = Math.hypot(x, z); return rr + r < TR - 0.01 && rr - r > 0.5; };
-  const items = layoutFor(n).items.filter((it) => it.kind === 'shot' || it.id === 'bottleA' || it.id === 'bottleB' || it.id === 'radio').sort((a, b) => (RADIO_FIRST[n] ? (b.id === 'radio') - (a.id === 'radio') : (a.id === 'radio') - (b.id === 'radio')));
+  const L0 = layoutFor(n).items, items = L0.filter((it) => it.kind === 'shot' || it.id === 'bottleA' || it.id === 'bottleB' || it.id === 'radio').sort((a, b) => (RADIO_FIRST[n] ? (b.id === 'radio') - (a.id === 'radio') : (a.id === 'radio') - (b.id === 'radio')));
+  // (the table-life round) then the small things, after the glasses, the beers and the radio (so those keep the homes they had): every seat's coin
+  // and lighter, the spinner, the table's coin, and the weed tray's lighter: it lay on the tray's papers (shared-layout.js CLICK.lighter); the tray
+  // stands in the physics as a box 4.5 cm tall, so the lighter starts on the cloth just off the tray, the nearest clear spot
+  for (const it of L0) if (it.kind === 'cc' || it.kind === 'cl' || it.id === 'spinner' || it.id === 'coin') items.push(it);
+  { const w = L0.find((i) => i.id === 'weed'); if (w) items.push({ ...w, id: 'lighter', kind: 'lighter', tray: [0.02, 0.066] }); }
   for (const it of items) {
-    const p = placeItem(it, n, th), r = R_OF[it.kind === 'shot' ? 'shot' : it.id === 'radio' ? 'radio' : 'bottle'];
+    const p0 = placeItem(it, n, th), p = it.tray ? { ...p0, ang: p0.ang - it.tray[0] / (p0.rho + it.tray[1]), rho: p0.rho + it.tray[1] } : p0, r = R_OF(it.id);
     let best = [Math.sin(p.ang) * p.rho, Math.cos(p.ang) * p.rho];
     if (!clear(best[0], best[1], r)) {
       let bd = 9; const tx = Math.cos(p.ang), tz = -Math.sin(p.ang), rx = Math.sin(p.ang), rz = Math.cos(p.ang);
-      for (let du = -0.2; du <= 0.2001; du += 0.005) for (let dv = -0.12; dv <= 0.1201; dv += 0.005) { const d = Math.hypot(du, dv); if (d >= bd) continue; const x = best[0] + tx * du + rx * dv, z = best[1] + tz * du + rz * dv; if (clear(x, z, r)) { bd = d; out[it.id] = [x, z]; } }
+      const DU = it.tray ? 0.35 : 0.2;   // (the tray's lighter: the tray fills the ring's whole depth, so the clear cloth is past its end)
+      // (the tray's lighter: of the clear spots past either end of the tray, the one farthest from every seat, so no player's own fan covers it;
+      // measured with test/fan-props.mjs: the nearest one lay under his cards at three and four players)
+      const away = (x, z) => { const a = Math.atan2(x, z); let m = 9; for (const t of E) m = Math.min(m, Math.abs(Math.atan2(Math.sin(a - t), Math.cos(a - t)))); return m; };
+      let bs = -9;
+      for (let du = -DU; du <= DU + 1e-4; du += 0.005) for (let dv = -0.12; dv <= 0.1201; dv += 0.005) { const d = Math.hypot(du, dv); const x = best[0] + tx * du + rx * dv, z = best[1] + tz * du + rz * dv;
+        if (it.tray) continue;
+        if (d >= bd) continue; if (clear(x, z, r)) { bd = d; out[it.id] = [x, z]; } }
+      if (it.tray) for (let a = 0; a < 360; a += 1) for (let rho = 0.55; rho <= TR - 0.05; rho += 0.01) { const x = Math.sin(a * PI / 180) * rho, z = Math.cos(a * PI / 180) * rho, d = Math.hypot(x - best[0], z - best[1]); if (d > 1.5 || !clear(x, z, r)) continue; const sc = Math.min(away(x, z), 0.6) - d * 0.3; if (sc > bs) { bs = sc; out[it.id] = [x, z]; } }
       if (out[it.id]) best = out[it.id];
     }
-    out[it.id] = best; placed.push([best[0], best[1], r]);
+    out[it.id] = kindOf(it.id) === 'lighter' ? [best[0], best[1], p.ang + PI / 2 + (it.yaw || 0)] : best; placed.push([best[0], best[1], r]);   // (a lighter lies along the rim, turned as its layout says: its yaw, about the vertical)
   }
+  for (const [id, h] of Object.entries(HOME_FIX[n] || {})) if (out[id]) out[id] = h.concat(out[id].slice(2));
   HOMES.set(n, out); return out;
 }
 // a seat's body on the even table: where his head is (aimed at), and his chest's axis (the capsule a thrown thing bounces off)

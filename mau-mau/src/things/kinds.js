@@ -25,11 +25,34 @@ export const KINDS = {
     shape: { lathe: GLASS_PROF },
     fill: GLASS_IN,
     points: { grip: [0, 0.024, 0], rim: [0, 0.0705, 0], mouth: [0, 0.0705, 0] } },
-  radio: { r: 0.06, h: RH, mass: 1.6, bounce: 0.08, friction: 0.8, tip: 2.6, grip: RH * 0.55, use: 'radio', spin: 2.5,
+  // (the table-life round: the table's one-world rule 1) it collides as the upright cylinder through its box's corners (colR): every screen turns
+  // its box to face its own eye, so no one box is right for every screen, and inside that cylinder no turn of the box is ever entered
+  radio: { r: 0.06, colR: Math.hypot(RADIO_BODY.w / 2, RADIO_BODY.d / 2), h: RH, mass: 1.6, bounce: 0.08, friction: 0.8, tip: 2.6, grip: RH * 0.55, use: 'radio', spin: 2.5,
     shape: { box: [[0, RADIO_BODY.y0 + RADIO_BODY.h / 2, 0], [RADIO_BODY.w / 2, RADIO_BODY.h / 2, RADIO_BODY.d / 2]] },
     points: { grip: [0, RH * 0.55, 0], top: [0, RH, 0], front: [0, RADIO_BODY.panel.y, RADIO_BODY.d / 2], handle: [0, RH + 0.027, 0] } },
+  // (the table-life round, 21 Dec; his 01:00 "you pickup fidget spinner and you can spin it. lighter same. coin make it so you can toss on table heads
+  // or tails") three small things with a use of their own (his right button while he holds one: src/mouse-map.js). Their physics shapes are what is
+  // drawn (the table's one-world rule 1): the coin a flat disc, the spinner a hub and three lobes (`parts`: cylinders [x, z, r, y0, y1]), the lighter
+  // a box lying on its broad side (`box`: half sizes; its frame: the bottom face at the origin, its top end, the wheel and the flame, toward +z).
+  // `flat`: it lies flat (no turning its front to each eye, never "knocked over").
+  // the coin: 30 mm, 3.2 mm thick, bright brass (a 20-dinar coin is about 28 mm); GLAVA (heads) on its +y face, PISMO (tails) on its -y face
+  coin: { r: 0.015, h: 0.0032, mass: 0.008, bounce: 0.3, friction: 0.45, tip: 0.3, grip: 0.0016, use: 'toss', spin: 18, flat: true,
+    shape: { lathe: [[0, 0], [0.015, 0], [0.015, 0.0032], [0, 0.0032]] },
+    points: { grip: [0, 0.0016, 0], glava: [0, 0.0032, 0], pismo: [0, 0, 0] } },
+  // the fidget spinner: three lobes (16.5 mm round, 34 mm out) round a hub; the lobes' body from 1.2 to 8.7 mm, the bearing caps (10.5 mm round)
+  // proud of it on both faces (0 to 9.9 mm): the hand pinches the caps, the lobes turn free
+  spinner: { r: 0.0505, h: 0.0099, mass: 0.05, bounce: 0.25, friction: 0.5, tip: 0.3, grip: 0.005, use: 'spin', spin: 6, flat: true,
+    parts: [[0, 0, 0.0105, 0, 0.0099], [0, 0, 0.0125, 0.0012, 0.0087], ...[0.5, 0.5 + 2.0944, 0.5 + 4.1888].map((a) => [Math.cos(a) * 0.034, Math.sin(a) * 0.034, 0.0165, 0.0012, 0.0087])],
+    shape: { lathe: [[0, 0], [0.0105, 0], [0.0105, 0.0012], [0.0505, 0.0012], [0.0505, 0.0087], [0.0105, 0.0087], [0.0105, 0.0099], [0, 0.0099]] },
+    points: { grip: [0, 0.00495, 0], top: [0, 0.0099, 0], bottom: [0, 0, 0], lobe: [Math.cos(0.5) * 0.034, 0.00495, Math.sin(0.5) * 0.034] } },
+  // the lighter: 25 x 14 x 73 mm lying on its side; the steel hood and the wheel at its +z end (the wheel's axis across it, toward the bottom face),
+  // the nozzle beside the wheel, the flame out of the nozzle along +z (up, when it is held upright)
+  lighter: { r: 0.039, h: 0.014, mass: 0.022, bounce: 0.2, friction: 0.5, tip: 0.3, grip: 0.007, use: 'flick', spin: 8, flat: true,
+    box: [0.0125, 0.007, 0.0365], boxAt: [0, 0.007, 0.0065],
+    shape: { box: [[0, 0.007, 0.0065], [0.0125, 0.007, 0.0365]] },
+    points: { grip: [0, 0.007, 0], wheel: [0, 0.0045, 0.043], nozzle: [0, 0.0105, 0.041], flame: [0, 0.0105, 0.05] } },
 };
-export const kindOf = (id) => (id === 'radio' ? 'radio' : /^bottle[AB]$/.test(id) ? 'bottle' : /^shot\d$/.test(id) ? 'glass' : null);
+export const kindOf = (id) => (id === 'radio' ? 'radio' : /^bottle[AB]$/.test(id) ? 'bottle' : /^shot\d$/.test(id) ? 'glass' : id === 'spinner' ? 'spinner' : id === 'coin' || /^cc\d$/.test(id) ? 'coin' : id === 'lighter' || /^cl\d$/.test(id) ? 'lighter' : null);
 // (the glass fix, 20 Dec: the sweep-knock and its KNOCK thresholds went; a knock is his flick, things.js HOLD.FLICK, the wobble world.js KNOCK_WOBBLE)
 
 // The table's other things a hand holds (props, not things: they are not thrown or knocked, gimmicks.js lifts them), their outline for the grips.

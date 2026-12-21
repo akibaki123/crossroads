@@ -11,8 +11,9 @@
 // Where a bot puts a card on the pile comes from its own fixed sloppiness (seeded, the same every time
 // for the same card and moment), never from a fresh random roll.
 import { idsForBot } from './view/shared-layout.js';
+import { bodyOf, tableR, CLOTH_Y, homes } from './things/table.js';   // (the table-life round: where a bot's hand is over the even table)
 import { PACE } from './pace.js';
-import { check, catchable, forgotLast, topCard, identical, cardName, cardValue, mulberry, lockedIds, TIMES, SUITS, BEER, PHONE } from './engine.js';
+import { check, catchable, forgotLast, topCard, identical, cardName, cardValue, mulberry, lockedIds, TIMES, SUITS, BEER, PHONE, thingIds } from './engine.js';
 
 // THE BOTS' TIMING, all in this one table (the director, 17 Dec: "bots play too fast to follow").
 // His calls of 17 Dec: every one about a third longer (01:09), then 2 s slower still (02:40: "add 2
@@ -78,6 +79,13 @@ export const BEER_BOT = { EATEN: 5, CHANCE: 0.2, AFTER: [1.4, 2.4] };
 // take either lit phone, wherever it lies; the rest the one by it, as before. The engine refuses one in somebody's hand (check, below). (Decided by
 // a hash, not a draw of the props' stream, so every other prop a bot picks stays as it was.)
 export const BOT_PHONE_ANY = 0.4;
+// (the table-life round, 21 Dec; the prompt: "bots now and then spin the spinner, flick a lighter, or toss the coin when two of them argue") the
+// spinner and the lighter take the two old gimmicks' turns in the props' draw (fidget, light: the same draws, so every other prop a bot picks stays
+// as it was): it takes it, spins it (or lights it) a few seconds, and puts it back down. The coin: when two seats argue (one taunts or accuses the
+// other and is answered inside ARGUE.WIN s), a bot of the two (else another) takes a coin and tosses it between them, at most once in ARGUE.GAP s.
+// Decided by a hash of the moment (no draw from the bots' streams).
+export const BOT_THING = { USE: [1.6, 2.6], PUT: 0.5 };
+export const ARGUE = { WIN: 10, GAP: 40, CHANCE: 0.6 };
 const PROP_WEIGHTS = [['swig', 3], ['seed', 2], ['spin', 2], ['toke', 0.8], ['phone', 1.6], ['puff', 1], ['light', 0.9], ['fidget', 1.3]];
 // the rude ones: they flip the middle finger back rather than wag one
 const RUDE = new Set(['zoki', 'gaga', 'kum', 'zile', 'laki', 'mica']);
@@ -111,6 +119,28 @@ export function createBots(g, { seats = [], seed = 1 } = {}) {
   // moment (a bot just ate BEER_BOT.EATEN or more cards, or had its ace stolen), at whoever did it to it, so the people at the table keep the
   // deal's other beer. Decided by a hash of the moment (no random number drawn: a game with and without the beers is the same game)
   let beerPlan = -1;
+  // ---- (the table-life round) a thing used a moment: taken, its use on, off, put back where it lay
+  const thingAt = (id) => { const T = g.things && g.things[id]; if (T && T.p) return [T.p[0], CLOTH_Y, T.p[2]]; const h = homes(g.n)[id]; return h ? [h[0], CLOTH_Y, h[1]] : null; };
+  function useThing(B, id, act, now) {
+    const at = thingAt(id); if (!at || !g.things[id] || g.things[id].by >= 0) return;
+    const T0 = now + 0.1, dur = BOT_THING.USE[0] + (BOT_THING.USE[1] - BOT_THING.USE[0]) * hash(B.key, g.landings, 401 + g.round);
+    B.side.push({ at: T0, intent: { type: 'thing', act: 'take', id } }, { at: T0 + 0.5, intent: { type: 'thing', act, id, on: true } }, { at: T0 + 0.5 + dur, intent: { type: 'thing', act, id, on: false } }, { at: T0 + 0.8 + dur + BOT_THING.PUT, intent: { type: 'thing', act: 'put', id, at } });
+  }
+  // ---- (the table-life round) a coin tossed between two who argue
+  const argued = new Map(); let coinPlan = -Infinity;
+  function argue(by, target, now) {
+    if (!(by >= 0) || !(target >= 0) || by === target) return;
+    const back = argued.get(target + '>' + by); argued.set(by + '>' + target, now);
+    if (back === undefined || now - back > ARGUE.WIN || now - coinPlan < ARGUE.GAP || g.phase !== 'play') return;
+    const who = [by, target].filter((x) => api.seats.includes(x)), pool = who.length ? who : api.seats.filter((x) => x !== by && x !== target); if (!pool.length) return;
+    if (hash(g.landings, by * 7 + target, 431 + g.round) >= ARGUE.CHANCE) return;
+    const s = pool[Math.floor(hash(g.round, by + target, 433) * pool.length)], B = brain(s), ids = thingIds(g.n), id = ids.includes('cc' + s) ? 'cc' + s : 'coin';
+    if (!g.things[id] || g.things[id].by >= 0) return;
+    coinPlan = now;
+    const [bx, bz] = bodyOf(s, g.n), L = Math.hypot(bx, bz), R0 = tableR(g.n) - 0.14, from = [+(bx / L * R0).toFixed(3), CLOTH_Y + 0.22, +(bz / L * R0).toFixed(3)];
+    const [ax, az] = bodyOf(by, g.n), [cx, cz] = bodyOf(target, g.n), mx = (ax + cx) / 2, mz = (az + cz) / 2, ml = Math.hypot(mx, mz) || 1, rr = 0.3, to = [+(mx / ml * rr).toFixed(3), CLOTH_Y, +(mz / ml * rr).toFixed(3)];
+    B.side.push({ at: now + 0.9, intent: { type: 'thing', act: 'take', id } }, { at: now + 1.9, intent: { type: 'thing', act: 'toss', id, from, to } });
+  }
   function beerBack(s, at, now) {
     if (!api.seats.includes(s) || !(at >= 0) || at === s || beerPlan === g.round || g.phase !== 'play') return;
     if (g.seats.some((S) => !S.human && Number.isFinite(S.beerAt))) return; // a bot threw one this deal already
@@ -138,7 +168,7 @@ export function createBots(g, { seats = [], seed = 1 } = {}) {
         }
         if (size >= BEER_BOT.EATEN) beerBack(e.seat, doer, now);
       }
-      else if (e.type === 'accuse') { victim = e.right ? e.target : e.by; size = e.right ? 4 : 2; }
+      else if (e.type === 'accuse') { victim = e.right ? e.target : e.by; size = e.right ? 4 : 2; argue(e.by, e.target, now); }
       else if (e.type === 'bounce') { victim = e.seat; size = 1; }
       else if (e.type === 'acesteal' && e.wins) { victim = e.from; size = 12; beerBack(e.from, e.by, now); }
       else if (e.type === 'play' && g.phase === 'play' && g.pile.length >= 5) {
@@ -160,7 +190,8 @@ export function createBots(g, { seats = [], seed = 1 } = {}) {
         if (e.g === 'seed' && api.seats.includes(e.target) && e.by !== e.target) { const B = brain(e.target); if (prnd(B) < 0.4 && B.side.length < 2) B.side.push({ at: now + pbetween(B, BOT_TIMES.PROP_BACK), intent: { type: 'prop', g: 'seed', target: e.by, v: 0 } }); }
         continue;
       }
-      else if (e.type === 'taunt' && api.seats.includes(e.target) && e.by !== e.target) {
+      if (e.type === 'taunt' && e.target >= 0 && e.by !== e.target && e.kind !== 'clap' && e.kind !== 'laugh') argue(e.by, e.target, now);   // (an insult, a sign, a point back and forth: an argument)
+      if (e.type === 'taunt' && api.seats.includes(e.target) && e.by !== e.target) {
         if (e.kind === 'gesture') continue; // a sign at a bot is answered by the picture (its face and hands, the same on every screen)
         const B = brain(e.target);
         if (B.rnd() < 0.6) { const k = B.rnd(); B.side.push({ at: now + between(B, BOT_TIMES.TAUNT_BACK), intent: k < 0.4 ? { type: 'taunt', kind: 'insult', target: e.by } : k < 0.75 ? { type: 'taunt', kind: 'point', target: e.by } : sign(RUDE.has(B.cast) ? 'bird' : 'wag', e.by) }); }
@@ -420,7 +451,10 @@ export function createBots(g, { seats = [], seed = 1 } = {}) {
           let r = prnd(B) * 10, gk = 'swig'; for (const [k, w] of PROP_WEIGHTS) { if ((r -= w) < 0) { gk = k; break; } }
           let target = -1;
           if (gk === 'seed') { const others = []; for (let t = 0; t < g.n; t++) if (t !== s) others.push(t); const humans = others.filter((t) => g.seats[t].human); const pool = humans.length && prnd(B) < 0.6 ? humans : others; target = pool[Math.floor(prnd(B) * pool.length)]; }
-          { const ids = gk === 'phone' && hash(B.key, g.landings * 7 + g.round, 331) < BOT_PHONE_ANY ? PHONE.IDS : idsForBot(gk, s, g.n); B.side.push({ at: now + 0.1, intent: { type: 'prop', g: gk, id: ids.length ? ids[Math.floor(prnd(B) * ids.length)] : undefined, target, v: Math.floor(prnd(B) * 12) } }); } // (the shared round: a bot reaches for the props near it)
+          { const ids = gk === 'phone' && hash(B.key, g.landings * 7 + g.round, 331) < BOT_PHONE_ANY ? PHONE.IDS : idsForBot(gk, s, g.n), r0 = prnd(B), pk = ids.length ? ids[Math.floor(r0 * ids.length)] : undefined, vv = Math.floor(prnd(B) * 12);
+            if (gk === 'fidget') useThing(B, 'spinner', 'spin', now);   // (the table-life round: the spinner and the lighters are things: taken and used)
+            else if (gk === 'light') useThing(B, thingIds(g.n).includes('cl' + s) ? 'cl' + s : 'lighter', 'flick', now);
+            else B.side.push({ at: now + 0.1, intent: { type: 'prop', g: gk, id: pk, target, v: vv } }); } // (the shared round: a bot reaches for the props near it)
         }
       }
       for (let i = 0; i < B.side.length; i++) {
