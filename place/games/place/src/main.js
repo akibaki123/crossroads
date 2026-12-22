@@ -2,7 +2,7 @@
 // people/crowd.js; the games and the line to the others: door/ (its shape: README.md).
 import * as THREE from 'three';
 import { MAP, loadRooms } from './map.js';
-import { planHouse, facing, roomAt, floorAt, push, wrap, out } from './plan.js';
+import { planHouse, facing, roomAt, floorAt, push, wrap, out, halfView } from './plan.js';
 import { Walk } from './walk.js';
 import { House } from './house.js';
 import { createArt } from './kit/art.js';
@@ -111,7 +111,7 @@ function step(dt) {
   if (mode === 'in') { const v = busy ? 'hidden' : ''; if (canvas.style.visibility !== v) canvas.style.visibility = v; $('hint').classList.remove('on'); hintWas = ''; $('dot').style.display = 'none'; }
   if (busy) return false;
   // the others first (doors open for them), then the house, then himself
-  crowd.update(dt, house.vis, eye); const pos = [at, ...crowd.pos]; house.update(dt, { x: eye.x, z: eye.z, yaw: eye.yaw, half: Math.atan(Math.tan(eye.fov * PI / 360) * cam.aspect) * 1.12 }, roomAt(H, eye.x, eye.z, walk.room && walk.room.id) || walk.room, pos);
+  crowd.update(dt, house.vis, eye); const pos = [at, ...crowd.pos]; house.update(dt, { x: eye.x, z: eye.z, yaw: eye.yaw, half: halfView(eye.fov, cam.aspect, eye.pitch, eye.roll || 0) }, roomAt(H, eye.x, eye.z, walk.room && walk.room.id) || walk.room, pos);
   const uMine = use && mode !== 'up' ? use : null, up = [me.b.legs[0].up, me.b.legs[1].up]; me.move(dt, at, (x, z) => crowd.floor(x, z, at.y), crowd.does(uMine, null, null)); for (let i = 0; i < 2; i++) if (up[i] && !me.b.legs[i].up && mode === 'walk') snd.step(me.b.legs[i].x, me.b.legs[i].z, walk.v, walk.room && walk.room.room, true);
   // the eyes: over his own body, going with his steps a little
   const h = clamp(me.b.eye.y - me.b.y, 1.2, 1.7); if (mode === 'walk') eyeH += (h - eyeH) * (1 - Math.exp(-dt * 16)); const s = Math.sin(walk.yaw), c = Math.cos(walk.yaw), fwd = 0.13 + Math.max(0, -walk.pitch) * 0.1; eye.x = walk.x + s * fwd; eye.z = walk.z + c * fwd; eye.y = walk.y + eyeH; eye.yaw = walk.yaw; eye.pitch = walk.pitch; eye.fov = 64 + clamp(walk.v - 1.7, 0, 1.3) * 3;

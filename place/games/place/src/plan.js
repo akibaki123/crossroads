@@ -116,6 +116,13 @@ export function push(H, p, rad = BODY, shut = null) {
 }
 const near = (r, p, m) => { const b = r.bound || (r.bound = r.floors.reduce((a, f) => [Math.min(a[0], f.r[0]), Math.min(a[1], f.r[1]), Math.max(a[2], f.r[2]), Math.max(a[3], f.r[3])], [1e9, 1e9, -1e9, -1e9])); return p.x > b[0] - m && p.x < b[2] + m && p.z > b[1] - m && p.z < b[3] + m; };
 
+// half the picture's width as an angle round the eye, on the floor plan (what `seen` wants). Looking down or up the picture's corners reach far wider than its middle, up to all round
+// (his 22 Dec 22:58: looking down, the stairs went black while their doorway was still in the picture). fov in degrees, roll: the head tipped to a side
+export function halfView(fov, aspect, pitch = 0, roll = 0, more = 1.06) {
+  const t = Math.tan(fov * PI / 360) * more, h = t * aspect, cp = Math.cos(pitch), sp = Math.sin(pitch), cr = Math.cos(roll), sr = Math.sin(roll); let m = 0;
+  for (const a of [-1, 1]) for (const b of [-1, 1]) { const x = a * h * cr - b * t * sr, y = a * h * sr + b * t * cr, f = cp - y * sp; if (f <= 0.02) return PI; m = Math.max(m, Math.atan2(Math.abs(x), f)); }
+  return Math.min(PI, m + 0.03);
+}
 // the rooms that can be seen from a spot looking along yaw, half the picture's width = half (radians): through open doors only. open(door) -> 0..1
 export function seen(H, x, z, yaw, half, open, start) {
   const got = new Map(), from = start || roomAt(H, x, z); if (!from) return got;
@@ -125,12 +132,11 @@ export function seen(H, x, z, yaw, half, open, start) {
     for (const n in r.doors) {
       const d = r.doors[n]; if (!d.to || n === cameBy || open(d) < 0.02) continue;
       const s = Math.sin(d.yaw), c = Math.cos(d.yaw), u = (d.x - x) * s + (d.z - z) * c;           // how far the door's plane is, outward
-      let a0, a1;
+      let a0, a1, two = false;
       if (u < 0.35 && Math.hypot(d.x - x, d.z - z) < d.w) { a0 = lo; a1 = hi; }                       // (standing in it)
       else if (u <= 0) continue;
-      else { const A = wrap(Math.atan2(d.x + c * d.w / 2 - x, d.z - s * d.w / 2 - z) - yaw), B = wrap(Math.atan2(d.x - c * d.w / 2 - x, d.z + s * d.w / 2 - z) - yaw); a0 = Math.min(A, B); a1 = Math.max(A, B); if (a1 - a0 > PI) continue; }
-      const l = Math.max(lo, a0), h = Math.min(hi, a1); if (l >= h) continue;
-      go(H.rooms.get(d.to), l, h, depth + 1, d.toDoor);
+      else { const A = wrap(Math.atan2(d.x + c * d.w / 2 - x, d.z - s * d.w / 2 - z) - yaw), B = wrap(Math.atan2(d.x - c * d.w / 2 - x, d.z + s * d.w / 2 - z) - yaw); a0 = Math.min(A, B); a1 = Math.max(A, B); two = a1 - a0 > PI; }
+      for (const [p, q] of two ? [[a1, PI], [-PI, a0]] : [[a0, a1]]) { const l = Math.max(lo, p), h = Math.min(hi, q); if (l < h) go(H.rooms.get(d.to), l, h, depth + 1, d.toDoor); }   // (two: the door right behind his back)
     }
   };
   go(from, -half, half, 0, null); return got;
