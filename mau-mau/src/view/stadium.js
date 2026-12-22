@@ -25,6 +25,8 @@ import { buildMatch } from './stadium-match.js';
 import { buildScreen } from './stadium-screen.js';
 import { buildBoards } from './stadium-boards.js';
 import { buildFx } from './stadium-fx.js';
+import { buildReplay } from './stadium-replay.js';
+import { FALL } from './stadium-light.js';
 import { Q } from './mats.js';
 import { viewAngle, arcOffsets, CAM } from './rig.js';
 
@@ -45,6 +47,7 @@ export function buildStadium(scene) {
   const screen = buildScreen(root);
   const boards = buildBoards(root);
   const fx = buildFx(root, crowd);
+  const replay = buildReplay({ root, scene, match, bowl, crowd, boards, screen });
 
   // the football's own events go to whoever listens (sound, the people's glances): see onMatch below
   // KVALITET: NIZAK thins the stands, takes lighter bodies and no blades of grass
@@ -76,6 +79,7 @@ export function buildStadium(scene) {
     spikeT: 0, spikeHold: 0, groanT: 0, bumpT: 0, bump: 0,
     wave: null,                                     // { t, dur, a0 }
     celeb: null,                                    // { t, dur, seat, steps }
+    chance: null, chanceK: 0, replayAt: 0,
     hypeT: 0, cost: 0, lastDebt: null, fadeT: 0,
   };
   const U = crowd.uniforms;
@@ -93,14 +97,22 @@ export function buildStadium(scene) {
   // ---------------------------------------------------------------- the football
   const TEAMS = ['CRVENA ZVEZDA', 'PARTIZAN'], TCOL = ['#ff6a6a', '#e8e8ee'];
   let lastView = null;
+  // the card game is holding its breath: a stack of sevens, a diamond hunt, somebody about to eat, the winner's show, a roar. The football keeps out of it
+  const tense = () => !!S.celeb || S.spikeHold > 0 || S.ex > 0.7 || S.stack > 0 || S.hunt > 0 || Object.keys(S.pen).length > 0;
+  // what the card game puts on the screen: it takes it from a goal and its replay at once
+  const say = (view, text, o) => { replay.stop(); S.replayAt = 0; screen.show(view, text, o); };
   match.onMatch((ev) => {
     const view = lastView;
+    // (round 3) a chance: the stands get to their feet and the light gathers round the ball, so he looks up before the strike and not after it
+    if (ev.type === 'chance' && !tense()) S.chance = { team: ev.team, t: 0, far: ev.far };
+    else if ((ev.type === 'goal' || ev.type === 'save' || ev.type === 'nearmiss' || ev.type === 'kickoff') && S.chance) S.chance.over = true;
     // the card table has the stronger moment while it is shouting: the goal still shows on the pitch and the screen
     const busy = !!S.celeb || S.spikeHold > 0 || S.ex > 0.7;
     if (ev.type === 'goal') {
       screen.setMatch(ev.score, ev.minute, true);
-      screen.show(view, ev.own ? 'AUTOGOL!' : 'GOOOL!', { color: TCOL[ev.team], hold: 4.6, prio: 8, sub: `${ev.scorer ? `${ev.num} ${ev.scorer}   ` : ''}${ev.score[0]}:${ev.score[1]}` });
-      if (!S.celeb) crowd.write(ev.team === 0 ? 'GOOOL' : 'JADNO', ev.team === 0 ? '#ffffff' : '#f2f2f2', ev.team === 0 ? '#c4101c' : '#15151b', 8);
+      screen.show(view, ev.own ? 'AUTOGOL!' : 'GOOOL!', { color: TCOL[ev.team], hold: 5, prio: 1.5, sub: `${ev.scorer ? `${ev.num} ${ev.scorer}   ` : ''}${ev.score[0]}:${ev.score[1]}` });
+      replay.goal(ev); S.replayAt = S.t + 4.4;   // (and once more, slowly: stadium-replay.js)
+      if (!S.celeb) crowd.write(ev.team === 0 ? 'GOOOL' : 'JADNO', ev.team === 0 ? '#ffffff' : '#f2f2f2', ev.team === 0 ? '#c4101c' : '#15151b', 4.6);
       if (!busy) {
         S.gside = { team: ev.team, t: 0, dur: 6.5 };
         for (let k = 0; k < (ev.team === 0 ? 4 : 2); k++) fx.lightFlare(); fx.flashes(1.6); fx.confetti(2.6, true); fx.volley(3, 0.8); fx.mines(3); fx.goalLight(ev.team);
@@ -130,7 +142,7 @@ export function buildStadium(scene) {
   function celebrate(view, seat, big) {
     const name = nameOf(view, seat);
     S.celeb = { t: 0, dur: big ? 14 : 12, seat, done: new Set() };
-    screen.show(view, `${big ? 'ŠAMPION' : 'POBEDNIK'}: ${name}`, { color: colorOf(view, seat), hold: 11.5, prio: 9, sub: big ? 'KRAJ MEČA' : 'KRAJ KOLA', bg: '#2a1a04', cam: true });
+    say(view, `${big ? 'ŠAMPION' : 'POBEDNIK'}: ${name}`, { color: colorOf(view, seat), hold: 11.5, prio: 9, sub: big ? 'KRAJ MEČA' : 'KRAJ KOLA', bg: '#2a1a04', cam: true });
     boards.setHype(`${name} ★ ${big ? 'ŠAMPION' : 'POBEDNIK'} ★`, '#ffd23a', '#1a0e30'); S.hypeT = 12;
     match.stare(7, 2.6); crowd.write(name, '#1a0e30', '#ffd23a', big ? 13 : 11);
     fx.fade(1); S.fadeT = 0;
@@ -163,7 +175,7 @@ export function buildStadium(scene) {
           S.stack = ev.stack || 0; S.stackTotal = ev.total || S.stack * 2; S.stackTarget = ev.targets ? ev.targets[0] : -1;
           for (const s of ev.targets || []) S.pen[s] = { kind: 'seven', landed: false, spiked: false, total: S.stackTotal };
           const who = S.stackTarget >= 0 ? nameOf(view, S.stackTarget) : '';
-          screen.show(view, `SEDMICE ×${S.stack}`, { sub: who ? `+${S.stackTotal} → ${who}` : `+${S.stackTotal}`, color: '#ff7040', hold: 30, prio: 3 });
+          say(view, `SEDMICE ×${S.stack}`, { sub: who ? `+${S.stackTotal} → ${who}` : `+${S.stackTotal}`, color: '#ff7040', hold: 30, prio: 3 });
           if (S.stack >= 2) { boards.setHype(`SEDMICE ×${S.stack}!!!`, '#ff7040'); S.hypeT = 30; }
           if (S.stack >= 3) fx.flashes(0.8 + S.stack * 0.2);
         } else if (ev.kind === 'diamonds') {
@@ -180,7 +192,7 @@ export function buildStadium(scene) {
         if (why === 'diamonds') {
           // the hunt: a clap on every card shown, a slow climb, the stands start losing it
           S.hunt = eaten; S.huntSeat = seat; S.beat = S.t; S.clapK = 1;
-          if (eaten >= 2) screen.show(view, `${nameOf(view, seat)} ${DIAMOND} ×${eaten}`, { color: '#ff4040', hold: 30, prio: 4, sub: eaten >= 12 ? 'GDE JE KARO?!' : eaten >= 6 ? 'TRAŽI KARO...' : '', cam: eaten >= 6 });
+          if (eaten >= 2) say(view, `${nameOf(view, seat)} ${DIAMOND} ×${eaten}`, { color: '#ff4040', hold: 30, prio: 4, sub: eaten >= 12 ? 'GDE JE KARO?!' : eaten >= 6 ? 'TRAŽI KARO...' : '', cam: eaten >= 6 });
           if (eaten === 6) crowd.write('KARO?', '#ff3b3b', '#f4f4f6', 9);
           if (eaten === 6 || eaten === 10) { boards.setHype('KARO? KARO? KARO?', '#ff4040'); S.hypeT = 40; }
           if (eaten >= 9 && eaten % 3 === 0) { fx.lightFlare(); fx.flashes(1); }
@@ -193,11 +205,11 @@ export function buildStadium(scene) {
           pen.landed = true;
           const total = Math.max(pen.total || 0, S.stackTotal || 0, eaten);
           S.stack = 0; S.stackTotal = 0; S.stackTarget = -1;
-          screen.show(view, `${nameOf(view, seat)} +${total}`, { color: '#ff3b3b', hold: 5, prio: 5, sub: total >= 10 ? 'JEDE KARTE' : total >= 6 ? 'VUČE!' : '', cam: total >= 6 });
+          say(view, `${nameOf(view, seat)} +${total}`, { color: '#ff3b3b', hold: 5, prio: 5, sub: total >= 10 ? 'JEDE KARTE' : total >= 6 ? 'VUČE!' : '', cam: total >= 6 });
           if (total >= 6) { pen.spiked = true; spike(view, total, seat, `${nameOf(view, seat)} +${total}  VUCI! VUCI!`); }
           else { S.bump = 0.25; S.bumpT = 2; boards.setHype(''); }
         }
-        if (!pen.spiked && eaten >= 9 && ev.why !== 'turn') { pen.spiked = true; spike(view, eaten, seat, `${nameOf(view, seat)} +${eaten}`); screen.show(view, `${nameOf(view, seat)} +${eaten}`, { color: '#ff3b3b', hold: 5, prio: 5, cam: true }); }
+        if (!pen.spiked && eaten >= 9 && ev.why !== 'turn') { pen.spiked = true; spike(view, eaten, seat, `${nameOf(view, seat)} +${eaten}`); say(view, `${nameOf(view, seat)} +${eaten}`, { color: '#ff3b3b', hold: 5, prio: 5, cam: true }); }
         break;
       }
       case 'paid': {
@@ -206,7 +218,7 @@ export function buildStadium(scene) {
         if (ev.kind === 'diamonds' || (pen && pen.kind === 'diamonds')) {
           S.clapK = 0; S.hunt = 0;
           if (eaten >= 3) S.groanT = 1.8;
-          screen.show(view, `KARO! ${DIAMOND}`, { color: '#ff4040', hold: 4, prio: 6, sub: eaten >= 2 ? `${nameOf(view, ev.seat)} POSLE ${eaten} KARATA` : '', cam: eaten >= 6 });
+          say(view, `KARO! ${DIAMOND}`, { color: '#ff4040', hold: 4, prio: 6, sub: eaten >= 2 ? `${nameOf(view, ev.seat)} POSLE ${eaten} KARATA` : '', cam: eaten >= 6 });
           boards.setHype('');
           if (eaten >= 12) S.waveAt = S.t + 2.4;
           if (eaten >= 9) { S.afterHuntAt = S.t + 1.9; S.afterHunt = eaten; }
@@ -227,13 +239,13 @@ export function buildStadium(scene) {
         S.fadeT = 1.2; screen.clear(); boards.setHype(''); S.pen = {}; S.hunt = 0; S.clapK = 0; S.stack = 0;
         break;
       }
-      case 'lastcard': screen.show(view, `${nameOf(view, ev.seat)}: POSLEDNJA KARTA`, { color: colorOf(view, ev.seat), hold: 3.5, prio: 2 }); S.bump = 0.14; S.bumpT = 2; break;
+      case 'lastcard': say(view, `${nameOf(view, ev.seat)}: POSLEDNJA KARTA`, { color: colorOf(view, ev.seat), hold: 3.5, prio: 2 }); S.bump = 0.14; S.bumpT = 2; break;
       case 'accuse':
-        if (ev.right) { screen.show(view, `NISI REKAO! ${nameOf(view, ev.target)}`, { color: '#ffd040', hold: 3.5, prio: 4 }); S.bump = 0.3; S.bumpT = 2.5; fx.flashes(0.6); }
-        else { screen.show(view, 'LAŽNA UZBUNA', { color: '#9fb6ff', hold: 2.5, prio: 2, sub: nameOf(view, ev.by) }); S.bump = 0.12; S.bumpT = 1.6; }
+        if (ev.right) { say(view, `NISI REKAO! ${nameOf(view, ev.target)}`, { color: '#ffd040', hold: 3.5, prio: 4 }); S.bump = 0.3; S.bumpT = 2.5; fx.flashes(0.6); }
+        else { say(view, 'LAŽNA UZBUNA', { color: '#9fb6ff', hold: 2.5, prio: 2, sub: nameOf(view, ev.by) }); S.bump = 0.12; S.bumpT = 1.6; }
         break;
       case 'acesteal':
-        if (ev.wins) { screen.show(view, `${nameOf(view, ev.by)} KRADE AS!`, { color: '#ffd040', hold: 4, prio: 7, cam: true }); spike(view, 15, ev.from, `${nameOf(view, ev.by)} KRADE!`); }
+        if (ev.wins) { say(view, `${nameOf(view, ev.by)} KRADE AS!`, { color: '#ffd040', hold: 4, prio: 7, cam: true }); spike(view, 15, ev.from, `${nameOf(view, ev.by)} KRADE!`); }
         break;
       case 'play': if (ev.jump) { S.bump = 0.18; S.bumpT = 1.8; fx.flashes(0.5); } break;
       case 'taunt': S.bump = Math.max(S.bump, 0.08); S.bumpT = 1.2; break;
@@ -270,6 +282,10 @@ export function buildStadium(scene) {
     const rate = target > S.ex ? 5 : (S.groanT > 0 ? 3.5 : 0.55);
     S.ex += (target - S.ex) * (1 - Math.exp(-rate * dt));
     const ex = S.ex;
+    // a chance on the pitch: up in half a second, gone a second after it is decided
+    if (S.chance) { const c = S.chance; c.t += dt; if (tense() || c.t > 9) c.over = true; S.chanceK += ((c.over ? 0 : 1) - S.chanceK) * (1 - Math.exp(-dt * (c.over ? 2.6 : 4))); if (c.over && S.chanceK < 0.01) { S.chance = null; S.chanceK = 0; } }
+    if (S.replayAt && S.t >= S.replayAt) { S.replayAt = 0; if (!tense()) replay.start(); }
+    if (replay.on && tense()) replay.stop();
     // the crowd
     U.uTime.value = S.t; U.uEx.value = ex;
     U.uEnds.value.set(ex > 0.5 ? (ex - 0.5) * 0.25 : 0, 0);
@@ -285,7 +301,7 @@ export function buildStadium(scene) {
     // the hype line on the boards runs out
     if (S.hypeT > 0) { S.hypeT -= dt; if (S.hypeT <= 0 && !S.celeb) boards.setHype(''); }
     // the light: beams a little stronger with the noise; a strobe in the first seconds of the show
-    let beam = 0.85 + 0.25 * ex;
+    let beam = 0.85 + 0.25 * ex + 0.35 * S.chanceK;
     if (S.celeb && S.celeb.t < 3.2) beam *= Math.sin(S.celeb.t * 20) > -0.2 ? 1.35 : 0.35;
     bowl.beamMat.uniforms.uI.value = beam; bowl.beamMat.uniforms.uT.value = S.t;
     // the crowd's and the players' shaders copy the fog by hand: keep them in step with whatever the look sets on the scene
@@ -315,11 +331,15 @@ export function buildStadium(scene) {
         if (g.t >= g.dur) S.gside = null;
       }
       if (S.ooh > 0) { S.ooh -= dt; const o = clamp(S.ooh / 0.6, 0, 1) * 0.65; dn0 = Math.max(dn0, o); dn1 = Math.max(dn1, o); }
+      if (S.chanceK > 0) { const c = S.chance, w = 0.62 * S.chanceK; if (c && c.team === 1) { up1 = Math.max(up1, w); up0 = Math.max(up0, w * 0.55); } else { up0 = Math.max(up0, w); up1 = Math.max(up1, w * 0.55); } }
       U.uSide.value.set(up0, up1, dn0, dn1);
       const b = match.ball, nearGoal = clamp((Math.abs(b.z) - (P.L - 30)) / 24, 0, 1);
-      U.uBall.value.set(b.x, b.z, 0.3 + 0.55 * nearGoal);
+      U.uBall.value.set(b.x, b.z, Math.max(0.3 + 0.55 * nearGoal, S.chanceK));
+      const A = FALL.uAct.value, gz = Math.sign(b.z || -1) * (P.L - 9), k3 = Math.min(1, dt * 5); A.x += (b.x * 0.3 - A.x) * k3; A.y += (b.z * 0.3 + gz * 0.7 - A.y) * k3; A.w = 10;   // (the box is lit, leaning toward the ball)
+       A.z = S.chanceK; const c = Math.cos(root.rotation.y), s = Math.sin(root.rotation.y); FALL.uActW.value.set(c * A.x + s * A.y, -s * A.x + c * A.y, A.z, A.w);
     }
     { const nt = match.S.net; for (let i = 0; i < 2; i++) bowl.netHit(i, i === nt.i ? nt.x : 0, i === nt.i ? nt.y : 1, i === nt.i ? match.S.t - nt.t : -1); }
+    replay.update(dt, view);
     screen.setMatch(match.S.score, match.minute(), false);
     if (match.ball.hot > 0.05 && match.ball.mode !== 'lead' && match.ball.mode !== 'own') fx.trail(match.ball.x, match.ball.y, match.ball.z, match.ball.hot, dt);
     fx.update(dt, ex);
@@ -333,12 +353,12 @@ export function buildStadium(scene) {
     orient(a) { S.camA = a; root.rotation.y = a + S.off; root.updateMatrixWorld(true); match.setView(-S.off); },
     ball(out) { const b = match.ball; out.set(b.x, b.y, b.z); return root.localToWorld(out); },
     update, event,
-    // onMatch(fn) -> off(): fn({ type: 'goal'|'nearmiss'|'save'|'whistle'|'kickoff', team, score: [home, away], minute, t, how?, why? })
+    // onMatch(fn) -> off(): fn({ type: 'chance'|'goal'|'nearmiss'|'save'|'whistle'|'kickoff', team, score: [home, away], minute, t, how?, why? })
     onMatch(fn) { S.listeners.push(fn); return () => { const i = S.listeners.indexOf(fn); if (i >= 0) S.listeners.splice(i, 1); }; },
     matchScore: () => match.S.score.slice(),
     hold(x) { S.held = x == null || isNaN(x) ? null : clamp(x, 0, 1); },
     excite: () => S.ex,
     cost: () => S.cost,
-    parts: { bowl, crowd, match, screen, boards, fx, S }, off() { offQ(); },
+    parts: { bowl, crowd, match, screen, boards, fx, replay, S }, off() { offQ(); FALL.uAct.value.z = FALL.uActW.value.z = 0; replay.dispose(); },
   };
 }

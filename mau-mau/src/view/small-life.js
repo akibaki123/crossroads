@@ -6,8 +6,10 @@
 //   drunk     a hiccup from whoever is Drunk (drunk.js's stage), a jolt through the whole body
 //   Gramps    nodding off (acts.js Stall), face down, or over a joint: a snore
 //   rolling   somebody else's hands on a joint (joint-acts.js RollHold): the grinder, the paper, the lick (his own are roll.js's, by what his mouse does)
-//   the room  the cat's purr while it sleeps, its meow when it stretches or jumps, the dog's breath with his chest, the clock, the stove, the room itself; at the
-//             stadium the ground far away
+//   the room  (his 22 Dec 18:58 "grandmas room and wooden stove im unsure about if they gonna be annoying to constantly hear them") nothing of it goes on all the time: the
+//             stove crackles a few seconds now and then; the hum, the clock and the cat's purr come up in a lull (no card, nobody talking) for a while and go when the table
+//             moves; the dog's breath and the cat's meow the same; none of it while the radio plays (PLACE). At the stadium the ground far away
+//   (his 22 Dec 18:37 "human sounds ... annoying from bots doing random shit") everything here is rarer than it was, and `may` holds what follows a drink to one a while
 // A person's noise goes through view.onVoice like every other voice (sound-director.js); its answer, how long until the loudest moment, is when the body jolts.
 import { Act } from './acts.js';
 import { SOUSE } from '../drunk.js';
@@ -16,7 +18,10 @@ import { rng } from './gfx.js';
 
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x), ease = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 const WOMEN = new Set(['mica', 'cica', 'seka']), mw = (n, a) => n + (WOMEN.has(a.id) ? '_f' : '_m');
-export const LIFE = { FIRST: 40, GAP: 60, MORE: 50, QUIET: 1.2, HICCUP: [20, 45], SNORE: 9, MEOW: 45, DOG: 22, TILT: 0.028, ASK: 0.3 };
+export const LIFE = { FIRST: 90, GAP: 150, MORE: 120, QUIET: 1.2, HICCUP: [45, 90], SNORE: 30, MEOW: 90, DOG: 60, TILT: 0.028, ASK: 0.3, AFTER: 75 };
+// s. LULL: how long nothing has happened before the room is heard; FOR: how long it then stays, REST: before it may come again; STOVE: between its crackles, EACH: one of them
+export const PLACE = { LULL: 7, FOR: [14, 24], REST: [40, 80], FADE: 1.4, STOVE: [45, 120], EACH: [2.5, 5], STOVE_FADE: 0.5 };
+const SMALL = [['room', null], ['clock', 'clock'], ['cat_purr', 'cat']];
 const IDLE = [['sniff', 3], ['throat', 3], ['chair', 3], ['sneeze', 1.5]];
 const ROLL = { grind: 'grinder', paper: 'paper', roll: 'paper', lick: 'lick' };
 
@@ -68,6 +73,13 @@ export function createLife(view) {
   // left or right on this screen and how far, of a thing in the room
   function where(o) { const c = view.camera; if (!c || !o) return { pan: 0, dist: 2 }; o.updateWorldMatrix(true, false); const m = o.matrixWorld.elements, e = c.matrixWorldInverse.elements, x = e[0] * m[12] + e[4] * m[13] + e[8] * m[14] + e[12], y = e[1] * m[12] + e[5] * m[13] + e[9] * m[14] + e[13], z = e[2] * m[12] + e[6] * m[13] + e[10] * m[14] + e[14]; return { pan: clamp(x / Math.max(0.5, Math.hypot(x, z)) * 0.8, -0.8, 0.8), dist: Math.hypot(x, y, z) }; }
 
+  // what follows somebody else's drink (a burp, a sigh): one at the whole table every AFTER s at the most, and never over a voice (things.js, gimmicks.js)
+  let afterT = -99; L.may = (s) => { if (s === view.you || !(view.actors[s] && has('after_' + view.actors[s].id))) return true; if (view.T - afterT < LIFE.AFTER || !L.quiet()) return false; afterT = view.T; return true; };
+  // the table is alive: a card moved, the turn went on, somebody talks or is heard
+  let sig = '', stirT = 0; function stir() { const s = view.snap, T = view.T; if (!s) return; let k = s.turn + '|' + s.phase + '|' + s.landings; for (const S of s.seats || []) k += '|' + (S.count ?? ''); if (k !== sig || !L.quiet()) { sig = k; stirT = T; } }
+  const calm = { on: false, end: 0, next: 0 }, fire = { on: false, end: 0, next: -1 }, between = ([a, b]) => a + (b - a) * rng(hash('place', L.n, Math.round(view.T * 10)))();
+  L.placeOn = {};   // s each of them was asked for (test/sound-count.mjs)
+  const bed = (n, o) => { L.placeOn[n] = (L.placeOn[n] || 0) + LIFE.ASK; A().bed(n, o); };
   function people() {
     const T = view.T, s = view.snap; if (!s || s.phase !== 'play' || s.pause) return;
     for (const a of view.actors) {
@@ -98,16 +110,22 @@ export function createLife(view) {
   function hands(seat, step, T) { const n = ROLL[step]; if (!n || !has(n) || T < (roll[seat] || 0)) return; roll[seat] = T + (n === 'lick' ? 1.1 : 0.5); play(n, { seat, pan: pan(seat) }); }   // (asked for again while it goes on: one at a time, audio.js)
 
   function place(dt) {
-    const a = A(), f = view.stadium, S = f && f.id === 'soba' && f.parts ? f.parts.S : null, T = view.T;
+    const a = A(), f = view.stadium, S = f && f.id === 'soba' && f.parts ? f.parts.S : null, T = view.T, radio = !!(a && a.radioOn); stir();
     if (S) {
       const m = S.catMood || 'sleep', cat = S.cur && S.cur.cat && S.cur.cat.obj;
-      if (m !== mood) { mood = m; if (cat && (m === 'stretch' || m === 'startle') && T - meowT > LIFE.MEOW && has('cat_meow') && L.quiet()) { meowT = T; play('cat_meow', where(cat)); } }
+      if (m !== mood) { mood = m; if (cat && (m === 'stretch' || m === 'startle') && T - meowT > LIFE.MEOW && !radio && has('cat_meow') && L.quiet()) { meowT = T; play('cat_meow', where(cat)); } }
       const dog = S.free && S.free['free:b2'], D = dog && dog.on && dog.obj && dog.obj.userData;
-      if (D && D.breath != null) { if (D.asleep && breath < 0.12 && D.breath >= 0.12 && T - dogT > LIFE.DOG && has('dog')) { dogT = T; play('dog', where(dog.obj)); } breath = D.breath; }
+      if (D && D.breath != null) { if (D.asleep && breath < 0.12 && D.breath >= 0.12 && T - dogT > LIFE.DOG && !radio && T - stirT > PLACE.LULL && has('dog')) { dogT = T; play('dog', where(dog.obj)); } breath = D.breath; }
     }
     if ((ask -= dt) > 0 || !a || !a.bed) return; ask = LIFE.ASK;
-    if (!S) { a.bed('far_stadium'); return; }
-    a.bed('room'); const c = S.cur || {}; if (c.clock) a.bed('clock', where(c.clock.obj)); if (c.stove) a.bed('stove', where(c.stove.obj)); if (c.cat && c.cat.obj && mood === 'sleep') a.bed('cat_purr', where(c.cat.obj));
+    if (radio || !view.snap || view.snap.phase !== 'play' || view.snap.pause) { calm.on = fire.on = false; return; }
+    if (!S) { bed('far_stadium'); return; }
+    const c = S.cur || {};
+    if (fire.next < 0) fire.next = T + between(PLACE.STOVE); else if (!fire.on && T >= fire.next && c.stove) { fire.on = true; fire.end = T + between(PLACE.EACH); }
+    if (fire.on) { if (T < fire.end) bed('stove', { ...where(c.stove.obj), fade: PLACE.STOVE_FADE }); else { fire.on = false; fire.next = T + between(PLACE.STOVE); } }
+    if (!calm.on && T - stirT > PLACE.LULL && T >= calm.next) { calm.on = true; calm.end = T + between(PLACE.FOR); }
+    if (calm.on && (T >= calm.end || T - stirT < PLACE.LULL)) { calm.on = false; calm.next = T + between(PLACE.REST); }
+    if (calm.on) for (const [n, k] of SMALL) { if (k && !(c[k] && c[k].obj) || (n === 'cat_purr' && mood !== 'sleep')) continue; bed(n, k ? { ...where(c[k].obj), fade: PLACE.FADE } : { fade: PLACE.FADE }); }
   }
   // last thing of every frame, after everything is placed (view/index.js)
   L.update = (dt) => { if (!(dt > 0) || !A() || !A().has) return; people(); place(dt); if (L.log.length > 400) L.log.splice(0, 200); };

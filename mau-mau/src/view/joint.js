@@ -109,8 +109,8 @@ export const jointMethods = {
     this.log.push({ T: v.T, mine: 'offer', seat }); return this.putEven(frontOf(seat, v.n), 'offer');
   },
   jointHint(M) {
-    const T = this.list[M.id], use = useOf('joint') || { button: 'right', how: 'hold' }, tap = rowOf('tap') || use, put = rowOf('put'), off = rowOf('offer') || put, thr = rowOf('throw'), lit = T.j && T.j.lit;
-    return { kind: 'joint', at: this.v.hand ? this.v.hand.mouse : null, rows: [{ button: use.button, how: use.how, word: lit ? 'povuci dim' : 'zapali', on: !!(M.tk && M.tk.sent) }, ...(lit ? [{ button: tap.button, how: tap.how, word: 'otresi pepeo' }] : []), { button: off.button, how: 'release', word: 'nad čovekom: dodaj' }, { button: thr.button, how: 'swing', word: 'baci' }] };
+    const T = this.list[M.id], use = useOf('joint') || { button: 'right', how: 'hold' }, tap = rowOf('tap') || use, lit = T.j && T.j.lit;
+    return { kind: 'joint', at: this.v.hand ? this.v.hand.mouse : null, rows: [{ button: use.button, how: use.how, word: lit ? 'povuci dim' : 'zapali', on: !!(M.tk && M.tk.sent) }, ...(lit ? [{ button: tap.button, how: tap.how, word: 'otresi pepeo' }] : []), ...this.letGoRows(M, 'joint')] };
   },
   // ---------------------------------------------------------------------------------------------- everyone else's
   jDrag(T, by, there = false) { T.dragT = this.v.T; if (by === this.v.you) return; const a = this.v.actors[by], au = this.v.audio, say = () => this.sfx('gl_inhale', { gain: 0.7, pan: this.panOf(by), seat: by });

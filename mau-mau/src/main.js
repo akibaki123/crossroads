@@ -37,7 +37,7 @@ const canvas = $('game'), hud = $('hud'), menu = $('menu');
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
 const save = (o) => { try { localStorage.setItem(KEY, JSON.stringify(o)); } catch { /* this visit only */ } };
-const settings = { place: DEFAULT_PLACE, uletanje: true, scoring: 'wins', target: 300, seats: 4, cast: 'zoki', name: '', muted: false, volume: 0.6, sfx: 0.8, music: 1, ...load() };
+const settings = { place: DEFAULT_PLACE, uletanje: true, scoring: 'wins', target: 300, seats: 4, cast: 'zoki', name: '', muted: false, volume: 0.6, sfx: 0.8, people: 1, music: 1, ...load() };
 // his 18 Dec 02:38 ("set the default volume here for everyone"): the mix defaults are JAČINA 0.6, ZVUCI 0.8, MUZIKA 1, and every player gets them ONCE, saved settings
 // included (the marker soundMix says it happened); a change he makes afterwards sticks. His mute is left as it is.
 const SOUND_MIX = 2;
@@ -89,7 +89,7 @@ async function loadView() {
   window.addEventListener('resize', () => view.resize && view.resize());
   // the sound: the events played through audio.js (sound-director.js), unlocked by every click or key
   sound = createSoundDirector({ audio, me: () => ses.me, castOf: (s) => (ses.table[s] ? ses.table[s].cast : null), nSeats: () => ses.table.length });
-  sound.setVolume(settings.volume); sound.setSfx(settings.sfx); sound.setMusic(settings.music); sound.muted = settings.muted;
+  sound.setVolume(settings.volume); sound.setSfx(settings.sfx); sound.setPeople(settings.people); sound.setMusic(settings.music); sound.muted = settings.muted;
   view.onVoice = (q) => sound.voice(q);   // (the talk round: a person's voice, asked for by his own beat as his mouth opens: view/talk.js)
   const unlock = () => sound.unlock();
   window.addEventListener('pointerdown', unlock, true);
@@ -687,6 +687,7 @@ if (document.fonts && document.fonts.ready) document.fonts.ready.then(layout);
 function showHud() {
   hud.classList.remove('off');
   // (the looks round) the taunts' words stand beside their pictures for his first games in this browser, then come with the mouse
+  if (settings.keysSeen !== K.VERSION) { settings.keysSeen = K.VERSION; settings.hudSeen = 0; } // (new keys: the words come back for his next games)
   if (ses.mode !== 'film') { hud.classList.toggle('teach', (settings.hudSeen || 0) < 4); settings.hudSeen = Math.min(9, (settings.hudSeen || 0) + 1); save(settings); }
   layout();
   const lb = $('linkBox'); lb.innerHTML = '';
@@ -702,13 +703,15 @@ const onPress = (id, fn) => $(id).addEventListener('pointerdown', (e) => { e.pre
 onPress('last', () => sendIntent({ type: 'lastcard' }));
 onPress('nisi', () => accusePointed());
 onPress('dalje', () => sendIntent({ type: 'pass' }));
-const accusePointed = () => { if (ses.pointing >= 0) sendIntent({ type: 'accuse', target: ses.pointing }); }; // pointing at nobody: nothing
-// NISI REKAO accuses whoever he points at; pointing at nobody, the press does nothing (no hint, no error)
+// NISI REKAO accuses whoever he points at, or whoever the mouse is on this moment (round 3: in a hurry he doesn't wait for the hand to go up); on nobody the
+// bubble shakes its head: it says that a person is missing, never whether it would be right
+const accusePointed = () => { const t = aimNow(); if (t >= 0) sendIntent({ type: 'accuse', target: t }); else { const n = $('nisi'); n.classList.remove('nobody'); void n.offsetWidth; n.classList.add('nobody'); } };
 
 $('menuBtn').addEventListener('click', () => toggleMenuPanel());
 $('soundBtn').addEventListener('click', () => { setSound({ muted: !settings.muted }); });
 const picker = $('picker');
-for (const [s, sym, c] of SUITS) { const b = el('button', 'lb ' + c, sym); b.addEventListener('pointerdown', (e) => { e.preventDefault(); sendIntent({ type: 'suit', suit: s }); }); picker.firstChild.appendChild(b); }
+for (const [s, sym, c] of SUITS) { const b = el('button', 'lb ' + c, sym); b.append(el('kbd', 'fixed', String(picker.firstChild.childElementCount + 1))); // (round 3: 1-4 pick it, left to right)
+  b.addEventListener('pointerdown', (e) => { e.preventDefault(); sendIntent({ type: 'suit', suit: s }); }); picker.firstChild.appendChild(b); }
 picker.firstChild.dataset.help = 'suit';
 // ---- pointing: resting the mouse on a person (the hover, below); Esc clears it. No button for it.
 ses.pointing = -1;
@@ -727,6 +730,7 @@ function showAim() {
   if (t >= 0) { const d = el('span', 'dot'); d.style.background = colorOf(t); const n = el('span', null, nameOf(t)); n.style.color = textColorOf(t); aim.append(d, n); }
   else aim.appendChild(tel('span', 'svi', 'SVI'));
 }
+const aimNow = () => { if (ses.pointing >= 0 || wheel) return ses.pointing; const s = soundPopOpen() ? -1 : personAt(mouse.x, mouse.y); return s === hover.block ? -1 : s; }; // who a key goes to: the one he points at, else the one under the mouse
 const personAt = (x, y) => { const s = view ? view.seatAt(x, y) : -1; return s >= 0 && s !== ses.me ? s : -1; };
 const hudLive = (e) => !hud.classList.contains('off') && menu.classList.contains('off') && !(e && e.target && e.target.closest && e.target.closest('#menu, #menuPanel, #sayBox, #soundPop, input'));
 window.addEventListener('contextmenu', (e) => { if (hudLive(e)) e.preventDefault(); });
@@ -745,28 +749,29 @@ window.addEventListener('contextmenu', (e) => { if (hudLive(e)) e.preventDefault
   t.append(zn, ins, lg, cl, el('div', 'aim'));
   showAim();
 }
-const taunt = (kind, text) => sendIntent({ type: 'taunt', kind, target: ses.pointing, ...(text ? { text } : {}) });
+const taunt = (kind, text) => sendIntent({ type: 'taunt', kind, target: aimNow(), ...(text ? { text } : {}) });
 // a wheel line goes by its NUMBER (the engine keeps its Serbian text, each screen shows it in its own language); a typed one travels as text
 const tauntLine = (line) => sendIntent({ type: 'taunt', kind: 'insult', target: ses.pointing, line, text: INSULTS[line][0] });
-// a hand sign at whoever he points at (the table when nobody); a tap on 4 repeats the last one (the first time, the finger)
-let lastSign = 'bird';
-const sign = (g) => { lastSign = g; sendIntent({ type: 'taunt', kind: 'gesture', g, target: ses.pointing }); };
+// a hand sign at whoever he points at (the table when nobody); sent from the wheel
+const sign = (g) => { sendIntent({ type: 'taunt', kind: 'gesture', g, target: ses.pointing }); };
 // the sign wheel's four (his order: the finger, the throat slit, OK, no no no), clockwise from the top
 export const SIGNS = [['bird', 'SREDNJI PRST'], ['slit', 'MRTAV SI'], ['ok', 'OK'], ['wag', 'NE NE NE']]; // (the labels are Serbian keys: t(label))
 
-// ---- the insult wheel (his call of 17 Dec 17:48): the UVREDA key (or its plate) opens it, the same key again closes it.
-// Eight lines, each with its number (1-8 pick at once; a click on a line sends it); the eighth is his "kako bih vam pišo u
-// usta". His own line is written in the middle: the box is there as soon as the wheel opens, Enter starts the typing,
-// Enter again sends it. (Laugh and clap are only on their keys, H and U: his 17:55.)
+// ---- the wheels (his calls of 17 Dec): the UVREDA or the ZNAK key (or its plate) opens one, the same key closes it, the other's key swaps to the other.
+// A number sends at once; a swing of the mouse leans to an option and a click sends it; the right button or Esc closes. (round 3) the eight insults lie
+// like the keys that pick them: 1 2 3 4 above, Z X C V below (5-8 pick those too), so the left hand never leaves its place. His own line is written in the
+// middle: Enter starts the typing, Enter again sends it. (Laugh and clap are only on their keys: his 17:55.)
 const wheelEl = $('wheel');
-let wheel = null; // { x, y, mode: 'hold' | 'mouse' | 'click', kind: 'insult' | 'sign', pick: -1 | 0..7 | 'laugh' | 'clap' }
+let wheel = null; // { x, y, kind: 'insult' | 'sign', pick: -1 | 0..7 }
+// where the options stand, in the wheel's radius: the insults as two rows of four, the signs clockwise from the top
+const SPOT = { insult: [[-1.5, -0.5], [-0.62, -0.98], [0.62, -0.98], [1.5, -0.5], [-1.5, 0.5], [-0.62, 0.98], [0.62, 0.98], [1.5, 0.5]], sign: [[0, -0.95], [1.3, 0], [0, 0.95], [-1.3, 0]] };
 const wheelOpts = () => (wheel && wheel.kind === 'sign' ? SIGNS : INSULTS);
-function openWheel(x, y, mode, kind = 'insult') {
+function openWheel(x, y, mode, kind = 'insult') { // (mode: from when a held key had a wheel of its own; nothing reads it)
   if (wheel || !ses.snap) return;
-  if (kind === 'sign') return openSignWheel(x, y, mode);
+  if (kind === 'sign') return openSignWheel(x, y);
   const H = window.innerHeight, R = Math.max(130, 0.27 * H);
-  x = Math.max(R * 1.25 + 120, Math.min(window.innerWidth - R * 1.25 - 120, x)); y = Math.max(R * 0.8 + 40, Math.min(H - R * 0.8 - 40, y));
-  wheel = { x, y, mode, pick: -1, R, kind, mx0: mouse.x, my0: mouse.y }; // where the mouse was: a lean counts only once it moves
+  { const side = Math.min(window.innerWidth / 2, R * 1.5 + 170); x = Math.max(side, Math.min(window.innerWidth - side, x)); } y = Math.max(R * 0.8 + 40, Math.min(H - R * 0.8 - 40, y));
+  wheel = { x, y, pick: -1, R, kind, mx0: mouse.x, my0: mouse.y }; // where the mouse was: a lean counts only once it moves
   wheelEl.innerHTML = ''; wheelEl.style.left = x + 'px'; wheelEl.style.top = y + 'px';
   { const back = el('div', 'back'); back.style.width = Math.round(R * 2.5 + 300) + 'px'; back.style.height = Math.round(R * 1.6 + 150) + 'px'; wheelEl.appendChild(back); } // one dark disc behind the ring, so it reads as one menu, not scattered chips (JUDGE-2 item 4)
   { // his own line, in the middle: Enter starts the typing (the keys stay the wheel's until then), Enter sends, Esc stops typing
@@ -782,9 +787,9 @@ function openWheel(x, y, mode, kind = 'insult') {
     own.append(inp, ent); wheelEl.appendChild(own); wheel.own = inp;
   }
   INSULTS.forEach((pair, i) => {
-    const a = (i / INSULTS.length) * Math.PI * 2, o = el('div', 'opt lb');
-    o.append(el('kbd', 'n', String(i + 1)), el('span', 't', pickLang(pair))); // the number is the key that picks it
-    o.style.left = Math.sin(a) * R * 1.25 + 'px'; o.style.top = -Math.cos(a) * R * 0.8 + 'px';
+    const [ox, oy] = SPOT.insult[i], o = el('div', 'opt lb');
+    o.append(el('kbd', 'n', K.pickLabel(i)), el('span', 't', pickLang(pair))); // the key that picks it
+    o.style.left = ox * R + 'px'; o.style.top = oy * R * 0.88 + 'px';
     wheelEl.appendChild(o);
   });
   // (no SMEH and APLAUZ plates in it: his 17:55, the keys H and U already send them at whoever he points at)
@@ -793,17 +798,17 @@ function openWheel(x, y, mode, kind = 'insult') {
   leanWheel(mouse.x, mouse.y);
 }
 // the sign wheel: the same dark disc and plates, four options (each with its drawn hand), no small plates
-function openSignWheel(x, y, mode) {
+function openSignWheel(x, y) {
   const H = window.innerHeight, R = Math.max(110, 0.22 * H);
   x = Math.max(R * 1.3 + 110, Math.min(window.innerWidth - R * 1.3 - 110, x)); y = Math.max(R + 50, Math.min(H - R - 50, y));
-  wheel = { x, y, mode, pick: -1, R, kind: 'sign', mx0: mouse.x, my0: mouse.y };
+  wheel = { x, y, pick: -1, R, kind: 'sign', mx0: mouse.x, my0: mouse.y };
   wheelEl.innerHTML = ''; wheelEl.style.left = x + 'px'; wheelEl.style.top = y + 'px';
   { const back = el('div', 'back'); back.style.width = Math.round(R * 2.6 + 260) + 'px'; back.style.height = Math.round(R * 2.3 + 120) + 'px'; wheelEl.appendChild(back); }
   { const hub = el('div', 'hub'); hub.append(chip('znak'), el('span', null, tr('zatvara'))); hub.style.flexDirection = 'column'; hub.style.gap = '0.2em'; wheelEl.appendChild(hub); } // the same key closes it
   SIGNS.forEach(([g, label], i) => {
-    const a = (i / SIGNS.length) * Math.PI * 2, o = el('div', 'opt sg lb'), ic = el('span', 'ic'); ic.innerHTML = ICON[g];
+    const [ox, oy] = SPOT.sign[i], o = el('div', 'opt sg lb'), ic = el('span', 'ic'); ic.innerHTML = ICON[g];
     o.dataset.g = g; o.append(el('kbd', 'n', String(i + 1)), ic, el('span', 't', tr(label)));
-    o.style.left = Math.sin(a) * R * 1.3 + 'px'; o.style.top = -Math.cos(a) * R * 0.95 + 'px';
+    o.style.left = ox * R + 'px'; o.style.top = oy * R + 'px';
     wheelEl.appendChild(o);
   });
   helpAnchor();
@@ -811,24 +816,19 @@ function openSignWheel(x, y, mode) {
   leanWheel(mouse.x, mouse.y);
 }
 // a 4 px dot under the wheel's lowest option: the help's note about the wheel hangs from it
-function helpAnchor() { const a = el('div', 'hp-anchor'); a.dataset.help = 'wheel'; a.style.cssText = `position:absolute;left:-2px;top:${Math.round(wheel.R * (wheel.kind === 'sign' ? 0.95 : 0.8) + 34)}px;width:4px;height:4px;`; wheelEl.appendChild(a); }
-function leanWheel(mx, my, strict = false) {
+function helpAnchor() { const a = el('div', 'hp-anchor'); a.dataset.help = 'wheel'; a.style.cssText = `position:absolute;left:-2px;top:${Math.round(wheel.R * (wheel.kind === 'sign' ? 0.95 : 0.88) + 34)}px;width:4px;height:4px;`; wheelEl.appendChild(a); }
+function leanWheel(mx, my) {
   if (!wheel) return;
-  let pick = -1;
-  // the mouse right on an option picks it (a click, or the swing ending on it); otherwise the swing leans
-  [...wheelEl.querySelectorAll('.opt')].forEach((o, i) => { const r = o.getBoundingClientRect(); if (mx >= r.left - 6 && mx <= r.right + 6 && my >= r.top - 6 && my <= r.bottom + 6) pick = i; });
-  for (const p of wheelEl.querySelectorAll('.mini')) { const r = p.getBoundingClientRect(); if (mx >= r.left - 4 && mx <= r.right + 4 && my >= r.top - 4 && my <= r.bottom + 4) pick = p.dataset.kind; }
-  const dx = mx - wheel.x, dy = my - wheel.y, hub = Math.max(32, 0.05 * window.innerHeight);
-  const nOpt = wheelOpts().length, minis = false; // (the small plates are gone, his 17:55)
-  // his 20:10: with a wheel open his arm is locked, and a swing of the mouse (from where it was when the wheel opened) leans
-  // toward an option; a click sends what it leans to (or the option clicked on), a number sends at once
-  const sx = mx - wheel.mx0, sy = my - wheel.my0, swung = Math.hypot(sx, sy) > WHEEL_SWING;
-  if (pick === -1 && !strict && swung) { const a = Math.atan2(sx, -sy); pick = ((Math.round(a / (Math.PI * 2 / nOpt)) % nOpt) + nOpt) % nOpt; }
-  void dx; void dy; void hub;
-  if (false && !(minis && dy > 0 && dy < wheel.R * 0.5 && Math.abs(dx) < wheel.R * 0.55)) { const a = Math.atan2(dx, -dy); pick = ((Math.round(a / (Math.PI * 2 / nOpt)) % nOpt) + nOpt) % nOpt; }
+  let pick = -1; const opts = [...wheelEl.querySelectorAll('.opt')];
+  // the mouse right on an option picks it; otherwise (his 20:10: with a wheel open his arm is locked) a swing of the mouse, from where it was when the
+  // wheel opened, leans to the option that way
+  opts.forEach((o, i) => { const r = o.getBoundingClientRect(); if (mx >= r.left - 6 && mx <= r.right + 6 && my >= r.top - 6 && my <= r.bottom + 6) pick = i; });
+  // (round 3: the mouse rests on a person when a wheel opens, so an option can open right under it: that one is nobody's pick until the mouse has left it)
+  if (wheel.under === undefined) wheel.under = pick; if (pick !== wheel.under) wheel.under = -1; else if (pick >= 0) pick = -1;
+  const sx = mx - wheel.mx0, sy = my - wheel.my0, L = Math.hypot(sx, sy);
+  if (pick === -1 && L > WHEEL_SWING) { let best = -2; SPOT[wheel.kind].forEach(([ox, oy], i) => { const c = (sx * ox + sy * oy) / (L * Math.hypot(ox, oy)); if (c > best) { best = c; pick = i; } }); }
   wheel.pick = pick;
-  [...wheelEl.querySelectorAll('.opt')].forEach((o, i) => o.classList.toggle('on', i === pick));
-  [...wheelEl.querySelectorAll('.mini')].forEach((o) => o.classList.toggle('on', o.dataset.kind === pick));
+  opts.forEach((o, i) => o.classList.toggle('on', i === pick));
 }
 function closeWheel(send) {
   if (!wheel) return;
@@ -837,62 +837,23 @@ function closeWheel(send) {
   if (!send || pick === -1) return;
   sendOption(kind, pick);
 }
-// what a wheel's option does: a sign, a small plate's laugh or clap, one of his lines, or (the last line) the say box
+// what a wheel's option does: a sign, or one of his lines
 function sendOption(kind, pick) {
   if (kind === 'sign') return sign(SIGNS[pick][0]);
-  if (pick === 'laugh' || pick === 'clap') return taunt(pick);
   tauntLine(pick);
 }
-// his call of 03:28: "when you just click insult it throws a random one, if u hold the thing shows up where
-// you choose. if u let go while its in menu mode nothing happens". A tap (the key or the plate, under 0.25 s) sends
-// a random one of his seven lines; a hold opens the wheel (in the middle of the free screen); letting go on an option
-// sends it; letting go in the centre keeps the wheel open: a left click on an option sends it, a click anywhere else,
-// the right button or Esc closes it. His call of 14:53: no right-button wheel any more, and while a wheel is open (or
-// the key is held but the wheel is not up yet) the keys 1-8 pick an option at once (digitPick), so the mouse can stay
-// on the person.
-const TAP = 0.25;
-let press = null; // { how: 'key:znak' | 'key:uvreda' | 'plate:znak' | 'plate:uvreda', code, kind, timer }
 const freeCentre = () => [Math.round((window.innerWidth - (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--hud-right')) || 0)) / 2), Math.round(window.innerHeight * 0.45)];
-// The sign wheel (ZNAK key or plate): a tap repeats his last sign, a hold opens the wheel. UVREDA the same with his lines.
-function pressStart(how, code) {
-  if (press || wheel || !ses.snap) return;
-  const kind = how.endsWith(':znak') ? 'sign' : 'insult';
-  const [cx, cy] = freeCentre();
-  press = { how, code, kind, t: realNow(), timer: setTimeout(() => { if (press && press.how === how && !wheel) openWheel(cx, cy, 'hold', kind); }, TAP * 1000) };
-}
-function pressEnd(how) {
-  if (!press || press.how !== how) return;
-  const kind = press.kind;
-  clearTimeout(press.timer); press = null;
-  if (!wheel) return kind === 'sign' ? sign(lastSign) : tauntLine(Math.floor(Math.random() * (INSULTS.length - 1))); // a tap: his last sign, or one of his seven lines
-  if (wheel.mode !== 'hold') return;
-  // the mouse and the keys both pick (his 17:12): moved onto an option (or leaned toward it) and let go, it is sent; the
-  // mouse never moved since the wheel opened (it rests on whoever he points at), letting go sends nothing and the wheel stays
-  // open for a number or a click (his 03:28, "if u let go while its in menu mode nothing happens")
-  leanWheel(mouse.x, mouse.y);
-  if (wheel.pick !== -1) return closeWheel(true);
-  wheel.mode = 'click';
-}
-const WHEEL_STILL = 14; // px the mouse must move after a wheel opens before a lean counts
 const WHEEL_SWING = 40; // px of swing from where the mouse was when the wheel opened before it leans to an option (his 20:10)
-// the key or plate is no longer being held for a wheel (a pick, a close, Esc, the window losing focus): its release must not send a tap
-const cancelPress = () => { if (press) { clearTimeout(press.timer); press = null; } };
 // ZNAK and UVREDA (key or plate), his calls of 17:48-17:49: the key opens its wheel in the middle of the free screen, open for
 // a number or a click; the same key again closes it ("you dont have to hold shit in both"); the other wheel's key swaps to it
 function toggleWheel(kind) {
   if (!ses.snap) return;
   if (wheel && wheel.kind === kind) return closeWheel(false);
-  if (wheel || press) { cancelPress(); if (wheel) closeWheel(false); }
+  if (wheel) closeWheel(false); else { const t = aimNow(); if (t >= 0 && t !== ses.pointing) setPointing(t); } // (the one under the mouse is who it is for, also before the hand is up)
   const [cx, cy] = freeCentre(); openWheel(cx, cy, 'click', kind);
 }
-// a digit 1-8 (d = 0..7): with a wheel open, that option is sent at once at whoever he points at, and the wheel closes; with
-// ZNAK or UVREDA held but the wheel not up yet, the same without the wheel ever showing; otherwise nothing
-function digitPick(d) {
-  const kind = wheel ? wheel.kind : press ? press.kind : null;
-  if (!kind || d >= (kind === 'sign' ? SIGNS.length : INSULTS.length)) return;
-  cancelPress(); // (the held key's release must not also send a tap)
-  if (wheel) { wheel.pick = d; closeWheel(true); } else sendOption(kind, d);
-}
+// a pick (d = 0..7): with a wheel open, that option is sent at once at whoever he points at, and the wheel closes
+function digitPick(d) { if (wheel && d < wheelOpts().length) { wheel.pick = d; closeWheel(true); } }
 // the right button (pointer events give a down only for the first button pressed: a right press or let-go while the left one holds a thing
 // comes as a move, so its edges are read from e.buttons on every pointer event; the glass fix, 20 Dec)
 let rightHeld = false;
@@ -905,23 +866,19 @@ function rightEdge(e) {
   if (!now) { if (view && view.thingRight) view.thingRight(P.x, P.y, false); return true; }   // (let go: the arm comes down)
   if (view && view.inputOff && view.inputOff()) return true;
   if (!hudLive(e)) return true;
-  e.preventDefault(); e.stopPropagation(); // the right button: no insult wheel any more (his call: it was UVREDA); it closes an open wheel; with a thing in his hand it drinks (held) or works the radio; else turns a card of his, flicks a glass over or squares the pile
-  if (wheel) { cancelPress(); closeWheel(false); return true; }
+  e.preventDefault(); e.stopPropagation(); // the right button: no insult wheel any more (his call: it was UVREDA); it closes an open wheel; with a thing in his hand it uses it; with an empty hand it turns a card of his, uses the radio or the bowl where they stand, or squares the pile: never anything that breaks or spills (round 3)
+  if (wheel) { closeWheel(false); return true; }
   if (view && view.rolling && view.rolling()) return true;   // (the joint round: at the tray the right button does nothing)
   if (view && view.things && view.things.holding()) { view.thingRight(P.x, P.y, true); return true; } // (the glass fix: his hand is busy: card play waits)
   // on one of his own cards: turns it round to the table, or back (the flip round; his words of 17 Dec 16:06: "pressing
   // right click on a card you are holding should turn it around"). Not while a card of his is dragged or landing.
   const id = view && view.cardAt ? view.cardAt(P.x, P.y) : -1;
   if (id >= 0 && ses.snap && ses.snap.you && ses.snap.you.hand.some((c) => c.id === id)) { sendIntent({ type: 'flip', cards: [id] }); return true; }
-  if (view && view.thingRight && view.thingRight(P.x, P.y, true)) return true; // (the glass fix: a standing glass or bottle flicked over, away from him)
+  if (view && view.thingRight && view.thingRight(P.x, P.y, true)) return true; // (the radio, the bowl; on any other thing a slip says to take it first; a real swing across a glass knocks it over: things.js rightAt)
   if (view && view.pileRight) view.pileRight(P.x, P.y); // on the pile: his hand squares it (the pile round, 17 Dec; the engine's tidy)
   return true;
 }
 for (const t of ['pointerdown', 'pointermove', 'pointerup']) window.addEventListener(t, rightEdge, true);
-window.addEventListener('pointerup', (e) => {
-  if (e.button === 0 && press && press.how.startsWith('plate:')) pressEnd(press.how);
-}, true);
-window.addEventListener('blur', () => { if (press) { cancelPress(); if (wheel && wheel.mode === 'hold') closeWheel(false); } }); // the key's release would never come
 // (the online round) Enter at the table: a plain line, to whoever he points at or to everyone; not an insult, nobody is hurt by it
 function openSayBox() {
   const to = ses.pointing;
@@ -955,18 +912,19 @@ let pointOff = 0, pointOffAt = 0;
 function pointRelease() {
   const t = realNow(), dt = Math.min(0.25, Math.max(0, t - (pointOffAt || t))); pointOffAt = t;
   if (ses.pointing < 0 || !view || !ses.snap) { pointOff = 0; return; }
-  if (hover.seat === ses.pointing || wheel || press) { if (hover.seat === ses.pointing) pointOff = 0; return; }
+  if (!wheel && hover.seat !== ses.pointing) hoverCheck(true);   // (round 3: a wheel just closed over him: he is still under the mouse. Without this look the finger fell, and he was blocked until the mouse left him: the next insult went to nobody)
+  if (hover.seat === ses.pointing || wheel) { if (hover.seat === ses.pointing) pointOff = 0; return; }
   pointOff += dt;
-  if (pointOff >= POINT_LINGER) { pointOff = 0; setPointing(-1); }
+  if (pointOff >= POINT_LINGER) { pointOff = 0; setPointing(-1); hover.block = -1; }   // (only his own Esc holds a person off)
 }
 function hoverPoint() {
   pointRelease();
   hoverCheck(false);
   if (hover.seat >= 0 && hover.seat !== ses.pointing && hover.seat !== hover.block && realNow() - hover.since >= HOVER_POINT && ses.snap) setPointing(hover.seat);
 }
-window.addEventListener('pointerdown', (e) => { if (e.button === 0 && wheel && wheel.mode === 'click' && !(e.target && e.target.closest && e.target.closest('#wheel .own'))) { e.preventDefault(); e.stopPropagation(); leanWheel(e.clientX, e.clientY); closeWheel(true); } }, true); // a click sends the lit option: the one under the mouse, else the one the swing leans to // (a click in his own line's box types there)
-// ---- the keys (keys.js: by e.code; the defaults are ZNAK G, UVREDA Y, SMEH H, APLAUZ U, POSLEDNJA KARTA Q, NISI REKAO E,
-// DALJE Space, PAUZA P). Esc (lowers the hand, then MENI) and the digits 1-8 (wheel picks) are fixed.
+window.addEventListener('pointerdown', (e) => { if (e.button === 0 && wheel && !(e.target && e.target.closest && e.target.closest('#wheel .own'))) { e.preventDefault(); e.stopPropagation(); leanWheel(e.clientX, e.clientY); closeWheel(true); } }, true); // a click sends the lit option: the one under the mouse, else the one the swing leans to // (a click in his own line's box types there)
+// ---- the keys (keys.js: by e.code; the defaults: POSLEDNJA KARTA Q, NISI REKAO E, DALJE Space; APLAUZ A, SMEH S, UVREDA D, ZNAK F; SPUSTI KARTE C,
+// PAUZA P). Fixed: Esc (one step back, else MENI), Tab (the "?" help), the digits (a wheel's options, the four symbols). The table: R3-binds-table.md
 // typing in the say box or the link box is not the game's; the volume slider is (it keeps focus after a drag)
 const typing = (e) => e.target && e.target.tagName === 'INPUT' && e.target.type !== 'range';
 window.addEventListener('keydown', (e) => {
@@ -974,7 +932,9 @@ window.addEventListener('keydown', (e) => {
   if (e.target && e.target.tagName === 'BUTTON') e.target.blur(); // a button that kept focus would take Space (DALJE) as a click
   // (the phone round, 21 Dec; his 20 Dec 14:41 "we can easily circumvent that by having keys do different things when you access the phone") his
   // phone up in front of him takes every key: letters type, never the game's keys; Esc's first press lowers it (first in the Esc order below)
-  if (view && view.phoneUp && view.phoneUp() && !e.ctrlKey && !e.metaKey && !e.altKey && menu.classList.contains('off') && $('menuPanel').classList.contains('off') && !HELP.isOpen()) {
+  // (round 3) while it shows only its message nothing is typed: the keys the game waits for (Q, E, Space, P, the symbols, Tab) work
+  const inApps = view && view.phoneTypes && view.phoneTypes(), hurry = !inApps && (['last', 'nisi', 'dalje', 'pauza'].includes(K.actionOf(e.code)) || (K.digitOf(e.code) >= 0 && !picker.classList.contains('off')) || e.code === 'Tab');
+  if (view && view.phoneUp && view.phoneUp() && !hurry && !e.ctrlKey && !e.metaKey && !e.altKey && menu.classList.contains('off') && $('menuPanel').classList.contains('off') && !HELP.isOpen()) {
     if (e.code === 'Escape') { e.preventDefault(); view.phoneLower(); return; }
     if (e.key !== 'Shift' && e.key !== 'CapsLock') { e.preventDefault(); view.phoneKey(e); }
     return;
@@ -984,23 +944,26 @@ window.addEventListener('keydown', (e) => {
     if (hud.classList.contains('off') || !menu.classList.contains('off')) return;
     if (HELP.isOpen()) { HELP.close(); return; } // the help closes first (then the order below: MENI, wheel, say box, pointing, MENI)
     if (!$('menuPanel').classList.contains('off')) { setMenuPanel(false); return; }
-    if (press || wheel) { cancelPress(); if (wheel) closeWheel(false); return; }
+    if (wheel) { closeWheel(false); return; }
     const box = $('sayBox'); if (!box.classList.contains('off')) { box.classList.add('off'); return; }
+    if (view && view.heldBack && view.heldBack()) return;   // (round 3: what he holds goes back where he took it from)
     if (view && view.rolling && view.rolling()) { view.rollLeave(); return; }   // (the joint round: he leaves the tray)
     if (ses.pointing >= 0) { setPointing(-1); return; }
     setMenuPanel(true); return;
   }
   if (!ses.snap || !menu.classList.contains('off') || e.ctrlKey || e.metaKey || e.altKey) return; // (Ctrl+P, Ctrl+R and the like stay the browser's)
-  if (e.code === 'Enter' || e.code === 'NumpadEnter') { if (wheel && wheel.kind === 'insult' && wheel.own) { e.preventDefault(); wheel.own.focus(); } else if (!wheel && !press && (ses.mode === 'host' || ses.mode === 'friend') && !e.repeat && $('menuPanel').classList.contains('off') && !RULES.isOpen() && !HELP.isOpen()) { e.preventDefault(); openSayBox(); } return; }
-  const d = K.digitOf(e.code);
-  if (d >= 0) { e.preventDefault(); if (!e.repeat) digitPick(d); return; } // (not typed into the say box that a pick on 8 opens)
+  if (e.code === 'Enter' || e.code === 'NumpadEnter') { if (wheel && wheel.kind === 'insult' && wheel.own) { e.preventDefault(); wheel.own.focus(); } else if (!wheel && (ses.mode === 'host' || ses.mode === 'friend') && !e.repeat && $('menuPanel').classList.contains('off') && !RULES.isOpen() && !HELP.isOpen()) { e.preventDefault(); openSayBox(); } return; }
+  if (e.code === 'Tab') { e.preventDefault(); if (!e.repeat && !RULES.isOpen() && $('menuPanel').classList.contains('off')) HELP.toggle(); return; } // (round 3: the "?" without the mouse)
+  const d = wheel ? K.wheelPick(e.code) : K.digitOf(e.code);
+  if (d >= 0) { e.preventDefault(); if (e.repeat) return; if (wheel) digitPick(d); else if (d < SUITS.length && !picker.classList.contains('off')) sendIntent({ type: 'suit', suit: SUITS[d][0] }); return; } // (the symbols: left to right)
   const act = K.actionOf(e.code);
   if (!act) return;
   if (act === 'dalje') e.preventDefault();
   if (e.repeat) return;
+  if (wheel && (act === 'last' || act === 'nisi' || (act === 'dalje' && mayPass()))) closeWheel(false); // (round 3: the game's own keys never wait for a wheel)
   if (act === 'znak') toggleWheel('sign'); // the sign wheel: open, and the same key closes it (his 17:49)
   else if (act === 'uvreda') toggleWheel('insult'); // the insult wheel: open, and the same key closes it (his 17:48)
-  else if (act === 'smeh' || act === 'aplauz') { if (wheel || press) { const w = wheel; cancelPress(); if (w) closeWheel(false); } taunt(act === 'smeh' ? 'laugh' : 'clap'); }
+  else if (act === 'smeh' || act === 'aplauz') { if (wheel) closeWheel(false); taunt(act === 'smeh' ? 'laugh' : 'clap'); }
   else if (act === 'nisi') accusePointed(); // NISI REKAO
   else if (act === 'last') sendIntent({ type: 'lastcard' });
   else if (act === 'dalje') { if (mayPass()) sendIntent({ type: 'pass' }); }
@@ -1013,29 +976,29 @@ function toggleDown() {
   const me = ses.snap && ses.snap.seats && ses.snap.seats[ses.me];
   sendIntent({ type: me && me.down > 0 ? 'up' : 'down' });
 }
-window.addEventListener('keyup', (e) => { if (press && press.code === e.code && press.how.startsWith('key:')) pressEnd(press.how); });
 
 // ---- MENI (the button, or Esc): sound on or off, its volume (saved), PAUZA (when the pause exists), KONTROLE (his keys), leaving
 // the table. In solo, opening it pauses the game (pauseMenu, the pause's own code); the keys view lists every action with its key.
 let panelView = 'main'; // 'main' | 'keys'
 let binding = null, bindNote = '', pauseBtn = null; // binding: the action waiting for its next key press
-function setSound({ muted, volume, sfx, music }) {
+function setSound({ muted, volume, sfx, people, music }) {
   if (muted != null) settings.muted = !!muted;
   if (volume != null) settings.volume = Math.max(0, Math.min(1, volume));
   if (sfx != null) settings.sfx = Math.max(0, Math.min(1, sfx));
+  if (people != null) settings.people = Math.max(0, Math.min(1, people));
   if (music != null) settings.music = Math.max(0, Math.min(1, music));
   save(settings);
-  if (sound) { sound.muted = settings.muted; sound.setVolume(settings.volume); sound.setSfx(settings.sfx); sound.setMusic(settings.music); }
+  if (sound) { sound.muted = settings.muted; sound.setVolume(settings.volume); sound.setSfx(settings.sfx); sound.setPeople(settings.people); sound.setMusic(settings.music); }
   $('soundBtn').innerHTML = SOUND_ICON(settings.muted);
   for (const i of document.querySelectorAll('input[data-vol]')) { const v = String(settings[i.dataset.vol]); if (Number(i.value) !== Number(v)) i.value = v; } // (MENI's sliders and the hover panel's stay in step)
   const p = $('menuPanel'); if (muted != null && !p.classList.contains('off')) fillMenuPanel(); // (not on every volume step: that would rebuild the slider under his hand)
 }
 // ---- the hover panel under the sound button (his 18 Dec 02:37: "this volume should open without pausing when i hover over the thing that is used
-// for mute/unmute"): the same three sliders as MENI (JAČINA, ZVUCI, MUZIKA), the same setSound and saved settings; the game keeps running, nothing is
+// for mute/unmute"): the same sliders as MENI (JAČINA, ZVUCI, MUZIKA, and since 22 Dec LJUDI: everything out of a person, under ZVUCI), the same setSound and saved settings; the game keeps running, nothing is
 // sent; it stays while the mouse is on the button or the panel and closes SOUND_POP_GRACE s after it leaves both
 const SOUND_POP_GRACE = 0.4;
 const soundPop = el('div', 'lb off'); soundPop.id = 'soundPop'; hud.appendChild(soundPop);
-for (const [label, key] of [['JAČINA', 'volume'], ['ZVUCI', 'sfx'], ['MUZIKA', 'music']]) {
+for (const [label, key] of [['JAČINA', 'volume'], ['ZVUCI', 'sfx'], ['LJUDI', 'people'], ['MUZIKA', 'music']]) {
   const r = el('div', 'row'), i = el('input'); i.type = 'range'; i.dataset.vol = key; i.min = 0; i.max = 1; i.step = 0.05; i.value = settings[key]; i.id = 'hv-' + key;
   i.addEventListener('input', () => setSound({ [key]: Number(i.value) })); r.append(tel('span', null, label), i); soundPop.appendChild(r);
 }
@@ -1087,7 +1050,7 @@ function fillMenuPanel() {
   r2.append(el('span', null, tr('JAČINA')), vol);
   // (his 18 Dec 00:35 "we need sound and music volume"): the sounds and the music (the stadium's loops and the radio), each its own slider, saved
   const slider = (label, key) => { const r = el('div', 'row'), s = el('input'); s.type = 'range'; s.dataset.vol = key; s.min = 0; s.max = 1; s.step = 0.05; s.value = settings[key]; s.id = 'vol-' + key; s.addEventListener('input', () => setSound({ [key]: Number(s.value) })); r.append(el('span', null, tr(label)), s); return r; };
-  const rSfx = slider('ZVUCI', 'sfx'), rMusic = slider('MUZIKA', 'music');
+  const rSfx = slider('ZVUCI', 'sfx'), rFolk = slider('LJUDI', 'people'), rMusic = slider('MUZIKA', 'music');
   const r4 = el('div', 'row'), kb = el('button', 'kbtn', tr('KONTROLE'));
   kb.addEventListener('click', () => { panelView = 'keys'; binding = null; bindNote = ''; fillMenuPanel(); });
   r4.appendChild(kb);
@@ -1120,7 +1083,7 @@ function fillMenuPanel() {
   back.addEventListener('click', () => setMenuPanel(false));
   r3.append(back, leave);
   peopleBox = ses.mode === 'host' || ses.mode === 'friend' ? el('div', 'people') : null; fillPeople();
-  p.append(...(peopleBox ? [peopleBox] : []), r1, r2, rSfx, rMusic, ...(QUAL ? [rq] : []), rl, r4, rr, ...(rf.childNodes.length ? [rf] : []), r3);
+  p.append(...(peopleBox ? [peopleBox] : []), r1, r2, rSfx, rFolk, rMusic, ...(QUAL ? [rq] : []), rl, r4, rr, ...(rf.childNodes.length ? [rf] : []), r3);
 }
 // KONTROLE: every action with its key; click a row, then press the new key (Esc cancels; a key another action holds swaps)
 const actName = (id) => { const a = K.ACTIONS.find((x) => x.id === id); return a ? tr(a.name) : id; };
@@ -1133,11 +1096,12 @@ function fillKeysPanel(p) {
     row.addEventListener('click', () => { binding = binding === a.id ? null : a.id; bindNote = ''; fillMenuPanel(); });
     list.appendChild(row);
   }
+  for (const [k, w] of [['1–4', 'izbor u točku, simbol'], ['Z X C V', 'donja četiri u točku'], ['TAB', 'pomoć (?)'], ['ESC', 'korak nazad, pa MENI']]) { const r = el('div', 'krow fix'); r.append(el('span', 'kn', tr(w)), el('kbd', 'fixed', k)); list.appendChild(r); } // (these stay where they are)
   const back = el('button', null, tr('NAZAD')), reset = el('button', null, tr('VRATI PODRAZUMEVANE')), r = el('div', 'row');
   reset.addEventListener('click', () => { binding = null; bindNote = ''; K.reset(); fillMenuPanel(); });
   back.addEventListener('click', () => { panelView = 'main'; binding = null; bindNote = ''; fillMenuPanel(); });
   r.append(back, reset);
-  const mouse = el('div', 'kmouse'); mouse.append(el('b', null, tr('MIŠ'))); for (const L of MM.controlLines()) mouse.append(el('div', null, pickLang(L)));
+  const mouse = el('div', 'kmouse'); mouse.append(el('b', null, tr('MIŠ'))); for (const L of [...MM.SYSTEM, ...MM.controlLines(MM.USES)]) mouse.append(el('div', null, pickLang(L)));
   mouse.append(el('b', null, tr('TELEFON GORE')), el('div', null, MM.PHONE_KEYS.map(([k, sr, en]) => `${k} = ${pickLang([sr, en])}`).join(' · ')));   // (the phone round: the phone's keys while it is up, in one paragraph: the panel stays inside the screen) // (the things' mouse, under the keys: the table-life round, every line from the one mouse map, src/mouse-map.js)
   if (ses.mode === 'host' || ses.mode === 'friend') mouse.append(el('b', null, 'ENTER'), el('div', null, tr('poruka za sto, ili onome na koga pokazuješ')));
   p.append(list, mouse, el('div', 'knote', bindNote || (binding ? tr('Esc odustaje') : tr('klikni red, pa pritisni taster'))), r);
@@ -1531,7 +1495,7 @@ function setupFilm() {
 // the language switch (SRPSKI / ENGLISH in the start menu and MENI): every text repaints now
 onLang(() => {
   retext(); refreshChips(); layout();
-  if (wheel) { cancelPress(); closeWheel(false); }
+  if (wheel) closeWheel(false);
   if (!$('menuPanel').classList.contains('off')) fillMenuPanel();
   refreshPauseHud(); updatePauseBoard();
   if (view && view.setLanguage) view.setLanguage(getLang());

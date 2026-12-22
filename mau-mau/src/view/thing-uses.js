@@ -267,7 +267,7 @@ export const useMethods = {
         // (the lobes are drawn turning at SPIN.DRAW rad/s at most, so a clip at 30 frames a second sees them turn; past that a blue blur fills in)
         U.phiD = (U.phiD || 0) + Math.min(U.w, SPIN.DRAW) * dt;
         const r = T.e.group.getObjectByName('rotor'); if (r) { const k = U.w / SPIN.MAX; r.rotation.set(0.03 * k * Math.sin(U.phiD * 0.37 + 1), U.phiD, 0.03 * k * Math.sin(U.phiD * 0.29)); }
-        const bo = Math.min(0.6, Math.max(0, (U.w - SPIN.DRAW) / 60)); for (const nm of ['blur', 'blurB']) { const b = T.e.group.getObjectByName(nm); if (b) { b.visible = bo > 0.02; b.material.opacity = bo; } }
+        const bo = Math.min(0.92, Math.max(0, (U.w - SPIN.DRAW) / 45)); for (const nm of ['blur', 'blurB']) { const b = T.e.group.getObjectByName(nm); if (b) { b.visible = bo > 0.02; b.material.opacity = bo; b.rotation.y = U.phiD; } }
       } else if (T.kind === 'lighter') {
         const f = T.e.group.getObjectByName('flame'); if (!f) continue;
         const age = v.T - U.litAt, k = U.lit ? Math.min(1, age / 0.12) : 0;

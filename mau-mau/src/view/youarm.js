@@ -102,7 +102,7 @@ const DRESSED = new Map();
 function dressed(id, detail) {
   const L = whoOf(id), key = (WHO[id] ? id : '-') + detail; if (DRESSED.has(key)) return DRESSED.get(key);
   const b = handBase(detail), len = L.len || 0, ip = Float32Array.from(b.ip), aMat = new Float32Array(b.n);
-  for (let i = 0; i < b.n; i++) { const f = b.nail[i]; if (f < 1) continue; const v = (f - Math.floor(f)) / 0.99; aMat[i] = MAT[L.nails != null ? 'ceramic' : 'plastic']; const grow = L.bitten ? -0.0028 : len; ip[b.at[i] * 3 + 2] += grow * Math.max(0, (v - 0.4) / 0.6); if (len > 0.004) { ip[b.at[i] * 3] *= 1 - 0.32 * Math.max(0, (v - 0.4) / 0.6); ip[b.at[i] * 3 + 1] -= 0.0012 * Math.max(0, (v - 0.4) / 0.6) ** 2; } }
+  for (let i = 0; i < b.n; i++) { const f = b.nail[i]; if (f < 1) continue; const v = (f - Math.floor(f)) / 0.99; aMat[i] = MAT[L.nails != null ? 'ceramic' : 'plastic']; const grow = L.bitten ? -0.0036 : len > 0.001 ? len : -0.0021; ip[b.at[i] * 3 + 2] += grow * Math.max(0, (v - 0.4) / 0.6); if (len > 0.004) { ip[b.at[i] * 3] *= 1 - 0.32 * Math.max(0, (v - 0.4) / 0.6); ip[b.at[i] * 3 + 1] -= 0.0012 * Math.max(0, (v - 0.4) / 0.6) ** 2; } }
   const o = { ...b, ip, aMat }; { const L2 = []; for (let i = 0; i < b.n; i++) for (let q = b.at[i]; q < b.at[i + 1]; q++) if (b.ib[q] === 34 || b.ib[q] === 35) { L2.push(i); break; } o.wristPts = Uint16Array.from(L2); }
   if (L.rings) {
     const P = [], N = [], U = [], I = [], bn = [], S = detail ? 18 : 10, R = detail ? 6 : 4;
@@ -375,6 +375,7 @@ export function poseHand(h, shape, dt, E, W, X, Y, Z, mode = '', cards = true) {
   if (mode === 'drum' && shape === 'open') { // little finger first, a roll of four taps, over and over
     _dp.set(POSES.open); for (let f = 0; f < 4; f++) { const u = ((H.t * 2.3 - (3 - f) * 0.16) % 1 + 1) % 1, up = u < 0.55 ? Math.sin((u / 0.55) * PI) : 0; _dp[f * 3] += 0.12 - 0.5 * up; _dp[f * 3 + 1] += 0.18 + 0.12 * up; } H.towardPose(_dp, dt || 0, still ? 0 : 40);
   } else H.toward(shape === 'hold' && !cards ? (mode === 'hold' ? 'open' : 'restIn') : shape === 'open' && LOOSE.has(mode) ? 'rest' : shape, dt || 0, still ? 0 : 16);
+  if (h.userData.lay) h.userData.lay(H, W, X, Y, Z);   // (round 3, touch.js: the fingers of a hand on the cloth lie on it)
   H.wrist(E, W, X, Y, Z).apply();
   if (shape === 'phone' && !H.phone) h.add(H.phone = phoneMesh(H.side, H.k)); if (H.phone) H.phone.visible = shape === 'phone';
 }

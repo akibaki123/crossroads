@@ -9,6 +9,7 @@
 // the chair every time an arm goes up. These keep the hand inside 0.78: the elbow stays a little bent,
 // which is how an arm thrown up while laughing looks anyway.
 
+import { lipsOf } from './lips.js'; // (round 3) where his mouth is
 import { TABLE_Y } from './rig.js';
 import * as THREE from 'three';
 import { MOVES as BASE } from './moves.js';
@@ -57,7 +58,7 @@ export const MOVES = {
   // with the head thrown right back the mouth is above the shoulders
   hush(A, s, t, P, o) {
     const B = A.B, h = B.headR3;
-    A.at('head', s * 0.03, B.headC.y - h.y * 0.78, B.headC.z + h.z * 0.93 + 0.035, o.grip);
+    { const L = lipsOf(B); A.at('head', s * 0.03, L.y - 0.02, L.z + 0.035, o.grip); }
     A.dv('head', -s * 0.85, 0.5, 0, o.dir); A.dv('head', 0, 0, -1, o.palm); A.dv('seat', s * 0.6, -0.8, 0.1, o.pole);
     o.raise = true; o.shape = 'open';
   },
@@ -295,7 +296,8 @@ const FUN = {
     };
     const atMouth = (tip) => (A2, s2, tt, PP, oo) => {
       const B = A2.B, h = B.headR3, app = 1 - ease((tt - 0.5) / 0.5); // (it comes in to the lips from in front, slowing: a spring sent straight at the mouth overshoots into the face)
-      A2.at('head', 0, B.headC.y - h.y * 0.34, B.headC.z + h.z + 0.08 * app, _lp);             // his lips
+      const L = lipsOf(B), rm = (gn === 'glass' || gn === 'glassBase' ? 0.02 : 0.012) * hs; if (PP.show) A2.at('head', 0, B.headC.y - h.y * 0.34, B.headC.z + h.z + 0.08 * app, _lp); else A2.at('head', 0, L.y - 0.004, L.z + rm + 0.08 * app, _lp);   // (show: a lit lighter only held up, part of the way: where it showed best past his fist, grips-check)
+                  // his lips
       // its axis (foot to mouth): upright, leaning to his face, then tipped until its foot is up; the glass is round, so the hand may hold it from
       // any side: the fingers' way is taken on along the forearm as it was last frame (the wrist then hardly bends and the arm can really do it)
       const b = 1.15 - 1.15 * tip; A2.dv('head', 0, Math.sin(b), -Math.cos(b), _ax3);
@@ -344,7 +346,7 @@ const FUN = {
     _ax3.copy(_up3); if (mk > 0 && P.axis) _ax3.lerp(P.axis, mk).normalize();
     handForAxis(gn, _ax3, _sw, _lp, pointOfG(gn, gripAt(gn)), hs, _fr);   // (the point it is held by there: a raised glass by its foot, grips.js glassBase)
     o.grip.copy(_fr.W).addScaledVector(_fr.Z, A.B.grip); o.dir.copy(_fr.Z); o.palm.copy(_fr.Y).negate(); o.relax = 0; o.shape = G ? G.pose : 'fist';
-    A.dv('seat', s * 0.9, -0.3, 0.1, o.pole); o.raise = true; o.k = mk > 0 ? 9 : 2.6;
+    A.dv('seat', s * 0.9, -0.3, 0.1, o.pole); o.raise = true; o.k = mk > 0 ? 9 : 2.6; if (mk > 0) o.wrist = 0.85;
   },
   // (the table-life review, 21 Dec) a spinner spun in somebody's hand: held up in front of the chest, its face turned to the table (the axis
   // from the hand toward the table's middle, tilted up SHOW_UP), so every other seat sees its face and the blades turning, never edge on; the
@@ -392,7 +394,7 @@ const FUN = {
     }
     // at his lips: the pinch just under and in front of the mouth, the fingers toward it (hush's place, a little lower and out)
     const B = A.B, h = B.headR3, up = ease((t - 0.4) / 0.3), back = ease((t - 1.15) / 0.3);
-    A.at('head', -s * 0.02, B.headC.y - h.y * 0.55, B.headC.z + h.z * 0.95 + 0.06, _lp);
+    { const L = lipsOf(B); A.at('head', -s * 0.02, L.y - 0.02, L.z + 0.075, _lp); }
     o.grip.copy(at).lerp(_lp, up * (1 - back)); o.grip.y += 0.08 * back * (1 - back) * 4;
     A.dv('head', -s * 0.7, 0.45, -0.4, o.dir); A.dv('head', s * 0.3, -0.2, -1, o.palm); A.dv('seat', s * 0.6, -0.8, 0.1, o.pole);
     o.shape = t < 1.05 ? 'g:chip' : 'open'; o.raise = true; o.k = 3.2;
@@ -432,7 +434,7 @@ const FUN = {
     stages(A, s, t, P, o, [
       [tk, (A2, s2, tt, PP, oo) => {
         const B = A2.B, h = B.headR3;
-        A2.at('head', -s2 * 0.012, B.headC.y - h.y * 0.4, B.headC.z + h.z + 0.07, oo.grip);
+        { const L = lipsOf(B); A2.at('head', -s2 * 0.012, L.y, L.z + 0.06, oo.grip); }
         A2.dv('head', -s2 * 0.45, 0.85, 0.15, oo.dir); A2.dv('head', 0, 0, -1, oo.palm); A2.dv('seat', s2 * 0.6, -0.5, 0, oo.pole);
         oo.grip.addScaledVector(oo.dir, -0.085); // (the fingertips, not the palm, are at the lips)
         oo.shape = 'pinch'; oo.raise = true; oo.k = 2;
@@ -450,7 +452,7 @@ const FUN = {
     stages(A, s, t, P, o, [
       [1.0, (A2, s2, tt, PP, oo) => {
         const B = A2.B, h = B.headR3, bl = pulse(tt, 0.5, 0.35);
-        A2.at('head', -s2 * 0.01, B.headC.y - h.y * 0.34, B.headC.z + h.z + 0.09 + 0.02 * bl, oo.grip);
+        { const L = lipsOf(B); A2.at('head', -s2 * 0.01, L.y, L.z + 0.08 + 0.02 * bl, oo.grip); }
         A2.dv('head', -s2 * 0.3, 1, 0.45, oo.dir); A2.dv('head', s2 * 0.3, 0, -1, oo.palm); A2.dv('seat', s2 * 0.7, -0.5, 0, oo.pole);
         oo.grip.addScaledVector(oo.dir, -0.1); // (the barrel's tip is at the lips)
         oo.shape = 'gun'; oo.raise = true; oo.k = 2.2;

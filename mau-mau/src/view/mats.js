@@ -45,6 +45,7 @@ export const KINDS = {
   rubber: { spec: 0.06, gloss: 9, env: 0, rim: 0.10, wrap: 0.05, thru: 0, metal: 0, blur: 5 },
   leaf: { spec: 0.14, gloss: 24, env: 0.03, rim: 0.10, wrap: 0.12, thru: 0.6, metal: 0, blur: 4 },
   leather: { spec: 0.22, gloss: 24, env: 0.07, rim: 0.08, wrap: 0.04, thru: 0, metal: 0, blur: 4 },     // shoes, belts
+  nylon: { spec: 0.13, gloss: 9, env: 0.02, rim: 0.2, wrap: 0.14, thru: 0.04, metal: 0, blur: 5 },         // a tracksuit: a soft broad shine, not a balloon's bar
 };
 export const KIND_NAMES = Object.keys(KINDS);
 // the number a merged mesh's vertices carry (aMat): 0 = the material's own kind

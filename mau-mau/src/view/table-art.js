@@ -8,6 +8,7 @@ export const SHEET = {
   rakija: [0, 344, 700, 200], napkin: [704, 344, 200, 200], neckA: [908, 344, 116, 60], neckB: [908, 408, 116, 60],
   matA: [0, 548, 180, 180], matB: [184, 548, 180, 180], pack: [368, 548, 140, 216], bag: [512, 548, 256, 256],
   tray: [0, 770, 420, 240], grille: [430, 810, 256, 90],
+  weed: [772, 552, 252, 252], ground: [772, 808, 252, 212],   // (round 3, 22 Dec: a bud's skin and what the grinder makes of it: weed.js)
 };
 const star = (x, cx, cy, r, k = 0.45, n = 5, a0 = -Math.PI / 2) => { x.beginPath(); for (let i = 0; i < n * 2; i++) { const a = a0 + i * Math.PI / n, q = i % 2 ? r * k : r; x.lineTo(cx + Math.cos(a) * q, cy + Math.sin(a) * q); } x.closePath(); };
 const dot = (x, cx, cy, r, c) => { x.fillStyle = c; x.beginPath(); x.arc(cx, cy, r, 0, TAU); x.fill(); };
@@ -127,9 +128,22 @@ const DRAW = {
   grille(x, w, h) {   // the radio's chrome slats over its red cloth (as thin boxes they were under two pixels each across the table, and shimmered)
     x.fillStyle = '#5a2a1c'; x.fillRect(0, 0, w, h); for (let j = 0; j < 6; j++) { const y = 5 + j * 14, g = x.createLinearGradient(0, y, 0, y + 8); g.addColorStop(0, '#f6f8fa'); g.addColorStop(1, '#8a9098'); x.fillStyle = g; x.fillRect(4, y, w - 8, 8); x.fillStyle = 'rgba(20,6,4,0.5)'; x.fillRect(4, y + 8, w - 8, 2); }
   },
+  weed(x, w, h) {   // a bud's skin, its foot at the bottom, its tip at the top, going round: leafy drops over each other, frost, rusty hairs
+    x.fillStyle = '#1f3a16'; x.fillRect(0, 0, w, h); const wrap = (px, fn) => { for (const d of [-w, 0, w]) { x.save(); x.translate(px + d, 0); fn(); x.restore(); } };
+    for (let j = 0; j < 18; j++) for (let i = 0; i < 12; i++) { const px = (i + (j % 2) * 0.5 + (rnd() - 0.5) * 0.7) * w / 12, py = -6 + j * (h + 20) / 17 + (rnd() - 0.5) * 11, S = 14 + rnd() * 13, a = (rnd() - 0.5) * 1.9, t = rnd();
+      wrap(px, () => { x.translate(0, py); x.rotate(a); const g = x.createLinearGradient(0, S * 0.75, 0, -S); g.addColorStop(0, '#24451a'); g.addColorStop(0.42, t < 0.3 ? '#4f8030' : t < 0.75 ? '#6b9a38' : '#8bb14c'); g.addColorStop(0.8, t < 0.3 ? '#8cb35a' : '#b4cd7c'); g.addColorStop(1, '#eef3d2');
+        x.beginPath(); x.moveTo(0, -S); for (const [q, r] of [[-0.55, 0.2], [-0.42, 0.24], [-0.1, 0.42], [0.0, 0.4], [0.35, 0.44], [0.75, 0.2]]) x.lineTo(S * r, S * q); for (const [q, r] of [[0.75, 0.2], [0.35, 0.44], [0.05, 0.4], [-0.05, 0.42], [-0.38, 0.24], [-0.5, 0.2]]) x.lineTo(-S * r, S * q); x.closePath(); x.fillStyle = g; x.strokeStyle = 'rgba(20,40,12,0.75)'; x.lineWidth = 1.8; x.stroke(); x.fill(); }); }
+    for (let i = 0; i < 950; i++) { x.fillStyle = `rgba(250,252,232,${0.35 + rnd() * 0.5})`; const r = 0.6 + rnd() * 1.1; x.beginPath(); x.arc(rnd() * w, rnd() * h, r, 0, TAU); x.fill(); }
+    for (let i = 0; i < 38; i++) { const px = rnd() * w, py = rnd() * h, a = rnd() * TAU, L = 11 + rnd() * 14, k = rnd() < 0.5 ? 1 : -1, c = rnd() < 0.7 ? '#d8621a' : '#f0963a'; wrap(px, () => { x.translate(0, py); x.rotate(a); x.lineCap = 'round'; for (const [col, lw] of [['rgba(50,24,8,0.55)', 5], [c, 3]]) { x.strokeStyle = col; x.lineWidth = lw; x.beginPath(); x.moveTo(0, 0); x.bezierCurveTo(L * 0.4, -L * 0.5 * k, L * 0.8, -L * 0.3 * k, L, L * 0.35 * k); x.stroke(); } }); }
+  },
+  ground(x, w, h) {   // ground: dry little flakes with corners, dark between them, a hair here and there
+    x.fillStyle = '#1c3413'; x.fillRect(0, 0, w, h); const C = ['#3f6a22', '#5a8a2c', '#7aa63c', '#9dbd58', '#4c7a28', '#35591f', '#c3d294', '#68983a'];
+    for (let i = 0; i < 1100; i++) { const px = rnd() * w, py = rnd() * h, r = 4 + rnd() * 7, a = rnd() * TAU, n = 3 + Math.floor(rnd() * 3); x.beginPath(); for (let k = 0; k < n; k++) { const q = a + (k + rnd() * 0.5) / n * TAU, rr2 = r * (0.6 + rnd() * 0.6); x.lineTo(px + Math.cos(q) * rr2, py + Math.sin(q) * rr2); } x.closePath(); x.fillStyle = C[Math.floor(rnd() * (i < 200 ? 6 : 8))]; x.strokeStyle = 'rgba(16,30,10,0.6)'; x.lineWidth = 1.5; x.stroke(); x.fill(); }
+    x.lineCap = 'round'; for (let i = 0; i < 34; i++) { const px = rnd() * w, py = rnd() * h, a = rnd() * TAU, L = 7 + rnd() * 8; x.strokeStyle = rnd() < 0.7 ? '#d8621a' : '#f0963a'; x.lineWidth = 2.6; x.beginPath(); x.moveTo(px, py); x.quadraticCurveTo(px + Math.cos(a) * L, py + Math.sin(a) * L, px + Math.cos(a + 0.7) * L * 1.6, py + Math.sin(a + 0.7) * L * 1.6); x.stroke(); }
+  },
   tray(x, w, h) {   // the tray's printed bed: a quiet night blue (what lies on it is what counts), its badge printed tone on tone: a leaf in shades, POLAKO, BRATE
     x.fillStyle = '#1c2348'; x.fillRect(0, 0, w, h); x.strokeStyle = '#3a4788'; x.lineWidth = 4; x.beginPath(); x.roundRect(9, 9, w - 18, h - 18, 14); x.stroke();
-    dot(x, 262, 170, 56, '#262f5e'); x.fillStyle = '#3a4788'; leafPath(x, 262, 204, 74); x.fillStyle = '#141a38'; rr(x, 236, 160, 23, 14, 5); x.fill(); rr(x, 265, 160, 23, 14, 5); x.fill(); x.fillRect(256, 161, 12, 4);
+    dot(x, 262, 170, 58, '#e9c04a'); dot(x, 262, 170, 53, '#26305e'); x.fillStyle = '#4f9a3c'; leafPath(x, 262, 204, 74); x.fillStyle = '#141a38'; rr(x, 236, 160, 23, 14, 5); x.fill(); rr(x, 265, 160, 23, 14, 5); x.fill(); x.fillRect(256, 161, 12, 4);
     banner(x, 'POLAKO, BRATE', 292, 108, 22, 176, '#ffd23a');
   },
 };

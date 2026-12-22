@@ -319,7 +319,7 @@ class ShowHold extends DrinkHold {
     this.aim(add, -1, { k: 0.4 * ease(t / 0.3), kb: 0, open: 0.3, pitch: 0.1 });
     a.look('pile', -1, 0.3, 0.2);
     if (this.grip === 'spinner') this.arm(-1, 'show', 'sh', { grip: this.grip });   // (a spinner's face to the table: acts-moves.js show)
-    else if (this.bottle && this.arm(-1, 'swig', 'dr', { at: this.bottle, grip: this.grip })) a.arms[1].t = this.tau(t);
+    else if (this.bottle && this.arm(-1, 'swig', 'dr', { at: this.bottle, grip: this.grip, show: true })) a.arms[1].t = this.tau(t);
     this.face('smirk', { lift: 0.3, open: 0.2 });
   }
 }

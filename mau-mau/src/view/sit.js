@@ -46,7 +46,7 @@ const FIDGETS = {
 };
 const LEN = { sort: 3.4, tapfan: 1.7, scratch: 2.0, sigh: 2.2, shoulders: 1.9, nose: 1.4, stache: 2.4, knuckles: 1.8, glasses: 1.3, neck: 2.8, stretch: 3.4, yawn: 2.8, collar: 1.6, drum: 3.2, cap: 1.7, count: 1.8, phone: 2.8 };
 export const FIDGET_NAMES = Object.keys(LEN);
-const NEVER = 1e8;
+const NEVER = 1e8, CRAMPED = new Set(['rest', 'forearm', 'grip', 'fanPick', 'drum', 'chin', 'cheek']);
 
 export class Sit {
   constructor(a) {
@@ -61,7 +61,8 @@ export class Sit {
     return a.nextFidget < NEVER && !a.act && !a.task && !a.remoteOn && !a.pileMove && !a.gripShape && !(a.pointAt >= 0) && (A.mode === 'rest' || A.P === this.P);
   }
   hand(mode, o = null, antic = 0.25) {
-    const a = this.a, A = a.arms[1]; if (o) Object.assign(this.P, o);
+    const a = this.a, A = a.arms[1]; if (A.tight > 0.35 && A.mode !== 'knee') { this.lap = a.T + 7; A.tight = 0; } if (this.lap > a.T && CRAMPED.has(mode)) mode = 'knee';   // (round 3: no room for that arm there: his lap for a while)
+    if (o) Object.assign(this.P, o);
     if (A.mode === mode && A.P === this.P) return;
     if (A.mode === 'chairback' && mode !== 'rest') { mode = 'rest'; this.free = 0; this.wait = 0.9; this.fid = null; } // (from behind the chair the arm comes round to the table first: straight to his face or his cards it folded shut past its own shoulder)
     a.setMove(-1, mode, this.P, antic);
@@ -141,6 +142,7 @@ export class Sit {
     if (a.count > 24) { this.hand('fanTwo', { sort: false }, 0.15); return; }
     if (this.free > this.wait) {
       let h = POSTURES[this.name].hand; if (h === 'chairback' && !a.sk.back) h = 'knee';
+      if (a.way && a.way.N[1].stuck && a.way.N[1].mode === h) this.lap = T + 9;   // (round 3: no room for that arm among what stands in front of him: his hand goes to his lap for a while)
       this.hand(h, { tap: false, sort: false, slip: this.slip || 0 }, 0.2);
     }
   }

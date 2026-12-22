@@ -18,6 +18,7 @@
 import * as THREE from 'three';
 import { LiveHand, MySleeve, Watch, poseOf, handBones, handPoint, newBones } from './youarm.js';
 import { spring } from './gfx.js';
+import { myCut, theirCuts, MY_CUT } from './cut.js';
 import { CARD_W, CARD_H, MAX_WRIST, TABLE_Y, TABLE_R } from './rig.js';
 
 const PI = Math.PI, V = THREE.Vector3;
@@ -228,12 +229,14 @@ export class YouHands {
   // 'sign' (key 4, the gestures round): o = { g: 'bird' | 'slit' | 'ok' | 'wag', dur, target }: his hand leaves the cursor
   // and makes the sign at whoever it is for (signPose below), then comes back
   perform(kind, o = null) {
+    if (kind !== 'sign' && kind !== 'clap' && this.v.things && this.v.things.mine) return;   // (round 3: with a thing in his hand he only says it: a flourish put the glass or the phone down while he still held the button. A sign and a clap need the hand: it is put down)
     if (kind === 'sign' && o) { this.fl = { kind, g: o.g, target: o.target ?? -1, t0: this.T, dur: o.dur || 2 }; return; }
     const dur = { insult: 1.0, laugh: 0.95, clap: 0.7, accuse: 0.45, last: 1.1, tidy: 1.9 }[kind]; if (dur) this.fl = { kind, t0: this.T, dur };
   }
   slapNow() { this.slap.v -= 3.2; }
   // (the table-life third pass) after a coin toss his hand comes back to rest at once and stays there for secs, or till he moves the mouse
   restAfter(secs) { const m = this.v.hand.mouse; this.restT = this.T + secs; this.restS = secs; this.restM = { x: m.x, y: m.y }; }
+  static BESIDE = [0.36, -0.62];
   static REST = [0.7, -0.93];   // (where his hand lies at rest: low at the right of his screen, ndc)
   update(dt) {
     const v = this.v, cam = v.camera, hand = v.hand; this.T += dt; if (!(dt >= 0)) dt = 0;
@@ -271,6 +274,8 @@ export class YouHands {
     // (the pile round) while he peeks, the fingertips go to the lifted card's edge, not the cursor
     let mm = m; { const pf = v.pileFx; if (pf) { const pk = this.pkC || (this.pkC = new THREE.Vector2()), w = pf.mineCursor(pk); if (w > 0) { mm = this.mmC || (this.mmC = new THREE.Vector2()); mm.set(m.x + (pk.x - m.x) * w, m.y + (pk.y - m.y) * w); } } }
     if (this.restT > this.T) { const k = Math.min(1, (this.T - (this.restT - this.restS)) / 0.25), R = YouHands.REST, rr = this.mmR || (this.mmR = new THREE.Vector2()); rr.set(mm.x + (R[0] - mm.x) * k, mm.y + (R[1] - mm.y) * k); mm = rr; }   // (back to rest after a toss, in a quarter second)
+    // (round 3) at the tray his free hand waits beside the work, low on his right, wherever the mouse is: it lay on the pile between two steps. The ring shows the mouse
+    { const w = v.roll && v.roll.mine && !v.roll.pressing && !gm && shape === 'rest' ? 1 : 0; this.tw = v.roll && v.roll.pressing ? 0 : (this.tw || 0) + (w - (this.tw || 0)) * (1 - Math.exp(-dt * 9)); if (this.tw > 0.002) { const r = this.mmT || (this.mmT = new THREE.Vector2()), B = YouHands.BESIDE; r.set(mm.x + (B[0] - mm.x) * this.tw, mm.y + (B[1] - mm.y) * this.tw); mm = r; } }
     let o = solveRightHand(mm, cf, q, this.out);
     // holding back from the pile, or coming on again, is eased (everything else is the cursor, at once)
     if (Math.abs(o.holdWant - this.hold) > 0.002 || Math.abs(o.dropWant - this.drop) > 0.0005) { const ke2 = 1 - Math.exp(-dt * 16); this.hold += (o.holdWant - this.hold) * ke2; this.drop += (o.dropWant - this.drop) * ke2; q.hold = this.hold; q.drop = this.drop; o = solveRightHand(mm, cf, q, this.out); } else { this.hold = o.holdWant; this.drop = o.dropWant; }
@@ -279,6 +284,7 @@ export class YouHands {
     o.S.y += dip; o.E.y += dip; o.W.y += dip; o.F.y += dip;
     if (fl && ft <= fl.dur) { if (fl.kind === 'sign') this.signOver(o, fl, ft, cam, cf); else this.flourish(o, fl.kind, ft, fl.dur); }
     if (gm) gm.handOver(o, this, cam, cf);
+    myCut(this, fl && ft <= fl.dur && fl.kind === 'sign' && fl.g === 'slit' ? ft : -1); theirCuts(v);
     this.armR.set(o.S, o.E, o.W, o.X, o.Y); this.armR.shade(LIGHT.x, LIGHT.y, LIGHT.z);
     H.wrist(o.E, o.W, o.X, o.Y, o.Z).apply(); if (this.watch) { this.watch.set(o.W, _wf.subVectors(o.W, o.E).normalize(), o.X, o.Y); this.watch.mesh.visible = inside; }
     this.handR.matrix.makeBasis(o.X, o.Y, o.Z).setPosition(o.W); this.handR.matrixWorldNeedsUpdate = true;
@@ -292,7 +298,7 @@ export class YouHands {
     { const z = Math.min(-1e-3, o.F.z), fx = o.F.x / (-z * cf.tanH * cf.aspect), fy = o.F.y / (-z * cf.tanH);
       const off = Math.hypot((fx - clampN(m.x)) * 360 * cf.aspect, (fy - clampN(m.y)) * 360); this.off = off;
       const phoneUp = !!(v.things && v.things.phoneUp && v.things.phoneUp());   // (the phone round: his phone up, the mouse does not move his hand; no ring over what he reads)
-      const show = inside && !this.fl && mm === m && !phoneUp ? sm(8, 26, off) : 0, d = 0.4, rr = 11 / 360 * cf.tanH * d * (1 + 0.08 * Math.sin(this.T * 5));
+      const show = inside && !this.fl && (mm === m || this.tw > 0.002) && !phoneUp ? sm(8, 26, off) : 0, d = 0.4, rr = 11 / 360 * cf.tanH * d * (1 + 0.08 * Math.sin(this.T * 5));
       this.cursorRing.visible = show > 0.02;
       this.cursorRing.position.set(clampN(m.x) * cf.tanH * cf.aspect * d, clampN(m.y) * cf.tanH * d, -d); this.cursorRing.scale.setScalar(rr);
       this.ringParts[0].material.opacity = 0.55 * show; this.ringParts[1].material.opacity = show; this.ringParts[2].material.opacity = show; }
@@ -339,11 +345,11 @@ export class YouHands {
 //   bird  the middle finger up, the back of the hand to them, two pumps then held;
 //   ok    the ring of thumb and index up at them, palm to them, two small shakes;
 //   wag   the index up, the hand and forearm tipped side to side (no no no);
-//   slit  his own neck is not on screen, so the flat hand sweeps across the bottom of the frame toward them, then
-//         the finger points at them: you're dead.
+//   slit  his own neck is just under his screen, so his finger goes across the foot of it from left to right, close and big, and leaves a red cut with
+//         three drops (cut.js); then it points at them: you're dead.
 // The wrist stays inside MAX_WRIST: where a sign wants more, the hand follows the forearm (his: "make the wrist not
 // too broken"). Pure math: test/gestures-check.mjs runs it for every sign at every target.
-export const signShape = (g, t) => (g === 'bird' ? 'bird' : g === 'ok' ? 'ok' : g === 'slit' ? (t < 0.95 ? 'flat' : 'point') : 'point');
+export const signShape = (g, t) => (g === 'bird' ? 'bird' : g === 'ok' ? 'ok' : 'point');
 const _sd = new V(), _sh = new V(), _sx = new V(), _sz = new V(), _sy = new V(), _sw = new V(), _sp = new V(), _sq = new THREE.Quaternion(), _sq2 = new THREE.Quaternion(), _sm = new THREE.Matrix4();
 const pulseS = (t, t0, d) => (t <= t0 || t >= t0 + d ? 0 : Math.sin(((t - t0) / d) * PI) ** 2);
 function elbowTo(S, W, hint, E) { // two bones from S to W, the elbow toward hint (a direction); W pulled in if out of reach
@@ -359,16 +365,15 @@ function signStage(g, t, d, up, o) {
   _sx.crossVectors(up, _sh).normalize(); // level, across the line to them (his left)
   const x0 = clamp(0.11 + 0.3 * _sh.x, -0.08, 0.22);
   o.S.set(RH.S0[0] - 0.03, RH.S0[1] + 0.03, RH.S0[2] - 0.03); o.hint.set(0.35, -1, 0.15);
-  if (g === 'slit' && t < 0.95) { // the stroke: flat hand, palm down, fingers to the left, swept right to left low in the frame
-    const u = sm(0.15, 0.6, t);
-    o.W.set(0.24 - 0.42 * u, -0.2 + 0.02 * u, -0.3 - 0.03 * u); o.W.addScaledVector(_sh, 0.04 * u);
-    o.Zd.set(-1, 0.05, -0.4).normalize(); o.Yd.copy(up); o.hint.set(1, -0.5, 0.1);
+  if (g === 'slit' && t < 0.95) { // the stroke: the finger along the cut, the hand to the right of its tip, palm down
+    const u = sm(0.15, 0.6, t), k = SLIT; o.W.set(MY_CUT.x0 + (MY_CUT.x1 - MY_CUT.x0) * u + k.dx, MY_CUT.y + k.dy, MY_CUT.z + k.dz);
+    o.Zd.copy(k.Z).normalize(); o.Yd.copy(k.Y).normalize(); o.hint.set(1, -0.5, 0.1);
   } else if (g === 'slit') { // you're dead: the finger at them, two jabs
     const j = pulseS(t, 1.05, 0.22) + pulseS(t, 1.4, 0.22);
-    o.W.set(x0 + 0.02, -0.1, -0.4).addScaledVector(d, 0.04 * j);
+    o.W.set(x0 + 0.03, -0.085, -0.34).addScaledVector(d, 0.05 * j);
     o.Zd.copy(d); o.Yd.copy(up);
   } else {
-    o.W.set(x0, -0.07, -0.42);
+    o.W.set(x0, -0.07, -0.42); if (g === 'bird') o.W.set(x0 * 0.9, -0.086, -0.352);   // (nearer than the others: one finger is thin, and it stands before the crowd)
     if (g === 'bird') { const p = pulseS(t, 0.1, 0.2) + 0.85 * pulseS(t, 0.38, 0.2) + (t > 0.75 ? 0.3 * Math.max(0, Math.sin(2 * PI * 2.6 * (t - 0.75))) ** 2 : 0); o.W.addScaledVector(_sh, 0.035 * p).addScaledVector(up, 0.02 * p); }
     if (g === 'ok') { const p = pulseS(t, 0.2, 0.22) + pulseS(t, 0.5, 0.22); o.W.addScaledVector(_sh, 0.02 * p); }
     o.Zd.copy(up).addScaledVector(_sh, g === 'bird' ? 0.3 : 0.15);
@@ -379,6 +384,7 @@ function signStage(g, t, d, up, o) {
     else o.Yd.copy(_sh).negate(); // the palm to them
   }
 }
+const SLIT = { dx: 0.165, dy: 0.012, dz: 0.03, Z: new V(-1, -0.02, -0.12), Y: new V(0, 1, 0.35) };
 export const OKTURN = [0.35, 1];
 const STG_A = { S: new V(), W: new V(), Zd: new V(), Yd: new V(), hint: new V() }, STG_B = { S: new V(), W: new V(), Zd: new V(), Yd: new V(), hint: new V() };
 // the sign's pose at time t (no blending with the cursor): fills out S E W F X Y Z; tip = the index tip, hand frame

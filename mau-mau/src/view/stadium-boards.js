@@ -90,8 +90,7 @@ export function buildBoards(root) {
     else run(a0[0], a0[2], a1[0], a1[2], P.up.y0 - 2.4, 1.3, ribbonMat, ribbons);
   }
   // the board frames are merged once (the faces above carry the light); all the faces are two meshes
-  root.add(new THREE.Mesh(frame.build(), lambert()));
-  root.add(new THREE.Mesh(mergeGeos(faces), boardMat));
+  const faceMesh = new THREE.Mesh(mergeGeos(faces), boardMat), frameMesh = new THREE.Mesh(frame.build(), lambert()); root.add(frameMesh, faceMesh);
   root.add(new THREE.Mesh(mergeGeos(ribbons), ribbonMat));
 
   // ---------------------------------------------------------------- banners on the lower tiers' front walls
@@ -196,6 +195,7 @@ export function buildBoards(root) {
   }
   let scroll = 0;
   return {
+    boards: [frameMesh, faceMesh],
     setHype,
     update(dt, ex, t) {
       scroll += dt * (0.05 + ex * 0.25);

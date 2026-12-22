@@ -12,6 +12,7 @@
 // Without 3D (?plain, no WebGL) the stage shows the character as a colour badge and everything else works.
 
 import * as K from './keys.js'; // the keys as they are now, for the footer
+import { SYSTEM } from './mouse-map.js';
 import { CAST } from './view/cast.js';
 import { PLACE_IDS, placeOf, cleanPlace } from './places.js'; // (the room round) MESTO: where the table stands
 import { installEtiketa } from './etiketa.js';
@@ -287,12 +288,12 @@ export function createMenu(ctx) {
     box.append(el('div', 'mm-ktitle', 'KONTROLE'));
     const row = el('div', 'mm-krow');
     // the keys as they are now (keys.js: his own, saved); in the game MENI > KONTROLE changes them
-    for (const id of ['znak', 'uvreda', 'smeh', 'aplauz', 'nisi', 'last', 'dalje']) {
+    for (const id of ['last', 'nisi', 'dalje', 'aplauz', 'smeh', 'uvreda', 'znak', 'spusti']) { // (as they lie on the keyboard: the game's row, the fooling's row)
       const a = K.ACTIONS.find((x) => x.id === id);
       const it = el('span', 'mm-k'); it.append(el('kbd', null, K.labelOf(id)), el('b', null, a.name)); if (a.note) it.append(el('i', null, a.note)); row.append(it);
     }
     const mouse = el('div', 'mm-krow mouse');
-    for (const t of ['MIŠ', 'prevuci kartu iz ruke na gomilu', 'klik na špil = vučeš', 'zadrži miš na igraču = pokazuješ na njega (Esc skida)', 'drži levi na stvari = u ruci je', 'sve ostalo: dugme ? za stolom']) {
+    for (const t of ['MIŠ', 'prevuci kartu na gomilu', 'klik na špil: vučeš', 'miš na igraču: njemu ide', ...SYSTEM.map((l) => l[0]), 'sve ostalo: TAB za stolom']) {
       mouse.append(el(t === 'MIŠ' ? 'b' : 'span', t === 'MIŠ' ? 'mm-mlab' : 'mm-m', t));
     }
     box.append(row, mouse);

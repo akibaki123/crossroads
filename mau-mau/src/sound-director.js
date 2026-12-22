@@ -202,6 +202,7 @@ export function createSoundDirector({ audio, me, castOf, nSeats, cueContext, sta
     setVolume(v) { try { A.setVolume(v); } catch { /* */ } cues.setVolume(v); },
     setSfx(v) { try { A.setSfx && A.setSfx(v); } catch { /* */ } cues.setSfx(v); },
     setMusic(v) { try { A.setMusic && A.setMusic(v); } catch { /* */ } },
+    setPeople(v) { try { A.setPeople && A.setPeople(v); } catch { /* */ } },
     get muted() { return !!A.muted; },
     set muted(m) { try { A.muted = !!m; } catch { /* */ } cues.muted = !!m; },
     attachStadium, onMatch,

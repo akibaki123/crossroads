@@ -15,9 +15,13 @@ export const FALL = {
   uFallFar: { value: 72 },          // past this: the least
   uFallMin: { value: 0.26 },        // what is left far away
   uFallHigh: { value: 0.78 },        // and up high (the roofs, the upper tier)
+  uAct: { value: new THREE.Vector4(0, 0, 0, 7) },   // (round 3) a chance: the light gathers round the ball (its x, z), how much of it (0..1), how wide (m); the rest of the stadium goes down a little
+  uActW: { value: new THREE.Vector4(0, 0, 0, 7) },  // the same in the world's frame (the Lambert ones measure there; the bowl is turned with the seats)
   uFallTint: { value: new THREE.Color(0.80, 0.90, 1.12) },   // far things go cool
 };
 
+// (a chance: brighter round the ball, the rest a little down)
+const ACT = (u, p) => `mix(1.0, 0.56 + 1.4 * exp(-dot(${p}.xz - ${u}.xy, ${p}.xz - ${u}.xy) / (2.0 * ${u}.w * ${u}.w)), ${u}.z)`;
 export function fallPatch(mat) {
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, FALL);
@@ -25,8 +29,8 @@ export function fallPatch(mat) {
       .replace('#include <common>', '#include <common>\nvarying vec3 vFallPos;')
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n  vFallPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vFallPos; uniform float uFallNear; uniform float uFallFar; uniform float uFallMin; uniform float uFallHigh; uniform vec3 uFallTint;')
-      .replace('#include <opaque_fragment>', '#include <opaque_fragment>\n  { float fd = smoothstep(uFallNear, uFallFar, length(vFallPos.xz)); float fh = smoothstep(2.0, 30.0, vFallPos.y);\n    gl_FragColor.rgb *= mix(1.0, uFallMin, fd) * mix(1.0, uFallHigh, fh) * mix(vec3(1.0), uFallTint, fd); }');
+      .replace('#include <common>', '#include <common>\nvarying vec3 vFallPos; uniform float uFallNear; uniform float uFallFar; uniform float uFallMin; uniform float uFallHigh; uniform vec3 uFallTint; uniform vec4 uActW;')
+      .replace('#include <opaque_fragment>', `#include <opaque_fragment>\n  { float fd = smoothstep(uFallNear, uFallFar, length(vFallPos.xz)); float fh = smoothstep(2.0, 30.0, vFallPos.y);\n    gl_FragColor.rgb *= mix(1.0, uFallMin, fd) * mix(1.0, uFallHigh, fh) * mix(vec3(1.0), uFallTint, fd) * ${ACT('uActW', 'vFallPos')}; }`);
   };
   mat.customProgramCacheKey = () => 'fall1';
   return mat;
@@ -35,9 +39,9 @@ export function fallPatch(mat) {
 // the same falloff as plain GLSL for the stadium's own shaders (crowd, players, flags), given a position in
 // the stadium's frame
 export const FALL_GLSL = /* glsl */`
-  uniform float uFallNear; uniform float uFallFar; uniform float uFallMin; uniform float uFallHigh; uniform vec3 uFallTint;
+  uniform float uFallNear; uniform float uFallFar; uniform float uFallMin; uniform float uFallHigh; uniform vec3 uFallTint; uniform vec4 uAct;
   vec3 fallOf(vec3 p){ float fd = smoothstep(uFallNear, uFallFar, length(p.xz)); float fh = smoothstep(2.0, 30.0, p.y);
-    return mix(vec3(1.0), uFallTint, fd) * mix(1.0, uFallMin, fd) * mix(1.0, uFallHigh, fh); }
+    return mix(vec3(1.0), uFallTint, fd) * mix(1.0, uFallMin, fd) * mix(1.0, uFallHigh, fh) * ${ACT('uAct', 'p')}; }
 `;
 
 // The pitch, all in one shader (the looks round, 22 Dec): bands mown toward you and away (the one bent away from you shines), a faint cross mow,

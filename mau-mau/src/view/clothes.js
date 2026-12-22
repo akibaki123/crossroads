@@ -244,6 +244,9 @@ function paintTorso(x, X) {
       const D = (cx, cy, c) => { const q = at(cx, cy), w = 30, h = 44; x.fillStyle = c; x.beginPath(); x.moveTo(q[0], q[1] - h); x.lineTo(q[0] + w, q[1]); x.lineTo(q[0], q[1] + h); x.lineTo(q[0] - w, q[1]); x.fill(); };
       const ys = [cj + l2 * 0.42, cj + l2 * 0.02, cj - 0.1]; ys.forEach((y, j) => { for (let k = -3; k <= 3; k++) { const px = k * 0.052; if (j === 0 && Math.abs(k) < 2) continue; if (Math.abs(px) < B.shW * 0.98) D(px, y, (k + j) % 2 ? css(0x6a5a86) : css(0xb4525a)); } }); // argyle, as his mother knitted it
       for (let k = -3; k <= 3; k++) for (const s of [-1, 1]) stitch([[k * 0.052 - s * 0.06, cj - 0.17], [k * 0.052 + s * 0.02, cj], [k * 0.052 + s * 0.1, cj + l2 * 0.5]], css(0xf0ecd8, 0.75));
+      // the armholes: past them it is his shirt, so the sleeve comes out of a knitted edge (white came through the grey in torn patches)
+      for (const s of [-1, 1]) { const fr = [[0.9, shY - sr * 1.25], [0.8, shY - sr * 0.8], [0.72, shY - sr * 0.1], [0.7, shY + sr * 0.5], [0.7, shY + sr * 0.95]].map(([q, y]) => at(s * B.shW * q, y)), mid = W * (0.5 + s * 0.25), all = [...fr, ...fr.slice().reverse().map(([px, py]) => [2 * mid - px, py])];
+        x.beginPath(); all.forEach(([px, py], i) => (i ? x.lineTo(px, py) : x.moveTo(px, py))); x.closePath(); x.lineJoin = 'round'; x.strokeStyle = css(0x5e6672); x.lineWidth = 20; x.stroke(); x.fillStyle = css(L.sleeveCol); x.fill(); }
       vee(0.05, cj + l2 * 0.1, css(0xfbf9f2), 0.3); b.dot(-B.shW * 0.44, cj + l2 * 0.05, 8, 11, css(0x1c3a9a, 0.8));
       break;
     }

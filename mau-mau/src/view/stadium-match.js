@@ -75,6 +75,14 @@ export function buildMatch(root, fog, towers, { seed = 99, low = false } = {}) {
     setLow(q) { if (B) B.setLow(q); },
     update(dt) { const n = Math.max(1, Math.ceil(dt * 60 - 0.01)); for (let i = 0; i < n; i++) sim.tick(dt / n); if (!flat) draw(dt); },
   };
+  // the picture for a moment that is over (stadium-replay.js): a flat list of the ball and the men, `set` who is in it; null: the match as it stands again
+  api.show = (F, set, o, per) => {
+    if (flat) return; if (!F) { draw(0); return; } k = 0;
+    for (const p of all) { const i = p.i, q = o + i * per; if (i >= 23 || !set.has(i) || !F[q + 10]) { B.hide(i); continue; } B.place(i, F[q], F[q + 1], F[q + 2], F[q + 3], F[q + 4], F.subarray(q + 11, q + per)); B.face(i, F[q + 5], F[q + 6], F[q + 7], F[q + 8]); B.prop(i, F[q + 9], 0, 0, 0); const air = Math.max(0, F[q + 11]) * F[q + 4] + F[q + 1]; cast(F[q], F[q + 2], 1.75 * F[q + 4], 0.62 * F[q + 4], air, 0.2); streak(F[q], F[q + 2], F[q + 3], 0.7 * F[q + 4], 0.8 * F[q + 4], 0.4 * F[q + 4], clamp(0.5 - air * 0.2, 0.15, 0.5)); }
+    B.flush(); ballMesh.position.set(F[1], F[2], F[3]); ballMesh.scale.setScalar(1.15); streak(F[1], F[3], 0, 0.5, 0.5, 0.25, clamp(0.55 - F[2] * 0.09, 0.12, 0.55));
+    shadows.count = k; shadows.instanceMatrix.needsUpdate = true; shadows.userData.op.needsUpdate = true;
+  };
+  api.ballMesh = ballMesh; api.shadows = shadows;
   if (!flat) draw(1 / 60);
   return api;
 }

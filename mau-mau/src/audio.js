@@ -77,9 +77,9 @@ const SPEC = {
   crowd_roar: { ...CROWD, lvl: 0.62 }, crowd_ooh: { ...CROWD, lvl: 0.55 }, crowd_groan: { ...CROWD, lvl: 0.55 }, crowd_clap: { ...CROWD, lvl: 0.4, poly: 4 },
 };
 Object.assign(SPEC, {   // (levels: each cut's loudest 100 ms measured beside a card slapped, -16 dB; the small things sit under a card)
-  pour: { ...CARD, lvl: 0.42, poly: 1, pw: 0.02 }, pour_end: { ...CARD, lvl: 0.7, poly: 1, pw: 0.04 }, gulp: { ...CARD, lvl: 0.45, poly: 2, pw: 0.035 }, sip: { ...CARD, lvl: 0.6, poly: 2, pw: 0.03 }, cut_lift: { ...CARD, lvl: 0.75, poly: 1, pw: 0.03 }, glass_down: { ...CARD, lvl: 0.5, poly: 3 }, bottle_down: { ...CARD, lvl: 0.55, poly: 3 },
-  bottle_burst: { ...CARD, lvl: 1, poly: 2 }, throw: { ...CARD, lvl: 0.45, poly: 2 }, lighter_on: { ...CARD, lvl: 0.65, poly: 2 }, cough: { ...CARD, lvl: 0.55, poly: 2, pw: 0.03 }, cough_f: { ...CARD, lvl: 0.55, poly: 2, pw: 0.03 },
-  drag: { ...CARD, lvl: 0.5, poly: 2, pw: 0.02 }, crunch: { ...CARD, lvl: 0.9, poly: 4 }, coin_flip: { ...CARD, lvl: 0.45, poly: 2 }, coin_land: { ...CARD, lvl: 0.45, poly: 2 }, shutter: { ...CARD, lvl: 0.45, poly: 2, pw: 0.015 },
+  pour: { ...CARD, lvl: 0.42, poly: 1, pw: 0.02 }, pour_end: { ...CARD, lvl: 0.7, poly: 1, pw: 0.04 }, gulp: { ...CARD, bus: 'body', lvl: 0.45, poly: 2, pw: 0.035 }, sip: { ...CARD, bus: 'body', lvl: 0.6, poly: 2, pw: 0.03 }, cut_lift: { ...CARD, lvl: 0.75, poly: 1, pw: 0.03 }, glass_down: { ...CARD, lvl: 0.5, poly: 3 }, bottle_down: { ...CARD, lvl: 0.55, poly: 3 },
+  bottle_burst: { ...CARD, lvl: 1, poly: 2 }, throw: { ...CARD, lvl: 0.45, poly: 2 }, lighter_on: { ...CARD, lvl: 0.65, poly: 2 }, cough: { ...CARD, bus: 'body', lvl: 0.55, poly: 2, pw: 0.03 }, cough_f: { ...CARD, bus: 'body', lvl: 0.55, poly: 2, pw: 0.03 },
+  drag: { ...CARD, bus: 'body', lvl: 0.5, poly: 2, pw: 0.02 }, crunch: { ...CARD, bus: 'body', lvl: 0.9, poly: 4 }, coin_flip: { ...CARD, lvl: 0.45, poly: 2 }, coin_land: { ...CARD, lvl: 0.45, poly: 2 }, shutter: { ...CARD, lvl: 0.45, poly: 2, pw: 0.015 },
   tune: { ...CARD, lvl: 0.3, poly: 1, pw: 0.03 }, pass_out: { ...CARD, lvl: 0.95, poly: 2, pw: 0.02 }, wall_knock: { ...CARD, lvl: 0.6, poly: 1, pw: 0.02 },
 });
 // the props' old made sounds that now have one recording each: whoever asks for the old name gets the new sound (the ones with several meanings,
@@ -124,19 +124,19 @@ const OWN = new Set(Object.keys(PERSON));
 //   voice  comes out of somebody's mouth: one at a time round the table (the floor, below). body: a mouth too, but its act is seen, so it is always heard
 //   win    only this many seconds of it, round its loudest moment (a hand is in the bowl for less than half a second).
 //   idle   life's small noises: never over anybody.   loop: goes on while it is asked for.   bed: the place's own, on the loops' bus
-const HIS = { pk: 0, pw: 0.02, gw: 0.06, poly: 1 }, MAN = { ...VOICE, ...HIS, voice: true }, LOW = { ...HIS, bus: 'table' }, BED = { bus: 'bed', bed: true, poly: 1 };
+const HIS = { pk: 0, pw: 0.02, gw: 0.06, poly: 1 }, MAN = { ...VOICE, ...HIS, voice: true }, LOW = { ...HIS, bus: 'table' }, GUT = { ...HIS, bus: 'body' }, BED = { bus: 'bed', bed: true, poly: 1 };
 for (const c of OWN) Object.assign(SPEC, {
   ['laugh_' + c]: { ...MAN, lvl: 0.62, own: true, to: -18 }, ['groan_' + c]: { ...MAN, own: true, to: -19 },
-  ['cough_' + c]: { ...LOW, own: true, body: true, to: -21 }, ['after_' + c]: { ...LOW, own: true, body: true, to: -22 }, ['breath_' + c]: { ...LOW, own: true, to: -24.5 },
+  ['cough_' + c]: { ...GUT, own: true, body: true, to: -21 }, ['after_' + c]: { ...GUT, own: true, body: true, small: true, to: -22 }, ['breath_' + c]: { ...GUT, own: true, to: -24.5 },
 });
 Object.assign(SPEC, {
-  eat_loud: { ...CARD, pw: 0.04, to: -20.5 }, eat_normal: { ...CARD, pw: 0.04, to: -22.5 }, eat_neat: { ...CARD, pw: 0.04, to: -23.5 },
-  swallow_big: { ...CARD, poly: 2, pw: 0.03, to: -21.5 }, swallow_small: { ...CARD, poly: 2, pw: 0.03, to: -22 },
-  gasp_man: { ...MAN, to: -18.5 }, gasp_woman: { ...MAN, to: -18.5 }, hiccup_m: { ...MAN, to: -21 }, hiccup_f: { ...MAN, to: -21 }, sleep: { ...MAN, own: true, to: -27 },
-  sneeze_m: { ...MAN, idle: true, to: -20 }, sneeze_f: { ...MAN, idle: true, to: -21 }, sniff_m: { ...MAN, idle: true, to: -28 }, sniff_f: { ...MAN, idle: true, to: -28 }, throat_m: { ...MAN, idle: true, to: -25 }, throat_f: { ...MAN, idle: true, to: -26 },
+  eat_loud: { ...CARD, bus: 'body', pw: 0.04, to: -20.5 }, eat_normal: { ...CARD, bus: 'body', pw: 0.04, to: -22.5 }, eat_neat: { ...CARD, bus: 'body', pw: 0.04, to: -23.5 },
+  swallow_big: { ...CARD, bus: 'body', poly: 2, pw: 0.03, to: -21.5 }, swallow_small: { ...CARD, bus: 'body', poly: 2, pw: 0.03, to: -22 },
+  gasp_man: { ...MAN, to: -18.5 }, gasp_woman: { ...MAN, to: -18.5 }, hiccup_m: { ...MAN, small: true, to: -21 }, hiccup_f: { ...MAN, small: true, to: -21 }, sleep: { ...MAN, own: true, small: true, to: -27 },
+  sneeze_m: { ...MAN, idle: true, small: true, to: -20 }, sneeze_f: { ...MAN, idle: true, small: true, to: -21 }, sniff_m: { ...MAN, idle: true, small: true, to: -28 }, sniff_f: { ...MAN, idle: true, small: true, to: -28 }, throat_m: { ...MAN, idle: true, small: true, to: -25 }, throat_f: { ...MAN, idle: true, small: true, to: -26 },
   chair: { ...LOW, pw: 0.04, idle: true, to: -29 },
   clink: { ...LOW, pw: 0.03, to: -22 }, pour_glass: { ...LOW, to: -24 }, rummage: { ...LOW, pw: 0.04, poly: 2, win: 0.42, to: -28 }, bowl_down: { ...CARD, poly: 2, to: -21 }, spill: { ...LOW, pw: 0.04, poly: 2, to: -23 },
-  crackle: { ...LOW, pw: 0.03, poly: 2, to: -32 }, paper: { ...LOW, pw: 0.04, to: -30 }, lick: { ...LOW, pw: 0.04, to: -31 }, grinder: { ...LOW, pw: 0.05, to: -28 },
+  crackle: { ...LOW, pw: 0.03, poly: 2, to: -32 }, paper: { ...LOW, pw: 0.04, to: -30 }, lick: { ...GUT, pw: 0.04, to: -31 }, grinder: { ...LOW, pw: 0.05, to: -28 },
   coin_flick: { ...LOW, pw: 0.04, poly: 2, to: -26 }, coin_drop: { ...LOW, pw: 0.04, poly: 2, to: -22 }, lighter: { ...LOW, pw: 0.03, poly: 2, to: -22 },
   phone_buzz: { ...LOW, to: -26 }, spinner: { ...LOW, loop: true, to: -34 },
   goal: { ...CROWD, pk: 0, poly: 1, to: -25 }, miss: { ...CROWD, pk: 0, poly: 1, to: -29 }, kick: { ...CROWD, pk: 0, pw: 0.06, poly: 2, to: -38 }, whistle: { ...CROWD, lvl: 0.32, pk: 0.2, pw: 0.01, poly: 1, to: -30 },
@@ -179,7 +179,12 @@ const GIM_TRIM = { gl_static: 0.6, gl_burp: 0.7 };
 // -24.3, stadium one-shots -26.8, cards -28.9, beds -33.1: the cards, the game itself, were the quietest group. Now the cards are the
 // anchor (unchanged), voices -2.7 dB, the stadium's one-shots -6 dB (airhorn, fireworks and flares -2.7 dB more), the beds -2.3 dB, his
 // cues cut in sound-director.js. Numbers after: media/review/SOUND-LOG.md.
-const BUS = { table: 1.0, voice: 0.55, crowd: 0.25 };
+// (22 Dec 18:37, "general sounds are all good volume but this human sounds in general are a tad bit too loud and annoying from bots doing random shit") `body`: what a
+// person's body does (a cough, a bite, a swallow, a breath, a burp), beside the things on the table; body and voice go through the people's own knob (LJUDI), and all of
+// them come out FOLK.DB lower than they were; what means nothing in the game (SPEC `small`, or asked for with small: true) FOLK.SMALL lower still. Things, cards, places: as they were.
+const BUS = { table: 1.0, voice: 0.55, crowd: 0.25, body: 1.0 };
+export const FOLK = { DB: -4, SMALL: -3 };
+const FOLK_K = Math.pow(10, FOLK.DB / 20), SMALL_K = Math.pow(10, FOLK.SMALL / 20), isFolk = (bus) => bus === 'voice' || bus === 'body';
 const BED_LEVEL = 0.17;   // the loops' bus
 // the place's sound (the room round): the stadium plays the football round the table; in the room the same recordings are the derby on the TV
 // (the match bed and the roars through a small speaker's band, much lower, never the crowd's cheering bed), and the room adds its own sound
@@ -191,7 +196,7 @@ const PLACE_SOUND = {
 };
 // while the table radio plays a station (his 02:21 "nobody wanna enjoy these stupid sounds when music is on"): the stadium's one-shots
 // -8 dB, the beds -10 dB, the voices -3 dB; the cards stay as they are (they are the game)
-const DUCK = { crowd: 0.4, voice: 0.7, table: 1, bed: 0.32 };
+const DUCK = { crowd: 0.4, voice: 0.7, table: 1, body: 1, bed: 0.32 };
 const DUCK_IN = 0.35, DUCK_OUT = 0.9;   // time constants (s): down fast when the music starts, back slowly when it stops
 // the table radio's bus at its loudest step. It was 0.07, "at the calm crowd's level": about 20 dB under the cards, which is what he heard
 // (02:21). Now the music sits with the cards: a station mastered like Serbian FM (about -10 LUFS, assumed: no station can be measured from the
@@ -228,7 +233,7 @@ export function createAudio(opts) {
   const onError = (opts && opts.onError) || null;      // the check listens here; the page never does
   let base = (opts && opts.base) || null;
   let placeId = 'stadion', roomSnd = null, crowdHP = null, crowdLP = null;   // the place's sound
-  let ctx = null, master = null, buses = null, bedBus = null, bedTone = null, sfxOut = null, musicOut = null, sfxLevel = 1, musicLevel = 1;
+  let ctx = null, master = null, buses = null, bedBus = null, bedTone = null, sfxOut = null, musicOut = null, folkOut = null, peopleLevel = 1, sfxLevel = 1, musicLevel = 1;
   let radioGain = null, radioVol = null, radioLP = null, radioHP = null, radioWant = 1, radioOn = false, ducks = null, bedDuck = null;   // the table radio's bus (his 18 Dec 00:04, 00:28): built when a stream is first routed; radioVol is its own volume buttons
   let volume = START_VOLUME, isMuted = false;
   let roomIn = null, roomSend = null, radioBreath = null;   // (22 Dec: the room's answer, the radio's breath)
@@ -296,9 +301,9 @@ export function createAudio(opts) {
     sfxSend = ctx.createGain(); sfxSend.gain.value = 0; sfxEchoFb = ctx.createGain(); sfxEchoFb.gain.value = 0;
     if (ctx.createDelay) { const sd = ctx.createDelay(1); sd.delayTime.value = 0.27; sfxOut.connect(sfxSend); sfxSend.connect(sd); sd.connect(sfxEchoFb); sfxEchoFb.connect(sd); sd.connect(master); }   // (a test's pretend context may have no delay)
     tripOut = ctx.createGain(); tripOut.gain.value = 1; tripOut.connect(master);
-    buses = {}; ducks = {};
+    buses = {}; ducks = {}; folkOut = {};
     for (const k of Object.keys(BUS)) {
-      const d = ctx.createGain(); d.gain.value = radioOn ? DUCK[k] : 1; d.connect(sfxOut); const g = ctx.createGain(); g.gain.value = BUS[k];
+      const d = ctx.createGain(); d.gain.value = radioOn ? DUCK[k] : 1; d.connect(isFolk(k) ? (folkOut[k] = ctx.createGain()) : sfxOut); if (isFolk(k)) { folkOut[k].gain.value = FOLK_K * peopleLevel; folkOut[k].connect(sfxOut); } const g = ctx.createGain(); g.gain.value = BUS[k];
       if (k === 'crowd') { crowdHP = ctx.createBiquadFilter(); crowdHP.type = 'highpass'; crowdHP.frequency.value = 10; crowdHP.Q.value = 0.5; crowdLP = ctx.createBiquadFilter(); crowdLP.type = 'lowpass'; crowdLP.frequency.value = 22000; crowdLP.Q.value = 0.5; g.connect(crowdHP); crowdHP.connect(crowdLP);
         crowdTLP = ctx.createBiquadFilter(); crowdTLP.type = 'lowpass'; crowdTLP.frequency.value = 20000; crowdTLP.Q.value = 0.5; crowdTrip = ctx.createGain(); crowdTrip.gain.value = 1; crowdLP.connect(crowdTLP); crowdTLP.connect(crowdTrip); crowdTrip.connect(d); }   // (the drunk-high round: the crowd softer, far away)   // (the place's band, below)
       else g.connect(d);
@@ -310,7 +315,7 @@ export function createAudio(opts) {
     bedDuck = ctx.createGain(); bedDuck.gain.value = radioOn ? DUCK.bed : 1; bedDuck.connect(musicOut); ducks.bed = bedDuck;
     bedTone.connect(bedBus); bedBus.connect(bedDuck); // (the stadium's loops are the music: MUZIKA)
     master.connect(mixLP); mixLP.connect(comp); comp.connect(shaper); shaper.connect(ctx.destination);
-    if (ctx.createConvolver) { roomSend = ctx.createGain(); roomSend.gain.value = 0; roomIn = ctx.createConvolver(); roomIn.normalize = false; roomIn.buffer = roomAnswer(); buses.table.connect(roomSend); roomSend.connect(roomIn); }
+    if (ctx.createConvolver) { roomSend = ctx.createGain(); roomSend.gain.value = 0; roomIn = ctx.createConvolver(); roomIn.normalize = false; roomIn.buffer = roomAnswer(); buses.table.connect(roomSend); folkOut.body.connect(roomSend); roomSend.connect(roomIn); }
     if (tripWant) setTrip(tripWant);
     applyPlace(true);
   }
@@ -370,17 +375,18 @@ export function createAudio(opts) {
     const sr = buf.sampleRate, d = buf.getChannelData(0), a = Math.floor(cutA * sr), f = Math.floor(fade * sr), m = d.length - Math.floor(cutB * sr) - a - f; if (m < f * 2) return buf;
     const b = ctx.createBuffer(1, m, sr), o = b.getChannelData(0); for (let i = 0; i < m; i++) { const k = i < f ? (i / f) * Math.PI / 2 : 0; o[i] = i < f ? d[a + i] * Math.sin(k) + d[a + m + i] * Math.cos(k) : d[a + i]; } return b;
   }
-  // the place's own sounds (his picks: the room, the clock, the stove, the cat asleep, the stadium far away): there while somebody asks, a few times a second
+  // the place's own sounds (his picks: the room, the clock, the stove, the cat asleep, the stadium far away): there while somebody asks, a few times a second (o.fade: how
+  // slowly it comes and goes, a time constant; each time it starts somewhere else in the recording). Who asks, and how seldom: view/small-life.js PLACE
   const beds = {};
   function bed0(name, o) {
     try {
       if (!live() || !has(name)) return; const sp = SPEC[name], t = ctx.currentTime; let B = beds[name];
-      if (!B || t > B.until + 2.5) {
+      const fade = (o && o.fade) || 0.5; if (!B || t > B.until + 5 * fade) {
         const file = takeOf(name); if (!file) return; const s = ctx.createBufferSource(), g = ctx.createGain(), p = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
         s.buffer = seam(buffers[file], 0.06, 0.06, 0.06); s.loop = true; g.gain.value = 0.0001; s.connect(g); if (p) { g.connect(p); p.connect(bedBus); } else g.connect(bedBus); s.start(t, Math.random() * s.buffer.duration * 0.9);
         B = beds[name] = { s, g, p, until: 0, file }; heard(name, name, o, file, level(name, sp), t, s.buffer.duration);
       }
-      B.until = t + 1.5; B.g.gain.cancelScheduledValues(t); B.g.gain.setTargetAtTime(level(name, sp) * (o && Number.isFinite(o.gain) ? o.gain : 1), t, 0.5); B.g.gain.setTargetAtTime(0.0001, B.until, 0.5); B.s.stop(B.until + 3);
+      B.until = t + 1.5; B.g.gain.cancelScheduledValues(t); B.g.gain.setTargetAtTime(level(name, sp) * (o && Number.isFinite(o.gain) ? o.gain : 1), t, fade); B.g.gain.setTargetAtTime(0.0001, B.until, fade); B.s.stop(B.until + 6 * fade);
       if (B.p && o && Number.isFinite(o.pan)) B.p.pan.setTargetAtTime(clamp(o.pan, -1, 1), t, 0.2);
     } catch (e) { if (onError) onError(e); }
   }
@@ -513,7 +519,7 @@ export function createAudio(opts) {
       const rate = throat * (Number.isFinite(opt.rate) && opt.rate > 0 ? clamp(opt.rate, 0.25, 4) : clamp((1 + (askPitch - 1) * sp.pk) * (1 + rnd(-sp.pw, sp.pw) * (me ? 0.6 : 1)) * (own1 ? 1 : th.rate), 0.5, 2));   // (rate: the drunk-high round's laughter at half speed)
       const whole = (buf.duration - off) / rate, dur = me && name === 'drag' ? whole * me.len : ours && sp.win ? Math.min(whole, sp.win) : whole;
       if (!room(name, t, dur, sp.poly)) return;
-      gain *= level(name, sp) * (1 + rnd(-sp.gw, sp.gw)) * even(name, file) * th.gain * (me ? me.vol : 1);
+      gain *= level(name, sp) * (1 + rnd(-sp.gw, sp.gw)) * even(name, file) * th.gain * (me ? me.vol : 1) * (sp.small || (o && o.small) ? SMALL_K : 1);
       if (loudOf[file] != null) gain = Math.min(gain, Math.pow(10, (CEIL - loudOf[file]) / 20) / (ours && sp.to != null ? BUS[sp.bus] || 1 : 1));
       const s = ctx.createBufferSource();
       s.buffer = buf;
@@ -548,7 +554,7 @@ export function createAudio(opts) {
   let floor = null;   // whose voice is being heard: { name, voice, size, end, g }
   // his own name for what is asked for, when he has picked something for it
   function his(name, o) { if (ALL) return null; const f = GOES[name], n = f ? f(o && o.who, o) : null; return n && has(n) ? n : null; }
-  function heard(as, name, o, file, gain, at, dur, off) { if (api.onHeard) { const sp = specOf(name); api.onHeard({ as, name, who: (o && o.who) || null, seat: o && o.seat, file, at, dur, gain, lead: (peakAt[file] || 0) - (off ?? startAt[file] ?? 0), db: loudOf[file] + 20 * Math.log10(gain * (BUS[sp.bus] || BED_LEVEL) + 1e-9) }); } }   // (test/sound-dry.mjs)
+  function heard(as, name, o, file, gain, at, dur, off) { if (api.onHeard) { const sp = specOf(name); api.onHeard({ as, name, who: (o && o.who) || null, seat: o && o.seat, file, at, dur, gain, lead: (peakAt[file] || 0) - (off ?? startAt[file] ?? 0), db: loudOf[file] + 20 * Math.log10(gain * (BUS[sp.bus] || BED_LEVEL) * (isFolk(sp.bus) ? FOLK_K : 1) + 1e-9) }); } }   // (test/sound-dry.mjs)
   // the one whose sound it is: his chest or nose, his brightness, his wheeze. In: a node; out: the node to go on from
   function throatOf(me, tail, g, t, dur) {
     const b = ctx.createBiquadFilter(); b.type = 'peaking'; b.Q.value = 1.1; b.frequency.value = me.f; b.gain.value = me.g; tail.connect(b);
@@ -798,6 +804,8 @@ export function createAudio(opts) {
   // ZVUCI (every sound but the loops) and MUZIKA (the loops, and the table's radio through musicNode()), 0..1 each
   function setSfx(v) { sfxLevel = clamp(Number.isFinite(v) ? v : 1, 0, 1); if (ctx && sfxOut) try { sfxOut.gain.setTargetAtTime(sfxLevel, ctx.currentTime, 0.02); } catch (e) { /* ignore */ } }
   function setMusic(v) { musicLevel = clamp(Number.isFinite(v) ? v : 1, 0, 1); if (ctx && musicOut) try { musicOut.gain.setTargetAtTime(musicLevel, ctx.currentTime, 0.02); } catch (e) { /* ignore */ } }
+  // LJUDI (his 22 Dec 18:37): everything out of a person, voice and body, 0..1, under ZVUCI
+  function setPeople(v) { peopleLevel = clamp(Number.isFinite(v) ? v : 1, 0, 1); if (ctx && folkOut) try { for (const k of Object.keys(folkOut)) folkOut[k].gain.setTargetAtTime(FOLK_K * peopleLevel, ctx.currentTime, 0.02); } catch (e) { /* ignore */ } }
   function musicNode() { return musicOut; }
   function setVolume(v) {
     try {
@@ -822,7 +830,7 @@ export function createAudio(opts) {
     seats, placeOf, note, flow, last,
     has, people, bed: bed0, get voiceOn() { return !!(ctx && floor && floor.end > ctx.currentTime); },   // (his picks: is there one of this name, who sits here, the place's own sounds, is a voice being heard)
     onHeard: null,
-    unlock, play, hold, crowd, stack, setPlace, get placeId() { return placeId; }, get roomOn() { return PLACE_SOUND[placeId].room; }, roomKnock: () => { if (roomSnd) roomSnd.knock(); }, setVolume, setSfx, setMusic, musicNode, levels: () => ({ sfx: sfxLevel, music: musicLevel, sfxGain: sfxOut ? sfxOut.gain.value : null, musicGain: musicOut ? musicOut.gain.value : null }), setHaze, setTrip, trip, dispose, setPaused, addPauseHook, radioInput, radioVolume, radioPlaying, get radioOn() { return radioOn; },
+    unlock, play, hold, crowd, stack, setPlace, get placeId() { return placeId; }, get roomOn() { return PLACE_SOUND[placeId].room; }, roomKnock: () => { if (roomSnd) roomSnd.knock(); }, setVolume, setSfx, setMusic, setPeople, musicNode, levels: () => ({ sfx: sfxLevel, music: musicLevel, people: peopleLevel, peopleGain: folkOut && folkOut.voice ? folkOut.voice.gain.value : null, sfxGain: sfxOut ? sfxOut.gain.value : null, musicGain: musicOut ? musicOut.gain.value : null }), setHaze, setTrip, trip, dispose, setPaused, addPauseHook, radioInput, radioVolume, radioPlaying, get radioOn() { return radioOn; },
     get muted() { return isMuted; },
     set muted(v) { isMuted = !!v; applyVolume(); },
     get volume() { return volume; },

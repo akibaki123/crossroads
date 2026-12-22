@@ -51,6 +51,7 @@ export const phoneMethods = {
   phNames() { const v = this.v, S = v.snap && v.snap.seats; return S ? S.map((s) => s.name) : (v.actors || []).map((a, i) => (a ? a.name || 'P' + (i + 1) : 'P' + (i + 1))); },
   // ---------------------------------------------------------------------------------------------- his own
   phoneUp() { const M = this.mine; return !!(M && M.up); },
+  phoneTypes() { return this.phoneUp() && !!this.ui && !this.ui.msg && !!this.ui.lit; },   // (round 3: the apps are open: every key is the phone's)
   phMine() { const M = this.mine; return M && this.list[M.id] && this.list[M.id].kind === 'phone' ? M : null; },
   // his right button while he holds a phone: up, or down (true: it was the phone's)
   // (fixes3) while it is up his right button flips between the message and the three apps; a phone in his hand not up (a take not yet answered) comes up

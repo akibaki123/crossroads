@@ -367,18 +367,20 @@ export const SECTIONS = () => [
     blocks: [
       { sub: ['TASTATURA', 'KEYBOARD'] },
       { keys: [
+        ['last', 'Kažeš POSLEDNJA KARTA.', 'Say POSLEDNJA KARTA.'],
+        ['nisi', 'Optužiš onoga na kome ti je miš: NISI REKAO.', 'Accuse whoever your mouse is on: NISI REKAO.'],
+        ['dalje', 'Dalje: preskoči posle vučenja.', 'DALJE: pass after drawing.'],
         ['znak', 'Znak rukom: otvara točak sa znacima, isti taster ga zatvara.', 'A hand sign: opens the sign wheel, the same key closes it.'],
         ['uvreda', 'Uvreda: otvara točak sa replikama, isti taster ga zatvara.', 'An insult: opens the wheel of lines, the same key closes it.'],
-        ['smeh', 'Nasmeješ se (onome na koga pokazuješ).', 'Laugh (at whoever you point at).'],
+        ['smeh', 'Nasmeješ se (onome na kome ti je miš).', 'Laugh (at whoever your mouse is on).'],
         ['aplauz', 'Sporo aplaudiraš.', 'A slow clap.'],
-        ['last', 'Kažeš POSLEDNJA KARTA.', 'Say POSLEDNJA KARTA.'],
-        ['nisi', 'Optužiš onoga na koga pokazuješ: NISI REKAO.', 'Accuse whoever you point at: NISI REKAO.'],
-        ['dalje', 'Dalje: preskoči posle vučenja.', 'DALJE: pass after drawing.'],
         ['pauza', 'Pauza i nastavak.', 'Pause and resume.'],
         ['spusti', 'Spustiš karte licem dole na sto ispred sebe, obe ruke su ti slobodne; isti taster (ili klik na njih) ih vraća u ruku, istim redom. Klik na špil ih uzme i vuče.', 'Lay your cards face down on the table in front of you, both hands free; the same key (or a click on them) takes them back, in the same order. A click on the deck picks them up and draws.'],
       ], fixed: [
-        ['ESC', 'Spušta ruku (ako pokazuješ) ili zatvara točak; sledeći put otvara MENI. Kad je MENI otvoren, zatvara ga.', 'Lowers your hand (if you are pointing) or closes a wheel; the next time it opens MENI. With MENI open, it closes it.'],
-        ['1–8', 'Biraju opciju u otvorenom točku.', 'Pick an option in an open wheel.'],
+        ['ESC', 'Jedan korak nazad: zatvara točak, vraća telefon ili stvar iz ruke, spušta ruku kojom pokazuješ. Kad ništa nije otvoreno, otvara i zatvara MENI.', 'One step back: closes a wheel, puts back the phone or the thing in your hand, lowers the hand you point with. With nothing open, it opens and closes MENI.'],
+        ['1–4', 'Biraju u otvorenom točku, i simbol posle žandara (s leva na desno).', 'Pick in an open wheel, and the symbol after a jack (left to right).'],
+        ['Z X C V', 'Donje četiri uvrede u točku (rade i 5–8).', 'The lower four insults in the wheel (5–8 work too).'],
+        ['TAB', 'Pomoć (?): šta sve na stolu može.', 'The help (?): everything the table can do.'],
       ], note: ['Tastere menjaš u MENI → KONTROLE.', 'You change the keys in MENI → KONTROLE.'] },
       { sub: ['MIŠ', 'MOUSE'] },
       { list: [
@@ -386,12 +388,11 @@ export const SECTIONS = () => [
         ['**Povuci** kartu (ili sve izabrane) na sto da je baciš. Ako je pustiš van stola, vraća se u ruku. (U običnom prikazu ?plain: klik na kartu, pa klik na gomilu.)', '**Drag** a card (or all the picked ones) onto the table to play it. Let go off the table and it goes back to your hand. (In the plain view, ?plain: click the card, then click the pile.)'],
         ['**Klik na špil** = vučeš.', '**Click the deck** = draw.'],
         ['**Zadrži miš na igraču** (kratko) = pokazuješ na njega: podiže se ruka. Zadirkivanje i NISI REKAO idu njemu. Esc spušta ruku.', '**Rest the mouse on a player** (a moment) = you point at him: your hand goes up. Taunts and NISI REKAO go to him. Esc lowers the hand.'],
-        ['**Točkovi:** pritisni ZNAK ili UVREDA da otvoriš točak (ne drži ništa), isti taster ga zatvara. Biraš brojem 1 do 4 (znaci) ili 1 do 8 (uvrede), ili klikom na opciju. U sredini uvredi je tvoja replika: Enter počinje kucanje, Enter šalje, Esc prekida. SMEH i APLAUZ nisu u točku, samo na svojim tasterima.', '**Wheels:** press ZNAK or UVREDA to open a wheel (no holding), the same key closes it. Pick with the numbers 1 to 4 (signs) or 1 to 8 (insults), or by clicking an option. In the middle of the insult wheel is your own line: Enter starts typing, Enter sends, Esc stops. SMEH and APLAUZ are not in the wheel, only on their own keys.'],
-        // LANDING: three lines about features other builders were still building when this was written (17 Dec 17:10-19:30).
-        // Check each against what is on main and fix or delete the line.
+        ['**Točkovi:** ZNAK {key:znak} ili UVREDA {key:uvreda} otvara točak, isti taster ga zatvara. Biraš tasterom koji piše na opciji, ili zamahneš mišem ka njoj i klikneš. U sredini uvreda je tvoja replika: Enter počinje kucanje, Enter šalje, Esc prekida.', '**Wheels:** ZNAK {key:znak} or UVREDA {key:uvreda} opens a wheel, the same key closes it. Pick with the key written on the option, or swing the mouse toward it and click. In the middle of the insults is your own line: Enter starts typing, Enter sends, Esc stops.'],
         { t: ['**Desni klik** na kartu u svojoj ruci = okreneš je: ostali vide njeno lice, ti vidiš poleđinu. Ponovo desni klik = vratiš je. Okrenuta karta se baca kao i svaka druga.', '**Right-click** a card in your hand = turn it round: the others see its face, you see its back. Right-click again = turn it back. A turned card plays like any other.'] },
         { t: ['**Drži levi klik** na gomili (bez izabrane karte) = viriš ispod: podigne se gornja karta, pa još po jedna na svakih pola sekunde, do 5. Pustiš i vrate se. Ili **klikći**: svaki klik podigne još jednu, a vrate se 2 s posle poslednjeg klika. **Desni klik** na gomili = poravnaš je.', '**Hold the left button** on the pile (with no card picked) = peek under: the top card lifts, then one more about every half second, up to 5. Let go and they drop back. Or **click**: each click lifts one more, and they drop back 2 s after your last click. **Right-click** the pile = tidy it.'] },
-        { t: ['Klikni stvari na stolu: **čašicu rakije** (iskapiš je, a slika ti se muti, sve jače sa svakom), **džoint** (povučeš dim i sve postane toplo i mutno), **semenke** (gađaš onog na koga pokazuješ), **žeton** (zavrtiš ga), **telefon** (svoj ili tuđ: uzmeš ga i pročitaš poruku) i dve **flaše piva** (drži levi klik na flaši, zamahni na nekoga i pusti: poleti i polije ga; dve po deljenju, istu osobu tek posle 5 s, nove sledeće deljenje).', 'Click things on the table: the **rakija glass** (down it, and your screen blurs, more with every shot), the **joint** (take a hit and everything goes warm and hazy), the **seeds** (flick one at whoever you point at), a **chip** (spin it), a **phone** (yours or anyone\'s: pick it up and read it) and the two **beer bottles** (hold the left button on one, swing onto someone and let go: it flies and soaks him; two a deal, the same person only 5 s apart, new ones next deal).'] },
+        ['**Stvari na stolu** rade sve isto: **drži levi** = u ruci ti je, **desni** = upotrebiš je (piješ, sipaš, pališ, vrtiš, vučeš dim), **pustiš levi** = spustiš je, nad čovekom pred njega. **Zamahneš i pustiš** = poleti, ka čoveku na njega. Desni klik praznom rukom ništa ne ruši.', '**Things on the table** all work the same: **hold left** = it is in your hand, **right** = you use it (drink, pour, light, spin, smoke), **let go** = you put it down, over a person in front of him. **Swing and let go** = it flies, toward a person at him. A right click with an empty hand never knocks anything over.'],
+        ['Posebno: **činija čipsa**, klik = pojedeš jedan, zamah iz ruke = čips poleti, činija ostaje. **Telefon** je ispred lica dok držiš, desni klik = aplikacije, i uvek se vraća gde je bio. **Pivo** na čoveka: dve po deljenju, istu osobu tek posle 5 s.', 'Special ones: the **bowl of chips**, a click = you eat one, a swing with it in your hand = a chip flies, the bowl stays. The **phone** is up at your face while you hold it, right click = the apps, and it always goes back where it was. **Beer** at a person: two a deal, the same person only 5 s apart.'],
       ] },
     ],
   },

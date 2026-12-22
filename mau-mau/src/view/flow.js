@@ -438,7 +438,9 @@ export class Flow {
         cs.M[id].compose(pos, Q, scl); cs.layer[id] = 0;
       }
       // the start card goes down in the middle, face up (the snapshot has it on the pile)
-      if (t >= 1.6 && !cut.laid) { cut.laid = true; const c = this.C[cut.start]; c.kind = 'pile'; this.moveTo(c, { kind: 'pile' }, 0.32, 0.05); c.kind = 'pile'; }
+      if (t >= 1.6 && !cut.laid) { cut.laid = true;
+        for (const id of cut.ids) { const c = this.C[id]; if (id === cut.start || c.mv || c.fl) continue; const m = { t: 0, dur: 0.5, arc: 0, block: true, fp: new THREE.Vector3(), fq: new THREE.Quaternion(), fs: new THREE.Vector3() }; cs.M[id].decompose(m.fp, m.fq, m.fs); c.mv = m; }   // (round 3: the block goes back down in half a second: 64 cards popped 20 cm in one frame)
+        const c = this.C[cut.start]; c.kind = 'pile'; this.moveTo(c, { kind: 'pile' }, 0.32, 0.05); c.kind = 'pile'; }
       // the cutter's hand rides with the block
       const a = this.v.actors[cut.seat];
       if (a && a.cutP && !(a.task && !a.task.done)) { a.cutP.at.copy(P); a.cutP.at.y = Math.max(P.y, TABLE_Y + 0.06); a.setMove(-1, 'handAt', a.cutP, 0.1); }
@@ -818,7 +820,7 @@ export class Flow {
         if (c.turnOut > 0) { const u = flipEase(c.turnOut), F = FLIP_LOOK; out.multiply(_m.makeTranslation(0, 0, FLIP_UP * Math.sin(Math.PI * c.turnOut) + F.rise * u)).multiply(_m2.makeRotationY(-sl.ang * F.straight * u)).multiply(_m2.makeRotationX(F.tilt * u)).multiply(_m2.makeRotationZ(PI * u)); }
         // (fix round) a fan seen edge-on (a near neighbour's, side on) was a dark blade: it turns a little about
         // the hand that holds it, so some of its backs show
-        if (this.v.camera) antiNeedle(out, this.v.camera.position, 0.3, _fanP.setFromMatrixPosition(a.fan));
+        if (this.v.camera) this.needleFan(a, out);
         // (the fixes round, 21 Dec) a turned card turns a touch more toward this screen's eye, about its own middle: at least 0.55 of its face
         // shows from a near seat and 0.95 from the far ones (1.4-1.75 m off), where its rank was 14 x 9.5 px at 1280x720 and only just read
         // (now 14 x 11.6: the letter is no longer squeezed sideways; brought nearer, it would leave the hand, which the flip round keeps it in)
@@ -845,6 +847,18 @@ export class Flow {
         return flatMatrix(out, DECK.x + j * 0.002, CLOTH_TOP + LIE_T / 2 + 0.0004 + i * STEP, DECK.z + j * 0.0015, PI / 2 + j * 0.03, true, 0, 0, _deckS);
       }
     }
+  }
+  // (round 3: what is left of it: the hand turns with its cards now, actor.js fanHold; the turn is the fan's own, once a frame, and eased: as the fan swung through edge-on every card of it popped 35 degrees round in one frame)
+  needleFan(a, out) {
+    const N = a.needle || (a.needle = { T: -1, r: new THREE.Vector3(), q: new THREE.Quaternion(), s: 0 }), P = _fanP.setFromMatrixPosition(a.fan);
+    if (N.T !== this.v.T) {
+      N.T = this.v.T; const e = a.fan.elements, n = _an.set(e[8], e[9], e[10]).normalize(), v = _avd.subVectors(P, this.v.camera.position).normalize(), d = n.dot(v), thr = 0.1; let th = 0;
+      if (!N.s || Math.abs(d) >= thr || d * N.s < -0.12) N.s = d >= 0 ? 1 : -1;   // (the side it shows is kept until it is well past edge-on)
+      if (d * N.s < thr) th = Math.acos(Math.max(-1, Math.min(1, d))) - Math.acos(thr * N.s);
+      _aax.crossVectors(n, v); if (_aax.lengthSq() > 1e-8) _aax.normalize().multiplyScalar(th); else _aax.set(0, 0, 0);
+      N.r.lerp(_aax, 1 - Math.exp(-(this.dtNow || 0.016) * 7)); const L = N.r.length(); N.on = L > 1e-4; if (N.on) N.q.setFromAxisAngle(_aax.copy(N.r).divideScalar(L), L);
+    }
+    if (N.on) { _am.makeTranslation(-P.x, -P.y, -P.z).premultiply(_am2.makeRotationFromQuaternion(N.q)).premultiply(_am2.makeTranslation(P.x, P.y, P.z)); out.premultiply(_am); }
   }
   update(dt, W) {
     const cs = this.cs; this.dtNow = dt;
@@ -904,10 +918,10 @@ export class Flow {
           continue;
         }
         M.compose(_p2, _q2, _s); _s.set(1, 1, 1);
-        antiNeedle(M, eye, NEEDLE * Math.sin(PI * u));
+        if (!m.block) antiNeedle(M, eye, NEEDLE * Math.sin(PI * u));
         // landing on a stack: never below the card under it, tilted or not, bounce or not
         if (c.kind === 'pile') { const k = this.pile.indexOf(c.id); if (k > 0) liftAbove(M, this.pileH[k - 1] + LIE_T / 2 + 0.0002, this.snap.pile[k].x, this.snap.pile[k].z); }
-        else if (c.kind === 'deck') { const i = this.deck.indexOf(c.id); if (i > 0) liftAbove(M, CLOTH_TOP + 0.0004 + i * STEP, DECK.x, DECK.z); }
+        else if (c.kind === 'deck' && !m.block) { const i = this.deck.indexOf(c.id); if (i > 0) liftAbove(M, CLOTH_TOP + 0.0004 + i * STEP, DECK.x, DECK.z); }
         if (u >= 1) c.mv = null;
       }
       // (mpfix) a card lying on the heap while a card that counted before it is still coming in here (another person's, shown late

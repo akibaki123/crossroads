@@ -28,7 +28,7 @@ const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t 
 //          (+ = angry at rest), bLift, bY (height over the eye, in eye radii), bMax (how far it may rise)
 //   mouth  mY (height, share of the head's half height), mW (size), lu / ll (lip thickness), teeth
 const D = {
-  ex: 0.36, ey: -0.05, er: 0.29, ew: 0.97, eh: 1.06, sink: 0.5, iris: 0x5a3a22, irisR: 0.64, pupil: 0.52, up: 0.98, lo: -0.86,
+  ex: 0.36, ey: -0.05, er: 0.29, ew: 0.97, eh: 1.06, sink: 0.5, iris: 0x5a3a22, irisR: 0.64, pupil: 0.52, up: 0.98, lo: -0.78, meet: -0.3,
   lid0: 0, low0: 0, slant: 0, lash: 0.075, lashLow: 0.03, wing: 0, shadow: null, shadowK: 0.6,
   bLen: 0.27, bTh: 0.05, bTaper: 0.45, bArch: 0.035, bTilt: 0, bLift: 0, bY: 1.3, bMax: 1, bAsym: 0, bSlit: 0,
   mY: -0.58, mW: 1, lu: 0.022, ll: 0.04, cheek: 1, blush: 0.05, teeth: '', tongue: 1, jaw: 1, grit: 'grit',
@@ -68,6 +68,7 @@ export function faceSpots(spec, B) {
 const eyeGeo = markShared(new THREE.SphereGeometry(1, 13, 11, 0, PI)); // the front half of a ball (the back is in the head)
 const dropGeo = markShared(new THREE.SphereGeometry(1, 8, 6));
 const FEAT_MAT = markShared(MATS.skin({ vertexColors: true }));
+FEAT_MAT.onBeforeCompile = (sh) => bindKit(sh, FEAT_MAT, { hook: 'kNoSh = 0.6;' }); FEAT_MAT.customProgramCacheKey = () => kitKey('mm-feat');   // (a face takes less of the key's shadow: people.js SOFT)
 const TEAR_MAT = markShared(new THREE.MeshBasicMaterial({ color: 0x8fd8ff, transparent: true, opacity: 0.9 }));
 const SWEAT_MAT = markShared(new THREE.MeshBasicMaterial({ color: 0xbfe8ff, transparent: true, opacity: 0.85 }));
 const STEAM_MAT = markShared(new THREE.MeshBasicMaterial({ color: 0xf4f4f4, transparent: true, opacity: 0.75, depthWrite: false }));
@@ -83,18 +84,18 @@ function eyeMaterial() {
     uLid: { value: new THREE.Vector4(0.98, -0.86, 0, 0) },     // upper edge, lower edge (radians up from straight ahead), their slants
     uIris: { value: new THREE.Vector4(0.6, 0.3, 0.14, 0) },    // iris, pupil, catch-light (chord radii)
     uLash: { value: new THREE.Vector4(0.07, 0.03, 0, 0) },     // upper line, lower line, wing at the outer corner
-    uRed: { value: 0 }, uIrisCol: { value: new THREE.Color() }, uLidCol: { value: new THREE.Color() }, uLashCol: { value: new THREE.Color(0x1c1012) },
+    uRed: { value: 0 }, uIrisCol: { value: new THREE.Color() }, uShut: { value: 0 }, uSkinCol: { value: new THREE.Color() }, uLidCol: { value: new THREE.Color() }, uLashCol: { value: new THREE.Color(0x1c1012) },
     uSide: { value: 1 },
   };
   m.onBeforeCompile = (sh) => {
-    bindKit(sh, m, { hook: 'kA = mix(vec4(0.10, 22.0, 0.015, 0.16), vec4(0.5, 160.0, 0.16, 0.0), eyeBall); kB = vec4(0.22, 0.1 * (1.0 - eyeBall), 0.0, mix(5.0, 1.5, eyeBall));' });
+    bindKit(sh, m, { hook: 'kNoSh = 0.6; kA = mix(vec4(0.10, 22.0, 0.015, 0.16), vec4(0.5, 160.0, 0.16, 0.0), eyeBall); kB = vec4(0.22, 0.1 * (1.0 - eyeBall), 0.0, mix(5.0, 1.5, eyeBall));' });
     Object.assign(sh.uniforms, u);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vEye;').replace('#include <begin_vertex>', '#include <begin_vertex>\n  vEye = position;');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
         varying vec3 vEye;
         uniform vec3 uGaze; uniform vec3 uHi; uniform vec4 uLid; uniform vec4 uIris; uniform vec4 uLash;
-        uniform vec3 uIrisCol; uniform vec3 uLidCol; uniform vec3 uLashCol; uniform float uSide, uRed; float eyeBall;`)
+        uniform vec3 uIrisCol; uniform vec3 uLidCol; uniform vec3 uLashCol; uniform vec3 uSkinCol; uniform float uSide, uRed, uShut; float eyeBall;`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         vec3 eyeEmis = vec3(0.0);
         {
@@ -102,6 +103,10 @@ function eyeMaterial() {
           float xs = p.x * uSide;                                  // -1 at the nose .. +1 at the temple
           float th = atan(p.y, max(p.z, 0.0001));                  // how far up the ball, round its side-to-side axis
           float upA = uLid.x + uLid.z * xs, loA = uLid.y + uLid.w * xs;
+          // an eye has corners: toward them the lids come together (the ball's own cut into the face is ragged, and stays under skin), and a shut eye's line sags
+          float cr = smoothstep(0.6, 1.0, abs(xs)), md = mix(loA, upA, 0.4);
+          loA = mix(loA, md, cr); upA = mix(upA, md, cr);
+          float sag = 0.2 * uShut * (xs * xs - 0.3); loA += sag; upA += sag;
           float upE = max(upA, loA);                               // shut: the upper lid lies on the lower one
           float aa = fwidth(th) * 1.1 + 0.0005;
           float open = smoothstep(-aa, aa, upE - th) * smoothstep(-aa, aa, th - loA);
@@ -118,12 +123,18 @@ function eyeMaterial() {
           vec3 h2 = normalize(uGaze * 2.0 - uHi);
           hi = max(hi, 0.55 * (1.0 - smoothstep(uIris.z * 0.45 - aw, uIris.z * 0.45 + aw, length(p - h2))));
           // the lids and their lash lines
-          float wU = uLash.x * (1.0 + uLash.z * smoothstep(0.1, 0.9, xs));
+          float wU = uLash.x * (1.0 + uLash.z * smoothstep(0.1, 0.9, xs)) * (1.0 + 0.35 * uShut);
           float lineU = smoothstep(-aa, aa, th - (upE - wU * 0.35)) * (1.0 - smoothstep(-aa, aa, th - (upE + wU)));
+          lineU *= 1.0 - smoothstep(0.84, 0.95, abs(xs)) * (1.0 - 0.6 * uShut);
           float lineL = smoothstep(-aa, aa, th - (loA - uLash.y)) * (1.0 - smoothstep(-aa, aa, th - (loA + uLash.y * 0.2)));
-          vec3 lid = uLidCol * (1.0 - 0.12 * smoothstep(0.25, 0.0, abs(th - upE - 0.3)));
+          // shut, long lashes lie on the cheek: a few points under the line, longer toward the temple
+          float tooth = abs(fract(xs * 3.6 + 0.25) - 0.5) * 2.0, lashL = uLash.z * uShut * (0.05 + 0.2 * smoothstep(-0.5, 0.75, xs)) * smoothstep(0.92, 0.8, abs(xs));
+          lineU = max(lineU, smoothstep(-aa, aa, upE - th) * step(0.001, lashL) * (1.0 - smoothstep(-aa, aa, (upE - th) - lashL * smoothstep(0.25, 1.0, tooth))));
+          // the lid: painted (if she paints) from the lashes up, thinning out into skin; the fold it opens at; under the line it is only skin
+          float upL = th - upE, fold = exp(-pow((th - 0.64 + 0.25 * xs * xs) / 0.1, 2.0)) * smoothstep(0.25, 0.6, 0.7 - upE);
+          vec3 lid = mix(uSkinCol, uLidCol, step(0.0, upL) * (1.0 - smoothstep(0.1, 0.75, upL))) * (1.0 - 0.2 * smoothstep(0.22, 0.0, upL) * step(0.0, upL)) * (1.0 - 0.2 * fold * (1.0 - smoothstep(0.6, 0.9, abs(xs)))) * (1.0 - 0.14 * uShut * smoothstep(0.3, 0.0, -upL) * step(upL, 0.0));
           vec3 c = mix(lid, col, open);
-          c = mix(c, mix(uLidCol, uLashCol, 0.55), lineL);
+          c = mix(c, mix(uSkinCol, uLashCol, 0.55), lineL * (1.0 - uShut));
           c = mix(c, uLashCol, lineU);
           diffuseColor.rgb = c;
           float ball = open * (1.0 - lineU) * (1.0 - lineL); eyeBall = ball;
@@ -131,7 +142,7 @@ function eyeMaterial() {
         }`)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += eyeEmis;');
   };
-  m.customProgramCacheKey = () => kitKey('mm-eye-3');
+  m.customProgramCacheKey = () => kitKey('mm-eye-4');
   return m;
 }
 
@@ -211,10 +222,10 @@ export class Face {
     const skinC = new THREE.Color(skin);
     // --- the eyes
     this.eyes = []; this.eu = [];
-    const lidC = skinC.clone().multiplyScalar(0.97); if (C.shadow) lidC.lerp(_c.set(C.shadow), C.shadowK);
+    const lidC = skinC.clone().multiplyScalar(0.97), bare = lidC.clone(); if (C.shadow) lidC.lerp(_c.set(C.shadow), C.shadowK);
     for (let i = 0; i < 2; i++) {
       const mat = eyeMaterial(), u = mat.userData.u;
-      u.uIrisCol.value.set(C.iris); u.uLidCol.value.copy(lidC); u.uSide.value = i ? -1 : 1;
+      u.uIrisCol.value.set(C.iris); u.uLidCol.value.copy(lidC); u.uSkinCol.value.copy(bare); u.uSide.value = i ? -1 : 1;
       u.uLash.value.set(C.lash, C.lashLow, C.wing, 0);
       const e = new THREE.Mesh(eyeGeo, mat); e.position.copy(S.eyes[i]); e.scale.copy(S.eyeR); headG.add(e);
       this.eyes.push(e); this.eu.push(u);
@@ -358,12 +369,13 @@ export class Face {
       const lid = clamp(F.lid[i] + C.lid0 * (1 - F.lid[i]) - 0.35 * wide + (i === 0 ? 0.24 : 0.04) * dk + zz, 0, 1); u.uRed.value = Math.max(0.55 * dk, 0.45 * this.redK);
       const low = clamp(F.low[i] + C.low0 + 0.28 * grin, 0, 1);
       let lo = C.lo + low * 0.72 - 0.12 * wide, up = C.up + 0.3 * wide + 0.5 * Math.min(0, pit) + 0.25 * Math.max(0, pit);
-      up = mix(up, lo - 0.03, lid);
+      lo = mix(lo, Math.max(lo, C.meet), sstep(0.5, 1, lid)); up = mix(up, lo - 0.03, lid);   // (the lids meet where it shows, low on the ball: it was under the cheek, and a shut eye was a smooth ball)
       lo = mix(lo, 0.3, sqs); up = mix(up, lo - 0.1, sqs);
+      const shut = u.uShut.value = 1 - sstep(0.02, 0.3, up - lo);
       const tilt = clamp(bl.tilt + C.bTilt * 0.5, -1, 1);
       u.uLid.value.set(up, lo, (C.slant + tilt * 0.3) * (1 - sqs), C.slant * 0.5 * (1 - sqs));
       u.uLash.value.x = C.lash * (1 + 0.7 * sqs);
-      this.eyes[i].scale.set(S.eyeR.x * (1 + (pop - 1) * 0.5), S.eyeR.y * (1 + (pop - 1) * 1.2), S.eyeR.z * (1 + (pop - 1) * 0.35)); // popped eyes grow on the face, not out of it
+      this.eyes[i].scale.set(S.eyeR.x * (1 + (pop - 1) * 0.5), S.eyeR.y * (1 + (pop - 1) * 1.2), S.eyeR.z * (1 + (pop - 1) * 0.35) * (1 - 0.13 * shut)); // popped eyes grow on the face, not out of it
     }
     // --- the brows and the mouth: rebuilt only when something moved
     const sg = this.sig; let moved = 0, n = 0;

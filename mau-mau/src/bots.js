@@ -128,7 +128,7 @@ export const BOT_COIN_R = 0.3;   // (how far from the middle a bot's coin lands,
 // (a hash of the moment picks where in that span: no draw from the bots' streams, so the card game stays the same game), that wait divided by
 // 1 + DRUNK a glass in its pool (engine.js drunkNow, in glasses since the drunk-high round; at most 4 counted, SOUSE.BOT_CAP) and by HIGH more for HIGH_FOR s after its last drag of the joint; never with
 // the bowl empty or in someone's hand, never while a card of its is due
-export const BOT_CHIPS = { FIRST: [8, 30], EVERY: [35, 80], DRUNK: 0.35, HIGH: 1.5, HIGH_FOR: 90 };
+export const BOT_CHIPS = { FIRST: [8, 30], EVERY: [70, 150], DRUNK: 0.35, HIGH: 1.5, HIGH_FOR: 90 };
 // (the joint round, 22 Dec; "Bots: some roll during a long deal ..., pass it on to the next, say yes or no to it") a bot that reaches for the joint takes one that lies on
 // the table, lights it or draws (a hit, now and then two), and holds it out to somebody (a person first, PERSON of the time); one put or held out to it: YES of the
 // time it takes it and smokes on, at most CHAIN bots in a row; a person sitting with an unlit one: the bot beside him flicks a lighter for him (FLAME s later)

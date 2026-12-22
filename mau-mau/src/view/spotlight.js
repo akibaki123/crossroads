@@ -1,15 +1,18 @@
-// The turn light: a translucent golden pillar of light round whoever plays (the owner, 17 Dec 18:18, with a picture of a person
-// standing in a glowing column: "it should be a generic fucking circle around person like this maybe a bit toned down").
-// Our own shader: an open cylinder, additive, from the floor up past the head, a soft bright base, faint streaks drifting upward,
-// brighter at the silhouette edge so it reads as a column and stays thin where you look through it (face and cards stay readable).
-//  - two meshes (one fading out, one fading up: about 0.4 s when the turn passes), no real light, no shadow
-//  - his own turn: a curtain of the same light rising from his edge of the table, brightest at the bottom of the picture
-//  - the others get a small dim so the lit one stands out
+// The turn light: whoever plays stands in a column of golden light (the owner, 17 Dec 18:18, with a picture of a person standing in a glowing
+// column with rising streaks: "it should be a generic fucking circle around person like this maybe a bit toned down").
+// (round 3, 22 Dec: it was an open cylinder, and its far wall read as a yellow slab with two straight hard sides, a yellow box on SOBA's rug.) Now it is
+// light, not a thing: nothing in it has an edge.
+//  - behind him a soft glow as wide as his shoulders, brightest right behind his head and chest, thinning out sideways and upward, with fine streaks
+//    and sparks rising in it. It stands behind his back, so his face, his cards and the pile have nothing in front of them
+//  - round his chair a pool on the ground with a soft bright ring
+//  - he is lit by it: a warm rim on hair, shoulders and arms (a term in his own materials), the others a little down
+//  - when the turn passes it is ONE light that runs round behind the chairs to the next player, low and stretched on the way, and rises again behind him
+//  - his own turn has no light of its own (his 17 Dec 19:20): it runs to his edge and goes out
+// One mesh, one draw, no real light, no shadow.
 // Who it is on is a pure function of the snapshot (focusOf), so every screen of an online table agrees.
 // buildSpotlight(view, scene) -> { update(dt), seat(), dispose() }
 
 import * as THREE from 'three';
-import { TABLE_R, CLOTH_TOP } from './rig.js';
 import { SHARED } from './gfx.js';
 
 const PI = Math.PI, TAU = PI * 2;
@@ -17,12 +20,13 @@ const wrap = (a) => ((a + PI) % TAU + TAU) % TAU - PI;
 const mix = (a, b, t) => a + (b - a) * t;
 
 export const SPOT = {
-  radius: 0.52, height: 2.2,   // the pillar round a person (metres)
-  strength: 0.85,              // overall (toned down: face and cards stay clear)
-  rate: 9,                     // fade rate (1/s): about 0.4 s to change over
-  dim: 0.88,                   // the others' brightness (multiplier on the finished pixel)
-  self: { r: 0.9, h: 0.6, arc: 1.0, strength: 0.7 }, // his own turn: the curtain's radius round the table's centre, height, half-width (rad), strength
-  col: [1.0, 0.76, 0.28],
+  sigma: 0.42, height: 2.35,    // the glow behind a person: how wide it is (the soft half width, metres), where it has gone
+  strength: 1.2,               // overall
+  pool: 0.78,                  // the ring on the ground under him: its radius (metres)
+  move: 0.5,                   // seconds from one player to the next
+  dim: 0.76,                   // the others' brightness (multiplier on the finished pixel)
+  rim: 1.5,                    // the warm edge on him
+  col: [1.0, 0.72, 0.25],
 };
 
 // who the spot is on: the player on turn, always, even while someone else draws a penalty (his 17 Dec 23:59: "highlight should be on person
@@ -38,100 +42,115 @@ export function focusOf(s, prev = -1) {
 }
 
 
-const VERT = `varying vec3 vL; varying vec3 vN; varying vec3 vW;
-void main(){ vL = position; vN = normalize(mat3(modelMatrix) * normal); vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`;
-const FRAG = `uniform float uI, uT, uH, uBase, uArc, uDir, uK; uniform vec3 uCol; varying vec3 vL; varying vec3 vN; varying vec3 vW;
-float hash(float n){ return fract(sin(n * 12.9898) * 43758.5453); }
+// two quads in one mesh (aP: 0 the glow, turned to the eye about the vertical; 1 the pool, flat on the ground). vL: metres from his middle
+const VERT = `attribute float aP; uniform vec3 uAt; uniform vec2 uSide, uBack; uniform float uS, uH, uR; varying vec3 vL; varying float vP;
+void main(){ vP = aP; vec3 w;
+  if (aP < 0.5) { vL = vec3(position.x * uS * 3.0, position.y * uH, 0.0); w = vec3(uAt.x + uSide.x * vL.x + uBack.x, vL.y, uAt.z + uSide.y * vL.x + uBack.y); }
+  else { vL = vec3(position.x * uR * 2.0, 0.0, (position.y * 2.0 - 1.0) * uR * 2.0); w = vec3(uAt.x + vL.x, 0.021, uAt.z + vL.z); }
+  gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0); }`;
+const FRAG = `uniform float uI, uT, uH, uS, uR, uUp; uniform vec3 uCol; varying vec3 vL; varying float vP;
+float h1(float n){ return fract(sin(n * 12.9898) * 43758.5453); }
+float strand(float x, float n, float t){   // soft upright strands that drift past each other: a column of light, never the same twice, no edge anywhere
+  float c = x * n + 0.35 * sin(t * 0.31 + x * 3.0), i = floor(c), f = c - i; f = f * f * (3.0 - 2.0 * f);
+  return mix(h1(i + n), h1(i + 1.0 + n), f); }
 void main(){
-  float a = atan(vL.x, vL.z);
-  float y = vL.y * uH;                               // metres up the pillar
-  float arc = 1.0 - smoothstep(uArc * 0.55, uArc, abs(mod(a - uDir + 3.14159265, 6.2831853) - 3.14159265));
-  float N = 16.0, cell = floor((a + 3.14159265) / 6.2831853 * N), h = hash(cell);
-  float col = 1.0 - smoothstep(0.1, 0.42, abs(fract((a + 3.14159265) / 6.2831853 * N) - 0.5));
-  float s = smoothstep(0.55, 1.0, sin(6.2831853 * (y * 0.55 - uT * (0.14 + 0.1 * h) + h * 7.0)) * 0.5 + 0.5) * col * (0.4 + 0.6 * h);
-  vec3 V = normalize(cameraPosition - vW);
-  float edge = pow(1.0 - abs(dot(normalize(vec3(vN.x, 0.0, vN.z)), V)), 1.6);   // thicker light at the silhouette: a column
-  float up = (1.0 - smoothstep(0.55, 1.0, vL.y)) * smoothstep(0.0, 0.04, vL.y);  // fades out at the top
-  float base = exp(-y * 2.6) * 0.9;                                              // the soft bright base
-  // the wall between him and whoever looks keeps to its rim and foot: it lay over his face and cards like milk (22 Dec); the far wall, behind him, carries the light
-  float v = (gl_FrontFacing ? 0.03 + 0.4 * edge * edge * edge + 0.1 * s + base * 0.2 : 0.3 + 0.55 * edge + 0.6 * s + base) * up * arc;
-  gl_FragColor = vec4(uCol * v * uI * uK, 1.0);
+  float v, white = 0.0;
+  if (vP < 0.5) {
+    float x = vL.x / uS, y = vL.y / uH, g = exp(-0.5 * x * x) * smoothstep(3.0, 1.9, abs(x));       // sideways: a soft bell that has ended well inside its quad
+    float up = smoothstep(1.0, 0.42, y / max(uUp, 0.05)) * smoothstep(0.0, 0.12, y);
+    float st = strand(vL.x, 9.0, uT) * 0.6 + strand(vL.x + 4.0, 23.0, uT * 1.7) * 0.4;
+    // rising streaks: short bright dashes, each in a lane of its own, soft at both ends
+    float ln = vL.x * 15.0, li = floor(ln), r = h1(li + 7.0), lane = 1.0 - smoothstep(0.03 + 0.1 * r, 0.32, abs(fract(ln) - 0.5));
+    float q = fract(vL.y * (0.55 + 0.4 * r) - uT * (0.22 + 0.2 * r) + r * 9.0), dash = smoothstep(0.0, 0.3, q) * smoothstep(0.42, 0.32, q) * step(0.35, r);
+    v = g * up * (0.34 + 0.42 * st) + g * up * lane * dash * 0.5;
+    white = g * up * (0.25 * st + lane * dash * 0.7);
+  } else {
+    float d = length(vL.xz) / uR, a = atan(vL.x, vL.z);
+    float ring = exp(-pow((d - 1.0) / 0.13, 2.0)), fill = exp(-d * d * 1.1) * 0.5, w = 0.8 + 0.2 * sin(a * 7.0 + uT * 0.9) * sin(a * 3.0 - uT * 0.6);
+    v = (ring * 0.62 * w + fill) * smoothstep(2.0, 1.35, d); white = ring * 0.25 * w;
+  }
+  v = clamp(v * uI, 0.0, 1.0);
+  // over the green grass plain added gold goes lime: half of it covers, half of it adds
+  gl_FragColor = vec4((uCol + vec3(0.0, 0.16, 0.3) * white) * v, v * 0.55);
 }`;
+// what the light does to him: hair, shoulders and arms edged in gold from behind and above (his face, turned to the table, keeps its own light)
+const RIM_PARS = 'uniform float uSpotK, uSpotL;\n';
+const RIM = `
+  { float sv = 1.0 - saturate(dot(normalize(vViewPosition), normal)); vec3 sn = inverseTransformDirection(normal, viewMatrix);
+    float se = sv * sv * sv * (0.3 + 0.7 * smoothstep(-0.3, 0.6, sn.y)) + 0.03 * saturate(sn.y); se *= smoothstep(0.45, 0.8, cameraPosition.y - dot(viewMatrix[1].xyz, vViewPosition));
+    outgoingLight += vec3(1.0, 0.66, 0.22) * (se * uSpotL) * (0.32 + diffuseColor.rgb); }
+`;
 
 export function buildSpotlight(view, scene) {
   const S = SPOT;
-  const geo = new THREE.CylinderGeometry(1, 1, 1, 40, 1, true); geo.translate(0, 0.5, 0);
-  const mk = () => {
-    const mat = new THREE.ShaderMaterial({
-      uniforms: { uI: { value: 0 }, uT: { value: 0 }, uH: { value: 1 }, uBase: { value: 0 }, uArc: { value: PI }, uDir: { value: 0 }, uK: { value: 1 }, uCol: { value: new THREE.Color(...S.col) } },
-      vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false,
-    });
-    const m = new THREE.Mesh(geo, mat); m.frustumCulled = false; m.renderOrder = 4; m.visible = false; scene.add(m);
-    return { m, mat, seat: -1, I: 0 };
-  };
-  const P = [mk(), mk()];
-  const st = { seat: -1, I: 0, T: 0, resc: 0 };
+  const geo = new THREE.BufferGeometry(); { const p = [], k = []; for (const a of [0, 1]) for (const [x, y] of [[-1, 0], [1, 0], [1, 1], [-1, 0], [1, 1], [-1, 1]]) { p.push(x, y, 0); k.push(a); } geo.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); geo.setAttribute('aP', new THREE.Float32BufferAttribute(k, 1)); }
+  const U = { uI: { value: 0 }, uT: { value: 0 }, uH: { value: S.height }, uS: { value: S.sigma }, uR: { value: S.pool }, uUp: { value: 1 }, uAt: { value: new THREE.Vector3() }, uSide: { value: new THREE.Vector2(1, 0) }, uBack: { value: new THREE.Vector2() }, uCol: { value: new THREE.Color(...S.col) } };
+  const mat = new THREE.ShaderMaterial({ uniforms: U, vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor });
+  const mesh = new THREE.Mesh(geo, mat); mesh.name = 'turn light'; mesh.frustumCulled = false; mesh.renderOrder = 4; mesh.visible = false; scene.add(mesh);
+  const st = { seat: -1, I: 0, T: 0, resc: 0, a: 0, r: 1.2, from: null, m: 1 };
   const angleOf = (seat) => { const a = view.actors[seat]; return seat === view.you || !a ? view.camYaw : a.angle; };
   const radiusOf = (seat) => { const a = view.actors[seat]; return seat === view.you || !a ? (view.eye ? Math.hypot(view.eye.x, view.eye.z) : 1.25) : a.B.seatR; };
-  // the others a little down: a multiplier on the finished pixel, one uniform per person (not the faces' shared feature material)
-  const U = {}, patched = new WeakSet();
+  // on his own materials: how bright he is (uSpotK) and how much of the light is on him (uSpotL); two uniforms per person (not the faces' shared
+  // feature material)
+  const P = {}, patched = new WeakSet();
   function patch(seat) {
     const p = view.persons[seat]; if (!p) return;
-    const u = U[seat] || (U[seat] = { value: 1 });
+    const u = P[seat] || (P[seat] = { k: { value: 1 }, l: { value: 0 } });
     for (const o of p.all) o && o.traverse && o.traverse((m) => {
       const mt = m.material; if (!mt || m.isSprite || SHARED.has(mt) || patched.has(mt) || !mt.isMeshLambertMaterial) return;
       patched.add(mt);
       const key = mt.customProgramCacheKey, prev = mt.onBeforeCompile;
-      mt.onBeforeCompile = function (sh, r) { prev.call(this, sh, r); sh.uniforms.uSpotK = u; sh.fragmentShader = 'uniform float uSpotK;\n' + sh.fragmentShader.replace('#include <colorspace_fragment>', '#include <colorspace_fragment>\n  gl_FragColor.rgb *= uSpotK;'); };
+      mt.onBeforeCompile = function (sh, r) { prev.call(this, sh, r); sh.uniforms.uSpotK = u.k; sh.uniforms.uSpotL = u.l; sh.fragmentShader = RIM_PARS + sh.fragmentShader.replace('#include <opaque_fragment>', RIM + '#include <opaque_fragment>').replace('#include <colorspace_fragment>', '#include <colorspace_fragment>\n  gl_FragColor.rgb *= uSpotK;'); };
       mt.customProgramCacheKey = () => key.call(mt) + '|mm-spotk';
       mt.needsUpdate = true;
     });
   }
-  const level = (seat, k) => { if (!U[seat]) patch(seat); if (U[seat]) U[seat].value = k; };
+  const level = (seat, k, l) => { if (!P[seat]) patch(seat); if (P[seat]) { P[seat].k.value = k; P[seat].l.value = l; } };
   for (let i = 0; i < view.persons.length; i++) if (view.persons[i]) patch(i);
-
-  function place(p) {
-    const seat = p.seat, you = seat === view.you;
-    p.m.visible = true;
-    p.mat.uniforms.uT.value = st.T;
-    if (you) { p.m.visible = false; return; } // his own turn has no light of its own (his 19:20: "i dont like how the light looks when its my turn"); TVOJ RED and the yellow glow at his edge say it
-    if (false) {
-      const cy = view.camYaw || 0;
-      p.m.position.set(0, CLOTH_TOP, 0); p.m.scale.set(S.self.r, S.self.h, S.self.r);
-      p.mat.uniforms.uH.value = S.self.h; p.mat.uniforms.uArc.value = S.self.arc; p.mat.uniforms.uDir.value = cy; p.mat.uniforms.uK.value = S.self.strength;
-    } else {
-      const a = angleOf(seat), r = radiusOf(seat) + 0.12;
-      p.m.position.set(Math.sin(a) * r, 0, Math.cos(a) * r); p.m.scale.set(S.radius, S.height, S.radius);
-      p.mat.uniforms.uH.value = S.height; p.mat.uniforms.uArc.value = PI * 2; p.mat.uniforms.uDir.value = 0; p.mat.uniforms.uK.value = S.strength;
-    }
-  }
+  const LIT = [];   // how much of the light is on each seat, eased
 
   function update(dt) {
-    st.T += dt;
+    st.T += dt; U.uT.value = st.T % 1000;
     st.resc -= dt; if (st.resc <= 0) { st.resc = 0.5; for (let i = 0; i < view.persons.length; i++) if (view.persons[i]) patch(i); }
     const s = view.snap, f = focusOf(s, st.seat);
-    if (f >= 0) st.seat = f;
-    // the pillar for the focus: reuse the one already on it, else the one with the least light (the other keeps fading out)
-    if (f >= 0 && !P.some((p) => p.seat === f)) { const p = P[0].I <= P[1].I ? P[0] : P[1]; p.seat = f; }
-    const k = 1 - Math.exp(-dt * S.rate);
-    let any = false;
-    for (const p of P) {
-      p.I += ((p.seat === f && f >= 0 ? 1 : 0) - p.I) * k;
-      if (p.I < 0.004 && p.seat !== f) { p.seat = -1; p.m.visible = false; p.I = 0; continue; }
-      if (p.seat < 0) continue;
-      place(p); p.mat.uniforms.uI.value = p.I; any = true;
+    if (f >= 0 && f !== st.seat) {
+      // off to the next one: from where it is now, the way play goes round (seats' angles go down from s to s+1)
+      if (st.seat < 0 || st.I < 0.05) { st.from = null; st.m = 1; } else {
+        const d = wrap(angleOf(f) - st.a), dir = s && s.dir ? -s.dir : 0; let way = d;
+        if (dir && Math.sign(d) !== dir && Math.abs(d) > PI * 0.55) way = d + dir * TAU;   // (nearly across: let it run the way the chevrons run)
+        st.from = { a: st.a, r: st.r, d: way }; st.m = 0;
+      }
+      st.seat = f;
     }
-    st.I = Math.max(P[0].I, P[1].I);
+    const on = f >= 0 ? 1 : 0;
+    st.I += (on - st.I) * (1 - Math.exp(-dt * 9)); if (st.I < 0.004 && !on) st.I = 0;
+    st.m = Math.min(1, st.m + dt / S.move);
+    let you = 0, arrive = 1;
+    if (st.seat >= 0) {
+      const a1 = angleOf(st.seat), r1 = radiusOf(st.seat) + (st.seat === view.you ? 0 : 0.1);
+      if (st.from && st.m < 1) { const e = st.m * st.m * (3 - 2 * st.m); st.a = st.from.a + st.from.d * e; st.r = mix(st.from.r, r1, e); arrive = e; } else { st.a = a1; st.r = r1; st.from = null; }
+      // (none on his own turn, and none in his face when it runs past behind his eye)
+      you = 1 - THREE.MathUtils.smoothstep(Math.abs(wrap(st.a - (view.camYaw || 0))), 0.35, 0.95); if (st.seat === view.you) you = Math.max(you, THREE.MathUtils.smoothstep(st.m, 0.5, 1));
+    }
+    const run = Math.sin(PI * (st.m < 1 ? st.m : 1)), I = st.I * (1 - you);   // (run: 0 standing, 1 half way)
+    mesh.visible = I > 0.004;
+    if (mesh.visible) {
+      const sx = Math.sin(st.a), sz = Math.cos(st.a), x = sx * st.r, z = sz * st.r, ex = view.eye ? view.eye.x : 0, ez = view.eye ? view.eye.z : 0, dl = Math.hypot(x - ex, z - ez) || 1, dx = (x - ex) / dl, dz = (z - ez) / dl;
+      U.uAt.value.set(x, 0, z); U.uSide.value.set(-dz, dx); U.uBack.value.set(dx * 0.3, dz * 0.3);
+      const far = THREE.MathUtils.smoothstep(dl, 1.5, 2.6);   // (across the table he is small and stands between two others: more of it)
+      U.uI.value = I * S.strength * (1 + (s && s.seats && s.seats.length > 4 ? 0.5 : 0.1) * far); U.uUp.value = 1 - 0.55 * run; U.uH.value = mix(S.height, 1.95, far);   // (and it ends under the big screen, which hangs right over those heads)
+      U.uS.value = S.sigma * (1 + 0.7 * run);
+    }
     for (const q of (s && s.seats) || []) {
       const seat = q.seat; if (seat === view.you || !view.persons[seat]) continue;
-      const lit = P.reduce((m, p) => (p.seat === seat ? Math.max(m, p.I) : m), 0);
-      level(seat, mix(S.dim, 1, lit) * 1 + 0 * (any ? 0 : 0) + (any ? 0 : 1 - S.dim) * (1 - st.I));
+      const near = seat === st.seat ? (st.from ? THREE.MathUtils.smoothstep(arrive, 0.55, 1) : 1) : 0, want = near * on;
+      LIT[seat] = (LIT[seat] || 0) + (want - (LIT[seat] || 0)) * (1 - Math.exp(-dt * 14));
+      level(seat, mix(mix(1, S.dim, st.I), 1, LIT[seat]), LIT[seat] * S.rim);
     }
   }
   function dispose() {
-    for (const p of P) { scene.remove(p.m); p.mat.dispose(); }
-    geo.dispose();
-    for (const k in U) U[k].value = 1;
+    scene.remove(mesh); mat.dispose(); geo.dispose();
+    for (const k in P) { P[k].k.value = 1; P[k].l.value = 0; }
   }
-  return { update, dispose, seat: () => (st.I > 0.05 ? st.seat : -1), state: st, meshes: P.map((p) => p.m), level: (seat) => (U[seat] ? U[seat].value : 1) };
+  return { update, dispose, seat: () => (st.I > 0.05 ? st.seat : -1), state: st, meshes: [mesh], level: (seat) => (P[seat] ? P[seat].k.value : 1) };
 }

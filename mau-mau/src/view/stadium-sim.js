@@ -51,7 +51,7 @@ export function createSim({ seed = 99 } = {}) {
   for (let i = 25; i < N_ALL; i++) { all[i].on = false; all[i].x = -WW - 6; all[i].z = -8; }
 
   const S = {
-    t: 0, phase: 'kickoff', score: [0, 0], half: 0, clock: 0, bulge: [0, 0], net: { i: 0, x: 0, y: 1, t: -9 }, listeners: [], scorer: -1, how: '', cele: '', shots: 0,
+    t: 0, phase: 'kickoff', score: [0, 0], half: 0, clock: 0, bulge: [0, 0], net: { i: 0, x: 0, y: 1, t: -9 }, listeners: [], scorer: -1, how: '', cele: '', shots: 0, struck: -9, watch: 0,
     // (what the last chances were, for whoever checks or shows it)
     log: [], sinceGoal: 40, goalAfter: 70, force: null, att: 0, slow: 0,
   };
@@ -150,7 +150,7 @@ export function createSim({ seed = 99 } = {}) {
       // inside a net: it stays there
       const zs = Math.sign(b.z), dp = Math.abs(b.z) - LL; if (dp > 0.02 && Math.abs(b.x) < GW + 0.05 && b.y < GH + 0.1 && b.inNet) { if (dp > ND - 0.35 - b.y * 0.45) { b.z = zs * (LL + Math.max(0.05, ND - 0.35 - b.y * 0.45)); b.vz *= -0.12; b.vx *= 0.4; } if (Math.abs(b.x) > GW - 0.25) { b.x = Math.sign(b.x) * (GW - 0.25); b.vx *= -0.2; } }
       // the boards, and the first rows
-      else { const mx = WW + 3.8, mz = LL + 3.8; if (Math.abs(b.x) > mx && Math.abs(px) <= mx && b.y < 1.3) { b.x = Math.sign(b.x) * mx; b.vx *= -0.45; } if (Math.abs(b.z) > mz && Math.abs(pz) <= mz && b.y < 1.3) { b.z = zs * mz; b.vz *= -0.45; } const ox = Math.abs(b.x) - WW - 9, oz = Math.abs(b.z) - LL - 9; if (ox > 0 || oz > 0) { b.vx *= Math.exp(-6 * dt); b.vz *= Math.exp(-6 * dt); const fl = 1.6 + Math.max(ox, oz) * 0.58; if (b.y < fl) { b.y = fl; b.vy = Math.abs(b.vy) * 0.2; } } }
+      else { const mx = WW + 3.8, mz = LL + 3.8; if (Math.abs(b.x) > mx && Math.abs(px) <= mx && b.y < 1.3) { b.x = Math.sign(b.x) * mx; b.vx *= -0.45; } if (Math.abs(b.z) > mz && Math.abs(pz) <= mz && b.y < 1.3) { b.z = zs * mz; b.vz *= -0.45; } const ox = Math.abs(b.x) - WW - 9, oz = Math.abs(b.z) - LL - 9; if (ox > 0 || oz > 0) { b.vx *= Math.exp(-6 * dt); b.vz *= Math.exp(-6 * dt); const fl = 1.6 + Math.max(ox, oz) * 0.58; if (b.y < fl) { b.y = Math.min(fl, b.y + 0.35); b.vy = Math.abs(b.vy) * 0.2; } } }
     } else if (b.mode === 'hand') {
       const p = all[b.owner], cs = Math.cos(p.yaw), sn = Math.sin(p.yaw), c = p.clip, up = c && c.name === 'throwin' ? 2.05 : c && c.name === 'catchhigh' && p.ct < 0.35 ? 2.2 : isDown(p) ? 0.35 : 1.18, f = isDown(p) ? 0.2 : 0.42;
       const tx = p.x + sn * f * p.size, tz = p.z + cs * f * p.size, a = 1 - Math.exp(-22 * dt), ex = (tx - b.x) * a, ey = (up * p.size + p.airX - b.y) * a, ez = (tz - b.z) * a, k = Math.min(1, 15 * dt / (Math.hypot(ex, ey, ez) || 1)); b.x += ex * k; b.y += ey * k; b.z += ez * k;
@@ -224,6 +224,10 @@ export function createSim({ seed = 99 } = {}) {
     if (r < rim + 1.5 && r > 0.1) { const nx = p.x / r, nz = p.z / r, vn = wx * nx + wz * nz; if (vn < 0) { const k = clamp((rim + 1.5 - r) / 1.5, 0, 1); wx -= nx * vn * k; wz -= nz * vn * k; const tg = (p.x * p.tz - p.z * p.tx) > 0 ? 1 : -1, v = Math.hypot(wx, wz), add = Math.max(0, Math.min(p.sp || 4, 5) - v) * k; wx += -nz * tg * add; wz += nx * tg * add; } if (r < rim) { wx += nx * (rim - r) * 4; wz += nz * (rim - r) * 4; } }
     // nobody lingers behind a head at the table: whoever is there drifts on out of it, the way he is going
     if (p.tAt < 0 && !p.dv && slide <= 0 && !(p.clip && p.clip.down) && p.i < 25) { const dx = p.x - EYE.cx, dz = p.z - EYE.cz, d = Math.hypot(dx, dz), h = hidden(Math.atan2(dx, dz), d, 0.35); if (h) { const ux = dz / d, uz = -dx / d, a = Math.atan2(dx, dz); if (!p.hs) { const ta = wrap(Math.atan2(p.tx - EYE.cx, p.tz - EYE.cz) - h.az), off = wrap(a - h.az); p.hs = Math.abs(ta) > h.half ? Math.sign(ta) : Math.sign(off) || p.side; } const v = p.c ? 3 : Math.min(p.max * 0.9, 4 + d * 0.06), vt = wx * ux + wz * uz, add = p.hs * v - vt; if (add * p.hs > 0) { wx += ux * add; wz += uz * add; } } else p.hs = 0; } else p.hs = 0;
+    // (round 3) while there is a chance on, whoever has no part in it keeps out of his way to the goal: he stays, or walks round it, beside the line from the viewer's eye to the box
+    if (S.watch > S.t && !p.c && p.i < 23 && p.role !== 0 && ball.z < -4 && S.watchFar) {
+      const dx = p.x - EYE.cx, dz = p.z - EYE.cz, d = Math.hypot(dx, dz), g = Math.atan2(-EYE.cx, -(LL - 9) - EYE.cz), o = wrap(Math.atan2(dx, dz) - g), w = 0.2 + Math.atan(0.7 / Math.max(d, 3));
+      if (d < LL - 15 && Math.abs(o) < w + 0.06) { const sd = Math.sign(o) || p.side, ux = dz / d * sd, uz = -dx / d * sd, vt = wx * ux + wz * uz, want = Math.abs(o) < w ? 5 : 0; if (vt < want) { wx += ux * (want - vt); wz += uz * (want - vt); } } }
     // and round each other
     if (!p.ghost && slide <= 0) for (const q of all) {
       if (q === p || !q.on || q.ghost) continue; const ex = p.x - q.x, ez = p.z - q.z, e2 = ex * ex + ez * ez, rad = isDown(q) ? 1.9 : 1.35; if (e2 > rad * rad || e2 < 1e-6) continue;
@@ -342,11 +346,11 @@ export function createSim({ seed = 99 } = {}) {
   }
   // one shot, struck now from where the ball is. out: goal | save | tip | post | bar | wide | over. Returns when it is decided
   function* shot(A, p, { out, v = 26, curl = 0, h = null, tx = null, ty = null, T = null, hot = 0, keep = true, how }) {
-    const k = keeperOf(A), gz = goalZ(1 - A), s = Math.sign(gz); S.shots++;
+    const k = keeperOf(A), gz = goalZ(1 - A), s = Math.sign(gz); S.shots++; S.struck = S.t;
     const sd = tx !== null ? Math.sign(tx) || 1 : k.x > 0.5 ? -1 : k.x < -0.5 ? 1 : sgn();
     if (tx === null) { if (out === 'goal') { tx = sd * rr(GW * 0.55, GW - 0.35); ty = R() < 0.5 ? rr(1.9, GH - 0.3) : rr(0.25, 1.3); } else if (out === 'save' || out === 'tip') { tx = sd * rr(0.4, GW * 0.8); ty = out === 'tip' ? rr(1.7, 2.4) : rr(0.4, 2.0); } else if (out === 'post') { tx = sd * GW; ty = rr(0.6, 1.9); } else if (out === 'bar') { tx = sd * rr(0.4, GW * 0.7); ty = GH; } else if (out === 'wide') { tx = sd * (GW + rr(0.6, 2.6)); ty = rr(0.3, 2.2); } else { tx = sd * rr(0, 7); ty = GH + rr(1.2, 5); } }
     const D = Math.hypot(tx - ball.x, gz - ball.z); if (T === null) T = clamp(D / v, 0.28, 2.6); if (h === null) h = Math.min(1.4, T * T * 1.22);
-    let at = false; ball.hot = hot; ball.inNet = false; fly(tx, ty, gz, T, { h, curl, end: () => { at = true; } });
+    let at = false; ball.hot = out === 'goal' ? Math.max(hot, 0.9) : hot; ball.inNet = false; fly(tx, ty, gz, T, { h, curl, end: () => { at = true; } });
     const d = keep ? dive(k, tx, ty, T, out) : null, t0 = S.t; let dived = !d;
     while (!at && S.t - t0 < T + 0.5) { if (!dived && S.t - t0 >= d.at) { dived = true; d.go(); } yield; }
     if (!dived) d.go();
@@ -383,11 +387,11 @@ export function createSim({ seed = 99 } = {}) {
       const s = Math.sign(p.x) || 1, [x, z] = fieldPt(A, p.x - s * 3, uOf(A, p) - 1); yield* carry(p, x, z, 0.6, p.max * 0.9); const gz = goalZ(1 - A);
       yield* strike(p, 'curl', -s * 6, gz, () => {}); return yield* shot(A, p, { out, v: 21, curl: 2.6 * s * dir(A), how: 'curler', ...(out === 'goal' ? { tx: -s * (GW - 0.45), ty: rr(1.6, GH - 0.35) } : {}) }); } },
     volley: { at: wing, outs: ['save', 'over', 'bar', 'air'], *run(A, p, out) {
-      const f = striker(A, p, 0, 13), T = 1.35; yield* crossTo(A, p, f, 'volley', rr(11, 14), T, 3.2); if (out === 'air') { return 'air'; } return yield* shot(A, f, { out, v: 28, h: 0.3, hot: 0.7, how: 'volley' }); } },
+      const f = striker(A, p, 0, 13), T = 1.35; yield* crossTo(A, p, f, 'volley', rr(13, 16), T, 3.2); if (out === 'air') { return 'air'; } return yield* shot(A, f, { out, v: 28, h: 0.3, hot: 0.7, how: 'volley' }); } },
     bicycle: { at: wing, outs: ['save', 'bar', 'over'], *run(A, p, out) {
-      const f = striker(A, p, 0, 10); yield* crossTo(A, p, f, 'bicycle', rr(9, 11), 1.5, 3.4, true); return yield* shot(A, f, { out, v: 24, h: 0.35, hot: 0.8, how: 'bicycle' }); } },
+      const f = striker(A, p, 0, 10); yield* crossTo(A, p, f, 'bicycle', rr(11, 13.5), 1.5, 3.4, true); return yield* shot(A, f, { out, v: 24, h: 0.35, hot: 0.8, how: 'bicycle' }); } },
     header: { at: wing, outs: ['save', 'post', 'over', 'wide'], *run(A, p, out) {
-      const f = striker(A, p, 0, 8); yield* crossTo(A, p, f, 'header', rr(6.5, 9), 1.4, 3.6); return yield* shot(A, f, { out, v: 17, h: 0.25, how: 'header' }); } },
+      const f = striker(A, p, 0, 8); yield* crossTo(A, p, f, 'header', rr(8, 10.5), 1.4, 3.6); return yield* shot(A, f, { out, v: 17, h: 0.25, how: 'header' }); } },
     diving: { at: wing, outs: ['save', 'wide', 'post'], *run(A, p, out) {
       const f = striker(A, p, 0, 8); yield* crossTo(A, p, f, 'diving', rr(6, 8), 1.0, 1.3); return yield* shot(A, f, { out, v: 18, h: 0.2, how: 'diving' }); } },
     backheel: { at: wing, outs: ['save', 'wide'], *run(A, p, out) {
@@ -416,7 +420,7 @@ export function createSim({ seed = 99 } = {}) {
       return yield* shot(A, p, { out, T: 1.9, h: 6.5, hot: 1, how: 'halfway', keep: true, ...(out === 'goal' ? { tx: rr(-2.8, 2.8), ty: rr(1.2, 2.2) } : {}) }); } },
     blunder: { at: () => ({ x: rr(-9, 9), u: rr(19, 25) }), outs: ['save'], *run(A, p, out) {
       // a shot his grandmother would have stopped
-      const k = keeperOf(A); yield* carry(p, ...fieldPt(A, p.x * 0.9, uOf(A, p) - 2), 0.5); yield* strike(p, 'pass', k.x, goalZ(1 - A), () => {}); const [kx, kz] = [k.x, goalZ(1 - A) - dir(A) * 1.6]; let at = false; const T = 1.5; goBy(k, kx, kz, 0.9); faceTo(k, 0, 0); k.crisp = 1; k.idle = null;
+      const k = keeperOf(A); yield* carry(p, ...fieldPt(A, p.x * 0.9, uOf(A, p) - 2), 0.5); yield* strike(p, 'pass', k.x, goalZ(1 - A), () => {}); S.struck = S.t; const [kx, kz] = [k.x, goalZ(1 - A) - dir(A) * 1.6]; let at = false; const T = 1.5; goBy(k, kx, kz, 0.9); faceTo(k, 0, 0); k.crisp = 1; k.idle = null;
       fly(kx, BALL_R, kz - dir(A) * 0.35, T, { roll: true, end: () => { at = true; } }); yield* wait(T - 0.12); play(k, 'scoop'); yield* until(() => at, 0.4);
       if (out !== 'goal') { ball.mode = 'hand'; ball.owner = k.i; emit('save', { team: A }); return 'save'; }
       fly(kx + rr(-0.15, 0.15), BALL_R, goalZ(1 - A) + dir(A) * 0.15, 0.55, { roll: true }); yield* wait(0.3); if (k.clip) play(k, 'headhands'); k.yaw = wrap(k.yaw + PI); faceTo(k, 0, goalZ(1 - A) * 2); yield* wait(0.27); goal(A, 'blunder', p); ball.inNet = true; loose(0, 0, dir(A) * 1.4); return 'goal'; } },
@@ -452,7 +456,7 @@ export function createSim({ seed = 99 } = {}) {
     const [bx, bz] = clear(...fieldPt(A, x, u), 0.8), f = dir(A), gz = goalZ(1 - A); S.phase = 'dead'; const k = teams[A].filter((q) => q.role >= 5 && q.stare <= 0 && !isDown(q)), p = k[ri(k.length)] || teams[A][9];
     const L = Math.hypot(bx, gz - bz), ux = -bx / L, uz = (gz - bz) / L, wx = bx + ux * 7.4, wz = bz + uz * 7.4, W = teams[1 - A].filter((q) => q.role > 0 && q.stare <= 0 && !isDown(q)).sort((a, b) => Math.hypot(a.x - wx, a.z - wz) - Math.hypot(b.x - wx, b.z - wz)).slice(0, 5);
     W.forEach((q, j) => { const o = (j - 2) * 1.08; go(q, wx - uz * o, wz + ux * o, 6); faceTo(q, bx, bz); }); free(ref); go(ref, bx + uz * 4.5, bz - ux * 4.5 + f, 5); faceTo(ref, wx, wz); go(p, bx - ux * 4.4 + uz * 1.2, bz - uz * 4.4 - ux * 1.2, 6); faceTo(p, wx, wz);
-    yield* fetch(bx, bz); yield* until(() => W.every((q) => Math.hypot(q.x - q.tx, q.z - q.tz) < 0.5) && Math.hypot(p.x - p.tx, p.z - p.tz) < 0.6, 7); for (const q of W) play(q, 'wall'); play(p, 'hips'); yield* wait(1.3); stop(p); play(ref, 'blow'); emit('whistle', { why: 'freekick' }); yield* wait(0.8); S.phase = 'play';
+    yield* fetch(bx, bz); yield* until(() => W.every((q) => Math.hypot(q.x - q.tx, q.z - q.tz) < 0.5) && Math.hypot(p.x - p.tx, p.z - p.tz) < 0.6, 7); for (const q of W) play(q, 'wall'); play(p, 'hips'); yield* wait(1.3); stop(p); play(ref, 'blow'); emit('whistle', { why: 'freekick' }); chance(A, 'freekick'); yield* wait(0.8); S.phase = 'play';
     const st = standFor('curl', bx, bz, Math.atan2(ux, uz), p.hgt); goBy(p, st[0], st[1], 0.95); p.crisp = 0; p.fOn = false; yield* wait(0.72); p.crisp = 1; faceTo(p, bx + ux * 9, bz + uz * 9); yield* wait(0.02); let hit = false; play(p, 'curl', () => { hit = true; }); yield* wait(0.05); for (const q of W) play(q, 'walljump'); yield* until(() => hit, 0.5);
     if (out === 'wall') { let at = false; fly(wx, 0.8, wz, 0.42, { h: 0.1, end: () => { at = true; } }); yield* until(() => at, 0.6); const v = W[2] || W[0]; if (v) { stop(v); free(v); play(v, 'hurt'); setTimeoutS(v, 3); } loose(-ux * 5 + rr(-3, 3), 3, -uz * 5); emit('nearmiss', { team: A, how: 'wall' }); yield* wait(0.8); for (const q of W) if (q !== v) { free(q); stop(q); } free(p); return 'wall'; }
     const r = yield* shot(A, p, { out, T: clamp(L / 21, 0.9, 1.4), h: 2.5, curl: rr(1.2, 2.4) * sgn(), how: 'freekick', ...(out === 'goal' ? { tx: sgn() * (GW - 0.45), ty: GH - 0.45 } : {}) }); for (const q of W) { if (!q.clip || q.clip.name !== 'walljump') stop(q); free(q); } return r;
@@ -460,7 +464,7 @@ export function createSim({ seed = 99 } = {}) {
   function* penalty(A, out) {
     const f = dir(A), [bx, bz] = fieldPt(A, 0, 10), k = keeperOf(A); S.phase = 'dead'; const p = teams[A][9 + ri(2)]; if (isDown(p)) stop(p); go(p, bx + 0.6, bz - f * 4.6, 6); faceTo(p, bx, bz + f * 9); go(ref, bx - 6, bz - f * 2, 6); faceTo(ref, bx, bz); go(k, 0, goalZ(1 - A) - f * 0.5, 5); faceTo(k, 0, 0); k.crisp = 1;
     for (const q of [...teams[0], ...teams[1]]) if (q !== p && q !== k && q.role > 0) { const h = clear(clamp(q.x, -16, 16), bz - f * (7.5 + (q.i % 4) * 1.3), 0.5); go(q, h[0], h[1], 5); faceTo(q, 0, goalZ(1 - A)); }
-    yield* fetch(bx, bz); yield* until(() => Math.hypot(p.x - p.tx, p.z - p.tz) < 0.6, 7); play(k, 'dance'); yield* wait(1.6); stop(k); k.idle = 'ready'; play(ref, 'blow'); emit('whistle', { why: 'penalty' }); yield* wait(0.9); S.phase = 'play';
+    yield* fetch(bx, bz); yield* until(() => Math.hypot(p.x - p.tx, p.z - p.tz) < 0.6, 7); play(k, 'dance'); yield* wait(1.6); stop(k); k.idle = 'ready'; play(ref, 'blow'); emit('whistle', { why: 'penalty' }); chance(A, 'penalty'); yield* wait(0.9); S.phase = 'play';
     const pan = out === 'goal' && R() < 0.5, cl = pan ? 'chip' : 'shot', st = standFor(cl, bx, bz, f > 0 ? 0 : PI, p.hgt); goBy(p, st[0], st[1], 1.0); yield* wait(1.0 - CLIPS[cl].hit * 0.6); p.crisp = 1; p.yaw = f > 0 ? 0 : PI; let hit = false; play(p, cl, () => { hit = true; }); yield* until(() => hit, 0.6);
     if (pan) { const t = dive(k, sgn() * 3, 0.8, 0.5, 'wide'); t.go(); return yield* shot(A, p, { out, T: 1.05, h: 1.9, keep: false, how: 'panenka', tx: 0, ty: 1.3 }); }
     return yield* shot(A, p, { out, v: 24, how: 'penalty', ...(out === 'over' ? { tx: rr(-3, 3), ty: GH + 7, h: 1 } : {}) });
@@ -570,7 +574,10 @@ export function createSim({ seed = 99 } = {}) {
     // off the woodwork, off the wall: somebody gets there first
     for (const w of all) if (w.c) free(w); yield* wait(0.45); const h = keepOut(clamp(ball.x + ball.vx * 0.6, -WW + 2, WW - 2), clamp(ball.z + ball.vz * 0.6, -LL + 3, LL - 3), SOFT), hx = h[0], hz = h[1], q = nearest(teams[R() < 0.7 ? D : A], hx, hz); goBy(q, hx, hz, 0.9); fly(hx, BALL_R, hz, 0.9, { h: Math.max(0, ball.y * 0.4) }); yield* wait(0.92); own(q); q.c = true;
   }
-  const note = (how, r, A) => { if (r !== 'goal') S.log.push({ t: S.t, how, out: r, far: goalZ(1 - A) < 0 }); };
+  // it smells of a goal: the stands get up, the light gathers round the ball (stadium.js), and nobody who has no part in it runs through his line of sight
+  function chance(A, how) { S.watch = S.t + 9; S.watchFar = goalZ(1 - A) < 0; emit('chance', { team: A, how, far: goalZ(1 - A) < 0 }); }
+  const note = (how, r, A) => { S.watch = 0; return note1(how, r, A); };
+  const note1 = (how, r, A) => { if (r !== 'goal') S.log.push({ t: S.t, how, out: r, far: goalZ(1 - A) < 0 }); };
   // goal or not: it is time for one, or it isn't. The same kind of goal never comes twice running
   let lastGoal = ''; const missDeck = {};
   function decide(how) {
@@ -582,7 +589,7 @@ export function createSim({ seed = 99 } = {}) {
     if (how === 'freekick' || how === 'penalty') {
       const pen = how === 'penalty', at = pen ? { x: rr(-8, 8), u: 13 } : { x: sgn() * rr(3, 11), u: rr(19, 24) }; const p = yield* build(A, at.x, at.u, rr(5, 11), 20); const out = decide(how); const px = p.x, pu = uOf(A, p); yield* foul(A, p); const r = pen ? yield* penalty(A, out === 'wall' ? 'over' : out) : yield* freekick(A, px, clamp(pu - 1, 18, 25), out); note(how, r, A); yield* aftermath(A, r, null); return;
     }
-    S.alone = false; const c = CH[how], at = c.at(); const p = yield* build(A, at.x, at.u, rr(5, 12), 21); const out = decide(how); const r = yield* c.run(A, p, out); S.alone = false; note(how, r, A); yield* aftermath(A, r, p);
+    S.alone = false; const c = CH[how], at = c.at(); const p = yield* build(A, at.x, at.u, rr(5, 12), 21); const out = decide(how); chance(A, how); const r = yield* c.run(A, p, out); S.watch = 0; S.alone = false; note(how, r, A); yield* aftermath(A, r, p);
   }
   const farTeam = () => (dir(0) < 0 ? 0 : 1);
   function* half() {
@@ -612,7 +619,7 @@ export function createSim({ seed = 99 } = {}) {
     releaseAll(); for (const p of all) if (p.i < 23) { if (p.clip) stop(p); p.ghost = false; } if (S.phase !== 'play') S.phase = 'play';
     how = how && (CH[how] || how === 'freekick' || how === 'penalty') ? how : nextHow(); const at = CH[how] ? CH[how].at() : { x: 6, u: 20 }, [x, z] = fieldPt(A, at.x, at.u), p = teams[A][5 + ri(6)];
     p.x = x; p.z = z - dir(A) * 1.5; p.yaw = dir(A) > 0 ? 0 : PI; for (const q of [teams[A][9], teams[A][10]]) if (q !== p) { q.z = dir(A) * (LL - 20); q.x = rr(-9, 9); } own(p); p.c = true; ball.x = p.x; ball.z = p.z + dir(A) * 0.6; ball.y = BALL_R; ball.inNet = false; yield* wait(0.3); S.force = 1; const out = decide(how); S.force = null;
-    let r; if (how === 'freekick') { yield* foul(A, p); r = yield* freekick(A, at.x, at.u, out); } else if (how === 'penalty') r = yield* penalty(A, out); else r = yield* CH[how].run(A, p, out); note(how, r, A); yield* aftermath(A, r, p); yield* rest();
+    let r; if (how === 'freekick') { yield* foul(A, p); r = yield* freekick(A, at.x, at.u, out); } else if (how === 'penalty') r = yield* penalty(A, out); else { chance(A, how); r = yield* CH[how].run(A, p, out); } S.watch = 0; note(how, r, A); yield* aftermath(A, r, p); yield* rest();
   }
   function* gagNow(name) { releaseAll(); if (ball.owner < 0) own(nearest(teams[farTeam()], 6, -16)); S.phase = 'play'; yield* GAGS[name](); yield* rest(); }
   function* rest() { yield* half(); S.half = 0; S.clock = 0; S.score[0] = S.score[1] = 0; yield* matchFlow(); }

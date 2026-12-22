@@ -17,6 +17,7 @@ import { TABLE_Y, TABLE_R, seatAngle, viewAngle, DECK } from './rig.js';
 import { layoutFor, shiftedPlace } from './shared-layout.js';
 import { homes, toScreen, evenAngles } from '../things/table.js';
 import { CHIP_COLS, chipGeo } from './thing-looks.js';
+import { nug, bed } from './weed.js';
 
 const PI = Math.PI, TAU = PI * 2;
 
@@ -169,39 +170,28 @@ export function buildTableSet(root, n, you) {
       const line = rrect(TW, TD, 0.02, 6);
       slab(Q, line, [[0.0004, 0.012], [0.0004, 0.009], [0.004, 0.0035], [LH - 0.0016, 0.0004], [LH - 0.0004, 0], [LH, 0.0012], [LH - 0.0008, 0.0026], [BY + 0.0008, 0.0088], [BY - 0.0008, 0.0104]], { mat: 'satin', color: 0xe0a01c, color2: 0xffd24a, grad: 0.1, open: true });
       plate(Q, 'tray', rrect(TW - 0.0236, TD - 0.0236, 0.0084, 5), { y: BY + 0.0002, mat: 'plastic' });
-      // the drift of ground bud
-      const px = -0.03, pz = 0.034; mound(Q, px, BY + 0.0003, pz, 0.043, 0.021, 18); for (let k = 0; k < 8; k++) { const a = rnd() * TAU, r = 0.041 + rnd() * 0.01; crumb(Q, px + Math.cos(a) * r, pz + Math.sin(a) * r, 0.0022 + rnd() * 0.002, pick(GREENS), BY); }
+      // his stash: three buds, big to small, and the crumbs of the last one (weed.js)
+      nug(Q, -0.022, BY + 0.0155, 0.028, 0.07, -0.5, 0.03, 2, 14, 9, 11, 4); nug(Q, -0.056, BY + 0.0115, 0.06, 0.052, 0.35, 0, 5, 12, 8, 8, 3); nug(Q, 0.014, BY + 0.0095, 0.066, 0.042, 2.5, 0, 9, 11, 7, 6, 2);
+      bed(Q, 0.022, BY + 0.0002, 0.022, 0.012, 0.0035, 14, 14, 4, 0.0026);
       for (const [fx, fz, a] of [[0.055, 0.052, 0.4], [0.062, 0.071, 1.1], [0.045, 0.074, -0.3]]) filterTip(Q, fx, BY + 0.0052, fz, a);   // (three rolled card filters)
     });
     // the grinder, open: anodized orange, knurled, the lid beside it teeth up
-    const gx = -0.128, gz = -0.048, lz = 0.05, gR = 0.038, knurl = (Q, y0, y1) => { for (let k = 0; k < 26; k++) { const a = k / 26 * TAU; Q.box(0.0026, y1 - y0, 0.0016, { x: Math.sin(a) * (gR + 0.0002), y: (y0 + y1) / 2, z: Math.cos(a) * (gR + 0.0002), ry: a, mat: 'metal', color: 0xffc08a, grad: 0 }); } };
+    const gx = -0.128, gz = -0.048, lz = 0.05, gR = 0.038, knurl = (Q, y0, y1) => { for (let k = 0; k < 18; k++) { const a = k / 18 * TAU; Q.box(0.0036, y1 - y0, 0.0016, { x: Math.sin(a) * (gR + 0.0002), y: (y0 + y1) / 2, z: Math.cos(a) * (gR + 0.0002), ry: a, mat: 'satin', color: 0xffc890, grad: 0 }); } };
     const teeth = (Q, y, ph) => { for (const [m, r] of [[5, 0.0125], [9, 0.0235]]) for (let k = 0; k < m; k++) { const a = k / m * TAU + ph + r * 40; Q.add(new THREE.ConeGeometry(0.0031, 0.0095, 4), { x: Math.cos(a) * r, z: Math.sin(a) * r, y: y + 0.0036, ry: a, mat: 'chrome', color: 0xd8dee6, grad: 0 }); } };
     part('body', gx, gz, 0, (Q) => {
-      turn(Q, [[0.0001, 0.0003], [gR - 0.002, 0.0003], [gR, 0.002], [gR, 0.0165], [gR - 0.0012, 0.0178], [gR - 0.0012, 0.0192], [gR, 0.0205], [gR, 0.0345], [gR - 0.0018, 0.0365], [gR - 0.0048, 0.0365], [gR - 0.0062, 0.0345], [gR - 0.0062, 0.029], [0.0001, 0.029]], { mat: 'metal', color: 0xd8480e, color2: 0xff8a3a, grad: 0.15 }, 30); knurl(Q, 0.0225, 0.0325); teeth(Q, 0.029, 0);
+      turn(Q, [[0.0001, 0.0003], [gR - 0.002, 0.0003], [gR, 0.002], [gR, 0.0165], [gR - 0.0012, 0.0178], [gR - 0.0012, 0.0192], [gR, 0.0205], [gR, 0.0345], [gR - 0.0018, 0.0365], [gR - 0.0048, 0.0365], [gR - 0.0062, 0.0345], [gR - 0.0062, 0.029], [0.0001, 0.029]], { mat: 'satin', color: 0xe8641a, color2: 0xff9a44, grad: 0.15 }, 24); knurl(Q, 0.0225, 0.0325); teeth(Q, 0.029, 0);
     });
-    part('ground', gx, gz, 0, (Q) => mound(Q, 0, 0.029, 0, gR - 0.0066, 0.006, 7));   // (what is ground in it: shown once there is some)
+    part('ground', gx, gz, 0, (Q) => bed(Q, 0, 0.029, 0, gR - 0.0066, 0.0066, 46, 0, 8, 0.0033));   // (what is ground in it: shown once there is some)
     part('lid', gx, lz, 0, (Q) => {
-      turn(Q, [[0.0001, 0.0003], [gR - 0.002, 0.0003], [gR, 0.002], [gR, 0.0105], [gR - 0.0018, 0.0122], [gR - 0.0048, 0.0122], [gR - 0.006, 0.0105], [gR - 0.006, 0.0055], [0.0001, 0.0055]], { mat: 'metal', color: 0xd8480e, color2: 0xff8a3a, grad: 0.15 }, 30); knurl(Q, 0.003, 0.0095); teeth(Q, 0.0055, 0.3);
-      for (let k = 0; k < 3; k++) { const a = rnd() * TAU, r = rnd() * 0.026; crumb(Q, Math.cos(a) * r, Math.sin(a) * r, 0.0018 + rnd() * 0.0014, pick(GREENS), 0.0055); }   // (caught in the lid)
+      turn(Q, [[0.0001, 0.0003], [gR - 0.002, 0.0003], [gR, 0.002], [gR, 0.0105], [gR - 0.0018, 0.0122], [gR - 0.0048, 0.0122], [gR - 0.006, 0.0105], [gR - 0.006, 0.0055], [0.0001, 0.0055]], { mat: 'satin', color: 0xe8641a, color2: 0xff9a44, grad: 0.15 }, 24); knurl(Q, 0.003, 0.0095); teeth(Q, 0.0055, 0.3); { const g = new THREE.PlaneGeometry(0.05, 0.05).rotateX(PI / 2); Q.add(g, { y: -0.0004, mat: 'satin', color: 0xffe2a8, grad: 0, pic: 'leaf' }); }   // (a leaf stamped on its outside: he sees it go round)
+      bed(Q, 0.006, 0.0055, -0.004, 0.012, 0.0012, 7, 5, 3, 0.0024);   // (caught in the lid)
     });
-    part('bud', -0.046, -0.052, 0, (Q) => bud(Q, 0, 0.0145, 0, 0.056, 0.35, 0.04));   // (one whole bud, by itself between the grinder and the joint)
+    part('bud', -0.046, -0.052, 0, (Q) => nug(Q, 0, 0.0138, 0, 0.056, 0.35, 0.04, 1, 14, 9, 10, 4));   // (one whole bud, by itself between the grinder and the joint)
     part('pack', 0.128, 0.058, 0.35, (Q) => rboxAt(Q, 0, 0, 0, 0));   // the papers: the pack, its flap up, a paper half out
     part('filter', 0, 0, 0, (Q) => filterTip(Q, 0, 0, 0, 0));   // (the filter in his fingers: drawn by roll.js only)
   }
   // a filter: a strip of card rolled up, 26 mm long, lying along x
   function filterTip(Q, x, y, z, a) { const c = Math.cos(a) * 0.013, s = -Math.sin(a) * 0.013; tube(Q, [[x - c, y, z - s], [x + c, y, z + s]], 0.0046, { mat: 'paper', color: 0xc8924a, grad: 0 }, 12); }
-  // a heap of ground bud: a rough dome mottled in greens with bits standing out of it
-  function mound(Q, x, y, z, r, h, bits) {
-    const g = turnGeo([1, 0.93, 0.8, 0.62, 0.42, 0.2, 0.0001].map((k) => [r * k, h * Math.pow(1 - k * k, 0.8)]), 20, 3), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const X = p.getX(i), Z = p.getZ(i), s = Math.sin(X * 420 + Z * 130) * Math.sin(Z * 380 - X * 90); if (p.getY(i) > 0.0002) p.setY(i, p.getY(i) + s * h * 0.12); }
-    g.computeVertexNormals(); const b = Q.n; Q.add(g, { x, y, z, mat: 'leaf', color: 0x3f8f2c, grad: 0 }); tint(Q, b, (X, Y, Z) => { const s = Math.sin(X * 1300 + 2) * Math.sin(Z * 1170 + X * 300); return s > 0.3 ? [1.7, 1.35, 1.1] : s < -0.4 ? 0.55 : 1; });
-    for (let k = 0; k < bits; k++) { const a = rnd() * TAU, q = Math.sqrt(rnd()) * 0.9, c = rnd(); Q.add(new THREE.IcosahedronGeometry(0.0022 + rnd() * 0.0022, 0), { x: x + Math.cos(a) * q * r, y: y + h * Math.pow(1 - q * q, 0.8) + 0.0006, z: z + Math.sin(a) * q * r, sx: 1.5, sy: 0.7, rx: rnd() * 3, ry: rnd() * 6, color: c < 0.1 ? 0xf08a24 : c < 0.2 ? 0x7a52a8 : pick(GREENS), grad: 0.1, mat: 'leaf' }); }
-  }
-  // a whole bud lying on its side: fat scales wound round a stem from the tip down, orange hairs, frosted ends
-  function bud(Q, x, y, z, len, ry, rz) {
-    const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, ry, rz)), v = new THREE.Vector3(), N = 26;
-    for (let k = 0; k < N; k++) { const t = k / (N - 1), a = k * 2.39996, rr = len * 0.24 * Math.sin(PI * (0.12 + 0.78 * t)), s = len * (0.15 - 0.05 * Math.abs(t - 0.45)); v.set((t - 0.5) * len * 0.8, Math.cos(a) * rr * 0.72, Math.sin(a) * rr * 0.72).applyQuaternion(q); { const g = new THREE.ConeGeometry(s * 1.15, s * 1.9, 5, 1); g.translate(0, s * 0.25, 0); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), v.clone().normalize().multiplyScalar(0.9).add(new THREE.Vector3(1, 0.25, 0).applyQuaternion(q)).normalize())); Q.add(g, { x: x + v.x, y: y + v.y, z: z + v.z, mat: 'leaf', color: k % 9 === 4 ? 0x6a4296 : GREENS[(k * 5) % 5], color2: k % 9 === 4 ? 0x9a72c8 : 0x7cc044, grad: 0.35 }); } if (k % 3 === 1) { const w = v.clone().multiplyScalar(1.25); tube(Q, [[x + v.x, y + v.y, z + v.z], [x + w.x + 0.002, y + w.y + s * 0.9, z + w.z]], 0.0008, { mat: 'wool', color: 0xf08a24, grad: 0, cap: false }, 3); } }
-    v.set(-len * 0.52, 0, 0).applyQuaternion(q); const w = v.clone().multiplyScalar(0.7); tube(Q, [[x + v.x, y + v.y, z + v.z], [x + w.x, y + w.y, z + w.z]], len * 0.035, { mat: 'leaf', color: 0x8a7a3a, grad: 0 }, 5);
-  }
   function rboxAt(Q, x, y, z, ry) {   // the papers
     const c = Math.cos(ry), s = Math.sin(ry), P = (lx, lz) => ({ x: x + lx * c + lz * s, z: z - lx * s + lz * c, ry });
     rbox(Q, 0.07, 0.0085, 0.044, 0.001, { ...P(0, 0), y: y + 0.0046, mat: 'paper', color: 0xc99a58, grad: 0.1 }); sticker(Q, 'papers', 0.0685, 0.0425, { ...P(0, 0), y: y + 0.0095 });

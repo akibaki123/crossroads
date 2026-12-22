@@ -12,6 +12,7 @@ import { CAST } from './cast.js';
 import { M } from './mats.js';
 
 const mesh = (m, g) => new THREE.Mesh(g || new THREE.PlaneGeometry(0.01, 0.01), m), sprite = (o) => new THREE.Sprite(new THREE.SpriteMaterial({ map: softTex(), transparent: true, ...o }));
+const tinted = (k) => { const g = new THREE.PlaneGeometry(0.01, 0.01); g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * k).fill(1), k)); return g; };
 // [where: 'scene' | 'overlay', what it stands for, () => the object]
 export const LATER = [
   ['scene', 'glows, clouds and marks', () => sprite({})],
@@ -25,6 +26,8 @@ export const LATER = [
   ['scene', 'drops and splinters (a beer bursting)', () => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0], 3)); g.setAttribute('color', new THREE.Float32BufferAttribute([1, 1, 1], 3)); return new THREE.Points(g, new THREE.PointsMaterial({ map: softTex(), vertexColors: true, transparent: true })); }],
   ['overlay', 'his own glows and clouds', () => sprite({})],
   ['overlay', 'his own sparks and glints (their own colour)', () => sprite({ fog: false, toneMapped: false })],
+  ['scene', 'the throat sign\'s cut on somebody else', () => mesh(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, side: THREE.DoubleSide }), tinted(3))],   // (cut.js)
+  ['overlay', 'the throat sign\'s cut across his own view', () => mesh(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, side: THREE.DoubleSide }), tinted(3))],
   ['scene', 'the paper of a joint being rolled', () => mesh(lambert({ color: 0xfbf7ea, vertexColors: false, side: THREE.DoubleSide, kind: 'paper' }))],
   ['scene', 'the stream of a poured rakija', () => { const g = new THREE.PlaneGeometry(0.01, 0.01); g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 3).fill(1), 3)); return mesh(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false }), g); }],
 ];

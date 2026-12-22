@@ -1,15 +1,18 @@
 // The keymap: what each action does, which physical key it sits on (by e.code), and what the key's chip says (the
 // QWERTY letter: his words, 17 Dec 15:05, "its qwerty keyboards ... nobody uses serbian keyboard", so no layout lookup).
-// Esc (MENI) and the digits 1-8 (the wheels' picks) are fixed: they cannot be given to an action.
+// (round 3, 22 Dec; his 13:06 "do the binds however you want") the left hand rests on A S D, the right one is the mouse's: the upper row is the game
+// (Q last card, E accuse, W nothing: the gap between them), the home row the fooling (A clap, S laugh, D insult, F sign: F, the finger), the thumb passes.
+// The whole table, state by state: media/review/R3-binds-table.md.
+// Esc (one step back, else MENI), Tab (the "?" help) and the digits 1-8 (the wheels' picks, the four symbols) are fixed: they cannot be given to an action.
 // Saved in browser storage under its own key, only what differs from the defaults; this visit only if storage fails.
 // Plain ES module, no DOM needed: the page, the front menu and the checks all import it.
 
 const STORE = 'game-review/mau-mau/keys';
 
-// the actions, in the order of the KONTROLE list
+// the actions, in the order of the KONTROLE list and of the plates on the screen
 export const ACTIONS = [
-  { id: 'znak', name: 'ZNAK', note: 'drži za izbor' },
-  { id: 'uvreda', name: 'UVREDA', note: 'drži za izbor' },
+  { id: 'znak', name: 'ZNAK', note: 'točak, pa 1–4' },
+  { id: 'uvreda', name: 'UVREDA', note: 'točak, pa 1–4, Z X C V' },
   { id: 'smeh', name: 'SMEH', note: '' },
   { id: 'aplauz', name: 'APLAUZ', note: '' },
   { id: 'last', name: 'POSLEDNJA KARTA', note: '' },
@@ -19,7 +22,10 @@ export const ACTIONS = [
   { id: 'spusti', name: 'SPUSTI KARTE', note: 'licem dole, opet: uzmi' }, // (the down round, 20 Dec: his cards face down on the table, both hands free)
   // (the glass fix, 20 Dec: OSTAVI on F went: a thing is held only while his left button is down, so letting go puts it down)
 ];
-export const DEFAULTS = { znak: 'KeyG', uvreda: 'KeyY', smeh: 'KeyH', aplauz: 'KeyU', last: 'KeyQ', nisi: 'KeyE', dalje: 'Space', pauza: 'KeyP', spusti: 'KeyC' };
+export const DEFAULTS = { znak: 'KeyF', uvreda: 'KeyD', smeh: 'KeyS', aplauz: 'KeyA', last: 'KeyQ', nisi: 'KeyE', dalje: 'Space', pauza: 'KeyP', spusti: 'KeyC' };
+// the keys before round 3: a map saved without its version was only what differed from these
+const OLD = { znak: 'KeyG', uvreda: 'KeyY', smeh: 'KeyH', aplauz: 'KeyU', last: 'KeyQ', nisi: 'KeyE', dalje: 'Space', pauza: 'KeyP', spusti: 'KeyC' };
+export const VERSION = 2;
 
 const IDS = ACTIONS.map((a) => a.id);
 let map = { ...DEFAULTS };
@@ -38,21 +44,29 @@ export function digitOf(code) {
   const m = /^(?:Digit|Numpad)([1-8])$/.exec(code || '');
   return m ? Number(m[1]) - 1 : -1;
 }
+// in an open wheel the row under the resting hand picks too: Z X C V are 5 to 8 (5-8 are out of a left hand's reach). A key he gave to an action of the
+// game stays that action's, but C (cards down) waits while a wheel is open
+const LOW = ['KeyZ', 'KeyX', 'KeyC', 'KeyV'];
+const lowFree = (code) => { const a = actionOf(code); return !a || a === 'spusti'; };
+export function wheelPick(code) { const d = digitOf(code), i = LOW.indexOf(code); return d >= 0 ? d : i >= 0 && lowFree(code) ? 4 + i : -1; }
+// what the wheel's option i (0..7) says on its chip: the key that is nearest his hand
+export const pickLabel = (i) => (i >= 4 && LOW[i - 4] && lowFree(LOW[i - 4]) ? labelOfCode(LOW[i - 4]) : String(i + 1));
 
 function load() {
   try {
     const o = JSON.parse(localStorage.getItem(STORE));
     if (!o || typeof o !== 'object') return;
-    const next = { ...DEFAULTS };
+    // (saved before round 3: he had made the keys his own: all of them stay where he knows them, the untouched ones too)
+    const next = { ...(o.v === VERSION ? DEFAULTS : OLD) };
     for (const id of IDS) if (typeof o[id] === 'string' && canBind(o[id])) next[id] = o[id];
-    if (new Set(Object.values(next)).size === IDS.length) map = next; // two actions on one key (a hand-edited store): the defaults
+    if (new Set(Object.values(next)).size === IDS.length) { map = next; if (o.v !== VERSION) save(); } // two actions on one key (a hand-edited store): the defaults
   } catch { /* none saved, or storage is closed */ }
 }
 function save() {
   try {
     const o = {};
     for (const id of IDS) if (map[id] !== DEFAULTS[id]) o[id] = map[id];
-    if (Object.keys(o).length) localStorage.setItem(STORE, JSON.stringify(o)); else localStorage.removeItem(STORE);
+    if (Object.keys(o).length) localStorage.setItem(STORE, JSON.stringify({ ...o, v: VERSION })); else localStorage.removeItem(STORE);
   } catch { /* this visit only */ }
 }
 function emit() { for (const fn of [...listeners]) { try { fn(); } catch (err) { console.warn(err); } } }

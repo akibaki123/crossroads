@@ -69,23 +69,27 @@ const RADIO_FIRST = { 3: true, 4: true };
 // it (shared-layout.js radioSpot), so it hid nothing from that eye. Now one place on the even table, found by test/radio-home.mjs (a search of the
 // whole cloth near today's place, the things in the way moved the least it takes): from every seat at this table size the radio's buttons and display
 // are in sight and it stands in front of no click spot (rule 3), its cylinder (kinds.js colR) clear of every prop and thing. { id: [x, z] }
+// (round 3, 22 Dec) all four tall things (the radio, the two beers, the rakija) by one measure, test/tall-home.mjs: at four players the radio stood in
+// front of the left neighbour's cards for a third of the evening and in his hand for half of it. Now each stands where, from every seat together, it is
+// least in front of anybody's face, cards, hands or forearms, hides no click spot, not the pile, not the deck, and the radio's buttons stay in sight; the
+// small things in the way moved the least it takes ([x, z], a lying thing's own turn kept). check.mjs tallhome holds it
 export const HOME_FIX = {
-  2: { radio: [-0.243, -0.5211], shot1: [-0.129, -0.5227] },
-  3: { radio: [-0.5768, -0.1654], shot1: [-0.5787, -0.0273] },
-  4: { radio: [-0.5788, 0.2222], shot1: [-0.5469, 0.1049] },
-  5: { radio: [0.6575, 0.0575], bottleB: [0.5651, -0.33], shot4: [0.5462, 0.0872] },
-  6: { radio: [0.1566, 0.5844], shot0: [-0.0005, 0.558] },
+  2: { radio: [-0.3524, -0.4352], bottleA: [0.5918, -0.1258], bottleB: [-0.52, -0.3377], rakija: [0.5369, 0.31], spinner: [-0.426, 0.4352], keys: [-0.2069, -0.4538], lighter: [-0.35, 0.4907] },
+  3: { radio: [0.5892, -0.0309], bottleA: [0.2705, 0.6075], bottleB: [0.1227, -0.5771], rakija: [-0.6651, 0.1414], keys: [0.214, -0.6323], cl1: [-0.3618, -0.4667], cl2: [0.5234, -0.134], cc2: [0.5294, -0.1991] },
+  4: { radio: [0.3732, 0.5137], bottleA: [0.6212, -0.2766], bottleB: [0.2101, -0.6467], rakija: [-0.6075, -0.2705], spinner: [0.1576, 0.5301], keys: [-0.1562, 0.5356], cl1: [-0.5406, -0.2217], cl2: [-0.1143, -0.6006], cl3: [0.6126, 0.3177], lighter: [0.5435, -0.4025], shot0: [0.0797, 0.5702], shot2: [-0.1757, -0.5582], cc2: [0.2795, -0.6056], cc3: [0.6776, 0.2195], cl0: [-0.2384, 0.5971], cc0: [-0.1475, 0.6176] },
+  5: { radio: [0.534, -0.388], bottleA: [0.6862, 0.0721], bottleB: [-0.6467, -0.2101], rakija: [0.2148, -0.661], keys: [0.6003, -0.2211], shot4: [0.5862, 0.1152], coin: [0.6276, -0.1422] },
+  6: { radio: [-0.2055, -0.6325], bottleA: [0.2705, -0.6075], bottleB: [-0.6713, 0.1799], rakija: [0.4468, 0.5518], keys: [0.4779, 0.4596], lighter: [-0.6312, 0.0324], shot0: [0.0255, 0.594], shot4: [0.4864, -0.2799], coin: [-0.601, -0.0194] },
 };
 // (the phone round, 21 Dec; the one-world rule 3, "from every seat at every player count (2-6), no click spot ... is hidden. Measure, never assume";
 // the coordinator's review of the early look: "a text that arrives where he can't see it defeats the point") where the layout's place of a phone was
 // not seen whole from every seat (a beer, a glass, the radio, a neighbour's arm on the cloth, his own fan in front of it), the nearest spot that is:
 // found by test/phone-home.mjs on the real meshes, clear of every prop and thing, inside the rim, off the pile and the deck. { id: [x, z, yaw] }
-export const PHONE_FIX = {
+export const PHONE_FIX = {   // (3 to 6 found again in round 3, with the tall things at their new homes)
   2: { phone: [-0.3145, 0.3493, -0.8113], phoneB: [0.2753, 0.3932, -5.0677] },
-  3: { phone: [-0.5282, 0.1123, -1.208], phoneB: [0.305, 0.4697, -6.0912], phoneC: [-0.2768, -0.3674, -3.9296] },
-  4: { phone: [0.2939, 0.4045, -4.8178], phoneB: [0.092, -0.5219, -4.8222], phoneC: [-0.5093, -0.0267, -1.7993] },
-  5: { phone: [-0.1864, -0.4855, -4.6724], phoneB: [-0.3885, 0.2066, -2.5014], phoneC: [-0.2828, 0.3371, -2.2222] },   // (clear of where every seat's own coin lands too: test/phone-home.mjs 5 search coin)
-  6: { phone: [0.0575, -0.547, -1.8205], phoneB: [-0.4255, -0.3325, 1.9635], phoneC: [-0.4497, -0.0157, -0.3712] },
+  3: { phone: [-0.4851, 0.121, -1.608], phoneB: [0.1295, 0.4518, -6.0912], phoneC: [-0.3215, -0.3698, -3.9296] },
+  4: { phone: [0.072, 0.4543, -4.4178], phoneB: [-0.2866, -0.3172, -4.4222], phoneC: [-0.4993, -0.0262, -1.7993] },
+  5: { phone: [-0.099, -0.4287, -4.6724], phoneB: [-0.392, 0.1998, -2.5014], phoneC: [-0.2828, 0.3371, -2.2222] },   // (clear of where every seat's own coin lands too: test/phone-home.mjs 5 search coin)
+  6: { phone: [0.0564, -0.537, -1.8205], phoneB: [-0.0314, -0.4489, 1.3], phoneC: [-0.4497, -0.0157, -0.3712] },
 };
 const HOMES = new Map();
 export function homes(n) {
@@ -129,7 +133,7 @@ export function homes(n) {
   { const b = solid.find((q) => q.id === 'bowl' && q.thing); if (b) out.bowl = [+b.x.toFixed(4), +b.z.toFixed(4)]; }
   // (the joint round) the joints lie side by side on the weed tray's bed (h[2] their turn, h[3] how high): the first where the old one lay
   { const w = L0.find((i) => i.id === 'weed'); if (w) JOINTS.forEach((id, k) => { const p = placeItem(w, n, th), c = Math.cos(p.ang), s = Math.sin(p.ang), du = JOINT_LIE.u, dv = JOINT_LIE.v[k]; out[id] = [s * p.rho + c * du + s * dv, c * p.rho - s * du + c * dv, p.ang + (w.yaw || 0) - 0.1, TRAY_BED]; }); }
-  for (const [id, h] of Object.entries(HOME_FIX[n] || {})) if (out[id]) out[id] = h.concat(out[id].slice(2));
+  for (const [id, h] of Object.entries(HOME_FIX[n] || {})) if (out[id]) out[id] = h.concat(out[id].slice(h.length));
   HOMES.set(n, out); return out;
 }
 // the pose of a thing lying at home, or put down at [x, y, z] (its foot's height): upright; a joint on its side (roll.js lieQ)

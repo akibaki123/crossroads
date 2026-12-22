@@ -157,6 +157,7 @@ export const playMethods = {
   // how a spinner on another's finger leans: a wander of its own, wilder as it runs down (each screen's picture; when it falls is the table's)
   tipLean(T) { const t = this.v.T - T.tip.t0, w = T.use ? T.use.w / SPIN.MAX : 1, k = 0.1 + 0.3 * (1 - w); return (T.tip.L || (T.tip.L = { x: 0, y: 0 }), T.tip.L.x = k * (Math.sin(t * 2.1 + T.tip.s) + 0.5 * Math.sin(t * 4.3)), T.tip.L.y = k * (Math.cos(t * 1.7 + T.tip.s) + 0.5 * Math.sin(t * 3.7 + 1)), T.tip.L); },
   // his keys let go while they whirl: they go off the way they were going (true: thrown)
+  keysReady(T) { return !!T.sw && Math.abs(T.sw.w) >= KEYS.FLY; },
   keysFly(M, ndc) {
     const T = this.list[M.id], S = T && T.sw; if (!S || Math.abs(S.w) < KEYS.FLY) return false; const v = this.v, P = this.gm.cur; if (!P || !P.mini) return false;
     // (the way the bunch is going: across the finger, at right angles to where it points; in the world, off the camera's own frame)
@@ -196,7 +197,7 @@ export const playMethods = {
   offeredMe(T) { return !!T && T.by >= 0 && T.by !== this.v.you && (T.kind === 'joint' || T.offer === this.v.you); },   // (a joint he may take out of anybody's hand)
   offerStep(M) {
     const v = this.v, T = this.list[M.id], h = v.hand, gm = this.gm; if (!h || !gm) return;
-    const busy = M.state !== 'held' || !this.press || M.drink || M.pour || M.raise || M.tip || T.kind === 'phone' || M.meet, seat = !busy && gm.aimed >= 0 && gm.aimed !== v.you && v.actors[gm.aimed] ? gm.aimed : -1;
+    const busy = M.state !== 'held' || !this.press || M.drink || M.pour || M.raise || M.tip || T.kind === 'phone' || M.meet, seat = busy ? -1 : this.over();
     const O = M.of || (M.of = { seat: -1, t: 0, x: 0, y: 0 }), m = h.mouse;
     if (O.seat !== seat || (M.offer == null && Math.hypot(m.x - O.x, m.y - O.y) > OFFER.STILL)) { O.seat = seat; O.t = v.T; O.x = m.x; O.y = m.y; }
     if (M.offer != null && M.offer !== seat) { M.offer = null; T.offer = -1; if (M.state === 'held') v.onIntent({ type: 'thing', act: 'offer', id: M.id, on: false }); this.log.push({ T: v.T, mine: 'offerOff', id: M.id }); }

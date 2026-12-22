@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { TABLE_Y } from './rig.js';
 import { MOVES } from './moves.js';
 import { handForAxis, pointOf } from './grips.js';
+import { lipsOf } from './lips.js';
 
 const V = THREE.Vector3, F = () => ({ X: new V(), Y: new V(), Z: new V(), W: new V() });
 const ease = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
@@ -15,15 +16,15 @@ const F1 = F(), F2 = F(), F3 = F(), F4 = F(), _p = new V(), _x = new V(), _z = n
 export const STRIKE = { LIPS: 0.42, UP: 0.5, FLAME: 0.95, AWAY: 0.08, BACK: 0.36, DIP: 0.16 };
 export const strikeOf = (S, now) => { if (!S) return null; const u = now - S.t0, u1 = S.t1 == null ? null : now - S.t1, back = u1 == null ? 0 : ease((u1 - STRIKE.AWAY) / STRIKE.BACK), k = ease((u - STRIKE.LIPS) / STRIKE.UP) * (1 - back); return { k, lips: u > STRIKE.LIPS && back < 1, lighter: k > 0.5, flame: u > STRIKE.FLAME && (u1 == null || u1 < STRIKE.AWAY + 0.05) }; };
 // the joint between his lips, held by nobody: { pos, quat, tip } (len: its length now)
-export function lipsPose(A, out) { const B = A.B; A.at('head', 0.014, B.headC.y - B.headR3.y * 0.4 - 0.004, B.headC.z + B.headR3.z - 0.004, out.pos); A.dv('head', 0.35, 0.3, 1, _x); out.quat.setFromUnitVectors(UP, _x.normalize()); return out; }
+export function lipsPose(A, out) { const L = lipsOf(A.B); A.at('head', 0.014, L.y, L.z - 0.004, out.pos); A.dv('head', -0.4, -0.1, 1, _x); out.quat.setFromUnitVectors(UP, _x.normalize()); return out; }
 const UP = new V(0, 1, 0), LP = { pos: new V(), quat: new THREE.Quaternion() };
 export const JOINT_MOVES = {
   // P.up 0..1 at the lips, P.off 0..1 held out toward P.at (a head); else low in front of the chest
   jointHand(A, s, t, P, o) {
-    const B = A.B, hs = B.handScale || 1, gp = pointOf('joint', 'grip'), mp = pointOf('joint', 'mouth'), mY = B.headC.y - B.headR3.y * 0.4, mZ = B.headC.z + B.headR3.z, up = ease(P.up || 0), off = ease(P.off || 0);
-    A.at('head', s * 0.11, mY - 0.24, mZ + 0.16, _p); _p.y = Math.max(_p.y, TABLE_Y + 0.13); A.dv('seat', -s * 0.75, 0.45, 0.55, _x); A.dv('seat', -s * 0.25, 0.75, 0.6, _z); handForAxis('joint', _x, _z, _p, gp, hs, F1);
+    const B = A.B, hs = B.handScale || 1, gp = pointOf('joint', 'grip'), mp = pointOf('joint', 'mouth'), L = lipsOf(B), mY = L.y, mZ = L.z, up = ease(P.up || 0), off = ease(P.off || 0);
+    A.at('head', s * 0.17, mY - 0.2, mZ + 0.17, _p); _p.y = Math.max(_p.y, TABLE_Y + 0.13); A.dv('seat', s * 0.25, 0.4, 1, _x); A.dv('seat', -s * 0.35, 0.85, -0.1, _z);   /* (round 3: the lit end away from him: across his front it lay in his chest) */ handForAxis('joint', _x, _z, _p, gp, hs, F1);
     const fr = { W: _w.copy(F1.W), Y: F1.Y, Z: F1.Z };
-    if (up > 0) { A.at('head', -s * 0.014 + s * 0.006 * Math.sin(t * 5.5), mY - 0.004, mZ + 0.002, _p); A.dv('head', -s * 0.35, 0.3, 1, _x); A.dv('head', 0, 1, 0.1, _z); handForAxis('joint', _x, _z, _p, mp, hs, F2); fr.W.lerp(F2.W, up); fr.Y.lerp(F2.Y, up); fr.Z.lerp(F2.Z, up); }
+    if (up > 0) { A.at('head', -s * 0.014 + s * 0.006 * Math.sin(t * 5.5), mY, mZ - 0.004, _p); A.dv('head', s * 0.4, -0.1, 1, _x); A.dv('head', -s * 0.2, 1, -0.3, _z); handForAxis('joint', _x, _z, _p, mp, hs, F2); fr.W.lerp(F2.W, up); fr.Y.lerp(F2.Y, up); fr.Z.lerp(F2.Z, up); fr.W.addScaledVector(A.dv('head', 0, 0, 1, _z), 0.28 * up * (1 - up)); }   // (it comes to his lips from in front, not up through his chin)
     if (off > 0 && P.at) { const S = A.k.sh[s > 0 ? 0 : 1]; _z.copy(P.at).sub(S); _z.y = 0; _z.normalize(); _p.copy(S).addScaledVector(_z, B.reach * 0.86); _p.y = Math.max(TABLE_Y + 0.2, S.y - 0.12) + 0.01 * Math.sin(t * 3); _x.set(_z.z * -s, 0.55, _z.x * s).addScaledVector(_z, 0.3).normalize(); handForAxis('joint', _x, _z, _p, gp, hs, F3); fr.W.lerp(F3.W, off); fr.Y.lerp(F3.Y, off); fr.Z.lerp(F3.Z, off); }
     const K = P.strike; let lit = false;
     if (K && K.k > 0) { lipsPose(A, LP); _p.set(0, K.len, 0).applyQuaternion(LP.quat).add(LP.pos); _p.y -= 0.012 + STRIKE.DIP * Math.sin(Math.PI * K.k); A.dv('seat', -s * 0.12, 1, 0.1, _x); A.dv('seat', -s * 0.85, 0.2, -0.2, _z); handForAxis('lighter', _x, _z, _p, K.at, hs, F4); fr.W.lerp(F4.W, K.k); fr.Y.lerp(F4.Y, K.k); fr.Z.lerp(F4.Z, K.k); lit = K.k > 0.5; }
@@ -38,7 +39,7 @@ export const JOINT_MOVES = {
     else if (st === 'paper' || st === 'filter') { if (s < 0) { dx = 0.1 + 0.05 * Math.sin(t * 3) * on; dy = 0.02; sh = 'pinch'; } }
     else if (st === 'fill') { if (s < 0) { dx = 0.02 + 0.045 * Math.sin(t * 2.2) * on; dy = 0.13; px = 0.2; py = -0.7; pz = -0.3; sh = 'g:grindBody'; } }
     else if (st === 'roll') { dy = 0.012 * Math.sin(t * 9) * on; sh = 'g:rollThin'; dx = 0.065; }
-    else if (st === 'lick') { dx = 0.06; dy = 0.02 * on; sh = 'g:rollThin'; if (on) { A.at('head', s * -0.0 + s * dx + 0.03 * Math.sin(t * 2.6), A.B.headC.y - A.B.headR3.y * 0.55, A.B.headC.z + A.B.headR3.z + 0.045, o.grip); } }
+    else if (st === 'lick') { dx = 0.06; dy = 0.02 * on; sh = 'g:rollThin'; if (on) { A.at('head', s * -0.0 + s * dx + 0.03 * Math.sin(t * 2.6), lipsOf(A.B).y - 0.012, lipsOf(A.B).z + 0.05, o.grip); } }
     else if (st === 'twist') { sh = s < 0 ? 'pinch' : 'g:rollThin'; if (s < 0) { dy = 0.012 * Math.sin(ph) * on; dz = 0.012 * Math.cos(ph) * on; } }
     if (!(st === 'lick' && on)) A.at('seat', s * dx, y + dy, z + dz, o.grip);
     A.keepOff(o.grip); A.dv('seat', fx, fy, fz, o.dir); A.dv('seat', px, py, pz, o.palm); A.dv('seat', s * 0.85, -0.55, -0.2, o.pole); o.shape = sh; o.k = 2.2; o.relax = 0;

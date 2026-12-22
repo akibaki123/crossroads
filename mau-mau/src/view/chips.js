@@ -3,11 +3,9 @@
 // movable"; 17 Dec 20:10, the throw that stays: "if you hold the piece of this with your hand (if you hold left mouse button) and while holding swing
 // towards a certain player that player should get hit"). Methods of things.js's Things (installed by Object.assign), as thing-uses.js's are:
 //   - his left button on the bowl: let go before THING_T.CLICK (and before the mouse moves) and he eats a chip: his hand into the bowl, a chip to his
-//     mouth, a crunch (gimmicks.js 'eat'); still down after it, or moved, the bowl is in his hand like any thing (carried, put down). Let go over a
-//     person, it is put down in front of him (offered); it is never thrown;
-//   - his right button with the bowl in his hand: a chip from it (a crunch);
-//   - his right button held on the bowl with his hand empty: a chip in his fingers (the old seed's hold, gimmicks.js seedhold), swung at a person and
-//     let go it flies at him (prop 'seed', a chip out of the bowl); a right click there eats one too;
+//     mouth, a crunch (gimmicks.js 'eat'); still down after it, or moved, the bowl is in his hand like any thing (carried, put down, set down in front of a
+//     person). Swung and let go (round 3), a chip flies out of it at that person and the bowl is back where it stood: it is never thrown itself;
+//   - his right button: a chip from it, in his hand or where it stands (round 3: the chip taken with the right button held is the swing above now);
 //   - everyone else's: the table's 'eat' event: his arm into the bowl where it stands on this screen and up to his mouth, the crunch from his side
 //     (fun-acts.js ChipEat, acts-moves.js chipEat), a chip in his fingers on the way (drawn here: chipsStep);
 //   - the heap: the table's count (things.bowl.left), drawn by thing-looks.js bowlFill; crumbs when it is empty, and a click then is a sad look into it.
@@ -18,13 +16,13 @@ import { bowlFill, chipGeo, chipMat } from './thing-looks.js';
 import { thingInHand } from './grips.js';
 import { PROP_ACTS } from './acts.js';
 import { MOVES } from './moves.js';
-import { rowOf, useOf } from '../mouse-map.js';
+import { useOf } from '../mouse-map.js';
 import { CHIP } from '../things/kinds.js';
 
 const V = THREE.Vector3;
 // OFFER: how far in from the rim the bowl is put in front of a person (m); FAR: past this from his seat's edge a hand cannot reach the bowl (a chip
 // hops out of it into his fingers, as the seed did); CRUNCH: when the bites are heard in the remote act (s), and how loud
-export const CHIP_T = { OFFER: 0.13, FAR: 0.85, CRUNCH: [0.78, 1.0, 1.25] };
+export const CHIP_T = { OFFER: 0.13, FAR: 0.85, CRUNCH: [0.82] };   // (22 Dec 18:37: one bite heard of somebody else's chip, it was three)
 const HP = { pos: new V(), quat: new THREE.Quaternion(), scale: 1 }, _a = new V();
 // the chip's mesh in a hand's pinch: HELD.chip's frame (its edge along y at the origin, the chip out along +x)
 export function chipInPinch() {
@@ -36,12 +34,12 @@ export function chipInPinch() {
 // every screen (the homes' own rule, things/table.js: inside 0.5 m is theirs), and to his side as little as it takes to clear what already stands
 // there (`busy`: the things where they are now; the props from the layout). Found by the chips round's builder: straight in front it could land on the deck
 const BOWL_R = 0.1;
-export function offerSpot(seat, n, TR, busy = []) {
-  const a0 = evenAngle(seat, n), rho = TR - BOWL_R - 0.015, props = solidProps(n).filter((q) => !q.thing).map((q) => ({ x: q.x, z: q.z, r: q.r !== undefined ? q.r : Math.hypot(q.hx, q.hz), hard: true }));
+export function offerSpot(seat, n, TR, busy = [], R = BOWL_R) {   // (R: how wide the thing is: round 3, every thing is offered this way)
+  const a0 = evenAngle(seat, n), rho = TR - Math.max(R, 0.045) - 0.015, props = solidProps(n).filter((q) => !q.thing).map((q) => ({ x: q.x, z: q.z, r: q.r !== undefined ? q.r : Math.hypot(q.hx, q.hz), hard: true }));
   let best = null;
   for (let k = -20; k <= 20; k++) {   // (at most 35 degrees to a side: past that it is somebody else's)
     const d = k * 0.03, a = a0 + d, x = Math.sin(a) * rho, z = Math.cos(a) * rho; let hard = 0, soft = 0;
-    for (const q of busy.concat(props)) { const in_ = q.r + BOWL_R + 0.004 - Math.hypot(x - q.x, z - q.z); if (in_ > 0) { if (q.hard) hard += in_; else soft += in_; } }
+    for (const q of busy.concat(props)) { const in_ = q.r + R + 0.004 - Math.hypot(x - q.x, z - q.z); if (in_ > 0) { if (q.hard) hard += in_; else soft += in_; } }
     const cost = hard * 5 + soft + Math.abs(d) * 0.03;   // (a glass, a coin, a lighter is pushed aside by the bowl, as on a real table; the radio, a bottle or a prop that doesn't move is gone round)
     if (!best || cost < best.cost) best = { x, z, cost, hard, soft, d };
   }
@@ -65,25 +63,13 @@ export const chipMethods = {
     else this.bowlFlick(this.mine, sad);   // (the play round: a flick of the wrist, a chip hops into his mouth)
     return true;
   },
-  // the right button pressed on the bowl, his hand empty: held, a chip to throw (gimmicks.js seedhold); let go at once, a chip eaten (rightUp)
-  bowlRight() {
-    const v = this.v, gm = this.gm, T = this.list.bowl; if (!T || !gm || gm.cur || gm.pend) return false;
-    gm.pend = { t0: v.T, e: T.e, chip: true }; this.log.push({ T: v.T, mine: 'chipPress' });
-    return true;
+  // (round 3) the bowl swung and let go: the bowl goes back where it stood and a chip out of it flies, at the person he swung to or onto the cloth
+  bowlSwing(seat, p) {
+    const v = this.v, gm = this.gm, T = this.list.bowl, some = this.chipsLeft() > 0; this.log.push({ T: v.T, mine: 'chipSwing', seat });
+    if (p.from) this.putEven([p.from[0], CLOTH_Y, p.from[1]], 'back'); else this.putAt(this.homeScreen('bowl'), 'back');
+    if (!some) return true; gm.cool = 0; gm.start('seed', T.e, { target: seat, table: seat < 0, fast: true }); return true;
   },
   chipsLeft() { const T = this.list.bowl; return T ? T.left ?? CHIPS.FULL : 0; },
-  // let go of the bowl he holds: over a person, set down in front of him; anywhere else, down where his hand is (never thrown)
-  bowlLetGo(ndc, seat) {
-    const v = this.v;
-    if (seat >= 0 && seat !== v.you && v.actors[seat]) {
-      const busy = Object.keys(this.list).filter((id) => id !== 'bowl' && !(this.list[id].by >= 0)).map((id) => { const p = this.evenAt(id), T = this.list[id]; return p && { x: p[0], z: p[1], r: (T.e && T.e.K ? T.e.K.r : 0.04), hard: !!(T.e && T.e.K && T.e.K.mass > 0.3) }; }).filter(Boolean);
-      const q = offerSpot(seat, v.n, this.TR, busy), at = [+q.x.toFixed(4), CLOTH_Y, +q.z.toFixed(4)];
-      this.log.push({ T: v.T, mine: 'offer', seat });
-      return this.putEven(at, 'offer');
-    }
-    const c = this.cursorCloth(ndc, new V());
-    return this.putAt(c && Math.hypot(c.x, c.z) < this.TR + 0.3 ? c : this.fistPoint() || this.homeScreen('bowl'), 'letgo');   // (putAt keeps it inside the rim)
-  },
   // the table's word: somebody ate a chip (or looked into an empty bowl)
   eaten(ev, T, mine) {
     this.bowlLeft(T, ev.left);
@@ -122,7 +108,7 @@ export const chipMethods = {
   },
   // the hint by his hand while he holds the bowl (main.js draws it)
   bowlHint(M) {
-    const use = useOf('bowl') || { button: 'right', how: 'click' }, put = rowOf('put'), off = rowOf('offer') || put;
-    return { kind: 'bowl', at: this.v.hand ? this.v.hand.mouse : null, rows: [{ button: use.button, how: use.how, word: 'pojedi čips' }, { button: put.button, how: 'release', word: 'spusti' }, { button: off.button, how: 'release', word: 'nad čovekom: ponudi', on: M.offer != null }] };
+    const use = useOf('bowl') || { button: 'right', how: 'click' };
+    return { kind: 'bowl', at: this.v.hand ? this.v.hand.mouse : null, rows: [{ button: use.button, how: use.how, word: 'pojedi čips' }, ...this.letGoRows(M, 'bowl')] };
   },
 };

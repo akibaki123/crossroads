@@ -16,7 +16,7 @@ export const FAB = { none: 0, jersey: 1, denim: 2, rib: 3, wool: 4, hair: 5, glo
 export const FAB_OF = { polo: 1, blouse: 3, zip: 7, crew: 1, blazer: 4, suit: 4, hood: 1, vest: 4, denim: 2, cardigan: 3, band: 1, chef: 1 };
 
 // what the kit (mats.js) makes of each code: its highlights, its rim, the light creeping round it
-const KIND_OF = ['skin', 'cloth', 'cloth', 'wool', 'wool', 'hair', 'leather', 'satin', 'plastic', 'chrome'];
+const KIND_OF = ['skin', 'cloth', 'cloth', 'wool', 'wool', 'hair', 'leather', 'nylon', 'plastic', 'chrome'];
 const FAB_KIND = `float fabKind(float c) { const float K[10] = float[10](${KIND_OF.map((k) => MAT[k] + '.0').join(',')}); return K[clamp(int(c + 0.5), 0, 9)]; }\n`;
 const COMMON = /* glsl */`
 varying vec3 vFP; varying vec3 vFN; varying float vFC; varying float vFS;

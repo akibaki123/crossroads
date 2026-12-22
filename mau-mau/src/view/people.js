@@ -13,6 +13,8 @@ import { BONES } from './heads.js';
 import { M as MATS, Q } from './mats.js';
 import { personHand, poseHand } from './youarm.js';
 import { Face } from './faces.js';
+import { layOnCloth } from './touch.js';
+import { skinMap } from './skin-map.js';
 import { dress, FAB_OF } from './fabric.js';
 import { TABLE_Y, TABLE_R } from './rig.js';
 
@@ -25,29 +27,49 @@ const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _m = new THREE.Matrix
 // an arm: the modelled skin of youarm.js (an upper arm and a forearm with an elbow, thicker at the top,
 // tapering to a wrist that fits the hand), dressed as that character is: the sleeve ends where their
 // clothes end (a hem on a tee, a cuff on a shirt or a jacket), skin after it
+// (what is sewn on a sleeve, drawn sharp in the pixel: Chad's stripes down the arm, Kevin's two bands round it, the Chef's red edge. Painted on the corners of
+// a 12-sided arm they were blurs, and Chad's read as a balloon's shine)
+const MARKS = `#include <color_fragment>
+  if (uMark > 0.5 && vFC > 0.5 && abs(vFC - 3.0) > 0.4) {
+    vec2 q = vFP.xy, e = fwidth(q) + 0.0002; float w = 0.0; vec3 mc = vec3(0.93, 0.91, 0.87);
+    if (uMark < 1.5) { float f = min(q.x, 0.12 - q.x); w = (1.0 - smoothstep(0.0036 - e.x, 0.0036 + e.x, abs(f - 0.0085))) * smoothstep(0.012, 0.012 + e.y * 2.0, q.y); }
+    else if (uMark < 2.5) { w = (1.0 - smoothstep(0.018 - e.y, 0.018 + e.y, abs(q.y - 0.108))) + (1.0 - smoothstep(0.008 - e.y, 0.008 + e.y, abs(q.y - 0.147))); }
+    else { w = smoothstep(0.522 - e.y, 0.522 + e.y, q.y); mc = vec3(0.58, 0.02, 0.03); }
+    diffuseColor.rgb = mix(diffuseColor.rgb, mc, w);
+  }`;
 function armFor(id, B, look, shirt, skin, low) {
   const long = (look.sleeve ?? 1) >= 0.9, sc = new THREE.Color(look.sleeveCol || shirt), jacket = isJacket(look);
   // the cuff: a white shirt's under a blazer or a suit, a rib on a tracksuit or a hoodie, a darker band on knitwear; a tee has a hem
   const cuff = look.collar === 'blazer' ? new THREE.Color(0xfffdf6) : look.collar === 'suit' ? new THREE.Color(0xfbf4e6) : look.collar === 'polo' ? new THREE.Color(look.collarCol) : look.collar === 'denim' ? new THREE.Color(0xf6edd6) : look.collar === 'zip' ? new THREE.Color(0xf6f4ee) : look.collar === 'vest' ? new THREE.Color(0xfffdf6) : sc.clone().multiplyScalar(long ? 0.8 : 0.78);
   const band = new THREE.Color(0x15151a), stud = new THREE.Color(0xd8d8e0), white = new THREE.Color(0xfafafa), red = new THREE.Color(0xc8202a), dark = sc.clone().multiplyScalar(0.72), patch = new THREE.Color(0x5a3418), ink = new THREE.Color(0x2c4a6a).lerp(new THREE.Color(skin), 0.25), chalk = sc.clone().lerp(new THREE.Color(0xd8a8f0), 0.2);
   const paint = look.bands ? (s, u, kind) => (s > 1.66 && s < 1.92 ? (s > 1.75 && s < 1.83 && Math.round(u * 12) % 2 === 0 ? stud : band) : kind === 2 && s > 1.12 && s < 1.5 && Math.sin(s * 34 + u * TAU * 3) > 0.45 ? ink : null) // Damien's wristbands, and flames up his forearm
-    : look.stripes ? (s, u, kind) => (kind === 0 && (u < 0.045 || u > 0.955 || Math.abs(u - 0.5) < 0.045) ? white : null) // Chad's tracksuit stripes
       : id === 'deda' ? (s, u, kind) => (kind === 0 && Math.abs(s - 1) < 0.13 && Math.abs(u - 0.75) < 0.2 ? patch : null) // Gramps's elbow patches
         : id === 'kum' ? (s, u, kind) => (kind === 0 && Math.round(u * 14) % 3 === 0 ? chalk : null)
           : id === 'seka' ? (s, u, kind) => (kind === 0 && s > 0.2 && Math.abs(u - 0.5) < 0.03 ? dark : null)
-            : id === 'laki' ? (s, u, kind) => (kind === 0 && s > 0.3 && s < 0.42 ? white : kind === 0 && s > 0.46 && s < 0.52 ? white : null)
-              : id === 'sef' ? (s, u, kind) => (kind === 1 ? white : kind === 0 && s > 1.72 ? red : null) : null;
-  const arm = new Sleeve({ sides: low ? 8 : 12, rSh: B.armR * 1.02, rEl: B.armR * 0.82, rWr: B.armR1, top: SHOULDER_R(B, look) * 1.012, loose: { zip: 0.7, hood: 1, cardigan: 0.9, chef: 0.8, vest: 0.9, blouse: 0.55, denim: 0.6, suit: 0.45, blazer: 0.3 }[look.collar] ?? 0.3, sleeveEnd: long ? 1.9 : 2 * (look.sleeve ?? 0.4) + 0.06, sleeve: sc, cuff, skin,
+            : id === 'sef' ? (s, u, kind) => (kind === 1 ? white : null) : null;
+  const arm = new Sleeve({ sides: low ? 8 : 12, step: 1.1, rSh: B.armR * 1.02, rEl: B.armR * 0.82, rWr: B.armR1, top: SHOULDER_R(B, look) * (look.collar === 'vest' ? 1.09 : 1.04), loose: { zip: 0.7, hood: 1, cardigan: 0.9, chef: 0.8, vest: 0.9, blouse: 0.55, denim: 0.6, suit: 0.45, blazer: 0.3 }[look.collar] ?? 0.3, sleeveEnd: long ? 1.9 : 2 * (look.sleeve ?? 0.4) + 0.06, sleeve: sc, cuff, skin,
+    dome: SHOULDER_R(B, look) / B.upper, crush: { zip: 0.5, chef: 0.2, hood: 0.24, vest: 0.2, denim: 0.2, suit: 0.16, blazer: 0.14 }[look.collar] ?? 0.1,
     cloth: jacket ? 0.2 : long ? 0.16 : 0.12, cuffW: long ? 0.075 : 0.05, paint, fast: true, fab: FAB_OF[look.collar] ?? 1 });
   // a little of its own colour given back in the shade, so a sleeve on the far side of the light is never a black stick
+  { const m = arm.mesh.material, base = m.onBeforeCompile, key = m.customProgramCacheKey, u = { uMark: { value: look.stripes ? 1 : id === 'laki' ? 2 : id === 'sef' ? 3 : 0 } };
+    m.onBeforeCompile = (sh) => { base(sh); softSh(sh); Object.assign(sh.uniforms, u); sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uMark;').replace('#include <color_fragment>', MARKS); }; m.customProgramCacheKey = () => key() + '|soft'; }
   arm.mesh.material.emissive = sc.clone().multiplyScalar(0.06);
   return arm;
 }
 // the body's material: the painted picture, the cloth each part is made of (fabric.js), and a flush on the cheeks (rage, drink) or a chill on them
+// SOFT: how much of the key light's shadow a person does not take (skin, cloth): full, a hat's or a hand's shadow lay on a pale sleeve as a flat grey block, and
+// Damien's hair drew black smears over his face
+// ... and none where it only grazes: an arm is twelve flat sides, and along the one that turns from the light its own shadow map drew that side grey to a ruler's edge
+const GRAZE = `
+#if NUM_DIR_LIGHTS > 0
+  kNoSh = mix(1.0, kNoSh, smoothstep(0.12, 0.5, dot(normal, directionalLights[0].direction)));
+#endif
+`;
+const SOFT = { skin: 0.6, cloth: 0.42 }, softSh = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('kA = vKA; kB = vKB;', `kA = vKA; kB = vKB; kNoSh = vFC < 0.5 ? ${SOFT.skin} : ${SOFT.cloth};${GRAZE}`); };
 function bodyMat(tex) {
   const m = dress(lambert({ map: tex }), { attr: 'aCode', key: 'person' }), base = m.onBeforeCompile, u = m.userData.u = { uFlush: { value: 0 }, uFlushC: { value: new THREE.Color(0xe0261c) } };
   m.onBeforeCompile = (sh) => {
-    base(sh); Object.assign(sh.uniforms, u);
+    base(sh); softSh(sh); Object.assign(sh.uniforms, u);
     sh.vertexShader = 'attribute float aBlush;\nvarying float vBl;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvBl = aBlush;');
     sh.fragmentShader = 'varying float vBl; uniform float uFlush; uniform vec3 uFlushC;\n' + sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.45 + uFlushC * 0.4, clamp(vBl * uFlush, 0.0, 0.85));');
   };
@@ -92,7 +114,7 @@ export class Person {
     this.bones = []; const inv = [];
     for (let i = 0; i < BONES; i++) { const b = new THREE.Bone(); b.matrixAutoUpdate = false; b.matrix.copy(built.bind[i]); scene.add(b); this.bones.push(b); inv.push(built.bind[i].clone().invert()); }
     this.skel = new THREE.Skeleton(this.bones, inv);
-    this.mat = bodyMat(built.tex); this.k1 = built.k;
+    this.mat = bodyMat(built.tex); this.k1 = built.k; actor.skin = built.skin || (built.skin = skinMap(built.geo, built.bind, B));   // (round 3: what his and his neighbours' arms stay out of)
     this.body = new THREE.SkinnedMesh(built.geo, this.mat);
     this.body.bind(this.skel, new THREE.Matrix4());
     this.body.frustumCulled = false;
@@ -104,7 +126,7 @@ export class Person {
     this.skin = skin;
     this.tubes = [0, 1].map(() => armFor(spec.id, B, look, spec.shirt, skin, low)); this.gripW = [0, 0];
     for (const t of this.tubes) scene.add(t.mesh);
-    this.hands = [1, -1].map((side) => { const h = personHand(side, skin, B.handScale || 1, spec.id); scene.add(h); return h; });   // (youarm.js: a LiveHand at the others' detail)
+    this.hands = [1, -1].map((side) => { const h = personHand(side, skin, B.handScale || 1, spec.id); h.userData.lay = layOnCloth; scene.add(h); return h; });   // (youarm.js: a LiveHand at the others' detail)
     // the chair
     this.chair = new THREE.Mesh(seatGeo(actor.sk.id), actor.sk.plastic ? dress(lambert({ side: THREE.DoubleSide }), { code: 8 }) : seatMat()); this.chair.matrixAutoUpdate = false; scene.add(this.chair);
     // the face, in the head bone's frame
@@ -158,7 +180,7 @@ export class Person {
         const cosA = Math.min(1, Math.max(-1, (la * la + L * L - lb * lb) / (2 * la * L)));
         _E.copy(_S).addScaledVector(_d, la * cosA).addScaledVector(_pl, la * Math.sqrt(1 - cosA * cosA));
       }
-      this.tubes[i].set(_S, _E, _W, _hx, _hy); poseHand(h, shape, dt, _E, _W, _hx, _hy, _hz, a.arms[i].mode, a.count > 0);
+      poseHand(h, shape, dt, _E, _W, _hx, _hy, _hz, a.arms[i].mode, a.count > 0); this.tubes[i].set(_S, _E, _W, _hx, _hy);
       h.matrix.makeBasis(_hx, _hy, _hz).setPosition(_W);
       if (i === 1) { const bw = this.bigW += ((a.handBig || 0) - this.bigW) * (1 - Math.exp(-(dt || 0) * 12)); if (bw > 0.002) h.matrix.scale(_bs.setScalar(1 + bw)); } // a hand sign: bigger than life
       h.matrixWorldNeedsUpdate = true;

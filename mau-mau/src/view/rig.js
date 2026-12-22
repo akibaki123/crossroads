@@ -15,6 +15,7 @@
 // the hand, X = Y x Z; the thumb is on -side * X.
 
 import * as THREE from 'three';
+import { skinDepth } from './skin-map.js';
 
 export const TABLE_Y = 0.74, SEAT_Y = 0.45, CLOTH_DROP = 0.13;
 // the top of the cloth (table.js lays it 2 mm over the table top): every card lies on it, never in it
@@ -195,11 +196,12 @@ export function bodyDepth(B, k, cf, p, r = 0, skipHead = false) {
 // an arm. req: { grip (world point the fist/pinch must be at), dir (unit: where the hand points),
 // palm (unit hint: where the palm faces), pole (unit hint: where the elbow should stick out),
 // raise (bool: the move lifts the arm above the shoulder line) }. st: the arm's memory (elbow dir).
-export function newArmState() { return { n: new V(0, -1, 0), has: false, Y: new V(0, 1, 0) }; }
+export function newArmState() { return { n: new V(0, -1, 0), has: false, Y: new V(0, 1, 0), Z: new V(0, 0, 1) }; }
 export function newArmOut() {
   return { S: new V(), E: new V(), W: new V(), G: new V(), X: new V(), Y: new V(), Z: new V(), hand: new M4(), stretch: 1, bend: 0, miss: 0, n: new V(), roll: 0, viol: 0 };
 }
 
+const ELBOW_V = 2.9, ROLL_V = 13, TURN_V = 18, _d0 = new V();                                    // m/s an elbow goes round at most; rad/s a hand turns over at most (round 3: a palm flipped 160 degrees in one frame)
 const SWING = 8;                                                      // rad/s, twice a frame (the solve's two passes): the slowest; a longer way round goes faster, so every one takes about 0.2 s
 const NC = 28, NCOS = Array.from({ length: 28 }, (_, i) => Math.cos((i / 28) * 2 * PI)), NSIN = Array.from({ length: 28 }, (_, i) => Math.sin((i / 28) * 2 * PI)), _c1 = new V(), _c2 = new V(), _u = new V(), _n = new V(), _E = new V(), _W = new V(), _f = new V(), _d = new V(), _pole = new V(), _in = new V(), _pt = new V(), _best = new V(), _t = new V();
 
@@ -219,9 +221,27 @@ function tableIn(x, y, z, r) {
 }
 // score of an elbow direction n (lower is better) into EC: its cost, its violations (bad), how deep in the table (td). It is asked about 100 times an arm a
 // frame, so it stops as soon as the score can only end over `over` (the best so far): then the cost is Infinity (22 Dec, the code round: a quarter of a frame)
+// (round 3, through) what else is in the way of an arm, set by the actor (clear.js) for the arm being solved: { n, cyl: [x, z, r, top] * n } standing things, seg: [ax, ay, az, bx, by, bz, r]
+// the neighbours' forearms, who: [{ B, cf }] the neighbours' trunks and heads
+export const IN_WAY = { on: null };
+// how deep a ball is in somebody: his head, and his trunk as it is sculpted (skin-map.js; a body with no picture: the rig's own shapes)
+export const depthHead = (a, x, y, z, pad) => depthIn(a.cf.headI, a.B.headC, a.B.headR3, x, y, z, pad);
+export function trunkIn(a, x, y, z, pad, head = true) {
+  const M = a.skin, h = head ? depthIn(a.cf.headI, a.B.headC, a.B.headR3, x, y, z, pad) : 0; if (!M) return Math.max(h, bodyIn(a.B, a.cf, x, y, z, pad, true));
+  return Math.max(h, skinDepth(M.chest, a.cf.chestI, x, y, z, pad), skinDepth(M.belly, a.cf.pelvisI, x, y, z, pad));
+}
+export function wayDepth(O, x, y, z, pad) {
+  let d = 0; const C = O.cyl;
+  for (let i = 0; i < O.nc; i++) { const o = i * 4, up = C[o + 3] + pad - y; if (up <= 0 || y < TABLE_Y - 0.01 - pad) continue; const dx = x - C[o], dz = z - C[o + 1], r = C[o + 2] + pad, q = dx * dx + dz * dz; if (q >= r * r) continue; const e = Math.min(up, r - Math.sqrt(q)); if (e > d) d = e; }
+  const S = O.seg;
+  for (let i = 0; i < O.ns; i++) { const o = i * 7, ux = S[o + 3] - S[o], uy = S[o + 4] - S[o + 1], uz = S[o + 5] - S[o + 2], px = x - S[o], py = y - S[o + 1], pz = z - S[o + 2]; let t = (px * ux + py * uy + pz * uz) / (ux * ux + uy * uy + uz * uz || 1); t = t < 0 ? 0 : t > 1 ? 1 : t; const e = S[o + 6] + pad - Math.hypot(px - ux * t, py - uy * t, pz - uz * t); if (e > d) d = e; }
+  for (let i = 0; i < O.nw; i++) { const w = O.who[i], e = trunkIn(w, x, y, z, pad); if (e > d) d = e; }
+  return d;
+}
 const EC = new Float64Array(3);                                          // [cost, bad, td] (plain numbers: nothing to throw away a frame)
+const KEEP = { on: false, n: new V() };                                    // (round 3: the way it chose last: two ways as good as each other are not swapped every other moment)
 function elbowCost(B, cf, S, W, E, n, raise, prevN, has, a, over) {
-  let cost = (1 - n.dot(_pole)) * 1.0 + (has ? (1 - n.dot(prevN)) * 0.8 : 0), bad = 0; EC[0] = Infinity;
+  let cost = (1 - n.dot(_pole)) * 1.0 + (has ? (1 - n.dot(prevN)) * 0.8 + (KEEP.on ? (1 - n.dot(KEEP.n)) * 5 : 0) : 0), bad = 0; EC[0] = Infinity;
   // inward: the elbow points to the body's midline
   const inw = n.dot(_in);
   if (inw > 0.3) bad += 1 + (inw - 0.3) * 4;
@@ -242,9 +262,19 @@ function elbowCost(B, cf, S, W, E, n, raise, prevN, has, a, over) {
   if (td > 0) { bad += 2 + td * 60; if (cost + bad * 10 >= over) return; }
   // the body: elbow, upper arm (outer part), forearm
   let bd = bodyIn(B, cf, ex, ey, ez, r0 * 0.85, false);
-  for (let i = 0; i < 3; i++) { const t = i === 0 ? 0.5 : i === 1 ? 0.67 : 0.84, d = bodyIn(B, cf, sx + ux * t, sy + uy * t, sz + uz * t, r0 * 0.9, true); if (d > bd) bd = d; }
+  for (let i = 0; i < 3; i++) { const t = i === 0 ? 0.5 : i === 1 ? 0.67 : 0.84, x = sx + ux * t, y = sy + uy * t, z = sz + uz * t, d = Math.max(bodyIn(B, cf, x, y, z, r0 * 0.9, true), depthIn(cf.headI, B.headC, B.headR3, x, y, z, r0 * 0.6)); if (d > bd) bd = d; }
   for (let i = 1; i <= 3; i++) { const t = i / 4, d = bodyIn(B, cf, ex + wx * t, ey + wy * t, ez + wz * t, r1, false); if (d > bd) bd = d; }
   if (bd > 0) bad += 2 + bd * 60;
+  const O = IN_WAY.on;
+  // the chair's back: an elbow goes past its side or over it, not through it (the arm hung over it is `raise`)
+  if (O && O.back && !raise) { const m = O.rootI.elements, zl = m[2] * ex + m[6] * ey + m[10] * ez + m[14], xl = Math.abs(m[0] * ex + m[4] * ey + m[8] * ez + m[12]), yl = m[1] * ex + m[5] * ey + m[9] * ez + m[13], q = Math.min(CHAIR_BACK_Z + 0.03 + r0 - zl, O.back + r0 - xl, 0.95 + r0 - yl); if (q > 0) bad += 1 + q * 45; }
+  if (O && O.near) {
+    if (cost + bad * 10 >= over) return;
+    let od = wayDepth(O, ex, ey, ez, r0 * 0.9);
+    for (let i = 1; i <= 2; i++) { const t = 0.4 + 0.25 * i, d = wayDepth(O, sx + ux * t, sy + uy * t, sz + uz * t, r0); if (d > od) od = d; }
+    for (let i = 1; i <= 5; i++) { const t = i / 5, d = wayDepth(O, ex + wx * t, ey + wy * t, ez + wz * t, r0 * 0.82 + (r1 - r0 * 0.82) * t + 0.004); if (d > od) od = d; }
+    if (od > 0) bad += 0.6 + od * 45;
+  }
   EC[0] = cost + bad * 10; EC[1] = bad; EC[2] = td;
 }
 
@@ -265,20 +295,23 @@ function elbowRound(B, cf, S, req, st, E, a, along, off, dt) {
     if (Math.sign(phi) !== st.way) phi += st.way * 2 * PI;
   } else st.way = 0;
   const sg = Math.sign(phi), all = Math.abs(phi); st.rate = all > 0.2 ? Math.max(SWING, st.swing ? st.rate || 0 : 0, all / 0.36) : SWING;
-  const go = Math.min(all * (1 - Math.exp(-dt * 30)), st.rate * dt);
+  const lim = Math.max(0.002, (st.arc ?? 9) / Math.max(0.03, off)), go = Math.min(all * (1 - Math.exp(-dt * 30)), st.rate * dt, lim);   // (round 3: never more than ELBOW_V, however bad the place it is in: it popped 18 cm in a frame)
   elbowAt(sg * go, S, E, along, off); st.swing = all - go > 0.2;
   elbowCost(B, cf, S, _W, E, _best, req.raise, st.n, false, a, Infinity);
-  if (EC[1] > 0) elbowAt(sg * (all > 0.2 ? Math.min(all, Math.max(2.2 * SWING, st.rate) * dt) : all), S, E, along, off);
+  let gone = go; if (EC[1] > 0) { gone = Math.min(lim, all > 0.2 ? Math.min(all, Math.max(2.2 * SWING, st.rate) * dt) : all); elbowAt(sg * gone, S, E, along, off); }
+  st.arc = (st.arc ?? 9) - gone * off;
 }
 
 export function solveArm(B, side, k, cf, req, st, out, dt = 1 / 60) {
   const ai = armIndex(side), S = k.sh[ai];
   out.S.copy(S);
   const a0 = B.upper, b0 = B.fore;
-  _d.copy(req.dir).normalize();
+  // (round 3: every pass starts from the way he wants his hand to point, and the first one from how it pointed a frame ago: worked on from pass to pass, two answers
+  // stood side by side and the hand with its cards snapped from one to the other, 60 degrees in a frame)
+  _d0.copy(req.dir).normalize(); if (st.rolled && dt > 0) _d.copy(st.Z); else _d.copy(_d0);
   // medial direction (toward the body's midline), horizontal, from the chest frame
   _in.set(-side, 0, 0).transformDirection(k.chest); _in.y = 0; _in.normalize();
-  let a = a0, b = b0, L = 0, lift = 0;
+  let a = a0, b = b0, L = 0, lift = 0; st.arc = ELBOW_V * dt;
   for (let iter = 0; iter < 3; iter++) {
     _W.copy(req.grip).addScaledVector(_d, -B.grip); _W.y += lift;
     _u.subVectors(_W, S); L = _u.length(); _u.divideScalar(L || 1);
@@ -297,10 +330,16 @@ export function solveArm(B, side, k, cf, req, st, out, dt = 1 / 60) {
     _pole.copy(req.pole); if (!req.raise) { _pole.normalize(); _pole.y -= 0.85; }
     _pole.addScaledVector(_u, -_pole.dot(_u));
     if (_pole.lengthSq() < 1e-6) _pole.copy(_c1).negate(); _pole.normalize();
-    let bestCost = Infinity, bestBad = 0, bestTd = 0;
+    let bestCost = Infinity, bestBad = 0, bestTd = 0; KEEP.on = !!(st.has && st.bestN && IN_WAY.on && IN_WAY.on.near); if (KEEP.on) KEEP.n.copy(st.bestN).addScaledVector(_u, -st.bestN.dot(_u)).normalize();
     if (sinA < 0.04 && st.has) { _best.copy(st.n).addScaledVector(_u, -st.n.dot(_u)).normalize(); bestBad = 0; }
     else {
-      for (let i = 0; i < NC; i++) {
+      // (round 3: the whole circle is asked in the first pass, every fifth frame or as soon as the way it chose is no place for an elbow; else only round that way:
+      // a third of the questions, and it does not wander)
+      let near = false;
+      if (iter > 0 || (dt > 0 && st.has && st.bestN && !(st.bad0 > 0) && (st.tick = (st.tick || 0) + 1) % 5)) {
+        _n.copy(st.bestN).addScaledVector(_u, -st.bestN.dot(_u)); if (_n.lengthSq() > 1e-6) { _n.normalize(); _E.copy(S).addScaledVector(_u, a * cosA).addScaledVector(_n, a * sinA); elbowCost(B, cf, S, _W, _E, _n, req.raise, st.n, st.has, a, Infinity); if (iter > 0 || !(EC[1] > 0)) { near = true; bestCost = EC[0]; bestBad = EC[1]; bestTd = EC[2]; _best.copy(_n); } }
+      }
+      if (!near) for (let i = 0; i < NC; i += dt > 0 ? 1 : 2) {
         _n.copy(_c1).multiplyScalar(NCOS[i]).addScaledVector(_c2, NSIN[i]);
         _E.copy(S).addScaledVector(_u, a * cosA).addScaledVector(_n, a * sinA);
         elbowCost(B, cf, S, _W, _E, _n, req.raise, st.n, st.has, a, bestCost);
@@ -318,17 +357,17 @@ export function solveArm(B, side, k, cf, req, st, out, dt = 1 / 60) {
       }
     }
     // no elbow keeps the forearm out of the table: the hand comes up instead (a little short of its spot)
-    if (bestTd > 0 && iter < 2) { lift += bestTd + 0.006; }
+    if (bestTd > 0 && iter < 2 && !(IN_WAY.on && IN_WAY.on.lies)) { lift += bestTd + 0.006; }   // (round 3: with clear.js after it, that lays a resting arm on the cloth: lifted and let go by turns the hand shivered)
     // the elbow eases toward its best spot (a very fast spring: it never snaps, never lags visibly)
-    if (!st.bestN) st.bestN = new V();
-    st.bestN.copy(_best);
+    if (!st.bestN) st.bestN = new V(); if (iter === 0) st.bad0 = bestBad;
+    st.bestN.copy(_best); KEEP.on = false;
     if (st.has && iter >= 1 && dt > 0) elbowRound(B, cf, S, req, st, out.E, a, a * cosA, a * sinA, dt);
     out.E.copy(S).addScaledVector(_u, a * cosA).addScaledVector(_best, a * sinA);
     out.W.copy(_W);
     out.viol = bestBad;
     // the wrist: the hand continues the forearm, bent at most MAX_WRIST
     _f.subVectors(out.W, out.E).normalize();
-    if (iter === 0 && req.relax) { _d.lerp(_f, req.relax).normalize(); }
+    _d.copy(_d0); if (req.relax) _d.lerp(_f, req.relax).normalize();
     const cb = Math.min(1, Math.max(-1, _f.dot(_d))), ang = Math.acos(cb);
     const mw = req.wrist || MAX_WRIST;   // (req.wrist: a hand that has to keep a thing upright bends further, play-acts.js holdLevel)
     if (ang > mw) {
@@ -336,6 +375,14 @@ export function solveArm(B, side, k, cf, req, st, out, dt = 1 / 60) {
       _d.copy(_f).applyAxisAngle(_t, mw);
     }
     if (iter >= 1) st.n.copy(_best);
+  }
+  if (st.rolled && dt > 0) { const an = Math.acos(Math.min(1, Math.max(-1, _d.dot(st.Z)))), m = Math.min(TURN_V * dt, req.relax === 0 ? an : an * (1 - Math.exp(-dt * 34))); if (an > 1e-4) { _t.crossVectors(st.Z, _d); if (_t.lengthSq() < 1e-12) _t.copy(_c1); _d.copy(st.Z).applyAxisAngle(_t.normalize(), m); } }   // (eased too: the wrist's limit and the elbow answer each other, and swung to and fro frame by frame)
+  st.Z.copy(_d);
+  { // the arm to where that hand's wrist is, the elbow where it was found
+    if (st.lift !== undefined && dt > 0 && st.has) { const m = 1.4 * dt; lift = Math.min(st.lift + m, Math.max(st.lift - m, lift)); } st.lift = lift;   // (the arm lifted off the table and let down again, not put there: the hand went 11 cm in a frame)
+    _W.copy(req.grip).addScaledVector(_d, -B.grip); _W.y += lift; _u.subVectors(_W, S); L = _u.length(); _u.divideScalar(L || 1); const Lc = Math.min(Math.max(L, Math.abs(a0 - b0) + 0.12), (a0 + b0) * 0.9999); _W.copy(S).addScaledVector(_u, Lc); L = Lc;
+    const cosA = Math.min(1, Math.max(-1, (a0 * a0 + L * L - b0 * b0) / (2 * a0 * L))); _t.copy(_best).addScaledVector(_u, -_best.dot(_u)); if (_t.lengthSq() < 1e-8) _t.copy(_c1); _t.normalize(); st.n.copy(_t);
+    out.E.copy(S).addScaledVector(_u, a0 * cosA).addScaledVector(_t, a0 * Math.sqrt(1 - cosA * cosA)); out.W.copy(_W);
   }
   st.has = true;
   out.n.copy(st.n);
@@ -356,10 +403,13 @@ export function solveArm(B, side, k, cf, req, st, out, dt = 1 / 60) {
     let roll = Math.atan2(cr, dt2);
     out.roll = roll;
     const lim = 100 * PI / 180;
-    if (Math.abs(roll) > lim) { roll = Math.sign(roll) * lim; _t.copy(_v2).applyAxisAngle(_d, roll); }
+    const ex = req.relax === 0; let r2 = ex ? roll : Math.max(-lim, Math.min(lim, roll));   // (ex: a hand that holds a thing just so turns as it must: with a straight arm the elbow's side, which the limit counts from, flips on nothing, and a glass went half round in the hand)
+    // from how the palm lay the frame before, at most ROLL_V, and by way of the thumb up, never over the back of the arm
+    if (st.rolled && dt > 0) { _v3.copy(st.Y).negate().addScaledVector(_d, st.Y.dot(_d)); if (_v3.lengthSq() > 0.05) { _v3.normalize(); const was = Math.atan2(_v4.crossVectors(_v2, _v3).dot(_d), _v2.dot(_v3)), m = ROLL_V * dt; let dr = r2 - was; if (ex) dr = Math.atan2(Math.sin(dr), Math.cos(dr)); r2 = was + Math.max(-m, Math.min(m, dr)); } }
+    if (r2 !== roll) _t.copy(_v2).applyAxisAngle(_d, r2);
   }
   out.Y.copy(_t).negate();
-  st.Y.copy(out.Y);
+  st.Y.copy(out.Y); st.rolled = true;
   out.X.crossVectors(out.Y, out.Z).normalize();
   out.Y.crossVectors(out.Z, out.X).normalize();
   out.hand.makeBasis(out.X, out.Y, out.Z).setPosition(out.W);

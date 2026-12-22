@@ -13,7 +13,9 @@ import { CLOTH_Y, homePose, sideFor } from '../things/table.js';
 import { SPOTS } from './table-set.js';
 import { jointLook, jointSet } from './thing-looks.js';
 import { tableMat } from './table-kit.js';
-import { glowTex, lambert } from './gfx.js';
+import { SHEET, SHEET_SIZE } from './table-art.js';
+import { FLAKES, HAIR } from './weed.js';
+import { glowTex, lambert, rng } from './gfx.js';
 import { solveGrip, solveFree, giveLeft } from './both-hands.js';
 import { blendSign } from './youhands.js';
 import { PROP_ACTS } from './acts.js';
@@ -24,10 +26,13 @@ const V = THREE.Vector3, Q = THREE.Quaternion, PI = Math.PI;
 const cl = (v, a = 0, b = 1) => (v < a ? a : v > b ? b : v), ease = (a, b, x) => { const t = cl((x - a) / (b - a)); return t * t * (3 - 2 * t); }, LV = (x, y, z) => new V(x, y, z);
 const _a = new V(), _b = new V(), _c = new V(), _d = new V(), _e = new V(), _q = new Q(), _q2 = new Q(), _m = new THREE.Matrix4(), UP = LV(0, 1, 0), ONE = LV(1, 1, 1);
 // where his work is (the small copy's camera space, metres; life size beside his hand): at work, and resting lower while his right hand is off it
-export const AT = { WORK: LV(0.03, -0.1, -0.34), IDLE: LV(0, -0.15, -0.34), GRIND: LV(0.01, -0.13, -0.36), LICK: LV(0.02, -0.112, -0.235), TWIST: LV(-0.02, -0.105, -0.32), SLIDE: 0.55, G: 1.0 };
+export const AT = { WORK: LV(0.03, -0.17, -0.44), IDLE: LV(0, -0.2, -0.44), GRIND: LV(0.04, -0.222, -0.46), FILL: LV(0.05, -0.218, -0.44), LICK: LV(0.02, -0.135, -0.25), TWIST: LV(-0.02, -0.17, -0.44), SLIDE: 0.55, G: 1.0 };
 export const PAPER = { L: 0.15, W: 0.043 };   // (as long as the joint's paper; how wide the sheet is)
-const FILLZ = LV(-0.3, 0.85, 0.43);   // (the fingers' way while he pours: his hand from below and behind it, so he sees it empty)
-const NX = 26, NA = 14;
+// how the closed grinder stands in his hands: its axis (camera space, foot to lid: up in the world, leaning a little to him), the ways his left fingers come round its body
+// and his right ones over its lid, how far the two wring
+export const GR = { up: LV(0.3, 0.85, 0.4).normalize(), l: LV(0.72, 0.1, -0.68), r: LV(-0.8, -0.2, -0.55), sw: 0.42, pour: LV(-0.7, -0.5, 0.5).normalize() };
+export const FILLZ = LV(0, 0.3, -1);   // (the fingers' way while he pours: his hand over it from the right, the open side to him, so he sees the weed in it run out)
+const _tl = LV(0, 1, 0), NX = 22, NA = 12, WX = 18, NR = 7, CR = 130, _w = {};   // (the paper's own cells; the bed of weed in it, how many crumbs lie on that)
 
 // ------------------------------------------------------------------------------------------------ the paper with what lies in it: a gutter that closes into a roll
 // its own frame: along x, the mouth end at +L/2, the end that is twisted at -L/2, open upward (+y)
@@ -37,11 +42,17 @@ export class Paper {
     for (let i = 0; i < NX; i++) for (let j = 0; j < NA; j++) { const p = i * (NA + 1) + j; idx.push(p, p + 1, p + NA + 1, p + 1, p + NA + 2, p + NA + 1); }
     const g = this.geo = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); g.setIndex(idx);
     this.sheet = new THREE.Mesh(g, lambert({ color: 0xfbf7ea, vertexColors: false, side: THREE.DoubleSide, kind: 'paper' })); this.sheet.frustumCulled = false; this.group.add(this.sheet);
-    const NR = 9, m = (NX + 1) * NR, ix = [], col = new Float32Array(m * 3); this.NR = NR; const G = [[0.18, 0.42, 0.1], [0.28, 0.55, 0.16], [0.12, 0.32, 0.08], [0.42, 0.62, 0.22], [0.62, 0.34, 0.1]];
-    for (let i = 0; i < m; i++) { const c = G[(i * 7 + (i >> 3) * 5) % 13 % 5]; col.set(c, i * 3); }
-    for (let i = 0; i < NX; i++) for (let j = 0; j < NR; j++) { const a = i * NR + j, b = i * NR + (j + 1) % NR; ix.push(a, a + NR, b, b, a + NR, b + NR); }
-    const w = this.wgeo = new THREE.BufferGeometry(); w.setAttribute('position', new THREE.BufferAttribute(new Float32Array(m * 3), 3)); w.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(m * 3), 3)); w.setAttribute('color', new THREE.BufferAttribute(col, 3)); w.setIndex(ix);
-    this.weed = new THREE.Mesh(w, lambert({ vertexColors: true, kind: 'leaf' })); this.weed.frustumCulled = false; this.group.add(this.weed); this.key = '';
+    // what lies in it (weed.js): a dark bed with the picture of ground weed on it, and crumbs with corners lying on that (CR of them, 4 triangles each: a place along the
+    // paper, a place across the bed, a size, and how much there must be there for it to lie there)
+    const m = (WX + 1) * NR, tot = m + CR * 12, ix = [], [px, py, pw, ph] = SHEET.ground, uv = new Float32Array(tot * 2), col = new Float32Array(tot * 3).fill(1), WH = SHEET.white, rnd = rng(17), c = new THREE.Color(), tet = new THREE.TetrahedronGeometry(1, 0).attributes.position, v = new V(), e = new THREE.Euler();
+    for (let i = 0; i <= WX; i++) for (let j = 0; j < NR; j++) { const o = (i * NR + j) * 2; uv[o] = (px + 2 + (pw - 4) * i / WX) / SHEET_SIZE; uv[o + 1] = 1 - (py + 2 + (ph - 4) * j / (NR - 1)) / SHEET_SIZE; }
+    for (let i = 0; i < WX; i++) for (let j = 0; j < NR - 1; j++) { const a = i * NR + j; ix.push(a, a + NR, a + 1, a + 1, a + NR, a + NR + 1); }
+    this.cr = []; for (let k = 0; k < CR; k++) {
+      const hair = k % 10 === 3, S = 0.0016 + 0.0012 * rnd(); e.set(rnd() * 6, rnd() * 6, rnd() * 6); _q.setFromEuler(e); const q = new Float32Array(36); c.set(hair ? HAIR : FLAKES[Math.floor(rnd() * FLAKES.length)]);
+      for (let i = 0; i < 12; i++) { v.fromBufferAttribute(tet, i); if (hair) v.set(v.x * 1.9, v.y * 0.35, v.z * 0.35); else v.multiply(_a.set(1.25, 0.8, 1)); v.multiplyScalar(S).applyQuaternion(_q); q.set([v.x, v.y, v.z], i * 3); const o = m + k * 12 + i; c.toArray(col, o * 3); uv[o * 2] = (WH[0] + 20) / SHEET_SIZE; uv[o * 2 + 1] = 1 - (WH[1] + 20) / SHEET_SIZE; ix.push(o); }
+      this.cr.push({ u: 0.18 + 0.8 * ((k * 0.61803) % 1), t: (((k * 0.7549) % 1) - 0.5) * 2, q, need: rnd() ** 1.4 * 0.95 }); }
+    const w = this.wgeo = new THREE.BufferGeometry(); w.setAttribute('position', new THREE.BufferAttribute(new Float32Array(tot * 3), 3)); w.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(tot * 3), 3)); w.setAttribute('color', new THREE.BufferAttribute(col, 3)); w.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); w.setIndex(ix);
+    this.weed = new THREE.Mesh(w, tableMat({ base: 'leaf' })); this.weed.frustumCulled = false; this.group.add(this.weed); this.key = '';
   }
   // c 0 (open) .. 1 (rolled), f what lies in it, crease, tw how far its end is twisted, flat 0..1 a loose sheet
   set(c, f, crease = 0, tw = 0, flat = 0) {
@@ -51,9 +62,12 @@ export class Paper {
       const u = i / NX, x = PAPER.L / 2 - PAPER.L * u, b = cl(u * BINS - 0.5, 0, BINS - 1.001), k = Math.floor(b), fu = f[k] + (f[k + 1] - f[k]) * (b - k), lump = Math.sqrt(Math.max(0.12, fu));
       let r1 = (0.0046 + 0.0042 * u) * (0.55 + 0.45 * lump) * (0.8 + 0.2 * fat); r1 *= 1 - tw * 0.72 * ease(0.86, 0.95, u); const r0 = 0.0138 + 0.05 * flat, R = r0 + (r1 - r0) * c, span = Math.min(PAPER.W / R, 7.0), wob = crease * 0.0035 * Math.sin(u * 19) + un * c * 0.004 * Math.sin(u * 6 + 1);
       for (let j = 0; j <= NA; j++) { const th = (j / NA - 0.5) * span, rr = R * (1 + 0.035 * c * th / PI) + crease * 0.0009 * Math.sin(j * 2.3 + u * 40), o = (i * (NA + 1) + j) * 3; P[o] = x; P[o + 1] = -0.0066 + R - rr * Math.cos(th) + wob; P[o + 2] = rr * Math.sin(th); }
-      const rw = fu > 0.01 ? (Math.min(0.0145, 0.0122 * Math.pow(fu, 0.62)) * (1 - c) + R * 0.9 * c) * (u < 0.17 ? 0.02 + 0.98 * ease(0.15, 0.17, u) : 1) * (u > 0.98 ? 0.5 : 1) : 0.0001;
-      for (let j = 0; j < this.NR; j++) { const th = j / this.NR * PI * 2, bump = 1 + 0.2 * Math.sin(i * 5.1 + j * 2.7) * (1 - c), o = (i * this.NR + j) * 3; W[o] = x; W[o + 1] = -0.0062 + rw * (0.75 + 0.25 * c) + rw * bump * Math.sin(th) * (0.75 + 0.25 * c) + wob; W[o + 2] = rw * bump * Math.cos(th); }
     }
+    // the weed in it: at u along the paper, how wide and how high it lies (its middle on the paper's own bottom)
+    const at = (u, out) => { const b = cl(u * BINS - 0.5, 0, BINS - 1.001), k = Math.floor(b), fu = f[k] + (f[k + 1] - f[k]) * (b - k), lump = Math.sqrt(Math.max(0.12, fu)), r1 = (0.0046 + 0.0042 * u) * (0.55 + 0.45 * lump) * (0.8 + 0.2 * fat) * (1 - tw * 0.72 * ease(0.86, 0.95, u)), R = 0.0138 + 0.05 * flat + (r1 - 0.0138 - 0.05 * flat) * c, end = (u < 0.18 ? 0.02 + 0.98 * ease(0.15, 0.18, u) : 1) * (u > 0.97 ? 0.5 : 1);
+      out.f = fu; out.r = fu > 0.01 ? (Math.min(0.0142, 0.0118 * Math.pow(fu, 0.5)) * (1 - c) + R * 0.78 * c) * end : 0.0001; out.h = (0.55 * (1 - c) + 0.92 * c) * out.r; out.y = -0.0066 + R * (1 - Math.cos(Math.min(1.2, out.r / R))) * (1 - c) * 0.4 + 0.0006 + R * 0.82 * c * c + crease * 0.0035 * Math.sin(u * 19) + un * c * 0.004 * Math.sin(u * 6 + 1); return out; };
+    for (let i = 0; i <= WX; i++) { const u = i / WX, p = at(u, _w), x = PAPER.L / 2 - PAPER.L * u; for (let j = 0; j < NR; j++) { const th = PI * (1 - j / (NR - 1)), o = (i * NR + j) * 3, bump = 1 + 0.12 * Math.sin(i * 5.1 + j * 2.7) * (1 - c); W[o] = x; W[o + 1] = p.y + p.h * (1.25 - 0.4 * c) * Math.sin(th) * bump; W[o + 2] = p.r * Math.cos(th); } }
+    { const m = (WX + 1) * NR, shut = c > 0.93; for (let k = 0; k < CR; k++) { const C = this.cr[k], p = at(C.u, _w), on = !shut && p.f > C.need, a = PI * (0.5 - 0.46 * C.t), x = PAPER.L / 2 - PAPER.L * C.u, y = p.y + p.h * (1.2 - 0.5 * c) * Math.sin(a), z = p.r * Math.cos(a), s = on ? (1 - 0.45 * c) * (0.75 + 0.25 * Math.min(1, p.f)) : 0; for (let i = 0; i < 12; i++) { const o = (m + k * 12 + i) * 3, q = i * 3; W[o] = x + C.q[q] * s; W[o + 1] = y + C.q[q + 1] * s; W[o + 2] = z + C.q[q + 2] * s; } } }
     this.geo.attributes.position.needsUpdate = this.wgeo.attributes.position.needsUpdate = true; this.geo.computeVertexNormals(); this.wgeo.computeVertexNormals(); this.weed.visible = amountOf(f) > 0.02;
   }
   dispose() { this.group.removeFromParent(); this.geo.dispose(); this.wgeo.dispose(); this.sheet.material.dispose(); this.weed.material.dispose(); }
@@ -69,7 +83,7 @@ export class Roll {
   build() {
     if (this.o || !this.tray || !this.tray.group) return this.o; const T = this.tray.parts, g = new THREE.Group(), mat = tableMat(), mk = (k) => { const m = new THREE.Mesh(T[k].mesh.geometry, mat); m.visible = false; m.frustumCulled = false; g.add(m); return m; };
     const o = this.o = { g, mat, body: mk('body'), ground: mk('ground'), lid: mk('lid'), bud: mk('bud'), filter: mk('filter'), pack: mk('pack'), paper: new Paper(), dots: [] }; g.add(o.paper.group); o.paper.group.visible = false;
-    { const n = 26, im = o.crumbs = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.0019, 0), lambert({ color: 0x55a038, vertexColors: false, kind: 'leaf' }), n); im.frustumCulled = false; im.count = n; im.visible = false; o.cr = Array.from({ length: n }, () => ({ p: new V(0, -9, 0), v: 0, on: false, y: 0 })); g.add(im); }
+    { const n = 26, im = o.crumbs = new THREE.InstancedMesh(new THREE.TetrahedronGeometry(0.0027, 0), lambert({ color: 0x6f9e3a, vertexColors: false, kind: 'leaf' }), n); im.frustumCulled = false; im.count = n; im.visible = false; o.cr = Array.from({ length: n }, () => ({ p: new V(0, -9, 0), v: 0, on: false, y: 0 })); g.add(im); }
     { const s = new THREE.SphereGeometry(0.014, 18, 12); s.scale(1.15, 0.42, 1.9); const m = o.tongue = new THREE.Mesh(s, lambert({ color: 0xe8566e, vertexColors: false, kind: 'skin' })); m.visible = false; m.frustumCulled = false; g.add(m); }
     for (let i = 0; i < 9; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0xffe9a8, transparent: true, depthTest: false, depthWrite: false, opacity: 0 })); s.renderOrder = 22; s.visible = false; g.add(s); o.dots.push(s); }
     return o;
@@ -213,12 +227,12 @@ export class Roll {
   rightHand(o, P) { const R = this.R; if (!R) return; P.shape = R.shape; blendSign(o, R.gp, ease(0, 1, this.env), 1.1); }
   // the work's middle: up at work, lower while his right hand is off it
   mid(at, out) { return out.copy(AT.IDLE).lerp(at, 0.25 + 0.75 * this.rk); }
-  // the grinder across in front of him, each hand by its fingertips on its own end (his elbows low: found by trying every way an arm can hold it): his left
-  // the body, open end up to the right; the bud and the lid come with his right, then the two ends are wrung against each other
+  // (round 3, 22 Dec: "the grinder's hold looks like a claw") the grinder stands in his left fist, low and leaning a little to him, so he looks down on it: open, its
+  // teeth and the bud that drops in; shut, the leaf on its lid going round under the fingertips of his right, whose arm comes from his side (GR)
   doGrind(o) {
-    const w = this.w, S = this.S, C = this.mid(AT.GRIND, _d), L = S.load || (w.g > 0 ? 9 : 0), k = AT.G, lidOn = L >= FEEL.grind.LOAD, tilt = LV(0.72, 0.66, 0.2).lerp(LV(0.93, 0.3, 0.2), lidOn ? 1 : ease(0.45, FEEL.grind.LOAD, L)).normalize();
-    const wob = this.pressing && w.g > 0 ? 1 : 0, ph = S.ph || 0, h1 = Math.cos(ph) * 0.006 * wob, h2 = Math.sin(ph) * 0.006 * wob, sw = 0.42 * Math.sin(ph) * wob; C.y += h1 * 0.4; C.z += h2 * 0.4;
-    const l = solveGrip(this.gm, 1, 'grindLid', _e.copy(tilt).negate(), LV(-0.4, 0.88, -0.17).applyAxisAngle(tilt, -sw * 0.5), _a.copy(C).addScaledVector(tilt, 0.0062 * k), [0, 0.0425, 0], this.mem.gl || (this.mem.gl = {})); giveLeft(this.v.youHands, l.gp, 'g:grindLid');
+    const w = this.w, S = this.S, C = this.mid(AT.GRIND, _d), L = S.load || (w.g > 0 ? 9 : 0), k = AT.G, lidOn = L >= FEEL.grind.LOAD, tilt = _tl.copy(GR.up);
+    const wob = this.pressing && w.g > 0 ? 1 : 0, ph = S.ph || 0, h1 = Math.cos(ph) * 0.006 * wob, h2 = Math.sin(ph) * 0.006 * wob, sw = GR.sw * Math.sin(ph) * wob; C.y += h1 * 0.4; C.z += h2 * 0.4;
+    const l = solveGrip(this.gm, 1, 'grindBody', tilt, LV(GR.l.x, GR.l.y, GR.l.z).applyAxisAngle(tilt, -sw * 0.5), _a.copy(C).addScaledVector(tilt, 0.014 * k), [0, 0.014, 0], this.mem.gl || (this.mem.gl = {})); giveLeft(this.v.youHands, l.gp, 'g:grindBody');
     const place = (m, dyy, flip, yaw = 0) => { m.visible = true; m.quaternion.setFromUnitVectors(UP, tilt).multiply(_q.setFromAxisAngle(UP, yaw)); m.position.copy(C).addScaledVector(tilt, dyy * k); if (flip) m.quaternion.multiply(_q.setFromAxisAngle(_a.set(1, 0, 0), PI)); m.scale.setScalar(k); return m; };
     place(o.body, 0, false, -sw * 0.5); if (w.g > 0) place(o.ground, 0, false);
     if (!this.pressing && !lidOn) return null;
@@ -228,12 +242,14 @@ export class Roll {
       o.bud.visible = true; o.bud.quaternion.copy(r.quat).multiply(_q.setFromAxisAngle(_a.set(0, 0, 1), PI / 2)); o.bud.scale.setScalar(0.45 + 0.35 * u); o.bud.position.copy(p).lerp(_a.copy(C).addScaledVector(tilt, 0.034 * k), fall); o.bud.position.addScaledVector(_a.set(0, 1, 0).applyQuaternion(o.bud.quaternion), -0.0145 * o.bud.scale.x); return { gp: r.gp, shape: fall > 0.2 ? 'open' : 'g:bud' };
     }
     // the lid, over from the tray and on; then round and round
-    const u = lidOn ? 1 : ease(0.5, FEEL.grind.LOAD, L), p = _b.copy(C).addScaledVector(tilt, 0.0425 * k); if (u < 1) { const q = this.partMini('lid', _c); q.y += 0.07 * Math.sin(PI * u); p.lerpVectors(q, _a.copy(p), u); }
+    // (round 3: his arm reached over the pile for it, with six at the table all of the top card was under it: now the lid hops off the tray into his hand, which waits beside the grinder)
+    const v = lidOn ? 1 : cl((L - 0.5) / (FEEL.grind.LOAD - 0.5)), got = ease(0, 0.5, v), u = ease(0.45, 1, v), p = _b.copy(C).addScaledVector(tilt, 0.0425 * k).add(_c.set(0.05, 0.028, 0).multiplyScalar(1 - u));
     if (lidOn) place(o.lid, 0.0487, true, ph);
     if (!this.pressing) return null;
-    if (wob) { p.y += h1 * 0.3; p.z += h2 * 0.3; } const r = solveGrip(this.gm, -1, 'grindLid', tilt, LV(-0.08, 0.87, -0.49).applyAxisAngle(tilt, sw), p, [0, 0.0425, 0], this.mem.gt || (this.mem.gt = {}));
-    if (!lidOn) { o.lid.visible = true; o.lid.scale.setScalar(0.45 + (k - 0.45) * u); o.lid.quaternion.setFromUnitVectors(UP, tilt).multiply(_q.setFromAxisAngle(_a.set(1, 0, 0), PI * ease(0.1, 0.8, u))); o.lid.position.copy(p).addScaledVector(tilt, (u < 0.45 ? -0.006 : 0.0062) * o.lid.scale.x); }
-    return { gp: r.gp, shape: 'g:grindLid' };
+    if (wob) { p.y += h1 * 0.3; p.z += h2 * 0.3; } const r = solveGrip(this.gm, -1, 'grindLid', tilt, LV(GR.r.x, GR.r.y, GR.r.z).applyAxisAngle(tilt, sw), p, [0, 0.0425, 0], this.mem.gt || (this.mem.gt = {}));
+    if (!lidOn) { o.lid.visible = true; o.lid.scale.setScalar(0.45 + (k - 0.45) * got); o.lid.quaternion.setFromUnitVectors(UP, tilt).multiply(_q.setFromAxisAngle(_a.set(1, 0, 0), PI * got)); o.lid.position.copy(p).addScaledVector(tilt, 0.0062 * o.lid.scale.x);
+      if (got < 1) { const q = this.partMini('lid', _c); o.lid.position.lerpVectors(q, _a.copy(o.lid.position), got); o.lid.position.y += 0.045 * Math.sin(PI * got); } }
+    return { gp: r.gp, shape: got < 0.6 ? 'open' : 'g:grindLid' };
   }
   // the packet of papers in his left hand, a paper half out of it (out: 0 in .. 1 pulled clear); pulled by the mouse from its edge
   heldPack(o, C) {
@@ -264,10 +280,10 @@ export class Roll {
   }
   // the grinder tipped over the paper: it falls where his mouse is along it
   doFill(o, dt) {
-    const w = this.w, S = this.S, C = this.mid(AT.WORK, _d); this.heldPaper(o, C, 0); const k = AT.G;
+    const w = this.w, S = this.S, C = this.mid(AT.FILL, _d); this.heldPaper(o, C, 0); const k = AT.G;
     if (!this.pressing) { return null; }
-    S.tip = Math.min(1, (S.tip || 0) + dt / FEEL.fill.TIP); const H = -C.z * this.v.youHands.cf.tanH, x = this.mx * H, xs = (x - (C.x - PAPER.L / 2)) / PAPER.L, tip = ease(0, 1, S.tip), lip = _b.set(cl(x, -0.2, 0.24), C.y + 0.05, C.z + 0.002);
-    const ax = LV(0.1, 1, 0.1).normalize().lerp(LV(-0.7, -0.5, 0.5).normalize(), tip).normalize(), sh = w.load > 0 && tip > 0.9 ? 0.0016 * Math.sin(this.v.T * 46) : 0; lip.x += 0.034 * tip + sh; lip.y += sh;
+    S.tip = Math.min(1, (S.tip || 0) + dt / FEEL.fill.TIP); const H = -C.z * this.v.youHands.cf.tanH, x = this.mx * H, xs = (x - (C.x - PAPER.L / 2)) / PAPER.L, tip = ease(0, 1, S.tip), lip = _b.set(cl(x, -0.2, 0.24), C.y + 0.045, C.z + 0.002);
+    const ax = LV(0.1, 1, 0.1).normalize().lerp(_tl.copy(GR.pour), tip).normalize(), sh = w.load > 0 && tip > 0.9 ? 0.0016 * Math.sin(this.v.T * 46) : 0; lip.x += 0.034 * tip + sh; lip.y += sh;
     const r = solveGrip(this.gm, -1, 'grindBody', ax, FILLZ, lip, [0, 0.0365, 0], this.mem.fr || (this.mem.fr = {}), 1.15); o.body.visible = true; o.body.position.copy(r.pos); o.body.quaternion.copy(r.quat); o.body.scale.setScalar(k); if (w.load > 0.02) { o.ground.visible = true; o.ground.position.copy(r.pos); o.ground.quaternion.copy(r.quat); o.ground.scale.setScalar(k); }
     if (tip >= 0.95 && w.load > 0) { const got = pour(w, 1 - xs, dt); S.acc = (S.acc || 0) + got * 95; const y1 = xs > -0.04 && xs < 1.04 ? C.y : C.y - 0.09; while (S.acc > 1) { S.acc--; this.drop(lip.x - 0.034 * tip + (Math.random() - 0.5) * 0.012, lip.y - 0.006, lip.z + (Math.random() - 0.5) * 0.008, y1); } if ((S.snd = (S.snd || 0) + dt) > 0.13) { S.snd = 0; this.sfx('gl_tick', { gain: 0.12, pitch: 0.6 + 0.3 * Math.random() }); } }
     if (w.load <= 0 && (S.end = (S.end || 0) + dt) > 0.3) { this.done(); return null; }
@@ -304,7 +320,7 @@ export class Roll {
   // the dot that runs the movement over the work while his hand is off it (or he holds and does nothing)
   guide(o, s) {
     const still = this.pressing ? this.t > 1.2 && !(this.w.u > 0.02) : this.idle > 0.7; this.gk = (this.gk || 0) + ((still ? 1 : 0) - (this.gk || 0)) * 0.12; if (this.gk < 0.03) return;
-    const C = this.mid(s === 'grind' ? AT.GRIND : s === 'twist' ? AT.TWIST : AT.WORK, _d), T = this.v.T, at = (t, out) => {
+    const C = this.mid(s === 'grind' ? AT.GRIND : s === 'twist' ? AT.TWIST : s === 'fill' ? AT.FILL : AT.WORK, _d), T = this.v.T, at = (t, out) => {
       if (s === 'grind') { if (!(this.w.g > 0) && !(this.S.load > 0)) return out.copy(this.partMini('bud', _a)).lerp(_b.copy(C), ease(0, 0.8, (t * 0.7) % 1)); const a = -t * 4.4; return out.copy(C).add(LV(Math.cos(a) * 0.036, 0.05 + Math.sin(a) * 0.026, 0.02)); }
       if (s === 'twist') { const a = -t * 6; return out.copy(C).add(LV(0.03 + PAPER.L / 2 + Math.cos(a) * 0.017, Math.sin(a) * 0.017, 0.02)); }
       if (s === 'paper') return out.copy(C).add(LV(-0.006 + 0.075 * ease(0.05, 0.75, (t * 0.75) % 1), 0.02 + 0.06 * ease(0.05, 0.75, (t * 0.75) % 1), 0.02));

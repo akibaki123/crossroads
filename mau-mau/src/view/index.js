@@ -240,7 +240,7 @@ export function createView(canvas, opts = {}) {
   const STAND = []; let standAt = -9;
   function standing() {
     if (view.T - standAt < 0.2 && view.T >= standAt) return; standAt = view.T; let n = 0; const L = things.list || {};
-    for (const id in L) { const T = L[id]; if (T.by >= 0 || !T.e || !T.e.group || (T.K.h < 0.03 && T.kind !== 'phone')) continue; const p = T.e.group.position; if (Math.hypot(p.x, p.z) > TABLE_R + 0.05) continue; const o = STAND[n] || (STAND[n] = { x: 0, z: 0, r: 0 }); o.x = p.x; o.z = p.z; o.r = T.kind === 'phone' ? 0.06 : (T.K.colR || T.K.r); n++; }
+    for (const id in L) { const T = L[id]; if (T.by >= 0 || !T.e || !T.e.group || ((T.K.h < 0.03 || T.K.flat) && T.kind !== 'phone')) continue; const p = T.e.group.position; if (Math.hypot(p.x, p.z) > TABLE_R + 0.05) continue; const o = STAND[n] || (STAND[n] = { x: 0, z: 0, r: 0 }); o.x = p.x; o.z = p.z; o.r = T.kind === 'phone' ? 0.06 : (T.K.colR || T.K.r); const s = T.e.group.scale.x || 1; o.r *= s; o.h = T.K.h * s; n++; }
     STAND.length = n; W.things = STAND;
   }
   view.frame = function (dt) {
@@ -302,10 +302,11 @@ export function createView(canvas, opts = {}) {
   view.phoneKey = (e) => things.phKey(e);
   view.phoneLower = () => { if (!things.phoneUp()) return false; things.phLower(true); return true; };   // (fixes3: Esc puts it back where it was taken from)
   // the things (CONTRACT.md "Things"; the glass fix): the right button pressed (down) or let go: while he holds something it drinks (held) or turns
-  // the radio on/off; with his hand empty it flicks a standing glass or bottle over (false: not the things': a card turns, the pile is squared);
+  // the radio on/off; with his hand empty things.js rightAt (false: not the things': a card turns, the pile is squared);
   // the hint by his hand; the host's world or a friend's stream of the moving things, a refusal from the host
   view.rolling = () => roll.mine; view.rollLeave = () => roll.leave(); view.rollRefused = (m) => roll.refused(m);   // (the joint round: he is at the tray; Esc and C leave it)
-  view.thingRight = (cx, cy, isDown, pretend = false) => { if (roll.mine) return true; if (isDown) pressAt(pretend ? null : performance.now()); if (!isDown) { things.rightUp(); return !!things.holding(); } if (things.holding()) return things.rightDown(); if (hand.drag || down) return false; toNdc({ clientX: cx, clientY: cy }); if (hand.pick(ndc) >= 0 || (flow && flow.deckHit(ndc))) return false; return things.flickAt(ndc.clone()); };   // (the drinks round: the right button does nothing to things while a card is dragged or pressed)
+  view.thingRight = (cx, cy, isDown, pretend = false) => { if (roll.mine) return true; if (isDown) pressAt(pretend ? null : performance.now()); if (!isDown) { things.rightUp(); return !!things.holding(); } if (things.holding()) return things.rightDown(); if (hand.drag || down) return false; toNdc({ clientX: cx, clientY: cy }); if (hand.pick(ndc) >= 0 || (flow && flow.deckHit(ndc))) return false; return things.rightAt(ndc.clone(), pretend ? null : performance.now()); };
+  view.heldBack = () => things.heldBack(); view.phoneTypes = () => things.phoneTypes();   // (round 3: Esc with a thing in his hand; are the phone's apps open)   // (the drinks round: the right button does nothing to things while a card is dragged or pressed)
   view.thingHint = () => roll.hint() || things.hint();
   view.thingPoses = (m) => things.poses(m);
   view.thingRefused = (m) => things.refused(m);
@@ -453,7 +454,7 @@ export function createView(canvas, opts = {}) {
     if (e.button != null && e.button !== 0 && !things.press) return;
     hand.pressing = false; if (e.button == null || e.button === 0) hand.leftDown = false;
     if (roll.mine && roll.up()) return;
-    if (things.press) { toNdc(e); let seat = e.clientX != null ? view.seatAt(e.clientX, e.clientY) : -1; toNdc(e); if (seat < 0) seat = hand.overSeat; things.up(ndc, e.timeStamp, seat); return; } // (the glass fix: let go, it drops, or flies the way he swung; onto a person: at him)
+    if (things.press) { toNdc(e); let seat = e.clientX != null ? view.seatAt(e.clientX, e.clientY) : -1; toNdc(e); if (seat < 0) seat = hand.overSeat; things.up(ndc, e.timeStamp, seat); return; } // (round 3: let go, it is put down, over a person in front of him; swung, it flies)
     if (gimmicks.pend) { toNdc(e); gimmicks.release(); return; } // (the bowl: a quick click or a held seed let go)
     if (!down) return;
     if (down.peek !== undefined) { if (down.peek && flow && flow.fx) flow.fx.mineUp(); down = null; return; } // (the peek ends the moment he lets go)

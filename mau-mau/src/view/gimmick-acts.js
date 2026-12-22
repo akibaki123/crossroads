@@ -9,6 +9,7 @@
 // and the table notices: the one a seed hits flinches and turns to look, a neighbour snickers, now and then somebody says something.
 // This file: two arm moves (chipFlick, toke), the two acts, and performRemote(), which gimmicks.js calls from its event().
 
+import { lipsOf } from './lips.js';
 import * as THREE from 'three';
 import { MOVES } from './moves.js';
 import { TABLE_Y } from './rig.js';
@@ -67,9 +68,9 @@ export const GIM_MOVES = {
     _p.copy(R.pinch); _p.y += hov + (t >= T.pick && t < T.d1 ? 0.07 * Math.sin(Math.PI * u1) * (1 - u1) : 0);
     handForAxis(gn, R.axis, _w, _p, gp, hs, F0);
     // 2. at his lips: the lit end out of his face, a little out to his side and up; the fingers up
-    const mY = B.headC.y - B.headR3.y * 0.4, mZ = B.headC.z + B.headR3.z;
-    A.at('head', -s * 0.03 + s * 0.012 * Math.sin(t * 5.5) * (t > T.lips ? 1 : 0), mY - 0.004, mZ + 0.004 - 0.008 * ease((t - T.d0) / 0.2) * (1 - ease((t - T.d1 + 0.1) / 0.25)), _p2);
-    A.dv('head', -s * 0.35, 0.3, 1, _x1); A.dv('head', 0, 1, 0.1, _z1);
+    const L = lipsOf(B), mY = L.y, mZ = L.z, cg = gn === 'cigar' ? 1 : 0;   // (round 3: his own lips, and the hand out of his cheek: the lit end a little to its own side and down)
+    A.at('head', -s * 0.03 + s * 0.012 * Math.sin(t * 5.5) * (t > T.lips ? 1 : 0), mY, mZ + 0.002 - 0.008 * ease((t - T.d0) / 0.2) * (1 - ease((t - T.d1 + 0.1) / 0.25)), _p2);
+    A.dv('head', s * (cg ? 0.75 : 0.4), -0.12, 1, _x1); A.dv('head', -s * 0.2, 1, -0.3, _z1);
     handForAxis(gn, _x1, _z1, _p2, mp, hs, F1);
     // 3. low, in front of the chest, while he holds his breath and blows
     A.at('head', s * -0.07, mY - 0.17, mZ + 0.17, _p3); A.dv('head', -s * 0.5, 0.25, 1, _x2); A.dv('head', 0, 1, 0.3, _z2);
@@ -79,6 +80,7 @@ export const GIM_MOVES = {
     const mix = (F, w) => { FB.W.lerp(F.W, w); FB.Z.lerp(F.Z, w); FB.Y.lerp(F.Y, w); };
     if (t >= T.pick) mix(F1, u1);
     if (t > T.d1) mix(F2, dn);
+    { const w = u1 * (1 - dn), q = w * (1 - w); if (q > 0 && t >= T.pick) FB.W.addScaledVector(A.dv('head', 0, 0, 1, _x2), 0.28 * q); }   // (to his lips and off them by way of in front, not through his chin)
     if (back > 0) mix(F0, back);
     FB.Z.normalize(); FB.Y.addScaledVector(FB.Z, -FB.Y.dot(FB.Z)).normalize();
     if (rel > 0) { FB.Z.y += rel * 0.8; FB.Z.normalize(); }

@@ -1,8 +1,9 @@
 // THE HINT BY HIS HAND (the glass fix, 20 Dec; his 20:11 "left click hold you hold. you release the item drops ... have drink on something else
 // idk what. a button or right click"). While his left button holds a thing, a small card beside the mouse shows what he can do now, drawn so it
-// reads with the on-screen text off: a mouse with its right button lit (hold it: drink or swig; a click: the radio's on/off), a mouse with its left
-// button let go (it goes down), a swing arrow (swing and let go: thrown). The words are the game's language. His own screen only: nothing is sent.
-// Plain DOM; main.js calls update(view.thingHint(), the mouse's client px) every frame.
+// reads with the on-screen text off: a mouse with its right button lit (the thing's use, held or a click), a mouse with its left button let go (it goes
+// down), a swing arrow (swing and let go: thrown). (round 3) The row that would happen now is lit, with the person's name when it is about a person; a
+// swing that would hit him turns it red. The same card says for a moment how to take a thing when he right-clicks one with an empty hand.
+// His own screen only: nothing is sent. Plain DOM; main.js calls update(view.thingHint(), the mouse's client px) every frame.
 import { t as tr } from './i18n.js';
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -30,7 +31,7 @@ export function createHoldHint(parent) {
   const box = document.createElement('div'); box.id = 'holdHint'; box.className = 'off'; // (its look: index.html #holdHint, a slip of the label's paper)
   parent.appendChild(box);
   let key = '';
-  const row = (svg, text, on) => { const r = document.createElement('div'); r.className = 'hh-row' + (on ? ' on' : ''); const sp = document.createElement('span'); sp.textContent = text; r.append(svg, sp); return r; };
+  const row = (svg, text, on, hot) => { const r = document.createElement('div'); r.className = 'hh-row' + (on ? ' on' : '') + (hot ? ' hot' : ''); const sp = document.createElement('span'); sp.textContent = text; r.append(svg, sp); return r; };
   // (the table-life round) the rows come from the mouse map (src/mouse-map.js, through view.thingHint): its button lit ('L' | 'R'), let go
   // (release, swing) or held, and a swing arrow; the words are tr()'d here (the Serbian: piješ, gutaš, uklj / isklj, vrtiš, pališ, baci novčić,
   // spusti, baci)
@@ -38,7 +39,7 @@ export function createHoldHint(parent) {
   function build(h) {
     box.textContent = '';
     const rows = h.rows || [...(h.kind === 'radio' ? [{ button: 'right', how: 'click', word: 'uklj / isklj' }] : h.drink ? [{ button: 'right', how: 'hold', word: h.kind === 'beer' ? 'gutaš' : 'piješ', on: h.drinking }] : []), { button: 'left', how: 'release', word: 'spusti' }, { button: 'left', how: 'swing', word: 'baci' }];
-    for (const r of rows) box.appendChild(row(r.key ? keyEl(r.key) : mouseSvg(LIT[r.button] || 'L', r.how === 'release' || r.how === 'swing', r.how === 'swing'), tr(r.word), !!r.on));
+    for (const r of rows) box.appendChild(row(r.key ? keyEl(r.key) : mouseSvg(LIT[r.button] || 'L', r.how === 'release' || r.how === 'swing', r.how === 'swing'), tr(r.word) + (r.who ? ': ' + r.who : ''), !!r.on, !!r.hot));
   }
   return {
     el: box,
@@ -48,7 +49,7 @@ export function createHoldHint(parent) {
       const k = [h.kind, h.drink, h.drinking, h.pour, h.pouring, h.toast, h.raising, tr('baci'), JSON.stringify(h.rows || null)].join('|'); if (k !== key) { key = k; build(h); }
       box.classList.remove('off'); box.style.opacity = '1';
       const W = window.innerWidth, H = window.innerHeight, w = box.offsetWidth || 120, hh = box.offsetHeight || 100;
-      let px = x + 34, py = y + 8; if (px + w > W - 4) px = x - 34 - w; if (py + hh > H - 4) py = H - 4 - hh;   // (beside the hand, never under it, inside the screen)
+      const off = h.aside ? 105 : 34; let px = x + off, py = y + 8; if (px + w > W - 4) px = x - off - w; if (py + hh > H - 4) py = H - 4 - hh;   // (beside the hand, never under it, inside the screen; over a person beside him, not on his face)
       box.style.transform = `translate(${Math.round(px)}px, ${Math.round(py)}px)`;
     },
   };

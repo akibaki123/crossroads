@@ -78,7 +78,7 @@ function paint(c, S, L, skin, side) {
     dab(d, 0, F.l[0], BACK, 0.0105, rosy, 0.5); dab(d, 1, F.l[1], BACK, 0.008, rosy, 0.36);
     for (const [j, z, sp, a] of [[0, F.l[0] - 0.0030, -0.0009, 0.34], [0, F.l[0] - 0.0002, 0, 0.46], [0, F.l[0] + 0.0026, 0.0009, 0.34], [1, F.l[1] - 0.0012, -0.0004, 0.26], [1, F.l[1] + 0.0010, 0.0004, 0.26]]) { const jj = z > F.l[j] ? j + 1 : j, zz = z > F.l[j] ? z - F.l[j] : z; line(arc(d, jj, zz, BACK - 0.85, BACK + 0.85, sp), 0.0007 + 0.0003 * old, dark, a * (0.8 + 0.6 * old)); }
     // the nail's bed: a soft fold round it
-    line([...Array(13)].map((_, i) => { const t = i / 12, a = PI * (1 - t), r = d === 4 ? 0.86 : 0.74; const zz = F.l[2] * 0.36 - 0.0009 + (1 - Math.sin(a)) * F.l[2] * 0.62; return onSkin(d, 2, zz, BACK + Math.asin(clamp(Math.cos(a) * r, -0.98, 0.98))); }), 0.0016, tone(0.8, 0.56, 0.5), 0.5);
+    line([...Array(13)].map((_, i) => { const t = i / 12, a = PI * (1 - t), r = d === 4 ? 0.86 : 0.74; const zz = F.l[2] * 0.36 - 0.0009 + (1 - Math.sin(a)) * F.l[2] * 0.62; return onSkin(d, 2, zz, BACK + Math.asin(clamp(Math.cos(a) * r, -0.98, 0.98))); }), 0.0018, tone(0.74, 0.5, 0.44), 0.62);
   }
   // veins and cords
   if (L.veins) { const v = tone(0.72, 0.78, 0.86), P = (pts, a) => line(pts.map(([x, z]) => ({ x, z, pal: false })), 0.0022, v, a * L.veins); P([[-0.018, 0.016], [-0.013, 0.036], [-0.02, 0.054], [-0.021, 0.075]], 0.5); P([[-0.013, 0.036], [0.0, 0.055], [0.0, 0.078]], 0.45); P([[0.013, 0.02], [0.014, 0.046], [0.022, 0.06], [0.022, 0.078]], 0.42); }
@@ -101,9 +101,10 @@ function paint(c, S, L, skin, side) {
   // ---- the nails' corner (their root at the bottom), and a spot of gold for a ring
   { const x0 = NB[0] * S, w = NB[2] * S, h = NB[3] * S, y0 = S - NB[1] * S - h; c.save(); c.beginPath(); c.rect(x0 - w * 0.2, y0 - h * 0.05, w * 1.4, h * 1.1); c.clip();
     if (L.nails != null) { const n = new THREE.Color(L.nails); c.fillStyle = css(n); c.fillRect(x0 - w, y0 - h, w * 3, h * 3); const g = c.createLinearGradient(x0, 0, x0 + w, 0); g.addColorStop(0, 'rgba(0,0,0,0.22)'); g.addColorStop(0.35, 'rgba(255,255,255,0.22)'); g.addColorStop(1, 'rgba(0,0,0,0.2)'); c.fillStyle = g; c.fillRect(x0 - w, y0 - h, w * 3, h * 3); }
-    else { const bed = L.yellow ? tone(1.08, 0.98, 0.74) : tone(1.12, 0.94, 0.94), tip = new THREE.Color(L.yellow ? 0xf0e2b8 : 0xfaf2ea); c.fillStyle = css(bed); c.fillRect(x0 - w, y0 - h, w * 3, h * 3);
-      c.fillStyle = css(tip, 0.55); c.beginPath(); c.ellipse(x0 + w / 2, y0 + h * 1.0, w * 0.34, h * 0.2, 0, 0, PI * 2); c.fill();   // (the half moon)
-      if (!L.bitten) { c.fillStyle = css(tip); c.beginPath(); c.moveTo(x0 - w, y0 - h); c.lineTo(x0 + w * 2, y0 - h); c.lineTo(x0 + w * 2, y0 + h * 0.24); c.quadraticCurveTo(x0 + w / 2, y0 + h * 0.08, x0 - w, y0 + h * 0.24); c.fill(); } }
+    else { const bed = L.yellow ? tone(1.12, 1.02, 0.76) : tone(1.2, 1.0, 1.02), tip = bed.clone().lerp(new THREE.Color(L.yellow ? 0xf0e2b8 : 0xfff4e8), 0.55); c.fillStyle = css(bed); c.fillRect(x0 - w, y0 - h, w * 3, h * 3);
+      c.fillStyle = css(tip, 0.5); c.beginPath(); c.ellipse(x0 + w / 2, y0 + h * 1.0, w * 0.3, h * 0.16, 0, 0, PI * 2); c.fill();   // (the half moon)
+      if (!L.bitten) { c.fillStyle = css(tip); c.beginPath(); c.moveTo(x0 - w, y0 - h); c.lineTo(x0 + w * 2, y0 - h); c.lineTo(x0 + w * 1.3, y0 + h * 0.2); c.quadraticCurveTo(x0 + w / 2, y0 + h * 0.02, x0 - w * 0.3, y0 + h * 0.2); c.fill(); }
+      { const g = c.createLinearGradient(x0, 0, x0 + w, 0), d = css(tone(0.72, 0.5, 0.44), 0.55); g.addColorStop(0, d); g.addColorStop(0.16, css(bed, 0)); g.addColorStop(0.84, css(bed, 0)); g.addColorStop(1, d); c.fillStyle = g; c.fillRect(x0 - w, y0 - h, w * 3, h * 3); c.fillStyle = css(new THREE.Color(0xffffff), 0.3); c.beginPath(); c.ellipse(x0 + w * 0.36, y0 + h * 0.5, w * 0.09, h * 0.26, 0, 0, PI * 2); c.fill(); } }
     c.restore(); }
   c.fillStyle = '#f2c04a'; c.fillRect(S * 0.004, S * 0.004, S * 0.016, S * 0.02); c.fillStyle = L === WHO.mica ? '#fbf4ee' : '#d02848'; c.fillRect(S * 0.004, S * 0.034, S * 0.016, S * 0.02);
 }

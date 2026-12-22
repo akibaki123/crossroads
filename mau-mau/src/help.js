@@ -12,13 +12,14 @@ import { getLang } from './i18n.js';
 import { placeTags, nearestOnRect } from './help-layout.js';
 import { gimmickOf } from './view/shared-layout.js';
 import { kindOf } from './things/kinds.js';
-import { linesFor } from './mouse-map.js';   // (the table-life round: every thing's mouse lines come from the one mouse map)
+import { linesFor, SYSTEM, HAND } from './mouse-map.js';   // (the table-life round: every thing's mouse lines come from the one mouse map)
 
 const L = (is, ie, ts, te) => ({ i: [is, ie], t: [ts, te] });
 const LEFT = ['levi klik', 'left click'], RIGHT = ['desni klik', 'right click'];
 const l1 = (ts, te) => L(LEFT[0], LEFT[1], ts, te);
 // a thing's lines from the mouse map (src/mouse-map.js), in its order; `swap` replaces a line's words by its act, `skip` drops acts
-const mapLines = (kind, swap = {}, skip = []) => linesFor(kind).filter((l) => !skip.includes(l.act)).map((l) => (swap[l.act] ? { i: l.i, t: swap[l.act] } : { i: l.i, t: l.t }));
+// (round 3) taking, putting down and throwing are the same for every thing: said once, on the slip at the top (SYSTEM); a thing's tag says only its own
+const mapLines = (kind, swap = {}, keep = []) => linesFor(kind).filter((l) => !HAND.includes(l.act) || keep.includes(l.act)).map((l) => (swap[l.act] ? { i: l.i, t: swap[l.act] } : { i: l.i, t: l.t }));
 
 // the table's things. title, lines, `far`: whether a tag may be drawn small (it is the far props that read small anyway)
 export const THINGS = {
@@ -40,15 +41,15 @@ export const THINGS = {
   ] },
   person: { title: ['LJUDI', 'PEOPLE'], lines: [
     L('miš miruje na njemu', 'rest the mouse on him', 'pokazuješ na njega (Esc skida)', 'you point at him (Esc stops)'),
-    L('drži stvar nad njim', 'hold a thing over him', 'pružaš mu je, uzme ti je iz ruke', 'you hold it out, he takes it from your hand'),
+    L('drži stvar nad njim', 'hold a thing over him', 'pružaš mu je; pustiš: pred njega; zamahneš: na njega', 'you hold it out; let go: in front of him; swing: at him'),
   ] },
   // the things (the things round, 20 Dec; the glass fix, 20 Dec: held while the left button is down, drunk with the right held, flicked over with the right)
   swig: { title: ['RAKIJA (svaka čaša)', 'RAKIJA (every glass)'], lines: [
-    ...mapLines('glass', { drink: ['piješ koliko ima u njoj (samo svoju); prazna: samo pogledaš u nju', 'you drink what is in it (your own only); empty: you only look into it'] }),
+    ...mapLines('glass', { drink: ['piješ koliko ima u njoj (i tuđu); prazna: samo pogledaš u nju', 'you drink what is in it (anyone\'s too); empty: you only look into it'] }),
     L('oborenu', 'one knocked over', 'uzmi i spusti: stoji', 'take it and set it down: it stands'),
   ] },
   // (the chips round, 21 Dec: the bowl of chips is a thing; its lines are the mouse map's)
-  chips: { title: ['ČIPS', 'CHIPS'], lines: mapLines('bowl') },
+  chips: { title: ['ČIPS', 'CHIPS'], lines: mapLines('bowl', {}, ['throw']) },
   spin: { title: ['ŽETON', 'CHIP'], lines: [
     l1('zavrti', 'spin it'),
     L('klik dok se vrti', 'click while it spins', 'ponovo je podigne', 'stands it back up'),
@@ -56,24 +57,24 @@ export const THINGS = {
   smoke: { title: ['DŽOINT / CIGARA', 'JOINT / CIGAR'], lines: [l1('povuci dim (preko stola: prvo dođe do tebe)', 'take a drag (across the table: it slides to you first)')] },
   // (the table-life round, 21 Dec: the lighters, the spinner and the coins are things: their lines are the mouse map's)
   // (kept short, two lines each: taking, putting down and throwing are the same as every thing's, said on the glass's and the beer's tags)
-  light: { title: ['UPALJAČ (svaki)', 'LIGHTER (every one)'], lines: mapLines('lighter', {}, ['put', 'throw']) },
-  keys: { title: ['KLJUČEVI', 'KEYS'], lines: mapLines('keys', { spin: ['vrtiš ih oko prsta; pusti ih dok se vrte: odlete', 'whirl them round your finger; let go while they whirl: they fly off'] }, ['put', 'throw']) },
-  fidget: { title: ['FIDGET SPINNER', 'FIDGET SPINNER'], lines: mapLines('spinner', { spin: ['vrtiš ga u prstima (svaki pritisak brže); u punoj brzini još jedan: na vrh prsta, drži ga mišem', 'spin it in your fingers (every press faster); at full speed one more: on your fingertip, keep it up with the mouse'] }, ['put', 'throw']) },
-  coin: { title: ['NOVČIĆ: PISMO ILI GLAVA', 'COIN: HEADS OR TAILS'], lines: mapLines('coin', { toss: ['baci ga, pismo ili glava (i zamah pa pusti)', 'toss it, heads or tails (a swing and let go too)'] }, ['put', 'throw']) },
+  light: { title: ['UPALJAČ (svaki)', 'LIGHTER (every one)'], lines: mapLines('lighter', {}) },
+  keys: { title: ['KLJUČEVI', 'KEYS'], lines: mapLines('keys', { spin: ['vrtiš ih oko prsta; pusti ih dok se vrte: odlete', 'whirl them round your finger; let go while they whirl: they fly off'] }) },
+  fidget: { title: ['FIDGET SPINNER', 'FIDGET SPINNER'], lines: mapLines('spinner', { spin: ['vrtiš ga u prstima (svaki pritisak brže); u punoj brzini još jedan: na vrh prsta, drži ga mišem', 'spin it in your fingers (every press faster); at full speed one more: on your fingertip, keep it up with the mouse'] }) },
+  coin: { title: ['NOVČIĆ: PISMO ILI GLAVA', 'COIN: HEADS OR TAILS'], lines: mapLines('coin', { toss: ['baci ga, pismo ili glava (i zamah pa pusti)', 'toss it, heads or tails (a swing and let go too)'] }) },
   // (the phone round, 21 Dec: the phones are things: taken like every thing, the right click brings one up; while it is up the keys are its)
   phone: { title: ['TELEFON (bilo čiji)', 'PHONE (anyone\'s)'], lines: [
-    ...mapLines('phone', {}, ['put']),
+    ...mapLines('phone', {}, ['take', 'put']),
     L('aplikacije: 1 2 3', 'apps: 1 2 3', 'PORUKE, KAMERA, ZMIJA', 'MESSAGES, CAMERA, SNAKE'),
     L('Enter · ⌫ · Esc', 'Enter · ⌫ · Esc', 'pošalji, slikaj · nazad · vrati', 'send, photo · back · put back'),   // (two lines: a short tag (the help page: a tall one flipped between two places at 6 players); every key is in KONTROLE and the hint)
   ] },
   dead: { title: ['ISKLJUČEN TELEFON', 'SWITCHED-OFF PHONE'], lines: [l1('BATERIJA PRAZNA na tren', 'BATTERY EMPTY for a moment'), L('drži levi', 'hold left', 'ispred lica: pokaže samo bateriju', 'up at your face: it shows only the battery')] },
   // (the drinks round, 21 Dec) the rakija bottle everyone pours from (src/mouse-map.js rows pour, chug)
   rakija: { title: ['FLAŠA RAKIJE', 'RAKIJA BOTTLE'], lines: [
-    ...mapLines('rakija', { pour: ['sipaš (i drugom); pomeriš li ruku, prospe se po stolnjaku', 'you pour (into anyone\'s); move your hand and it spills on the cloth'], knock: ['kucneš je i padne (i prospe se)', 'flick it over (and it spills)'] }),
+    ...mapLines('rakija', { pour: ['sipaš (i drugom); pomeriš li ruku, prospe se po stolnjaku', 'you pour (into anyone\'s); move your hand and it spills on the cloth'], knock: ['kucneš je i padne (i prospe se)', 'you knock it over (and it spills)'] }),
   ] },
   // the two beer bottles (the beer round, 18 Dec; src/view/beer.js): the deal's two throws
   beer: { title: ['PIVO (2 po deljenju)', 'BEER (2 a deal)'], lines: [
-    ...mapLines('bottle', { drink: ['gutaš dok držiš', 'you swig while you hold it'], throw: ['baci je (ništa nije potrošeno); na čoveka: flaša na njega, druga tek za 5 s', 'throw it (nothing spent); at a person: the bottle at him, the other only after 5 s'] }),
+    ...mapLines('bottle', { drink: ['gutaš dok držiš', 'you swig while you hold it'], throw: ['poleti (ništa nije potrošeno); ka čoveku: na njega, druga tek za 5 s', 'it flies (nothing spent); toward a person: at him, the other only after 5 s'] }, ['throw']).filter((l) => l.i[0].indexOf('prazna ruka') < 0),
   ] },
   // the radio (src/view/radio-face.js: − ⏻ + over ◀◀ ▶▶): shown only when a radio prop exists in the layout; each button is a left click
   radio: { title: ['RADIO', 'RADIO'], lines: [
@@ -93,21 +94,21 @@ export const HELP_THINGS = Object.keys(THINGS);
 // the buttons on screen: `el` = [data-help] of the element; act = the key chip that follows a rebind; chip = a fixed chip; dir = the side its note takes
 export const HUD = [
   { el: 'menu', chip: 'ESC', dir: [0, 1], t: ['zvuk, tasteri, pravila, izlaz', 'sound, keys, rules, leave'] },
-  { el: 'sound', dir: [0, 1], t: ['klik: zvuk uklj/isklj; pređi mišem: jačina, zvuci, muzika', 'click: sound on/off; hover: volume, sounds, music'] },
+  { el: 'sound', dir: [0, 1], t: ['klik: zvuk uklj/isklj; pređi mišem: jačina, zvuci, ljudi (kašalj, smeh...), muzika', 'click: sound on/off; hover: volume, sounds, people (coughs, laughs...), music'] },
   { el: 'pause', act: 'pauza', dir: [0, 1], t: ['pauziraj igru (online: 2 po ruci)', 'pause the game (online: 2 a hand)'] },
-  { el: 'help', dir: [-1, 1], t: ['ova pomoć (klik ili Esc zatvara)', 'this help (click or Esc closes)'] },
+  { el: 'help', chip: 'TAB', dir: [-1, 1], t: ['ova pomoć (isti taster ili Esc zatvara)', 'this help (the same key or Esc closes)'] },
   { el: 'znak', act: 'znak', dir: [1, 0], t: ['točak sa 4 znaka: broj 1–4 ili klik', 'wheel of 4 signs: 1–4 or a click'] },
-  { el: 'uvreda', act: 'uvreda', dir: [1, 0], t: ['točak sa 8 uvreda: 1–8 ili klik, ENTER svoja', 'wheel of 8 insults: 1–8 or click, ENTER your own'] },
+  { el: 'uvreda', act: 'uvreda', dir: [1, 0], t: ['točak sa 8 uvreda: 1–4, Z X C V ili klik, ENTER svoja', 'wheel of 8 insults: 1–4, Z X C V or click, ENTER your own'] },
   { el: 'smeh', act: 'smeh', dir: [1, 0], t: ['smeh, onom na koga pokazuješ', 'laugh, at whoever you point at'] },
   { el: 'aplauz', act: 'aplauz', dir: [1, 0], t: ['aplauz, onom na koga pokazuješ', 'clap, at whoever you point at'] },
   { el: 'last', act: 'last', dir: [1, 0], t: ['reci to kad ti ostaje jedna karta', 'say it when you are down to one card'] },
   { el: 'nisi', act: 'nisi', dir: [1, 0], t: ['uhvati onog na koga pokazuješ: vuče 2', 'catch whoever you point at: he takes 2'] },
   { el: 'dalje', act: 'dalje', dir: [0, -1], t: ['posle vučenja: završi potez', 'after drawing: end your turn'] },
   { el: 'copy', dir: [0, 1], t: ['kopira link za drugare', 'copies the link for friends'] },
-  { el: 'suit', dir: [0, -1], t: ['izaberi simbol koji sledeći mora da odigra', 'pick the symbol the next card must follow'] },
+  { el: 'suit', dir: [0, -1], t: ['izaberi simbol koji sledeći mora da odigra: 1–4 ili klik', 'pick the symbol the next card must follow: 1–4 or a click'] },
   { el: 'resume', dir: [0, 1], t: ['nastavi igru', 'resume the game'] },
   { el: 'again', dir: [1, 0], t: ['nova igra za isti sto', 'a new game at the same table'] },
-  { el: 'wheel', dir: [0, 1], t: ['broj ili zamah + klik bira; Esc zatvara', 'a number or swing + click picks; Esc closes'] },
+  { el: 'wheel', dir: [0, 1], t: ['taster ili zamah + klik bira; Esc zatvara', 'a key or swing + click picks; Esc closes'] },
 ];
 
 export function createHelp({ layer, lines, getView, getHandBox, keys, settings, hudEl, onToggle }) {
@@ -117,9 +118,11 @@ export function createHelp({ layer, lines, getView, getHandBox, keys, settings, 
   const lang = () => (getLang() === 'en' ? 1 : 0);
   const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 
+  let sys = null;   // the slip at the top: the one way every thing works
   function build() {
-    layer.querySelectorAll('.hp-tag').forEach((n) => n.remove());
+    layer.querySelectorAll('.hp-tag, .hp-sys').forEach((n) => n.remove());
     const g = lang(); tags = [];
+    sys = mk('div', 'hp-sys'); sys.appendChild(mk('div', 'hp-h', ['SVAKA STVAR NA STOLU', 'EVERY THING ON THE TABLE'][g])); for (const l of SYSTEM) { const [a, b] = l[g].split(': '), r = mk('div', 'hp-l'); r.append(mk('b', null, a + ': '), document.createTextNode(b)); sys.appendChild(r); } layer.appendChild(sys);
     const add = (id, kind, titleText, bodyNodes) => {
       const d = mk('div', 'hp-tag ' + kind); d.dataset.id = id;
       if (titleText) d.appendChild(mk('div', 'hp-h', titleText));
@@ -166,6 +169,7 @@ export function createHelp({ layer, lines, getView, getHandBox, keys, settings, 
       if (!visible(e)) continue; const r = e.getBoundingClientRect();
       btn[e.dataset.help] = { x: r.left, y: r.top, w: r.width, h: r.height }; obstacles.push(btn[e.dataset.help]);
     }
+    if (sys) { const r = sys.getBoundingClientRect(); obstacles.push({ x: r.left, y: r.top, w: r.width, h: r.height }); }
     for (const e of [document.getElementById('cue')]) if (visible(e)) { const r = e.getBoundingClientRect(); obstacles.push({ x: r.left, y: r.top, w: r.width, h: r.height }); }
     if (hb) obstacles.push({ x: hb.left, y: hb.top + 14, w: hb.right - hb.left, h: H - hb.top, only: 'thing' });
     const items = [], cx = W / 2, cy = H * 0.55;

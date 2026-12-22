@@ -12,6 +12,7 @@ import {
 } from './rig.js';
 import { MOVES } from './moves.js';
 import { ellDepth as ellDepthW } from './rig.js';
+import { Way, IN_WAY } from './clear.js'; // (round 3) what stands in the way of his arms
 import { Sit } from './sit.js'; // how he sits, fidgets and thinks when nothing is happening (the looks round 2)
 import { seatOf } from './seat-kinds.js'; // (the room round: what he sits on says whether the chair tips and whether a hand hangs over its back)
 
@@ -20,7 +21,7 @@ const V = THREE.Vector3, PI = Math.PI;
 const FAN_ASIDE = new Set(['face', 'cover', 'kiss', 'wipe', 'whoMe', 'watchingYou', 'coy', 'kissFlick', 'blowSmoke', 'fingerUp', 'chest', 'dab', 'hush', 'swig', 'birdUp', 'okSign', 'slitThroat', 'wagUp', 'throat', 'stache', 'collar']);
 // hand at the mouth or cheek: the fan goes further down, or a short person's fan hides the gesture (the looks partner, 05:05: Doris's coy needs about +1.0)
 const FAN_ASIDE_FACE = new Set(['coy', 'kissFlick', 'blowSmoke', 'kiss', 'hush', 'swig']);
-const _v = new V(), _v2 = new V(), _v3 = new V(), _vq = new V(), _m = new THREE.Matrix4(), _q = new THREE.Quaternion();
+const _ne = new V(), _v = new V(), _v2 = new V(), _v3 = new V(), _vq = new V(), _m = new THREE.Matrix4(), _q = new THREE.Quaternion();
 
 export function hash(...xs) {
   let h = 2166136261 >>> 0;
@@ -109,7 +110,7 @@ export class Actor {
     this.headOverride = null;
     this.fx = { tears: 0, sweat: 0, steam: 0 }; this.squeeze = 0; this.pop = 1; this.sleepy = 0; this.pointAt = -1; this.pointP = {};
     this.alive = true;
-    this.sit = new Sit(this); this.stoned = 0; this.wind = 0; this.breathPh = this.rnd() * 6; this.breathN = 0; this.followT = 0; this.sacc = [0, 0, 0]; this.dr = { nod: 0, at: 6 + this.rnd() * 6, t: 9, slip: 0 }; this.coming = 0; this.tapFan = 0;
+    this.way = new Way(this); this.sit = new Sit(this); this.stoned = 0; this.wind = 0; this.breathPh = this.rnd() * 6; this.breathN = 0; this.followT = 0; this.sacc = [0, 0, 0]; this.dr = { nod: 0, at: 6 + this.rnd() * 6, t: 9, slip: 0 }; this.coming = 0; this.tapFan = 0;
     solveBody(this.B, this.seatM, this.p, this.k); this.cf = collFrames(this.k);
     this.update(0, null, true); this.update(0, null, true);
   }
@@ -149,6 +150,7 @@ export class Actor {
     if (A.mode === mode && A.P === P) return;
     if (A.mode === 'chairback' && mode !== 'chairback' && mode !== 'task' && mode !== 'shoulderPat') A.off = 0.45;
     if (ON_FACE.has(A.mode) && !ON_FACE.has(mode)) A.lv = 0.5; // (it lay on his face: the way off starts inside the margin avoid() keeps, or it hung there half a second)
+    if (A.mode === 'knee' && mode !== 'knee') A.rise = 0.7;   // (round 3: out of his lap up past the rim first, not through the table top)
     A.mode = mode; A.P = P; A.t = 0;
     if (antic && A.init) { // anticipation: kick the hand's spring velocity away from where it is heading
       MOVES[mode](this, side, 0, P, A.o);
@@ -168,7 +170,7 @@ export class Actor {
     // (lower: the free hand is busy at the face, so the fan goes aside, out to his left)
     // (and it turns with his shoulders: twisted away, a fan left where his hips point had his own shoulder come round
     // over it, the arm shut and the wrist turned the cards into his chest)
-    { const lx = 0.13 - 0.06 * big + 0.12 * lower - 0.12 * clap, lz = this.edge + 0.06 + Math.max(0, B.belly - 0.12) * 0.25 + 0.0 * big - 0.03 * look + 0.05 * lower + 0.2 * lean - 0.03 * clap;
+    { const lx = 0.13 - 0.06 * big + 0.12 * lower - 0.12 * clap, lz = this.edge + 0.06 + Math.max(0, B.belly - 0.12) * 0.25 + 0.0 * big - 0.03 * look + (rm === 'fanPick' ? 0.07 : 0) + 0.05 * lower + 0.2 * lean - 0.03 * clap;
       const tw = this.p.twist * 0.8, c = Math.cos(tw), sn = Math.sin(tw);
       this.at('body', lx * c + lz * sn, B.hipY + B.l1 + B.shY - 0.07 + 0.05 * look - 0.02 * lower + 0.07 * big - 0.1 * lean + 0.1 * clap - 0.055 * (this.tapFan || 0) + 0.004 * Math.sin(this.T * 0.9 + this.seat), -lx * sn + lz * c, _v); }
     // never closer to the face than a hand's breadth, and the cards' tips clear of the head: the
@@ -186,6 +188,14 @@ export class Actor {
     // faces toward the eyes
     const eye = _v2.copy(this.k.hc);
     const nrm = _v3.subVectors(eye, _v).normalize();
+    // (round 3) seen edge-on from your seat a fan is a dark blade: it is turned until some of its backs show, hand and all (flow.js needleFan turned the cards alone,
+    // up to 35 degrees out of the fingers that hold them); eased, and the side it shows is kept until it is well past edge-on
+    if (this.W && this.W.cam && this.you >= 0) {
+      const N = this.edgeOn || (this.edgeOn = { s: 0, a: 0, ax: new V() }), vd = _ne.subVectors(_v, this.W.cam).normalize(), d = nrm.dot(vd), thr = 0.36; let th = 0;
+      if (!N.s || Math.abs(d) >= thr || d * N.s < -0.12) N.s = d >= 0 ? 1 : -1;
+      if (d * N.s < thr) th = Math.acos(clamp(d, -1, 1)) - Math.acos(thr * N.s);
+      N.a += (th - N.a) * (1 - Math.exp(-(this.dt || 0) * 5)); vd.crossVectors(nrm, vd); if (vd.lengthSq() > 1e-8 && Math.abs(N.a) > 1e-3) nrm.applyAxisAngle(vd.normalize(), N.a);
+    }
     // the cards' long axis: world up, flattened onto the fan's plane, tipped back by the tilt
     o.dir.set(0, 1, 0).addScaledVector(nrm, -nrm.y).normalize();
     // the hand sits below the pivot along the cards' axis, never low over the table
@@ -330,6 +340,13 @@ export class Actor {
     if (this.talk) this.talk.body(this, add); // (the talk round: his head goes with his words, talk.js)
     // add the act
     for (const key of POSE_KEYS) tg[key] += add[key];
+    // (round 3) shoulder to shoulder at a full table: where two would lean into each other each gives way, back and to his free side
+    if (W && W.actors && !first) {
+      let bk = 0, sd = 0; const e = this.seatInv.elements, S0 = this.k.sh[0], S1 = this.k.sh[1], cx = (S0.x + S1.x) / 2, cz = (S0.z + S1.z) / 2;
+      for (const b of W.actors) { if (!b || b === this) continue; const dx = (b.k.sh[0].x + b.k.sh[1].x) / 2 - cx, dz = (b.k.sh[0].z + b.k.sh[1].z) / 2 - cz, o = B.shW + b.B.shW + 0.9 * (B.armR + b.B.armR) + 0.03 - Math.hypot(dx, dz); if (o <= 0) continue; const lx = dx * e[0] + dz * e[8]; bk = Math.max(bk, o); sd -= Math.sign(lx) * o; }
+      const c = this.crowd || (this.crowd = [0, 0]), k = 1 - Math.exp(-dt * 7); c[0] += (Math.min(0.16, bk) - c[0]) * k; c[1] += (clamp(sd, -0.12, 0.12) - c[1]) * k;
+      if (c[0] > 1e-3) { tg.lean -= 2.6 * c[0]; tg.rise *= 1 - 3 * c[0]; tg.side += 1.1 * c[1]; tg.x += 0.25 * c[1]; }
+    }
     // weight: the body goes with the arm (the shoulder behind a hand going out, down with a fist coming down) and the head, heavy, lags a hard swing of the trunk
     { const R = this.arms[1], e = this.seatInv.elements, vx = R.g[0].v, vy = R.g[1].v, vz = R.g[2].v, fz = vx * e[2] + vz * e[10], fx = vx * e[0] + vz * e[8];
       const w = (this.push || (this.push = [0, 0, 0])), k = 1 - Math.exp(-dt * 9);
@@ -344,9 +361,12 @@ export class Actor {
       if (this.gripHold && A === this.arms[1] && (A.mode === 'rest' || A.mode === 'drum' || A.mode === 'handAt' || A.mode === 'handFree' || A.mode === 'point')) this.gripHold(this, A, o);   // (the play round: what he holds while his hand does nothing else stands upright in it, play-acts.js holdLevel)
       if (this.wobble > 0 && A.side < 0 && !STEADY.has(A.mode)) { const w = this.wobble; o.grip.x += w * 0.035 * Math.sin(T * 1.9 + this.seat); o.grip.z += w * 0.035 * Math.sin(T * 1.37 + 2); if (!FACE_HAND.has(A.mode)) o.grip.y += w * 0.02 * Math.sin(T * 2.3); } // (a drunk hand does not go straight where it is sent)
       // off the chair's back the arm comes round wide (straight home it folded shut past its own shoulder and the elbow flipped)
-      if (A.off > 0 && !first) { A.off -= dt; this.at('seat', A.side * (B.shW + (this.n >= 6 ? 0.27 : 0.34)), Math.max(0.8, TABLE_Y + 0.06), 0.06, o.grip); this.dv('seat', A.side * 0.8, -0.2, 0.6, o.dir); o.raise = true; o.k = Math.min(o.k, 1.4); o.touch = o.lips = false; }
+      if (A.off > 0 && !first) { { const e = this.seatInv.elements, z = A.g[0].x * e[2] + A.g[1].x * e[6] + A.g[2].x * e[10] + e[14]; if (z > -0.1 || (A.offT = (A.offT || 0) + dt) > 0.9) { A.off -= dt; if (A.off <= 0) A.offT = 0; } }   // (round 3: until it is in front of the chair's back)
+        this.at('seat', A.side * (B.shW + (this.n >= 6 ? 0.27 : 0.34)), Math.max(0.8, TABLE_Y + 0.06), 0.06, o.grip); this.dv('seat', A.side * 0.8, -0.2, 0.6, o.dir); o.raise = true; o.k = Math.min(o.k, 1.4); o.touch = o.lips = false; }
       if (A.lv > 0) A.lv -= dt;
+      if (A.rise > 0 && !first) { A.rise -= dt; if (A.g[1].x > TABLE_Y + 0.05) A.rise = 0; else { const gx = A.g[0].x, gz = A.g[2].x, r = Math.hypot(gx, gz) || 1, m = Math.max(r, TABLE_R + 0.13); o.grip.set(gx / r * m, TABLE_Y + 0.13, gz / r * m); o.touch = o.lips = false; } }
       A.t += dt / paceFor(this.you, this.seat, PACE.moveClock);
+      if (!first) { this.way.gather(armIndex(A.side), W || this.W, A); this.way.nook(A, armIndex(A.side), o, dt); }
       this.floor(o.grip, o.dir); // a hand over the table stays on or above it
       // an arm still up from a raised move is still raised until the hand is down past the shoulder
       const S = this.k.sh[armIndex(A.side)];
@@ -355,6 +375,8 @@ export class Actor {
       const w = A.side > 0 && A.mode === 'hold' ? 0 : 1;
       tg.lean += o.lean * w; tg.side += o.side * w; tg.twist += o.twist * w;
       // the hand goes round the body, never through it: a waypoint off the straight path if needed
+      // (round 3) a hand on its way to his face turns over in front of it and only then comes up to it: it swung round with the thumb through his nose
+      if (A.init && FACE_HAND.has(A.mode) && !o.lips) { const an = Math.max(A.dir.angleTo(o.dir), 0.7 * A.palm.angleTo(o.palm)), u = clamp((an - 0.3) / 0.9, 0, 1); if (u > 0) o.grip.addScaledVector(_v3.set(A.side * 0.35, -0.3, 0.9).transformDirection(this.k.head), 0.17 * u); }
       if (A.init) this.avoid(A);
     }
     let need = 0, needArm = 0;
@@ -394,6 +416,7 @@ export class Actor {
       const sg = (FAN_ARMS.has(A.mode) ? 1 : this.armPace ** 2) * (SIGN_ARMS.has(A.mode) ? paceFor(this.you, this.seat, PACE.signArm) ** 2 : 1); // (the speed round) the signs' hands are quick springs: slowed more
       const kk = this.kArm * (o.k || 1) / sg, cc = this.cArm * Math.sqrt(o.k || 1) / Math.sqrt(sg);
       for (let i = 0; i < 3; i++) spring(A.g[i], o.grip.getComponent(i), kk, cc, dt);
+      if (A.P === this.sit.P && !first) { const v = Math.hypot(A.g[0].v, A.g[1].v, A.g[2].v), c = 4.2 / v; if (c < 1) for (const q of A.g) { q.x -= q.v * dt * (1 - c); q.v *= c; } }   // (round 3: a fidget's hand never shoots across)
       // the hand's spring never runs on past the arm's full length: chasing a target out of reach it waits at
       // arm's length, so the hand comes back from where it really is (a spring left a metre beyond the hand
       // swings the real hand, held at arm's length, through the chest on its way back) and avoid() plans the
@@ -425,18 +448,15 @@ export class Actor {
       // a hand on its way past his head goes round it (the head swings into its way too: avoid() only plans the straight line)
       if (!first && !TOUCH.has(A.mode) && !o.lips && !o.touch) for (let j = 0; j < 2; j++) {
         _v.copy(req.grip).addScaledVector(A.dir, j ? 0.05 : -0.03); const d = ellDepthW(this.k.head, B.headC, B.headR3, _v, 0.045, this.cf.headI); if (d <= 0) continue;
-        _v2.subVectors(_v, this.k.hc); _v2.y *= 0.4; _v2.normalize(); const vr = A.g[0].v * _v2.x + A.g[1].v * _v2.y + A.g[2].v * _v2.z, m = Math.min(d, dt * 2.2);
+        _v2.subVectors(_v, this.k.hc); _v2.y *= 0.4; _v2.normalize(); const vr = A.g[0].v * _v2.x + A.g[1].v * _v2.y + A.g[2].v * _v2.z, m = Math.min(d, dt * 1.1);
         for (let i = 0; i < 3; i++) { const c = _v2.getComponent(i); A.g[i].x += c * m; if (vr < 0) A.g[i].v -= vr * c; } req.grip.set(A.g[0].x, A.g[1].x, A.g[2].x);
       }
-      // a hand lying ON his face rides it: the head coming at it (a laugh folding forward) pushes the hand along, never through (from the wrist to the fingertips)
-      if (!first && o.touch) for (let it = 0; it < 3; it++) {
-        let dm = 0; for (let j = 0; j < 4; j++) { _v.copy(req.grip).addScaledVector(A.dir, (j / 3) * B.handLen * 0.85 - B.grip); const d = ellDepthW(this.k.head, B.headC, B.headR3, _v, 0.024, this.cf.headI); if (d > dm) { dm = d; _v2.subVectors(_v, this.k.hc); } }
-        if (dm <= 0) break; _v2.normalize(); const vr = A.g[0].v * _v2.x + A.g[1].v * _v2.y + A.g[2].v * _v2.z; for (let i = 0; i < 3; i++) { const c = _v2.getComponent(i); A.g[i].x += c * dm * 1.15; if (vr < 0) A.g[i].v -= vr * c; } req.grip.set(A.g[0].x, A.g[1].x, A.g[2].x);
-      }
-      const r = 1 - Math.exp(-dt * 14 * (o.k || 1));
+      if (!first) this.way.push(A, armIndex(A.side), req, o, dt);
+      // (and off it the same way round: away first, then over)
+      let r = 1 - Math.exp(-dt * 14 * (o.k || 1)); if (!first && !o.lips && !o.touch && !FACE_HAND.has(A.mode) && A.mode !== 'toast') { const d = req.grip.distanceTo(this.k.hc) - B.headR3.z; if (d < 0.17) r *= 0.2 + 0.8 * clamp((d - 0.07) / 0.1, 0, 1); }
       A.dir.lerp(o.dir, first ? 1 : r).normalize(); A.palm.lerp(o.palm, first ? 1 : r).normalize(); A.pole.lerp(o.pole, first ? 1 : r).normalize();
       req.dir.copy(A.dir); req.palm.copy(A.palm); req.pole.copy(A.pole); req.raise = o.raise; req.relax = o.relax; req.wrist = o.wrist;
-      solveArm(B, A.side, this.k, this.cf, req, A.st, A.out, dt || 1 / 60);
+      IN_WAY.on = this.way.O[armIndex(A.side)]; solveArm(B, A.side, this.k, this.cf, req, A.st, A.out, dt || 1 / 60); IN_WAY.on = null; if (!first) this.way.clear(A, armIndex(A.side), o, dt);
       if (A.nudge) { A.out.W.add(A.nudge); A.out.G.add(A.nudge); }   // (the looks round: the last cm to a clink, drinks.js lastBit)
       A.shape = A === this.arms[1] && this.gripShape ? this.gripShape : o.shape;   // (the grips round: a thing in his right hand takes its grip's pose: things.js)
     }
@@ -468,7 +488,7 @@ export class Actor {
     // (o.touch, sit.js: a hand that is meant to end on his own head or neck: the way there is watched as any other, closer, but not its last bit)
     const tc = o.touch ? 1 : 0, tk = tc || A.lv > 0 ? 0.45 : 1, tb = tc && !ON_FACE.has(A.mode) ? 0.7 : 1;
     for (let i = 1; i <= 8; i++) {
-      _v2.lerpVectors(from, o.grip, i / 9); if (tc && _v2.distanceToSquared(o.grip) < 0.011) break;
+      _v2.lerpVectors(from, o.grip, i / 9); if (tc && _v2.distanceToSquared(o.grip) < (A.mode === 'scratch' ? 0.003 : 0.011)) break;
       // (the grips round: o.lips, a move that brings a thing's mouth to his lips, is meant to end at his face: the head does not push it off)
       let d = Math.max(o.lips ? -1 : ellDepthW(k.head, B.headC, B.headR3, _v2, 0.075 * tk + fanPad, cf.headI), ellDepthW(k.chest, B.chestC, B.chestR, _v2, 0.07 * tb, cf.chestI), ellDepthW(k.pelvis, B.bellyC, B.bellyR, _v2, 0.06 * tb, cf.pelvisI));
       if (shOK) d = Math.max(d, rS - _vq.copy(_v2).addScaledVector(o.dir, -B.grip).distanceTo(S));
