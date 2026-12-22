@@ -2,8 +2,8 @@
 // (the host of session.js, as with a link), the next ones join it. He gets up: a bot plays his cards, also the host's own, whose page goes on running the
 // table undrawn; he sits back and they are his. Only loaded when shared/seat.js found the place (window.SEAT).
 // From the place (SEAT.on): start { role: 'host' | 'join' | 'back', join } · leave. To it (SEAT.say): table { join } · live (the cards are there) ·
-// seats { who, turn } (who sits, how many cards: never which) · save · hostgone / hostback · failed { why } · up.
-export function seatPlay({ SEAT, SAVED, E, ses, settings, view, menu, closeMenu, showHud, hideBanner, startHost, startFriend, early, noEarly, setMenuPanel, tryNewGame, onWarm }) {
+// seats { who, turn } (who sits, how many cards: never which) · ate { name, n } (a person ate n cards in one go: the board on the room's wall) · save · hostgone / hostback · failed { why } · up.
+export function seatPlay({ SEAT, SAVED, E, ses, settings, view, menu, closeMenu, showHud, hideBanner, startHost, startFriend, banner, tr, early, noEarly, setMenuPanel, tryNewGame, onWarm }) {
   let trip = 0;
   // the empty menu layer stays up unseen until there is a table (main.js draws the place behind it slowly and cheaply)
   menu.style.visibility = 'hidden'; menu.classList.remove('off');
@@ -31,6 +31,19 @@ export function seatPlay({ SEAT, SAVED, E, ses, settings, view, menu, closeMenu,
     if (ses.mode !== 'host' || !ses.g || !ses.host) return; const d = { who: ses.g.seats.map((S) => ({ name: S.name, cast: S.cast, human: !!S.human, cards: S.hand.length })), turn: ses.g.phase === 'play' ? ses.g.turn : -1 };
     const j = JSON.stringify(d); if (j === last && performance.now() - at < 5000) return; last = j; at = performance.now(); SEAT.say('seats', d);
   }, 500);
+  // how many cards somebody ate in one go, from the game's own log (`eaten` in 'draw' and 'paid'); said once, when it is over. People only
+  let G0 = null, seen = null; const eat = new Map(), over = (s) => { const e = eat.get(s); eat.delete(s); if (e && e.n >= 3) SEAT.say('ate', { name: e.name, n: e.n }); };
+  setInterval(() => {
+    if (ses.mode !== 'host' || !ses.g) return; const g = ses.g, L = g.log; if (g !== G0) { G0 = g; seen = L[L.length - 1] || null; eat.clear(); return; }
+    let i = L.length; while (i > 0 && L[i - 1] !== seen) i--; if (!L.length) return;
+    for (; i < L.length; i++) { const ev = L[i], S = ev.seat != null && g.seats[ev.seat]; if (!S || !(ev.eaten > 0)) continue; const e = eat.get(ev.seat); if (e && ev.eaten < e.n) over(ev.seat); if (S.human) eat.set(ev.seat, { name: S.name, n: ev.eaten, t: g.now }); if (ev.type === 'paid') over(ev.seat); }
+    seen = L[L.length - 1]; for (const [s, e] of eat) if (g.now - e.t > 9) over(s);                       // (an ace's hunt has no 'paid')
+  }, 400);
+  // it changed the board: said over the table, never over something the game itself is saying there
+  let recT = 0; SEAT.on('record', (o) => {
+    const b = document.getElementById('banner'); if (!b || !b.classList.contains('off')) return; banner(`${o.name}: ${o.n}`, tr(o.place === 1 ? 'NOVI REKORD U VUČI' : 'NA TABLI REKORDA'));
+    const mine = b.textContent; clearTimeout(recT); recT = setTimeout(() => { if (b.textContent === mine) hideBanner(); }, 4200);
+  });
   SEAT.game({ manual: true });
   (async () => {
     await frames(2); if (SAVED) { me(); startHost(SAVED); whenLive(++trip); } else { try { onWarm(); } catch (err) { console.warn('[warm]', err); } }

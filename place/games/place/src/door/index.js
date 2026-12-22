@@ -50,6 +50,7 @@ export function openDoor({ layer, params = new URLSearchParams(location.search),
     else if (type === 'live') { B.live = true; B.liveAt = performance.now(); }                       // (a table: the cards are on it)
     else if (type === 'table') { if (B.runs) { B.join = d.join; R.fact('table:' + B.key, { join: d.join, place: B.place }, { tie: true }); } }
     else if (type === 'seats') { if (B.runs) seatsOut(B, d); }
+    else if (type === 'ate') { if (B.runs && B.useId) R.act(B.useId.replace(/[^/]*$/, 'vuce'), { k: 'ate', name: String(d.name || '').slice(0, 14), n: d.n | 0 }); }   // (somebody at this table ate that many cards in one go: the board on the wall, rooms/cards/vuce.js)
     else if (type === 'save') { if (B.runs) keepSaved(B, d); }
     else if (type === 'hostgone') { if (B.role === 'join' && !B.goneAt) B.goneAt = now(); }
     else if (type === 'hostback') B.goneAt = 0;
@@ -159,6 +160,7 @@ export function openDoor({ layer, params = new URLSearchParams(location.search),
     pose(p) { pose = p; if (R) R.pose(p); }, at: (id) => (R ? R.at(id) : null),
     sitting: (key) => (R ? R.list().filter((P) => P.use && (P.use === key || (useOf(P.use) || {}).table === key)) : []),
     sign(g) { if (R) R.sign(g); }, act(use, msg) { if (R) R.act(use, msg); }, stream(key, v) { if (R) R.stream(key, v); }, follow: (key) => (R ? R.follow(key) : null),
+    tell(name, data) { if (cur && cur.B && cur.B.seat && cur.B.G.table) cur.B.seat.emit(name, data); },   // to the table he sits at
     near(id) { if (id !== nearId) { nearId = id; nearAt = now(); } },
     async sit(id) {
       const u = useOf(id); if (!u) return { ok: false, why: 'none' }; if (cur) door.stand();

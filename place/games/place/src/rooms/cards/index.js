@@ -1,4 +1,5 @@
 // The nook with the card table, two steps up. The map's line says where the table takes you: place: 'stadion' | 'soba'.
+import { vuce } from './vuce.js';
 const N = 6, R = 1.04, T = [0, 0.1], UP = 0.34;
 export const seats = Array.from({ length: N }, (_, i) => { const a = Math.PI - i * 2 * Math.PI / N + Math.PI / N; return { a, x: T[0] + Math.sin(a) * R, z: T[1] + Math.cos(a) * R }; });   // seat i + 1 on your left, as Mau Mau goes
 const uses = (line) => { const u = {}; seats.forEach((s, i) => { u[i] = { kind: 'seat', game: 'mau-mau', place: line.place || 'stadion', table: 'cards', seat: i, title: 'MAU MAU', at: [s.x, UP + 0.62, s.z], stand: [s.x, s.z, UP], yaw: s.a + Math.PI, size: 0.42, reach: 2.1, chair: 0.45, mid: R }; }); u.lamp = { kind: 'play', tap: true, act: 'lamp', at: [T[0], 1.94, T[1]], stand: [T[0], T[1] + 1.4, UP], yaw: Math.PI, size: 0.24, reach: 1.9 }; return u; };
@@ -17,7 +18,9 @@ export default {
     { at: [T[0], 1.86, T[1]], color: 0xffaa55, power: 1.55, down: 0.05, soft: 0.05, size: 0.06, pulse: 1 },
     { at: [-1.7, 1.75, 1.75], color: 0xff8a3a, power: 0.34, soft: 0.07, size: 0.07, pulse: 2 },
     { at: [1.0, 2.35, 1.95], color: 0x7aa0e0, power: 0.22, soft: 0.3, size: 0.2, pulse: 0, free: 1 },
+    { at: [1.78, 2.42, -0.62], color: 0xffd8a0, power: 0.5, soft: 0.06, size: 0.05 },              // the little lamp over the records
   ],
-  state: () => ({ lamp: 0 }), rule(s, use) { if (use === 'lamp') s.lamp++; },
+  state: () => ({ lamp: 0, vuce: vuce.start() }), rule(s, use, m, who, t) { if (use === 'lamp') s.lamp++; else if (use === 'vuce') vuce.rule(s.vuce, m, t); },
+  keep: { use: 'vuce', get: (s) => { const top = vuce.people(s.vuce); return top.length ? { k: 'mine', top } : null; } },   // what each browser remembers of this room, and tells the house when it comes in
   build: () => import('./build.js'),
 };

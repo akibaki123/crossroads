@@ -94,4 +94,5 @@ export const EN = {
   'SPREMAN ZA NOVU IGRU': 'READY FOR A NEW GAME', 'SPREMAN ✓ ČEKAMO DOMAĆINA': 'READY ✓ WAITING FOR THE HOST', 'ČEKAMO: {names} · KRENI ODMAH': 'WAITING FOR: {names} · START NOW', 'Sto je opet otvoren': 'The table is open again',
   'poruka za sto, ili onome na koga pokazuješ': 'a line to the table, or to the one you point at',
   ' je opet tu': ' is back', '{name}: pukla veza, bot mu čuva mesto': '{name}: the line dropped, a bot keeps the seat',
+  'NOVI REKORD U VUČI': 'NEW RECORD FOR CARDS EATEN', 'NA TABLI REKORDA': 'ON THE BOARD OF RECORDS',
 };

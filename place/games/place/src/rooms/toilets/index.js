@@ -12,6 +12,6 @@ export default {
   tint: 0x8a9a98,
   ambient: { lo: [0.075, 0.085, 0.08], hi: [0.11, 0.13, 0.13] },
   lights: [{ at: [0, 2.2, -0.35], color: 0xe8ffe8, power: 1.25, soft: 0.3, size: 0.12, pulse: 1 }, { at: [-0.32, 1.95, 1.3], color: 0xffd8a0, power: 0.3, soft: 0.1, size: 0.05 }],
-  state: fly.start, rule: fly.rule,
+  state: fly.start, rule: fly.rule, keep: { use: 'a', get: (s) => (s.best ? { k: 'mine', ...s.best } : null) },
   build: () => import('./build.js'),
 };

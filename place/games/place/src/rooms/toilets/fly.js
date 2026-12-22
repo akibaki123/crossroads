@@ -7,6 +7,7 @@ export const fly = {
   rule(s, use, m, id, t) {
     if (use === 'chain') { s.flush++; s.flushAt = t; for (const b of s.bowl) { b.t0 = t; } return; }
     if (use === 'dryer') { s.dry++; s.dryAt = t; return; }
+    if (m.k === 'mine') { const score = Math.max(0, Math.min(99, m.score | 0)), name = String(m.name || '').slice(0, 14); if (score && name && (!s.best || score > s.best.score)) s.best = { name, score }; return; }   // (the record a browser remembers from another evening)
     const b = s.bowl[m.i === 1 ? 1 : 0];
     if (m.k === 'hit') { if (m.n !== b.n) return; b.n++; b.t0 = t; }                                                              // (the same fly twice counts once)
     else if (m.k === 'end') { const score = Math.max(0, Math.min(99, m.score | 0)), name = String(m.name || '?').slice(0, 14); if (!score) return; s.last = [{ name, score }, ...s.last].slice(0, 4); if (!s.best || score > s.best.score) s.best = { name, score }; }

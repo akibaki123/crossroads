@@ -39,8 +39,11 @@ const crowd = new Crowd(H, scene, door, useOf, { low: true, onStep: (l, v, rm, m
 
 // --- what others did
 const room$ = (id) => id.slice(0, id.lastIndexOf('/')), name$ = (id) => id.slice(id.lastIndexOf('/') + 1), byId = (id) => door.people.get(id);
-door.on('act', (m) => { const R = room$(m.use), r = H.rooms.get(R); if (!r || !r.def.rule) return; const was = JSON.stringify(state[R]); r.def.rule(state[R], name$(m.use), m.msg, m.id, m.t); const live = house.live.get(R); if (live && live.on) live.on(name$(m.use), m.msg, m.id, m.t, was); const u = useOf(m.use); if (!u) return; const q = u.act; if (m.msg.k === 'tap' && snd[q]) snd[q](u.ax, u.az); if (m.msg.k === 'hit') snd.fly(u.ax, u.az); });
-door.on('state', (s) => { if (s) for (const k in s) if (state[k]) { for (const q in state[k]) delete state[k][q]; Object.assign(state[k], s[k]); } });
+door.on('act', (m) => { const R = room$(m.use), r = H.rooms.get(R); if (!r || !r.def.rule) return; const was = JSON.stringify(state[R]); r.def.rule(state[R], name$(m.use), m.msg, m.id, m.t); const live = house.live.get(R); if (live && live.on) live.on(name$(m.use), m.msg, m.id, m.t, was); if (r.def.keep) keepRoom(R, r.def.keep, m); const u = useOf(m.use); if (!u) return; const q = u.act; if (m.msg.k === 'tap' && snd[q]) snd[q](u.ax, u.az); if (m.msg.k === 'hit') snd.fly(u.ax, u.az); });
+door.on('state', (s) => { if (s) for (const k in s) if (state[k]) { for (const q in state[k]) delete state[k][q]; Object.assign(state[k], s[k]); } setTimeout(bringKept, 300); });
+// records outlive the evening: each browser keeps what a room says is worth keeping (`keep` in the room), and brings it along when it comes in
+function keepRoom(R, K, m) { const v = K.get(state[R]); if (v) store.set('keep/' + R, v); if (R === 'cards' && m.msg.k === 'ate') { const L = state[R].vuce.last; if (L && L.t === m.t) { say(t('record', { n: L.name, c: L.n, p: L.place })); if (door.tell) door.tell('record', L); } } }
+function bringKept() { for (const [id, r] of H.rooms) { const K = r.def.keep, v = K && store.get('keep/' + id, null); if (v && JSON.stringify(K.get(state[id])) !== JSON.stringify(v)) door.act(id + '/' + K.use, v); } }
 door.on('sign', ({ id, g }) => { crowd.sign(id, g); const o = door.at(id, 0); if (o) snd.sign(o.x, o.z, g); });
 door.on('join', ({ id }) => { const p = byId(id); if (p && door.me && id !== door.me.id) say(t('joined', { n: p.name })); });
 door.on('leave', ({ id, name }) => { const n = name || (crowd.get(id) && crowd.get(id).actor.name); if (n) say(t('left', { n })); });
@@ -58,7 +61,7 @@ function showPick() { if (stand) stand.w.dispose(); stand = { w: new Walker(pick
 $('title').querySelector('.lang').onclick = () => { setLang(lang() === 'en' ? 'sr' : 'en'); store.set('lang', lang()); title(); }; $('name').addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') enter(); }); $('card').querySelector('.go').onclick = () => enter();
 async function enter(back) {
   if (mode !== 'title') return; const name = ($('name').value.trim() || CAST_BY_ID[pick].name).slice(0, 14); store.set('name', name); store.set('person', pick); snd.start(); snd.volume(store.get('vol', 0.8)); door.volume(store.get('vol', 0.8)); if (!film) lock(); $('title').classList.remove('on'); $('name').blur(); if (stand) { stand.w.dispose(); stand = null; }
-  walk = new Walk(H, back || startAt()); if (back) walk.yaw = back.yaw; mode = 'walk'; me = new Walker(pick, name, scene, { low: true, me: true }); how(); await door.join({ name, person: pick });
+  walk = new Walk(H, back || startAt()); if (back) walk.yaw = back.yaw; mode = 'walk'; me = new Walker(pick, name, scene, { low: true, me: true }); how(); await door.join({ name, person: pick }); bringKept();
 }
 function how() { const k = (c) => `<span class="cap">${c}</span>`; $('how').innerHTML = `<div><div class="k"><i></i>${k('W')}<i></i>${k('A')}${k('S')}${k('D')}</div>${t('walk')}</div><div><div class="m"></div>${t('look')}</div><div><div class="k" style="display:block">${k('E')}</div>${t('use')}</div>`; $('how').classList.remove('off'); how.t = 0; how.d = 0; $('signs').innerHTML = SIGN.map((g, i) => `${k(i + 1)} ${t(g)}`).join('<br>'); }
 const SIGN = ['bird', 'wave', 'ok', 'slit', 'wag', 'clap', 'point'];
