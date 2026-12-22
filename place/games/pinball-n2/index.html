@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OVERWOUND</title>
+<link rel="icon" href="data:,">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #5a2a24; user-select: none; -webkit-user-select: none; }
+  body { font-weight: 900; font-family: "Arial Black", "Segoe UI Black", Impact, "Trebuchet MS", system-ui, sans-serif; color: #fff6e0; }
+  #game { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; outline: none; }
+  body.play #game { cursor: none; }
+  .hud { position: fixed; pointer-events: none; text-shadow: 0 3px 0 rgba(40, 10, 20, .55), 0 0 14px rgba(40, 10, 20, .45); }
+  #score { left: 2vw; top: 1.6vh; font-size: 5.2vh; line-height: 1; font-variant-numeric: tabular-nums; }
+  #score small { display: block; font-size: 1.7vh; letter-spacing: .12em; margin-top: .7vh; color: #ffe08a; }
+  #lives { left: 2vw; top: 11.5vh; display: flex; gap: .5vh; align-items: center; font-size: 2vh; }
+  #lives i { width: 2.5vh; height: 2.5vh; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff3b0, #ffb81f 55%, #a35a00); box-shadow: 0 .4vh 0 rgba(40, 10, 20, .4); }
+  #lives i.out { background: radial-gradient(circle at 35% 30%, #ffb0a0, #ff3a2a 55%, #7a0c06); animation: blink .35s infinite alternate; }
+  @keyframes blink { to { transform: scale(1.25); } }
+  #ups { right: 2vw; top: 1.8vh; text-align: right; font-size: 1.7vh; line-height: 1.6; color: #ffe08a; }
+  #chain { left: 1.6vw; top: 24vh; width: 19vw; font-size: 6.2vh; line-height: 1; opacity: 0; color: #ffd23a; transform-origin: left top; }
+  #chain.go { animation: bang .9s ease-out forwards; }
+  #chain small { display: block; font-size: .42em; line-height: 1.2; max-width: 15vw; color: #fff6e0; margin-top: .8vh; }
+  @keyframes bang { 0% { opacity: 1; transform: scale(1.5); } 14% { transform: scale(1); } 70% { opacity: 1; } 100% { opacity: 0; } }
+  #banner { right: 1.6vw; top: 30vh; width: 19vw; text-align: right; font-size: 4.6vh; line-height: 1.02; opacity: 0; }
+  #banner small { display: block; font-size: 2.3vh; line-height: 1.15; color: #ffe08a; margin-top: 1vh; }
+  #banner.go { animation: slab 3.4s ease-out forwards; }
+  @keyframes slab { 0% { opacity: 0; transform: translateX(6vw); } 8% { opacity: 1; transform: none; } 82% { opacity: 1; } 100% { opacity: 0; } }
+  #hint { right: 1.6vw; bottom: 3vh; width: 17vw; text-align: right; font-size: 2.3vh; line-height: 1.35; background: rgba(50, 14, 26, .82); padding: .8vh 2.2vh; border-radius: 1.2vh; text-shadow: none; opacity: 0; transition: opacity .2s; }
+  #hint.on { opacity: 1; }
+  #hint b { color: #2a1020; background: #ffe08a; border-radius: .7vh; padding: .1vh 1vh; margin: 0 .2vh; }
+  .pop { position: fixed; left: 0; top: 0; pointer-events: none; white-space: nowrap; font-size: 2.7vh; color: #ffe14a; text-shadow: 0 3px 0 rgba(40, 10, 20, .7); opacity: 0; will-change: transform, opacity; }
+  .tag { position: fixed; left: 0; top: 0; pointer-events: none; text-align: center; font-size: 2.2vh; background: rgba(50, 14, 26, .88); border: 2px solid #ffe08a; border-radius: 1.1vh; padding: .5vh 1.4vh .7vh; width: 14vw; box-sizing: border-box; opacity: 0; transition: opacity .2s; }
+  #lead { position: fixed; left: 0; top: 0; width: 100px; height: 3px; background: #ffe08a; transform-origin: 0 50%; pointer-events: none; opacity: 0; }
+  .tag small { display: block; font: 700 1.75vh/1.25 "Trebuchet MS", system-ui, sans-serif; color: #fff1d2; }
+  #panel { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; cursor: pointer; background: radial-gradient(ellipse at center, rgba(70, 16, 30, .60), rgba(50, 10, 24, .30) 60%, rgba(40, 8, 20, .55)); }
+  #panel.off { display: none; }
+  #panel h1 { margin: 0; font-size: 15vh; line-height: .95; letter-spacing: .01em; color: #ffd23a; text-shadow: 0 .9vh 0 #a8321f, 0 1.5vh 3vh rgba(40, 5, 15, .6); }
+  #panel p { margin: 1.6vh 0 0; font-size: 2.9vh; max-width: 92vh; line-height: 1.35; text-shadow: 0 2px 0 rgba(40, 10, 20, .6); }
+  #panel .keys { display: flex; gap: 2vh; margin-top: 4vh; }
+  #panel .keys div { background: rgba(50, 14, 26, .85); border-radius: 1.6vh; padding: 1.6vh 2.4vh; font: 700 2vh/1.35 "Trebuchet MS", system-ui, sans-serif; width: 27vh; }
+  #panel .keys b { display: block; font: 900 3vh "Arial Black", Impact, sans-serif; color: #ffe08a; margin-bottom: .4vh; }
+  #panel .go { margin-top: 4.5vh; font-size: 3.6vh; background: #ffd23a; color: #4a1020; padding: 1.4vh 5vh; border-radius: 1.6vh; box-shadow: 0 .8vh 0 #a8321f; }
+  #panel .foot { font: 700 1.8vh "Trebuchet MS", system-ui, sans-serif; margin-top: 2.6vh; opacity: .9; }
+  #stats { position: fixed; right: 1vw; bottom: 1vh; font: 13px/1.4 ui-monospace, monospace; background: rgba(0, 0, 0, .6); color: #c9ffc9; padding: 6px 10px; display: none; pointer-events: none; white-space: pre; }
+</style>
+<script src="../../shared/seat.js"></script>
+<script type="importmap">
+{ "imports": { "three": "../../vendor/three/three.module.js", "three/addons/": "../../vendor/three/addons/" } }
+</script>
+</head>
+<body>
+<canvas id="game" tabindex="0"></canvas>
+<div id="score" class="hud"><span>0</span><small></small></div>
+<div id="lives" class="hud"></div>
+<div id="ups" class="hud"></div>
+<div id="chain" class="hud"></div>
+<div id="banner" class="hud"></div>
+<div id="hint" class="hud"></div>
+<div id="tag" class="tag"></div>
+<div id="lead"></div>
+<div id="stats"></div>
+<div id="panel"></div>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>

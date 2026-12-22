@@ -1,0 +1,23 @@
+// The ice cave under the table: the middle of the playfield slides away and shows it.
+import * as THREE from 'three';
+import * as T from '../table.js';
+import * as A from './art.js';
+import { V, Batch, MATS, box, cyl, ico, cone, wall } from './kit.js';
+function caveArt() {
+  const [c, g] = A.cv(1100, 1200), r = A.rnd(31), X = (x) => (x - 5) * 100, Y = (y) => (25.6 - y) * 100; const q = g.createRadialGradient(X(10.75), Y(21), 40, X(10.75), Y(20), 760); q.addColorStop(0, '#7b3fe0'); q.addColorStop(0.5, '#3b1f9c'); q.addColorStop(1, '#160a48'); g.fillStyle = q; g.fillRect(0, 0, 1100, 1200);
+  for (let i = 0; i < 120; i++) { g.fillStyle = r() < 0.5 ? `rgba(190,140,255,${r() * 0.16})` : `rgba(10,0,50,${r() * 0.25})`; g.beginPath(); const x = r() * 1100, y = r() * 1200, s = 30 + r() * 110; for (let k = 0; k < 5; k++) { const a = k * 1.256 + r() * 0.6; g.lineTo(x + Math.cos(a) * s, y + Math.sin(a) * s); } g.closePath(); g.fill(); }
+  g.save(); g.translate(X(10.7), Y(19.1)); g.scale(1.5, 1.5); A.mammothShape(g, 'rgba(255,190,120,.9)', '#3b1f9c'); g.restore(); for (const [x, y, s] of [[7.3, 18.9, 0.42], [14.2, 18.9, 0.42]]) { g.save(); g.translate(X(x), Y(y)); g.scale(x > 11 ? -s : s, s); A.mammothShape(g, 'rgba(255,190,120,.6)', '#3b1f9c'); g.restore(); }
+  g.strokeStyle = '#ff3a5a'; g.lineWidth = 12; g.beginPath(); g.arc(X(10.75), Y(24.0), 88, 0, 7); g.stroke(); for (const p of T.CRYSTALS) { g.strokeStyle = 'rgba(120,240,255,.8)'; g.lineWidth = 8; g.beginPath(); g.arc(X(p.x), Y(p.y), 72, 0, 7); g.stroke(); } return c;
+}
+export function buildCave(scene) {
+  const G = new THREE.Group(); G.visible = false; scene.add(G); const o = { g: G, open: 0, cry: [] }, B = new Batch(), z = T.CAVE_Z;
+  const t = new THREE.CanvasTexture(caveArt()); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; const f = new THREE.Mesh(new THREE.PlaneGeometry(11, 12), new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: '#ffffff', emissiveIntensity: 0.55, roughness: 0.5, envMapIntensity: 0.2 })); f.rotation.x = -Math.PI / 2; f.position.copy(V(10.5, 19.6, z)); f.receiveShadow = true; G.add(f); o.floor = f.material; { const d = new THREE.Mesh(new THREE.PlaneGeometry(13, 16), new THREE.MeshStandardMaterial({ color: '#1a0c50', roughness: 1 })); d.rotation.x = -Math.PI / 2; d.position.copy(V(10.75, 18.4, z - 0.05)); G.add(d); }
+  for (const s of T.SEGS) if (s.layer === 2 && s.show === 'cave') { const [g, p, ry] = wall(s.x1, s.y1, s.x2, s.y2, 0.8, 0.34, z); B.at('matte', g, '#b9a2ff', p, 0, ry, 0); }
+  // rock walls down from the playfield, with ice teeth
+  const R = [[4.9, 26.2], [16.6, 26.2], [16.6, 11], [4.9, 11], [4.9, 26.2]]; for (let i = 1; i < R.length; i++) { if (i === 3) continue; const [g, p, ry] = wall(...R[i - 1], ...R[i], 3.35, 0.3, z); B.at('matte', g, '#2a1670', p, 0, ry, 0); } let sd = 3; const r = () => { sd = (sd * 16807) % 2147483647; return sd / 2147483647; };
+  for (let i = 0; i < 26; i++) { const x = 5.2 + r() * 11.1, y = 25.3 + r() * 0.6, h = 0.7 + r() * 1.9; B.at('gloss', cone(0.28 + r() * 0.25, h, 5), ['#7fd8ff', '#b98cff', '#e6d8ff'][i % 3], V(x, y, z + h / 2), 0, r() * 6, 0); } for (let i = 0; i < 20; i++) { const s = i % 2 ? 1 : -1, x = 10.75 + s * (5.45 + r() * 0.35), y = 17.8 + r() * 6.5, h = 0.6 + r() * 1.5; B.at('gloss', cone(0.25 + r() * 0.2, h, 5), ['#7fd8ff', '#b98cff', '#e6d8ff'][i % 3], V(x, y, z + h / 2), 0, r() * 6, 0); }
+  T.CRYSTALS.forEach((p, i) => { const g = new THREE.Group(), m = new THREE.MeshStandardMaterial({ color: '#6ff0ff', roughness: 0.1, emissive: '#20d8ff', emissiveIntensity: 0.6, flatShading: true }); for (const [x, y, h, s, a] of [[0, 0, 1.9, 0.42, 0], [0.32, 0.1, 1.1, 0.26, -0.35], [-0.3, 0.14, 1.25, 0.27, 0.32], [0.05, -0.3, 0.9, 0.24, 0]]) { const q = new THREE.Mesh(new THREE.CylinderGeometry(0.02, s, h, 6), m); q.position.set(x, h / 2, y); q.rotation.z = a; q.castShadow = true; g.add(q); } g.position.copy(V(p.x, p.y, z)); G.add(g); o.cry[i] = { g, m, k: 0 }; });
+  const hg = new THREE.Group(), hm = new THREE.MeshStandardMaterial({ color: '#ff2848', roughness: 0.12, emissive: '#ff1030', emissiveIntensity: 0.7, flatShading: true }); const h1 = new THREE.Mesh(ico(0.62), hm); h1.scale.set(1, 1.3, 1); hg.add(h1); hg.position.copy(V(T.HEART.x, T.HEART.y + 0.55, z + 1.1)); G.add(hg); o.heart = { g: hg, m: hm };
+  const bars = new THREE.Mesh(box(2.1, 1.0, 0.18), new THREE.MeshStandardMaterial({ color: '#e6d8ff', transparent: true, opacity: 0.55, roughness: 0.1 })); bars.position.copy(V(10.75, 23.75, z + 0.5)); G.add(bars); o.gate = bars;
+  o.light = new THREE.PointLight('#a060ff', 0, 16, 1.4); o.light.position.copy(V(10.75, 19, z + 3.6)); scene.add(o.light); B.build(G); return o;
+}

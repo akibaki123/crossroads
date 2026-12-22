@@ -192,10 +192,12 @@
   #end button.done { --lb: var(--lb-blue); --lbc: #fff6df; }
   @media (prefers-reduced-motion: reduce) { #hud *, #wheel * { animation: none !important; } }
 </style>
+<script src="./shared/seat.js"></script>
 <script type="importmap">
 { "imports": { "three": "./vendor/three/three.module.js", "three/addons/": "./vendor/three/addons/", "peerjs": "./vendor/peerjs/peerjs.min.js", "rapier": "./vendor/rapier/rapier.mjs" } }
 </script>
 <link rel="modulepreload" href="./src/main.js">
+<link rel="modulepreload" href="./src/seat-play.js">
 <link rel="modulepreload" href="./src/view/room/lab.js">
 <link rel="modulepreload" href="./src/view/room/slots.js">
 <link rel="modulepreload" href="./src/audio.js">

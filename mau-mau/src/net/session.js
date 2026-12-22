@@ -174,7 +174,7 @@ export function createHost({ runner, hostSeat = 0, now, castName = (c) => c, onC
   H.kept = kept; H.ready = new Set(); H.away = false; H.batch = false;
   const stateOf = (f) => (f.away ? 'away' : now() - f.seen > LINE.BAD && f.synced ? 'bad' : 'here');
   H.who = () => {
-    const w = [[hostSeat, H.away ? 'away' : 'here', 0, 1]];
+    const w = [[hostSeat, H.away || H.up ? 'away' : 'here', 0, 1]];
     for (const f of seated()) w.push([f.seat, stateOf(f), f.oneWay >= 0 ? Math.round(f.oneWay * 200) * 10 : -1, H.ready.has(f.seat) ? 1 : 0]);
     for (const S of g.seats) if (keptAt(S.seat)) w.push([S.seat, 'gone', -1, 0]);
     return w.sort((a, b) => a[0] - b[0]);
@@ -244,7 +244,7 @@ export function createHost({ runner, hostSeat = 0, now, castName = (c) => c, onC
     return f;
   };
   // the chairs a newcomer may take, the best first: a bot's own, then the ones kept for somebody, the longest gone first
-  const freeSeats = () => botSeats().sort((a, b) => { const A = keptAt(a), B = keptAt(b); return (A ? 1 : 0) - (B ? 1 : 0) || (A && B ? A.at - B.at : a - b); });
+  const freeSeats = () => botSeats().filter((s) => s !== hostSeat).sort((a, b) => { const A = keptAt(a), B = keptAt(b); return (A ? 1 : 0) - (B ? 1 : 0) || (A && B ? A.at - B.at : a - b); });
   function sit(f, seat, name, cast, back) {
     runner.forget(seat, g.seats[seat].human); const let0 = E.vacate(g, seat, { sober: !back });   // (the bot's card in the air, its timed drink, its call: none of it is his; back in his own chair he is as drunk as he was)
     f.seat = seat; f.cast = cast; f.name = name; f.away = false;
@@ -261,7 +261,7 @@ export function createHost({ runner, hostSeat = 0, now, castName = (c) => c, onC
     H.notes.push(back ? `${name} is back` : `${name} took ${castName(cast)}'s seat`);
     if (H.onChange) H.onChange();
   }
-  function botSeats() { const used = new Set([hostSeat, ...seated().map((f) => f.seat)]); return g.seats.map((S) => S.seat).filter((s) => !used.has(s)); }
+  function botSeats() { const used = new Set([...(H.up ? [] : [hostSeat]), ...seated().map((f) => f.seat)]); return g.seats.map((S) => S.seat).filter((s) => !used.has(s)); }
   function onCtl(f, m) {
     if (!m || typeof m !== 'object' || H.closed) return;
     if (m.t === 'hello' && f.seat < 0 && m.v !== PROTO) { f.link.sendCtl({ t: 'closed', why: 'version' }); f.link.close(); return; } // a page of another build: its hands would not read here (PROTO)
@@ -358,6 +358,14 @@ export function createHost({ runner, hostSeat = 0, now, castName = (c) => c, onC
   H.send = (events, force = false) => {
     if (!events.length && !force) return;
     for (const f of seated()) f.link.sendCtl({ t: 'state', snap: snapFor(f.seat), events: events.map((e) => E.eventFor(e, f.seat)) });
+  };
+  // (the place, 22 Dec) the host gets up and walks about: a bot plays his own chair too, his name stays on it, his page goes on running the table; and he sits back
+  H.up = false;
+  H.getUp = (up = true) => {
+    if (H.up === up) return; const S = g.seats[hostSeat]; runner.forget(hostSeat, up); const let0 = E.vacate(g, hostSeat, { sober: false }); H.up = up; // (as a friend's chair does it: what he held goes down, a bot's card in the air is not his)
+    E.setSeat(g, hostSeat, { human: !up, connected: !up }); if (runner.bots) runner.bots.setSeats(botSeats());
+    const ev = up ? { type: 'leave', t: g.now, seat: hostSeat, name: S.name, kept: true } : { type: 'join', t: g.now, seat: hostSeat, name: S.name, cast: S.cast, back: true };
+    g.log.push(ev); sendTable(); announce([...let0, ev]); tellWho(true); if (H.onTable) H.onTable(); if (H.onChange) H.onChange();
   };
   H.seats = () => g.seats.map((S) => ({ seat: S.seat, name: S.name, cast: S.cast, human: S.human, friend: H.friends.some((f) => f.seat === S.seat), gone: !!keptAt(S.seat), you: S.seat === hostSeat }));
   H.close = () => { H.closed = true; for (const f of [...H.friends]) { f.link.sendCtl({ t: 'closed' }); f.link.close(); } H.friends.length = 0; };

@@ -1,0 +1,28 @@
+// Version C of the room's pieces. One object, `slots`: one build(THREE, kit, opts) per slot name (see claude's room-slots contract).
+import { build as shell } from './shell.js';
+import { build as wallunit } from './wallunit.js';
+import { build as tv } from './tv.js';
+import { kitchen, stool, armchair, garden } from './seats.js';
+import { build as sofa } from './sofa.js';
+import { build as lamps } from './lamps.js';
+import { build as mood } from './mood.js';
+import { build as frame } from './frame.js';
+import { build as clock } from './clock.js';
+import { build as cat } from './cat.js';
+import { cloth } from './cloth.js';
+import { build as pc } from './pc.js';
+import { build as door } from './door.js';
+import { build as stove } from './stove.js';
+import { build as doily } from './doily.js';
+import { build as calendar } from './calendar.js';
+import { build as slippers } from './slippers.js';
+import { build as socks } from './socks.js';
+import { build as plates } from './plates.js';
+import { build as antlers } from './antlers.js';
+import { build as scarves } from './scarves.js';
+import { build as phone } from './phone.js';
+import { build as aquarium } from './free-aquarium.js';
+import { build as sewing } from './free-sewing.js';
+export const slots = { shell, wallunit, tv, kitchen, stool, armchair, garden, sofa, lamps, mood, frame, clock, cat, pc, door, stove, doily, calendar, slippers, socks, plates, antlers, scarves, phone, cloth };
+export const free1 = aquarium;
+export const free2 = sewing;

@@ -1,0 +1,44 @@
+// The backbox display: a big colour dot-matrix, 192 x 48 dots, drawn small and shown as round dots.
+import { fmt, C, MODES } from '../rules.js';
+import { F, cv, mammothShape } from './art.js';
+const css = (c, k = 1) => `rgb(${c.map((v) => Math.round(Math.min(1, v * k) * 255)).join(',')})`;
+export const DW = 256, DH = 64;
+// a small moving scene behind each expedition's title
+const SCENE = {
+  sled(g, a) { for (let i = 0; i < 9; i++) { g.fillStyle = css(C.ice, 0.3); const x = DW - ((a * 60 + i * 40) % (DW + 60)) + 20; g.beginPath(); g.moveTo(x - 26, 64); g.lineTo(x, 64 - 18 - (i * 7) % 15); g.lineTo(x + 26, 64); g.fill(); } const hop = (i) => Math.abs(Math.sin(a * 16 + i * 1.3)) * 3; g.fillStyle = '#fff'; for (let i = 0; i < 4; i++) { const x = 172 + i * 15, y = 58 - hop(i); g.fillRect(x, y, 9, 4); g.fillRect(x + 7, y - 3, 5, 4); g.fillRect(x + (a * 20 + i) % 3, y + 4, 2, 3); g.fillRect(x + 6 - (a * 20 + i) % 3, y + 4, 2, 3); } g.fillStyle = css(C.red); g.fillRect(140, 54, 22, 5); g.fillRect(138, 60, 28, 1.5); g.fillStyle = css(C.gold); g.fillRect(146, 46, 5, 8); },
+  white(g, a) { g.fillStyle = '#ddd'; for (let i = 0; i < 130; i++) { const x = (i * 47 + a * (150 + (i * 31) % 160)) % (DW + 20) - 10, y = (i * 23 + a * 40) % DH; g.fillRect(x, y, 5 + (i % 5), 1); } },
+  sabre(g, a) { const o = Math.min(1, a * 2) * (a % 1.1 < 0.09 ? 0.1 : 1); for (const s of [-1, 1]) { g.save(); g.translate(DW / 2 + s * 86, 32); g.fillStyle = css(C.gold); g.beginPath(); g.ellipse(0, 0, 20, 10 * o, -s * 0.35, 0, 7); g.fill(); g.fillStyle = '#000'; g.beginPath(); g.ellipse(Math.sin(a * 3) * 6, 0, 3, 10 * o, 0, 0, 7); g.fill(); g.restore(); } g.fillStyle = '#fff'; for (const s of [-1, 1]) { g.beginPath(); g.moveTo(DW / 2 + s * 40 - 6, DH); g.lineTo(DW / 2 + s * 40 + 6, DH); g.lineTo(DW / 2 + s * 38, DH - 16); g.fill(); } },
+  crev(g, a) { g.strokeStyle = css(C.ice, 0.8); g.lineWidth = 2; for (let k = 0; k < 7; k++) { g.beginPath(); let x = 20 + k * 36, y = 64; g.moveTo(x, y); const n = Math.min(9, a * 9 - k * 0.6); for (let i = 0; i < n; i++) { x += Math.sin(i * 2.3 + k * 1.7) * 9; y -= 8; g.lineTo(x, y); } g.stroke(); } },
+  race(g, a) { for (let i = 0; i < 46; i++) { const x = ((i * 61 + a * 130) % (DW + 80)) - 60, r = 5 + (i * 13) % 13, y = 64 - (DW - x) * 0.1 - (i * 29) % 30 + 14; g.fillStyle = i % 3 ? css(C.ice, 0.55) : '#fff'; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); } },
+  aurora(g, a) { for (let i = 0; i < 64; i++) { const h = 26 + 20 * Math.sin(i * 0.23 + a * 2) + 10 * Math.sin(i * 0.61 - a * 3); g.fillStyle = css([C.green, C.ice, C.violet][Math.floor(i / 9 + a * 2) % 3], 0.42); g.fillRect(i * 4, 58 - h - 10 * Math.sin(i * 0.1 + a), 3, h); } },
+};
+export class Display {
+  constructor() { [this.c, this.g] = cv(DW, DH); this.q = null; this.t = 0; this.shown = 0; this.flash = 0; this.snow = Array.from({ length: 40 }, () => [Math.random() * DW, Math.random() * DH, 6 + Math.random() * 18]); }
+  banner(b) { if (this.q && this.q.long && b.small && this.t - this.q.t0 < 2.8) return; if (this.q && this.q.long && !b.long && this.t - this.q.t0 < 1.8) return; this.q = { ...b, t0: this.t, len: b.long ? 3 : b.small ? 1.5 : 2.2 }; }
+  tick(dt, r) {
+    this.t += dt; const g = this.g; g.globalAlpha = 1; g.fillStyle = '#000'; g.fillRect(0, 0, DW, DH); g.textBaseline = 'middle'; g.textAlign = 'center';
+    const d = r.score - this.shown; this.shown = Math.abs(d) < 10 ? r.score : this.shown + d * Math.min(1, dt * 9);
+    const m = r.modeDef, tint = r.mb ? (r.mb.id === 'ava' ? C.pink : r.mb.id === 'wiz' ? C.gold : C.ice) : m ? C[m.c] : C.ice;
+    for (const s of this.snow) { s[1] += s[2] * dt * (m && m.id === 'white' ? 5 : 1); s[0] += dt * (m && m.id === 'white' ? 80 : 4); if (s[1] > DH) { s[1] = 0; } if (s[0] > DW) s[0] = 0; g.fillStyle = css(tint, 0.4); g.fillRect(s[0] | 0, s[1] | 0, 1, 1); }
+    const fit = (t, x, y, max, w, col) => { let s = max; g.font = F(s); const k = g.measureText(t).width; if (k > w) { s = Math.floor(s * w / k); g.font = F(s); } g.fillStyle = col; g.fillText(t, x, y); };
+    if (this.entry) { const e = this.entry; fit('A PLACE ON THE BOARD: ' + (e.rank + 1), DW / 2, 9, 13, DW - 8, css(C.orange)); for (let i = 0; i < 3; i++) { const ch = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 '[e.c[i]]; const on = i === e.i; fit(ch === ' ' ? '_' : ch, DW / 2 + (i - 1) * 34, 33, 34, 34, on ? (this.t % 0.5 < 0.35 ? '#fff' : css(C.gold, 0.5)) : css(i < e.i ? C.gold : C.blue)); } fit('FLIPPERS CHOOSE   SPACE SETS', DW / 2, 58, 10, DW, css(C.ice)); return; }
+    if (this.bonus) { const e = this.bonus, a = this.t - e.t0; if (a > 3.3 || r.endT === 0) this.bonus = null; else { const step = Math.floor(a * 14), base = e.b / e.x; let v, line; if (a < 1.5) { v = base * Math.min(1, a / 1.4); line = 'BONUS'; } else { const k = Math.min(e.x, 1 + Math.floor((a - 1.5) / Math.min(0.28, 1.1 / e.x))); v = base * k; line = k + 'X'; if (k !== e.k) { e.k = k; this.tickN = k === e.x ? 101 : 0; } } if (a < 1.4 && step !== e.last) { e.last = step; this.tickN = step + 1; }
+      fit(line, DW / 2, 13, 20, DW, css(C.ice)); fit(fmt(v), DW / 2, 41, 34, DW - 10, css(C.gold)); return; } }
+    if (r.attract || r.over) {
+      if (!r.over) this.overAt = null; else if (this.overAt == null) this.overAt = this.t; const p = r.over ? (this.t - this.overAt) % 16 : this.t % 16; if (p >= 11 && this.board) { g.font = F(11); this.board.forEach((b, i) => { g.textAlign = 'left'; g.fillStyle = css(i ? C.ice : C.gold); g.fillText((i + 1) + '  ' + b[0], 44, 8 + i * 12); g.textAlign = 'right'; g.fillText(fmt(b[1]), DW - 44, 8 + i * 12); }); return; } if (r.over && p < 6) { fit(r.newHigh ? 'NEW HIGH SCORE' : 'GAME OVER', DW / 2, 15, 22, DW - 8, css(C.orange)); fit(fmt(r.score), DW / 2, 44, 34, DW - 8, css(C.gold)); return; }
+      if (p < 7) { g.save(); g.translate(((this.t * 26) % (DW + 140)) - 70, 40); g.scale(0.32, 0.32); mammothShape(g, css(C.orange, 0.8), '#fff'); g.restore(); fit('MAMMOTH', DW / 2, 27, 46, DW - 20, '#fff'); fit('PRESS SPACE', DW / 2, 57, 11, DW, this.t % 1 < 0.6 ? css(C.gold) : '#000'); } else { fit('HIGH SCORE', DW / 2, 14, 16, DW, css(C.ice)); fit(fmt(r.high), DW / 2, 42, 34, DW - 8, css(C.gold)); } return;
+    }
+    const b = this.q; if (b && this.t - b.t0 > b.len) this.q = null;
+    if (this.q) { const a = this.t - b.t0, k = Math.min(1, a / 0.12), col = C[b.c || 'gold'];
+      if (!b.small) { // rays behind the big ones, the herd or the falling snow behind the long ones
+        g.save(); g.translate(DW / 2, 28); g.rotate(a * 0.7); for (let i = 0; i < 14; i++) { g.rotate(Math.PI / 7); if (i % 2) continue; g.fillStyle = css(col, 0.2 + 0.1 * Math.sin(a * 14)); g.beginPath(); g.moveTo(0, 0); g.lineTo(-24, -170); g.lineTo(24, -170); g.fill(); } g.restore();
+        if (/ICE AGE|STAMPEDE|ALIVE|THAW|FREE/.test(b.text)) for (let i = 0; i < 6; i++) { g.save(); g.translate(((a * 90 + i * 62) % (DW + 80)) - 40, 47 + Math.abs(Math.sin(a * 11 + i)) * -5); g.scale(0.24, 0.24); mammothShape(g, css(col, 0.45), '#000'); g.restore(); }
+        const sc = SCENE[(MODES.find((q) => q.name === b.text) || {}).id]; if (sc) sc(g, a); else if (/AVALANCHE/.test(b.text)) for (let i = 0; i < 60; i++) { g.fillStyle = i % 3 ? css(C.ice, 0.55) : '#fff'; const x = (i * 53) % DW, y = ((a * (60 + (i * 37) % 90) + (i * 29) % 64) % 72) - 4, s = 2 + (i % 4); g.fillRect(x, y, s, s); }
+        if (/CAVE|HEART/.test(b.text)) for (let i = 0; i < 9; i++) { g.fillStyle = css(i % 2 ? C.violet : C.ice, 0.5); const x = i * 31 + 4, h = 14 + (i * 17) % 22 + 5 * Math.sin(a * 6 + i); g.beginPath(); g.moveTo(x - 7, DH); g.lineTo(x, DH - h); g.lineTo(x + 7, DH); g.fill(); }
+      } if (b.long && a % 0.3 < 0.1 && a < 0.9) { g.fillStyle = css(col); g.fillRect(0, 0, DW, DH); } if (b.long) { g.shadowColor = '#000'; g.shadowBlur = 5; } fit(b.text, DW / 2, b.sub ? 24 : 34, 39 * (1.6 - 0.6 * k), DW - 6, b.long && a % 0.3 < 0.1 && a < 0.9 ? '#000' : css(col)); if (b.sub) fit(b.sub, DW / 2, 53, 16, DW - 8, '#fff'); g.shadowBlur = 0; return; }
+    fit(fmt(this.shown), DW / 2, 23, 34, DW - 10, css(C.gold));
+    g.font = F(11); g.textAlign = 'left'; g.fillStyle = css(C.ice); g.fillText('BALL ' + r.ball, 4, 47);
+    if (r.mode) { g.textAlign = 'right'; g.font = F(22); g.fillStyle = r.mode.t < 10 && this.t % 0.5 < 0.25 ? css(C.red) : '#fff'; g.fillText(String(Math.max(0, Math.ceil(Math.min(r.mode.t, m.time)))), DW - 4, 50); g.textAlign = 'center'; fit(r.goal(), DW / 2 + 8, 47, 17, 190, css(tint)); } else { g.textAlign = 'right'; g.font = F(11); if (r.bx > 1) { g.fillStyle = css(C.ice); g.fillText(r.bx + 'X', DW - 4, 51); } g.textAlign = 'center'; fit(r.goal(), DW / 2 + 12, 47, 17, 186, '#fff'); }
+    if (m) { g.fillStyle = css(tint); g.fillRect(0, 60, DW * Math.max(0, Math.min(1, r.mode.id === 'aurora' ? r.mode.fill / 100 : r.mode.t / m.time)), 3); }
+  }
+}

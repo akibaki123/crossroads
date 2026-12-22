@@ -1,0 +1,153 @@
+// A standing, walking, sitting body, as numbers (three.js vectors only, no picture: test/house-gait.mjs walks all twelve in Node).
+// The trunk and the head are Mau Mau's own rig (rig.js solveBody) with the hips lifted off the chair; new here are the legs, the hanging arms and the feet.
+//
+// THE FEET DON'T SLIDE because they are nailed down: a foot on the floor keeps its spot in the WORLD until it is lifted, whatever the body does; it is
+// put down where the body will be half a step after it lands. The step follows the ground covered, not a clock. A standing body that turns or is pushed
+// steps round, one foot at a time. The hips come down as far as the legs need and the heel comes up before a leg would stretch.
+import * as THREE from 'three';
+import { makeBuild, solveBody, newSkel, newPose, newArmOut } from '../../../mau-mau/src/view/rig.js';
+
+const V = THREE.Vector3, M4 = THREE.Matrix4, PI = Math.PI, TAU = PI * 2;
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), mix = (a, b, t) => a + (b - a) * t, ease = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); }, wrap = (a) => { a = (a + PI) % TAU; return (a < 0 ? a + TAU : a) - PI; };
+const _a = new V(), _b = new V(), _c = new V(), _d = new V(), _e = new V(), _f = new V(), _m = new M4();
+
+// what a body of the twelve stands on
+export function legBuild(spec, B) {
+  const h = 0.9 + ((spec.h || 1) - 0.88) * 0.75, tr = clamp(B.bellyR.x * 0.36, 0.058, 0.1), lx = Math.max(tr + 0.012, B.bellyR.x * 0.5);
+  return { tr, lx, thigh: 0.4 * h, shin: 0.375 * h, ankle: 0.085, hip: 0.4 * h + 0.375 * h + 0.085 + 0.03 - 0.003, drop: 0.03, toe: 0.135 };
+}
+export const SIGNS = { bird: 1.9, wave: 1.9, ok: 1.7, slit: 1.8, wag: 1.8, clap: 2.0, point: 1.7 };
+const FACES = { bird: 'sneer', wave: 'grin', ok: 'smile', slit: 'snarl', wag: 'pressed', clap: 'laugh', point: 'grin' };
+
+export class Body {
+  constructor(spec, seed = 1) {
+    this.spec = spec; this.id = spec.id; this.B = makeBuild(spec, 1); this.L = legBuild(spec, this.B); this.k = newSkel(); this.p = newPose(); this.seatM = new M4();
+    this.hip = new M4(); this.legs = [1, -1].map((side) => ({ side, x: 0, y: 0, z: 0, yaw: 0, up: false, t: 0, dur: 0.3, fx: 0, fy: 0, fz: 0, fyaw: 0, th: new M4(), sh: new M4(), ft: new M4(), pitch: 0, hipP: new V(), knee: new V(), ank: new V(), miss: 0 }));
+    this.arms = [1, -1].map((side) => ({ side, out: newArmOut(), shape: 'rest', mode: '', W: new V(), E: new V(), Z: new V(0, -1, 0), Y: new V(side, 0, 0), w: 0, init: false, goal: { W: new V(), Z: new V(), Y: new V(), pole: new V(), shape: 'rest', on: 0 } }));
+    this.x = 0; this.y = 0; this.z = 0; this.yaw = 0; this.vx = 0; this.vz = 0; this.v = 0; this.ph = 0; this.hipY = this.L.hip; this.fresh = true; this.T = seed * 1.7; this.swing = 0; this.turning = false; this.sit = 0; this.sitTo = null; this.sg = null; this.leanV = 0; this.lean = 0; this.look = 0; this.nod = 0; this.bump = 0;
+    this.face = { px: [0, 0], py: [0, 0], lid: [0, 0], low: [0, 0], squeeze: 0, brow: [{ lift: 0, tilt: 0 }, { lift: 0, tilt: 0 }], mouth: 'line', open: 0, mside: 1, pop: 1, red: 0, tears: 0, sweat: 0, steam: 0 };
+    this.nextBlink = 2; this.blink = 9; this.handBig = 0; this.mine = false; this.eye = new V(); this.rnd = (() => { let s = seed * 9301 + 7; return () => (s = (s * 16807) % 2147483647) / 2147483647; })();
+  }
+  sign(g) { if (SIGNS[g]) this.sg = { g, t: 0 }; }
+  // o: { x, y, z, yaw, pitch } where he is and looks; floor(x, z) -> the height a foot stands at; does: null | { kind: 'seat', x, y, z, yaw, h, cards } | { kind: 'machine' } | { kind: 'wee' }
+  step(dt, o, floor, does = null) {
+    dt = Math.min(dt, 0.1); this.T += dt; const L = this.L, B = this.B;
+    const jump = this.fresh || Math.hypot(o.x - this.x, o.z - this.z) > 1.2;
+    if (jump) { this.x = o.x; this.y = o.y; this.z = o.z; this.yaw = o.yaw; this.vx = this.vz = this.v = 0; this.hipY = L.hip; for (const l of this.legs) { this.home(l, 0, o.x, o.z, _a); l.x = _a.x; l.z = _a.z; l.y = floor(l.x, l.z) ?? o.y; l.yaw = this.yaw + l.side * 0.12; l.up = false; } this.look = 0; this.fresh = false; }
+    const ix = dt > 0 ? (o.x - this.x) / dt : 0, iz = dt > 0 ? (o.z - this.z) / dt : 0, q = 1 - Math.exp(-dt * 14); if (!jump) { this.vx += (ix - this.vx) * q; this.vz += (iz - this.vz) * q; }
+    const was = this.v; this.v = Math.hypot(this.vx, this.vz); this.x = o.x; this.y = o.y; this.z = o.z; const v = this.v, going = v > 0.12;
+    // --- sitting down and getting up
+    const seat = does && does.kind === 'seat' ? does : null; if (seat) this.sitTo = seat; this.sit = clamp(this.sit + (seat ? dt / 0.55 : -dt / 0.45), 0, 1); const s = ease(this.sit), st = this.sitTo;
+    // --- which way the body faces: the head looks at once, the body comes after it
+    let want = o.yaw; if (going) { const mv = wrap(Math.atan2(this.vx, this.vz) - o.yaw), back = Math.abs(mv) > 1.9; want += clamp(back ? wrap(mv + PI) : mv, -0.6, 0.6) * 0.75; this.turning = true; }
+    else if (does) this.turning = true; else { const d = Math.abs(wrap(o.yaw - this.yaw)); if (d > 0.62) this.turning = true; else if (d < 0.06) this.turning = false; }
+    if (seat) want = seat.yaw; if (this.turning) this.yaw = wrap(this.yaw + wrap(want - this.yaw) * (1 - Math.exp(-dt * (going ? 11 : 7)))); const over = wrap(o.yaw - this.yaw); if (Math.abs(over) > 1.25) this.yaw = wrap(o.yaw - Math.sign(over) * 1.25);
+    this.look += (clamp(wrap(o.yaw - this.yaw), -1.2, 1.2) - this.look) * (1 - Math.exp(-dt * 22)); this.nod += (clamp(-o.pitch, -0.9, 0.9) - this.nod) * (1 - Math.exp(-dt * 22));
+    // --- the steps
+    const ahead0 = v > 0.05 ? (this.vx * Math.sin(this.yaw) + this.vz * Math.cos(this.yaw)) / v : 1, fall = v > 0.12 ? Math.abs((floor(this.x + this.vx / v * 0.3, this.z + this.vz / v * 0.3) ?? this.y) - (floor(this.x - this.vx / v * 0.3, this.z - this.vz / v * 0.3) ?? this.y)) / 0.6 : 0, hill = this.hill = (this.hill || 0) + (clamp(fall / 0.5, 0, 1) - (this.hill || 0)) * (1 - Math.exp(-dt * 9)), cyc = (0.76 + 0.34 * v) * (0.72 + 0.28 * clamp(ahead0 * 1.4, 0, 1)) * (1 - 0.4 * hill), duty = clamp(0.64 - 0.075 * v, 0.4, 0.64);
+    if (going && s < 0.5) {
+      if (was <= 0.12 && !this.legs[0].up && !this.legs[1].up) { const c = Math.cos(this.yaw), sn = Math.sin(this.yaw), k = (l) => (l.x - this.x) * this.vx + (l.z - this.z) * this.vz; const f = k(this.legs[0]) <= k(this.legs[1]) ? 0 : 1; this.legs[f].due = true; this.ph = f ? 0.68 : 0.18; }
+      const p0 = this.ph; this.ph += v * dt / cyc; const cross = (a) => Math.floor(p0 - a) !== Math.floor(this.ph - a);
+      if (cross(0)) this.legs[0].due = true; if (cross(0.5)) this.legs[1].due = true; if (this.ph > 1) this.ph -= 1; for (let i = 0; i < 2; i++) if (this.legs[i].due && !this.legs[i].up) this.lift(i);
+      for (let i = 0; i < 2; i++) { const l = this.legs[i]; const o2 = this.legs[1 - i], far = Math.hypot(l.x - this.x, l.z - this.z); if (!l.up && (!o2.up ? far > 0.3 + 0.1 * v : far > 0.44 && o2.t > 0.35)) { this.lift(i); this.ph = i ? 0.5 : 0; } }
+    } else if (s < 0.5) {
+      let worst = -1, wd = 0; for (let i = 0; i < 2; i++) { const l = this.legs[i]; if (l.up) { worst = -1; wd = 9; break; } this.home(l, 0, this.x, this.z, _a); const d = Math.hypot(l.x - _a.x, l.z - _a.z) / 0.055 + Math.abs(wrap(l.yaw - this.yaw - l.side * 0.12)) / 0.3; if (d > 1 && d > wd) { wd = d; worst = i; } }
+      if (worst >= 0) this.lift(worst);
+    } else for (let i = 0; i < 2; i++) { const l = this.legs[i]; if (!l.up && !this.legs[1 - i].up) { this.sitFoot(l, st, _a); if (Math.hypot(l.x - _a.x, l.z - _a.z) > 0.04) this.lift(i); } }
+    for (const l of this.legs) {
+      if (!l.up) { l.air = 0; continue; }
+      l.dur = going ? clamp((1 - duty) * cyc / v, 0.16, 0.42) : 0.26; l.t = Math.min(1, l.t + dt / l.dur); const left = (1 - l.t) * l.dur;
+      if (s >= 0.5) this.sitFoot(l, st, _a); else { const ahead = left + (going ? duty * cyc / v * 0.44 : 0); this.home(l, 0, this.x + this.vx * ahead, this.z + this.vz * ahead, _a); }
+      const ty = floor(_a.x, _a.z) ?? this.y, e = ease(l.t), hi = Math.max(l.fy, ty), k = Math.sin(PI * l.t); l.x = mix(l.fx, _a.x, e); l.z = mix(l.fz, _a.z, e); l.yaw = l.fyaw + wrap(this.yaw + l.side * 0.12 - l.fyaw) * e;
+      l.ty = ty; const base = mix(l.fy, ty, e); l.y = Math.max(base, base + (hi - base) * Math.min(1, k * 2)) + k * (0.045 + 0.028 * v); l.air = k; if (l.t >= 1) { l.up = false; l.y = ty; l.air = 0; }
+    }
+    // --- the hips: over the feet, a little lower the faster, down when a leg needs it
+    const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw), run = clamp((v - 1.7) / 1.2, 0, 1), sway = Math.sin(this.T * 0.55 + this.spec.shW * 40) * (going || does ? 0 : 0.014), bob = going ? Math.cos(this.ph * TAU * 2 + 0.9) * (0.012 + 0.016 * run) : 0;
+    let hx = this.x + fz * sway, hz = this.z - fx * sway, hy = this.y + L.hip - 0.014 * v + bob + Math.sin(this.T * 1.7) * 0.002;
+    const max = (L.thigh + L.shin) * 0.996;
+    for (const l of this.legs) { const px = hx + fz * l.side * L.lx, pz = hz - fx * l.side * L.lx, d2 = (l.x - px) ** 2 + (l.z - pz) ** 2, r = max * max - Math.min(d2, max * max * 0.6), lim = (l.up && l.t > 0.2 ? Math.min(l.y, l.ty + 0.22 * (1 - l.t)) : l.y) + L.ankle + Math.sqrt(r) + (l.up ? 0.16 * (1 - l.t) : 0.05) + L.drop; if (hy > lim) hy = lim; }
+    if (jump) this.hipY = hy; this.hipY += (hy - this.hipY) * (1 - Math.exp(-dt * (hy < this.hipY ? 60 : 16))); hy = this.hipY;
+    if (s > 0 && st) { const over2 = Math.sin(PI * s) * 0.05; hx = mix(hx, st.x, s); hz = mix(hz, st.z, s); hy = mix(hy, st.y + (st.h ?? 0.45) + 0.08, s) + over2 * 0; }
+    // --- the trunk and the head: Mau Mau's rig
+    const p = this.p, acc = dt > 0 ? clamp(((this.vx * fx + this.vz * fz) - this.leanV) / dt, -6, 6) : 0; this.leanV = this.vx * fx + this.vz * fz; this.lean += (clamp(acc * 0.02 + this.leanV * 0.035 + run * 0.1, -0.12, 0.3) - this.lean) * (1 - Math.exp(-dt * 8)); this.bump *= Math.exp(-dt * 7);
+    const up = B.leanRest * (1 - s), use = this.use = (this.use || 0) + ((does && does.kind === 'machine' ? 1 : 0) - (this.use || 0)) * (1 - Math.exp(-dt * 7)), wee = this.wee = (this.wee || 0) + ((does && does.kind === 'wee' ? 1 : 0) - (this.wee || 0)) * (1 - Math.exp(-dt * 7));
+    p.breath = Math.sin(this.T * 1.7); p.lean = -up * 0.96 + this.lean + use * 0.2 - wee * 0.1 + this.bump * 0.25 + Math.sin(PI * this.sit) * 0.35; p.twist = this.swing * 0.12 + this.look * 0.18; p.side = going ? Math.sin(this.ph * TAU + 0.4) * 0.02 : 0; p.shrugL = p.shrugR = 0;
+    p.hYaw = this.look * 0.82; p.hPitch = this.nod - (p.lean + up) * 0.7 + (going ? Math.cos(this.ph * TAU * 2) * 0.012 : 0); p.hRoll = 0; p.rise = 0;
+    this.signFace(dt, p, use);
+    this.seatM.makeRotationY(this.yaw).setPosition(hx, hy - B.hipY, hz); solveBody(B, this.seatM, p, this.k);
+    // --- the legs, from the hips to the nailed feet
+    this.hip.copy(this.k.pelvis); for (const l of this.legs) this.leg(l, hx, hy, hz, fx, fz, s);
+    this.armsStep(dt, fx, fz, going, run, s, does, use, wee, seat || st);
+    this.eye.copy(B.headC).setZ(B.headC.z + B.headR * 0.55).setY(B.headC.y + B.headR * 0.12).applyMatrix4(this.k.head);
+    return this;
+  }
+  home(l, _, x, z, o) { const w = this.L.lx * (this.v > 0.12 ? 0.72 : 1.12), c = Math.cos(this.yaw), s = Math.sin(this.yaw), f = l.side * 0.012; return o.set(x + c * l.side * w + s * f, 0, z - s * l.side * w + c * f); }
+  sitFoot(l, st, o) { const c = Math.cos(st.yaw), s = Math.sin(st.yaw), w = this.L.lx * 1.15, f = 0.36 + this.B.belly * 0.2 + l.side * 0.04; return o.set(st.x + c * l.side * w + s * f, 0, st.z - s * l.side * w + c * f); }
+  lift(i) { const l = this.legs[i]; l.up = true; l.due = false; l.t = 0; l.fx = l.x; l.fy = l.y; l.fz = l.z; l.fyaw = l.yaw; l.p0 = l.pitch; }
+  leg(l, hx, hy, hz, fx, fz, s) {
+    const L = this.L, H = l.hipP.set(l.side * L.lx, -L.drop, 0).applyMatrix4(_m.copy(this.k.pelvis)), sn = Math.sin(l.yaw), cs = Math.cos(l.yaw); let pitch = 0; const A = l.ank, max = (L.thigh + L.shin) * 0.998;
+    const at = (p) => { const u = L.toe * (1 - Math.cos(p)) + L.ankle * Math.sin(p) * 0.9; A.set(l.x + sn * u, l.y + L.toe * Math.sin(p) + L.ankle * Math.cos(p), l.z + cs * u); };
+    at(0); if (l.up) { const go = this.v > 0.12 ? 1 : 0.3; pitch = (l.p0 || 0) * (1 - ease(l.t * 1.5)) + Math.sin(PI * Math.min(1, l.t * 1.7)) * 0.42 * go - 0.26 * ease((l.t - 0.65) / 0.35) * go; at(Math.max(0, pitch)); }
+    else for (let k = 0; k < 9 && A.distanceTo(H) > max; k++) { pitch += 0.09; at(pitch); }                // (the heel comes up, the toes stay)
+    l.pitch = pitch; _d.subVectors(A, H); let d = _d.length(); l.miss = Math.max(0, d - max); l.why = l.up ? l.t : -1; if (d > max) d = max; d = Math.max(d, Math.abs(L.thigh - L.shin) + 0.03); _d.normalize(); if (l.miss > 0) A.copy(H).addScaledVector(_d, d);
+    const c = clamp((L.thigh ** 2 + d * d - L.shin ** 2) / (2 * L.thigh * d), -1, 1), b = Math.sqrt(1 - c * c); _e.set(fx * 0.7 + sn * 0.5 + Math.cos(this.yaw) * l.side * 0.1, s * 0.6, fz * 0.7 + cs * 0.5 - Math.sin(this.yaw) * l.side * 0.1).addScaledVector(_d, -(_e.dot(_d))); _e.normalize();
+    const K = l.knee.copy(H).addScaledVector(_d, L.thigh * c).addScaledVector(_e, L.thigh * b);
+    const bone = (m, a, q, f) => { _a.subVectors(a, q).normalize(); _b.copy(f).addScaledVector(_a, -f.dot(_a)).normalize(); _c.crossVectors(_a, _b); m.makeBasis(_c, _a, _b).setPosition(a); };
+    _f.copy(_e); bone(l.th, H, K, _f); bone(l.sh, K, A, _f);
+    _a.set(0, Math.cos(pitch), 0).addScaledVector(_b.set(sn, 0, cs), Math.sin(pitch)); _b.set(sn, 0, cs).multiplyScalar(Math.cos(pitch)); _b.y = -Math.sin(pitch); _c.crossVectors(_a, _b); l.ft.makeBasis(_c, _a, _b).setPosition(A);
+  }
+  signFace(dt, p, use) {
+    const F = this.face; let mouth = 'line', brow = 0, lift = 0, open = 0.3, low = 0; this.handBig += (0 - this.handBig) * (1 - Math.exp(-dt * 10));
+    if (this.sg) { const g = this.sg; g.t += dt; if (g.t > SIGNS[g.g]) this.sg = null; else { mouth = FACES[g.g]; brow = g.g === 'bird' || g.g === 'slit' || g.g === 'wag' ? 0.8 : 0; lift = g.g === 'wave' || g.g === 'ok' || g.g === 'clap' ? 0.7 : 0.1; low = 0.25; open = 0.5; if (g.g === 'wag') p.hYaw += Math.sin(g.t * 16) * 0.12; if (g.g === 'bird') { p.lean += 0.08; p.hRoll -= 0.08; } } }
+    else if (use > 0.5) { mouth = 'grit'; brow = 0.35; lift = 0.1; }
+    if (this.mood) { this.mood.t -= dt; if (this.mood.t <= 0) this.mood = null; else { mouth = this.mood.mouth; lift = this.mood.lift ?? 0.6; brow = this.mood.brow ?? 0; open = 0.7; } }
+    F.mouth = mouth; F.open += (open - F.open) * 0.2; const k = 1 - Math.exp(-dt * 12); this.nextBlink -= dt; this.blink += dt; if (this.nextBlink < 0) { this.blink = 0; this.nextBlink = 1.5 + this.rnd() * 4; } const bl = this.blink < 0.16 ? Math.sin(this.blink / 0.16 * PI) : 0;
+    for (let i = 0; i < 2; i++) { F.brow[i].lift += (lift - F.brow[i].lift) * k; F.brow[i].tilt += (brow - F.brow[i].tilt) * k; F.lid[i] = Math.max(bl, 0.1 + brow * 0.15); F.low[i] += (low - F.low[i]) * k; F.px[i] += (clamp((this.look - p.hYaw) * 1.2, -0.8, 0.8) - F.px[i]) * k; F.py[i] += (0 - F.py[i]) * k; }
+  }
+  // the arms: they hang and swing against the legs; a hand that has something to do goes there (its goal), the elbow follows
+  armsStep(dt, fx, fz, going, run, s, does, use, wee, seat) {
+    const B = this.B, k = this.k, z = (l) => (l.x - this.x) * fx + (l.z - this.z) * fz, rel = clamp(z(this.legs[1]) - z(this.legs[0]), -0.6, 0.6); this.swing += (rel * (1 - s) - this.swing) * (1 - Math.exp(-dt * 16));
+    const rt = this.rt || (this.rt = new M4()), P0 = (this.P0 || (this.P0 = new V())).setFromMatrixPosition(k.pelvis);
+    for (const a of this.arms) {
+      rt.makeRotationY(this.yaw);
+      const i = a.side > 0 ? 0 : 1, S = k.sh[i], sd = a.side, th = sd * this.swing * (0.95 + run * 0.5) + 0.05 + this.lean * 0.3, out = clamp((B.bellyR.x + B.armR1 + 0.035 - B.shW) / (B.upper + B.fore * 0.75), 0.1, 0.42) + 0.03, bend = 0.22 + Math.max(0, th) * 0.35 + run * 0.95;
+      const dir = (ang, ab, o) => o.set(sd * Math.sin(ab), -Math.cos(ab) * Math.cos(ang), Math.cos(ab) * Math.sin(ang)).applyMatrix4(rt);
+      dir(th - run * 0.25, out, _a); _b.copy(S).addScaledVector(_a, B.upper); dir(th + bend, out * 0.55, _c); _d.copy(_b).addScaledVector(_c, B.fore);           // elbow, wrist hanging
+      const Z0 = _c.clone(), Y0 = new V(sd, 0, 0.25).applyMatrix4(rt); let shape = run > 0.5 ? 'fist' : 'rest', W = _d.clone(), pole = new V().subVectors(_b, S).addScaledVector(new V().subVectors(_d, S).normalize(), -new V().subVectors(_b, S).dot(new V().subVectors(_d, S).normalize())); if (pole.lengthSq() < 1e-6) pole.set(0, 0, -1).applyMatrix4(rt); pole.normalize();
+      const g = a.goal, on = this.goalOf(a, i, does, use, wee, s, seat, rt, P0); a.w += ((on ? 1 : 0) - a.w) * (1 - Math.exp(-dt * (this.sg ? 13 : 8)));
+      const w = ease(a.w); if (a.w > 0.004) { if (g.on) { a.gW = (a.gW || new V()).copy(g.W); a.gZ = (a.gZ || new V()).copy(g.Z); a.gY = (a.gY || new V()).copy(g.Y); a.gP = (a.gP || new V()).copy(g.pole); a.gs = g.shape; a.rel = new V().copy(g.W).sub(P0); } else if (a.gW) a.gW.copy(P0).add(a.rel); if (a.gW) { W.lerp(a.gW, w); Z0.lerp(a.gZ, w).normalize(); Y0.lerp(a.gY, w); pole.lerp(a.gP, w).normalize(); if (w > 0.4) shape = a.gs; } }
+      // the elbow: on its circle, toward the pole
+      _a.subVectors(W, S); let d = _a.length(); _a.normalize(); const mx = (B.upper + B.fore) * 0.998, dd = clamp(d, Math.abs(B.upper - B.fore) + 0.09, mx); if (dd !== d) W.copy(S).addScaledVector(_a, dd); d = dd;
+      pole.addScaledVector(_a, -pole.dot(_a)); if (pole.lengthSq() < 1e-6) pole.set(0, -1, 0).addScaledVector(_a, _a.y); pole.normalize(); const c = clamp((B.upper ** 2 + d * d - B.fore ** 2) / (2 * B.upper * d), -1, 1);
+      const o = a.out; o.S.copy(S); o.E.copy(S).addScaledVector(_a, B.upper * c).addScaledVector(pole, B.upper * Math.sqrt(1 - c * c)); o.W.copy(W);
+      // the hand goes on from the forearm, bent at the wrist 50 degrees at most
+      _b.subVectors(o.W, o.E).normalize(); const an = _b.angleTo(Z0); if (an > 0.87) { _c.crossVectors(_b, Z0); if (_c.lengthSq() < 1e-8) _c.set(1, 0, 0); Z0.copy(_b).applyAxisAngle(_c.normalize(), 0.87); }
+      o.Z.copy(Z0); o.Y.copy(Y0).addScaledVector(Z0, -Y0.dot(Z0)); if (o.Y.lengthSq() < 1e-5) o.Y.set(0, 0, 1).applyMatrix4(rt).addScaledVector(Z0, -Z0.z); o.Y.normalize(); o.X.crossVectors(o.Y, o.Z).normalize(); o.Y.crossVectors(o.Z, o.X); o.hand.makeBasis(o.X, o.Y, o.Z).setPosition(o.W); a.shape = shape;
+    }
+  }
+  // where a hand has to be now, if anywhere (its goal, in the world): a sign, the machine's sides, the cards
+  goalOf(a, i, does, use, wee, s, seat, rt, P0) {
+    const g = a.goal, B = this.B, k = this.k, sd = a.side, hc = k.hc, R = (x, y, z, o) => o.set(x, y, z).applyMatrix4(rt), T = this.T; g.on = 0; g.pole.set(sd * 0.5, -1, -0.2).applyMatrix4(rt);
+    const mine = this.mine; const put = (x, y, z, Z, Y, shape) => { g.on = 1; if (mine) { z += 0.17; x *= 1.12; y -= 0.05; } R(x, 0, z, g.W); g.W.add(hc); g.W.y = hc.y + y; R(...Z, g.Z).normalize(); R(...Y, g.Y).normalize(); g.shape = shape; return g; };
+    if (this.sg && (i === 1 || this.sg.g === 'clap')) {
+      const t = this.sg.t, e = t > SIGNS[this.sg.g] - 0.28 ? 0 : 1, r = B.headR; this.handBig = Math.max(this.handBig, i === 1 ? { bird: 0.6, ok: 0.55, wag: 0.5, point: 0.3, wave: 0.35, slit: 0.35 }[this.sg.g] || 0 : 0) * (e || 0.9) * (this.mine ? 0.12 : 1); if (!e) return null;
+      // (his own head's turn is in them: a sign goes where he looks)
+      const y = this.look; if (Math.abs(y) > 0.01) rt.multiply(new M4().makeRotationY(y * 0.8));
+      switch (this.sg.g) {
+        case 'bird': { const pump = Math.max(0, Math.sin((t - 0.15) * 13)) * (t < 0.75 ? 1 : 0); return put(-r * 1.35, -r * 0.55 + pump * 0.05, r * 1.9 + pump * 0.03, [0.05, 1, 0.12], [0, 0, 1], 'bird'); }
+        case 'ok': return put(-r * 1.4, -r * 0.6, r * 1.9, [0.05, 1, 0.1], [0, 0, -1], 'ok');
+        case 'wag': { const q = Math.sin(t * 15) * 0.42; return put(-r * 1.3 + q * 0.05, -r * 0.6, r * 1.9, [-q, 1, 0.1], [0, 0, -1], 'point'); }
+        case 'wave': { const q = Math.sin(t * 13) * 0.55; return put(-r * 2.1 + q * 0.07, r * 0.35, r * 1.1, [-q * 0.9 - 0.1, 1, 0.05], [0, 0, -1], 'open'); }
+        case 'point': return put(-r * 0.75, -r * 0.8, r * 2.7 + Math.max(0, Math.sin(t * 9)) * 0.04, [0.1, 0.02 - Math.sin(this.nod) * 0.6, 1], [0, 1, 0], 'point');
+        case 'slit': { const q = clamp((t - 0.25) / 0.6, 0, 1); return t < 1 ? put(mix(r * 0.55, -r * 0.95, ease(q)), -r * 1.08, r * 0.95, [0.95, 0.1, 0.1], [0, 0.35, 1], 'flat') : put(-r * 0.75, -r * 0.8, r * 2.6, [0.1, 0, 1], [0, 1, 0], 'point'); }
+        case 'clap': { const q = Math.abs(Math.sin(t * 11)) * 0.075; return put(sd * (0.012 + q), -r * 1.75, r * 1.85, [-sd * 0.12, 0.75, 0.62], [sd, 0, 0], 'flat'); }
+      }
+    }
+    const low = (x, y, z, Z, Y, shape) => { g.on = 1; R(x, 0, z, g.W); g.W.x += this.x; g.W.z += this.z; g.W.y = this.y + y; R(...Z, g.Z).normalize(); R(...Y, g.Y).normalize(); g.shape = shape; return g; };
+    if (does && does.kind === 'machine') { const tap = Math.max(0, Math.sin(T * 7.3 + i * 2.1) - 0.86) * 7; return low(sd * (does.w || 0.335), (does.top || 0.93) - 0.015, (does.reach || 0.33) + 0.0, [-sd * 0.18, -0.12 - tap * 0.1, 1], [sd * 0.82, 0.55, 0], 'open'); }
+    if (does && does.kind === 'wee') return i ? low(-0.035, this.L.hip - 0.03, 0.2 + B.belly * 0.6, [0.5, -0.45, 0.6], [-0.5, 0.6, 0.4], 'fist') : low(B.bellyR.x + 0.05, this.L.hip + 0.03, 0.02, [-0.35, -0.3, 0.9], [1, 0.2, 0], 'fist');
+    if (does && does.kind === 'seat' && s > 0.35) { const ty = (does.table || 0.76) + does.y - this.y, c = does.cards; const at = (x, y, z, Z, Y, sh) => { g.on = 1; R(x, 0, z, g.W); g.W.x += does.x; g.W.z += does.z; g.W.y = this.y + ty + y; R(...Z, g.Z).normalize(); R(...Y, g.Y).normalize(); g.shape = sh; return g; };
+      const f = Math.max(0.3, B.belly + 0.17); if (i === 0) return c ? at(0.08, 0.1, f + 0.06, [-0.28, 0.82, 0.35], [0.1, -0.35, 1], 'hold') : at(0.17, B.armR1 + 0.012, f + 0.06, [-0.5, 0, 0.8], [0, 1, 0], 'rest'); const tap = c && does.turn ? Math.max(0, Math.sin(T * 5)) * 0.05 : 0; return at(-0.17, B.armR1 + 0.014 + tap, f + 0.07, [0.45, 0, 0.8], [0, 1, 0], 'rest'); }
+    return null;
+  }
+}

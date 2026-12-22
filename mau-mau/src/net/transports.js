@@ -27,12 +27,12 @@ export const ICE = {
   ],
   sdpSemantics: 'unified-plan',
 };
-async function peerLib() {
+export async function peerLib() {
   if (!globalThis.peerjs) await import('peerjs'); // the import map points this at vendor/peerjs/peerjs.min.js
   if (!globalThis.peerjs) throw new Error('PeerJS did not load');
   return globalThis.peerjs.Peer;
 }
-function wrapPeer(ctl, rt, after = null) {
+export function wrapPeer(ctl, rt, after = null) {
   const L = {
     onCtl: null, onRt: null, onClose: null, closed: false,
     sendCtl(m) { if (!L.closed && ctl.open) try { ctl.send(m); } catch { gone(); } },

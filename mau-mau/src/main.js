@@ -31,6 +31,7 @@ const KEY = 'game-review/mau-mau/settings';
 const params = new URLSearchParams(location.search);
 let QUAL = null; // KVALITET (quality.js), once the 3D table is there
 const PLAIN = params.has('plain'), FILM = params.has('film');
+const SEAT = !FILM && window.SEAT || null; // (the place, 22 Dec: this page is open over the room he walks in: shared/seat.js, seat-play.js; null when the game runs alone)
 const $ = (id) => document.getElementById(id);
 installEtiketa(); const LETTERS = loadLettering(); // (awaited before the view paints its first name tag)
 const canvas = $('game'), hud = $('hud'), menu = $('menu');
@@ -56,7 +57,7 @@ const loadPicks = () => { try { return parsePicks(localStorage.getItem(PICKS_KEY
 const savePicks = (p) => { try { localStorage.setItem(PICKS_KEY, picksLine(p)); } catch { /* this visit only */ } };
 // (the online round, 22 Dec) the host's page refreshed by mistake: its table lies in the tab's own history entry (saveTable), and opens again where it
 // was: the same link, the same cards, every friend back in his chair by himself. The table's clock goes on from where it stopped (CLOCK0)
-const SAVED = (() => { try { const m = history.state && history.state.mm, nav = performance.getEntriesByType('navigation')[0]; return m && nav && nav.type === 'reload' && Date.now() - m.at < 600000 && !params.has('join') && !params.has('film') ? m : null; } catch { return null; } })();
+const SAVED = SEAT ? SEAT.who.saved || null : (() => { try { const m = history.state && history.state.mm, nav = performance.getEntriesByType('navigation')[0]; return m && nav && nav.type === 'reload' && Date.now() - m.at < 600000 && !params.has('join') && !params.has('film') ? m : null; } catch { return null; } })();
 const CLOCK0 = SAVED ? SAVED.now - performance.now() / 1000 : 0;
 const realNow = () => CLOCK0 + performance.now() / 1000;
 const tel = (tag, cls, sr) => { const e = el(tag, cls, tr(sr)); e.dataset.t = sr; return e; }; // a text that repaints itself when the language changes (retext)
@@ -297,7 +298,7 @@ async function startHost(old = null) {
   ses.host.onWho = (w) => { ses.who = w; whoChanged(); };
   ses.host.onReady = () => tryNewGame();
   ses.host.onTable = () => { setTable(tableOf(ses.g)); deliver([], E.snapshotFor(ses.g, 0)); };
-  ses.host.lobby = old ? old.lobby : true;
+  ses.host.lobby = old ? old.lobby : !SEAT;
   if (old) { // every friend's chair waits for him with his name (he knocks by himself within a second or two)
     for (const [tok, K] of old.kept) ses.host.kept.set(tok, { ...K, at: realNow() });
     ses.link = old.link; if (!ses.host.lobby) { closeMenu(); showHud(); push(el('span', 'amb', tr('Sto je opet otvoren'))); }
@@ -307,11 +308,12 @@ async function startHost(old = null) {
     const net = netFor();
     const open = () => net.host({ onLink: (L) => ses.host.addLink(L), onStatus: () => {}, ...(old ? { id: old.id } : {}) });
     let tbl = null; // (the same link: the server may take a few seconds to let go of the page before the refresh)
-    for (let k = 0; !tbl; k++) { try { tbl = await open(); } catch (err) { if (!old || k >= 8) throw err; await new Promise((res) => setTimeout(res, 1500)); } }
+    for (let k = 0; !tbl; k++) { try { tbl = await open(); } catch (err) { if (!SEAT && (!old || k >= 8)) throw err; await new Promise((res) => setTimeout(res, SEAT ? Math.min(15000, 1500 * (k + 1)) : 1500)); } } // (in the place he plays with the bots meanwhile)
     ses.tableHandle = tbl;
     const u = keepTest(new URL(location.origin + location.pathname)); u.searchParams.set('join', tbl.id);
     ses.link = u.href;
     window.addEventListener('pagehide', () => { saveTable(); ses.host.close(); tbl.close(); });
+    if (SEAT) SEAT.say('table', { join: tbl.id });
     saveTable(); showLobby(); if (!ses.host.lobby) showHud();
   } catch (err) { ses.hostError = err; showLobby(); }
 }
@@ -324,7 +326,8 @@ function saveTable() {
   try {
     const names = new Map(ses.host.friends.filter((f) => f.seat >= 0).map((f) => [f.seat, f.name]));
     const kept = [...ses.host.kept].map(([tok, K]) => [tok, { ...K, named: K.named || names.has(K.seat) && names.get(K.seat) === K.name }]);
-    history.replaceState({ mm: { at: Date.now(), now: realNow(), g: { ...ses.g, log: ses.g.log.slice(-120), out: null }, kept, id: ses.tableHandle.id, link: ses.link, lobby: ses.host.lobby, place: ses.host.place } }, '');
+    const keep = SEAT ? (o) => SEAT.say('save', o.mm) : (o) => history.replaceState(o, '');
+    keep({ mm: { at: Date.now(), now: realNow(), g: { ...ses.g, log: ses.g.log.slice(-120), out: null }, kept, id: ses.tableHandle.id, link: ses.link, lobby: ses.host.lobby, place: ses.host.place } });
   } catch (err) { console.warn('[online] the table was not saved for a refresh:', err && err.message); }
 }
 function forgetTable() { ses.gone = true; try { history.replaceState(null, ''); } catch { /* */ } }
@@ -432,11 +435,11 @@ async function startFriend(id) {
   ses.mode = 'friend'; ses.snap = null; ses.hostFrame = null; ses.fstep = -1; for (const w of ['S', 'N']) { FSTATE[w].step = -1; FSTATE[w].host = null; } ses.world = null; if (view && view.setThingsWorld) view.setThingsWorld(null); // (a friend has no physics: the host's stream)
   if (ses.guest) { try { ses.guest.leave(); } catch { /* gone */ } ses.guest = null; }
   if (ses.syncTimer) clearInterval(ses.syncTimer);
-  ses.back = null; ses.who = []; M.connecting();
+  ses.back = null; ses.who = []; if (!SEAT) M.connecting();
   let link; const K = early && early.id === id ? early : knock(id); early = null;
-  try { link = await K.p; } catch (err) { M.error(err, () => startFriend(id)); return; }
+  try { link = await K.p; } catch (err) { if (SEAT) { SEAT.say('failed', { why: 'line' }); return; } M.error(err, () => startFriend(id)); return; }
   const rec = ses.seatRec && ses.seatRec.id === id ? ses.seatRec : await loadSeat(id);
-  sitDown(id, link, { tok: rec ? rec.tok : undefined, name: rec ? rec.name : settings.name, cast: rec ? rec.cast : settings.cast }, !!rec);
+  sitDown(id, link, { tok: rec ? rec.tok : undefined, name: rec ? rec.name : settings.name, cast: rec ? rec.cast : settings.cast }, !!rec || !!SEAT);
 }
 // a link to the host: the form (his name, his person), or straight back to his own chair (back)
 function sitDown(id, link, who, back) {
@@ -453,6 +456,8 @@ function sitDown(id, link, who, back) {
   G.onFrame2 = (j) => { FSTATE.N.host = j || null; applyFrame(); }; // (the walls round: the host's picture in the north frame)
   G.onRoom = (line) => { ses.roomPicks = parsePicks(line); if (view && view.placeId === 'soba' && view.place.setPicks) view.place.setPicks(ses.roomPicks); };
   G.onSeat = (m) => {
+    if (m.t === 'full' && SEAT) { ses.back = null; SEAT.say('failed', { why: 'full' }); return; }
+    if (SEAT) SEAT.say('hostback');
     if (m.t === 'full') { ses.back = null; if (inMenu()) M.joinError('full', () => startFriend(id)); else { banner(tr('STO JE PUN'), tr('Neko je seo na tvoje mesto')); bannerButton(tr('PROBAJ PONOVO'), () => { G.leave(true); comeBack(id, 'line'); }); } return; }
     ses.back = null; hideBanner(); ses.seatRec = { id, tok: G.tok, name: G.name, cast: G.cast }; ses.seatId = id; holdSeat(G.tok); saveSeat(true);
     if (again && view.flow) view.flow.pending.clear(); // (a card he let go of while the line was dead never got there: it is in his hand)
@@ -476,6 +481,7 @@ function sitDown(id, link, who, back) {
     clearInterval(ses.syncTimer); netChip(null);
     if (why === 'version') { ses.back = null; if (inMenu()) M.error('version', () => location.reload()); return; }
     if (why === 'chair') { ses.back = null; const again2 = () => { hideBanner(); comeBack(id, 'line'); }; if (inMenu()) M.error('chair', () => startFriend(id)); else { banner(tr('Tvoje mesto igra bot'), tr('Domaćin ga je dao botu dok te nije bilo')); bannerButton(tr('VRATI ME'), again2); } return; }
+    if (SEAT) SEAT.say('hostgone', { why });
     if (ses.back) { ses.back = null; } // (the line broke again on the way back)
     if (ses.me >= 0 && !inMenu()) comeBack(id, why); // (he was at the table: back to his chair by himself)
     else if (ses.me >= 0) startFriend(id); // (he was waiting for the start: knocks again)
@@ -691,7 +697,7 @@ function showHud() {
   if (ses.mode !== 'film') { hud.classList.toggle('teach', (settings.hudSeen || 0) < 4); settings.hudSeen = Math.min(9, (settings.hudSeen || 0) + 1); save(settings); }
   layout();
   const lb = $('linkBox'); lb.innerHTML = '';
-  if (ses.mode === 'host' && ses.link) {
+  if (ses.mode === 'host' && ses.link && !SEAT) { // (from the place friends just sit down)
     lb.classList.remove('off');
     const i = el('input'); i.readOnly = true; i.value = ses.link; const b = el('button', null, tr('KOPIRAJ')); b.dataset.help = 'copy'; b.addEventListener('click', () => copy(ses.link, b));
     lb.append(el('span', null, tr('LINK')), i, b);
@@ -1079,7 +1085,8 @@ function fillMenuPanel() {
   const rq = el('div', 'row langrow');
   if (QUAL) { rq.append(el('span', null, tr('KVALITET'))); for (const [q, label] of LEVELS) { const b = el('button', 'lbtn' + (QUAL.level === q ? ' on' : ''), tr(label)); b.dataset.q = q; b.addEventListener('click', () => { QUAL.set(q); fillMenuPanel(); }); rq.appendChild(b); } }
   const r3 = el('div', 'row'), leave = el('button', 'warn', tr('NAPUSTI STO')), back = el('button', null, tr('NAZAD'));
-  leave.addEventListener('click', () => { ses.leaving = true; forgetTable(); location.href = location.pathname + (PLAIN ? '?plain' : ''); });
+  if (SEAT) leave.textContent = pickLang(['USTANI OD STOLA', 'GET UP']);
+  leave.addEventListener('click', () => { if (SEAT) { setMenuPanel(false); SEAT.up('game'); return; } ses.leaving = true; forgetTable(); location.href = location.pathname + (PLAIN ? '?plain' : ''); });
   back.addEventListener('click', () => setMenuPanel(false));
   r3.append(back, leave);
   peopleBox = ses.mode === 'host' || ses.mode === 'friend' ? el('div', 'people') : null; fillPeople();
@@ -1096,7 +1103,7 @@ function fillKeysPanel(p) {
     row.addEventListener('click', () => { binding = binding === a.id ? null : a.id; bindNote = ''; fillMenuPanel(); });
     list.appendChild(row);
   }
-  for (const [k, w] of [['1–4', 'izbor u točku, simbol'], ['Z X C V', 'donja četiri u točku'], ['TAB', 'pomoć (?)'], ['ESC', 'korak nazad, pa MENI']]) { const r = el('div', 'krow fix'); r.append(el('span', 'kn', tr(w)), el('kbd', 'fixed', k)); list.appendChild(r); } // (these stay where they are)
+  for (const [k, w] of [['1–4', 'izbor u točku, simbol'], ['Z X C V', 'donja četiri u točku'], ['TAB', SEAT ? pickLang(['ustani od stola', 'get up from the table']) : 'pomoć (?)'], ['ESC', 'korak nazad, pa MENI']]) { const r = el('div', 'krow fix'); r.append(el('span', 'kn', tr(w)), el('kbd', 'fixed', k)); list.appendChild(r); } // (these stay where they are)
   const back = el('button', null, tr('NAZAD')), reset = el('button', null, tr('VRATI PODRAZUMEVANE')), r = el('div', 'row');
   reset.addEventListener('click', () => { binding = null; bindNote = ''; K.reset(); fillMenuPanel(); });
   back.addEventListener('click', () => { panelView = 'main'; binding = null; bindNote = ''; fillMenuPanel(); });
@@ -1437,7 +1444,7 @@ function frameWork() {
 // watches who is still there
 const NET_TICK = 33;
 function netTick() {
-  if (document.hidden) tickTable();
+  if (document.hidden || (SEAT && SEAT.frozen)) tickTable(); // (he got up from the table he runs: it goes on, not drawn)
   if (ses.mode === 'host' && ses.host) { ses.host.beat(); if (realNow() - savedAt > 4) saveTable(); }
   else if (ses.mode === 'friend' && ses.guest) ses.guest.beat();
   awayTick();
@@ -1505,9 +1512,10 @@ await Promise.all([loadView(), params.has('join') ? null : loadRapier()]); // (a
 view.sinceFrame = () => Math.max(0, Math.min(1, realNow() - last));
 window.__mm = { radio: MENU_RADIO, menuRadio, snapGap: () => snapGap(), help: HELP, pointLinger: (sec) => { POINT_LINGER = sec; }, ses, E, view: () => view, snap: () => ses.snap, sendIntent, deliver, sound: () => sound, setPointing, openWheel, closeWheel, leanWheel, INSULTS, SIGNS, pauseToggle, pauseInfo, pauseMenu };
 if (FILM) { if (params.has('warm') && view.warm) view.warm({ seats: Number(params.get('seats')) || 4 }); setupFilm(); } // (?film&warm: test/hitch-page.mjs)
+else if (SEAT) (await import('./seat-play.js')).seatPlay({ SEAT, SAVED, E, ses, settings, view: () => view, menu, closeMenu, showHud, hideBanner, startHost, startFriend, early: (id) => { if (id) early = knock(id, 1); else if (early) { const K = early; K.p.then((L) => { K.link = L; }, () => { K.link = { closed: true }; }); return K; } return early; }, noEarly: () => { const K = early; early = null; if (K) K.p.then((L) => L.close(), () => {}); }, setMenuPanel, tryNewGame, onWarm: () => view && view.warm && view.warm({ seats: 6 }) });
 else if (params.has('join')) startFriend(params.get('join'));
 else if (SAVED) startHost(SAVED);
 else if (params.has('host') && !onlineBlockedHere()) { showMenu(); startHost(); }
 else showMenu();
-if (ses.mode === 'menu' && view && view.warm) setTimeout(() => { try { if (ses.mode === 'menu') view.warm({ seats: Number(settings.seats) || 4 }); } catch (err) { console.warn('[warm]', err); } }, 400); // (the code round: the game's shaders compiled beside the menu, not in his first seconds of play)
+if (!SEAT && ses.mode === 'menu' && view && view.warm) setTimeout(() => { try { if (ses.mode === 'menu') view.warm({ seats: Number(settings.seats) || 4 }); } catch (err) { console.warn('[warm]', err); } }, 400); // (the code round: the game's shaders compiled beside the menu, not in his first seconds of play)
 requestAnimationFrame(frame);

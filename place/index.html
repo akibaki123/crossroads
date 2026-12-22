@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="sr">
+<head>
+<base href="games/place/">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Igraonica</title>
+<link rel="icon" href="data:,">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0c0706; user-select: none; -webkit-user-select: none; }
+  body { font-family: "Trebuchet MS", "Segoe UI", system-ui, sans-serif; color: #ffeed2; --ink: #1c0f0a; --paper: #f6e7c4; --red: #b8322a; --gold: #ffc35a; }
+  #room { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; outline: none; }
+  #layer { position: fixed; inset: 0; z-index: 5; pointer-events: none; }
+  #hud { position: fixed; inset: 0; z-index: 8; pointer-events: none; }
+  #dot { position: absolute; left: 50%; top: 50%; width: 5px; height: 5px; margin: -2.5px; border-radius: 50%; background: #fff; opacity: .55; transition: transform .12s, opacity .12s; box-shadow: 0 0 3px #000; } #dot.on { transform: scale(2.1); opacity: 1; background: var(--gold); }
+  .cap { display: inline-block; min-width: 1.25em; padding: .1em .34em .16em; margin: 0 .12em; text-align: center; background: var(--paper); color: var(--ink); border-radius: .32em; font-weight: 900; box-shadow: 0 .17em 0 #a98a58; line-height: 1.15; }
+  #hint { position: absolute; left: 50%; top: 60%; transform: translateX(-50%); font-size: max(17px, 2.5vh); font-weight: 800; white-space: nowrap; opacity: 0; transition: opacity .13s; text-shadow: 0 2px 5px #000, 0 0 2px #000; } #hint.on { opacity: 1; }
+  #how { position: absolute; left: 50%; bottom: 6vh; transform: translateX(-50%); display: flex; gap: 3.4vh; align-items: end; font-size: max(15px, 2.1vh); font-weight: 800; transition: opacity .7s; text-shadow: 0 2px 5px #000; } #how.off { opacity: 0; } #how div { text-align: center; } #how .k { display: grid; grid-template-columns: repeat(3, auto); gap: .25em; justify-content: center; margin-bottom: .5em; } #how .m { width: 1.5em; height: 2.1em; border: .16em solid var(--paper); border-radius: .8em; margin: 0 auto .4em; position: relative; } #how .m::after { content: ""; position: absolute; left: 50%; top: .3em; width: .16em; height: .5em; margin-left: -.08em; background: var(--paper); border-radius: 1em; animation: sway 1.6s ease-in-out infinite; } @keyframes sway { 0%, 100% { transform: translateX(-.35em); } 50% { transform: translateX(.35em); } }
+  #word { position: absolute; left: 50%; top: 16vh; transform: translateX(-50%); font-size: max(18px, 2.8vh); font-weight: 900; padding: .35em 1em; background: rgba(28, 15, 10, .72); border-radius: 2em; opacity: 0; transition: opacity .25s; white-space: nowrap; } #word.on { opacity: 1; }
+  #small { position: absolute; left: 50%; bottom: 9vh; transform: translateX(-50%); width: min(38vh, 60vw); opacity: 0; transition: opacity .2s; text-align: center; font-weight: 900; font-size: max(20px, 4vh); text-shadow: 0 2px 6px #000; } #small.on { opacity: 1; } #small .bar { height: 1.5vh; border: .4vh solid var(--paper); border-radius: 2vh; overflow: hidden; margin-top: .8vh; } #small .bar i { display: block; height: 100%; width: 100%; background: #ffe25a; transform-origin: left; }
+  #signs { position: absolute; left: 1.6vh; bottom: 1.6vh; font-size: max(13px, 1.7vh); font-weight: 800; opacity: .0; transition: opacity .3s; text-shadow: 0 1px 4px #000; line-height: 1.9; } #signs.on { opacity: .95; }
+  #title, #menu { position: fixed; inset: 0; z-index: 12; display: none; } #title.on, #menu.on { display: block; }
+  #title h1 { position: absolute; left: 5vw; top: 6vh; margin: 0; font-size: min(13vh, 9vw); font-weight: 900; letter-spacing: -.02em; color: #ff7ab0; text-shadow: 0 0 .1em #ff3a86, 0 0 .4em #ff2a7a, 0 0 1em #c01860; line-height: .95; } #title h1 small { display: block; font-size: .2em; letter-spacing: .02em; color: var(--gold); text-shadow: 0 2px 6px #000; margin-top: .6em; }
+  #card { position: absolute; left: 5vw; bottom: 7vh; width: min(58vh, 88vw); background: var(--paper); color: var(--ink); border-radius: 1.4vh; padding: 2.4vh 2.6vh; box-shadow: 0 1.2vh 0 #7a4a26, 0 2.4vh 6vh rgba(0,0,0,.6); }
+  #card label { font-weight: 900; font-size: max(14px, 1.9vh); display: block; margin-bottom: .7vh; } #name { width: 100%; box-sizing: border-box; font: 900 max(20px, 3.2vh) "Trebuchet MS", system-ui, sans-serif; padding: .3em .5em; border: .35vh solid var(--ink); border-radius: .8vh; background: #fffaf0; color: var(--ink); outline: none; } #name:focus { border-color: var(--red); }
+  #who { display: grid; grid-template-columns: repeat(6, 1fr); gap: .8vh; margin: 1.8vh 0 2vh; } #who button { font: 800 max(12px, 1.6vh) "Trebuchet MS", system-ui, sans-serif; padding: .9vh 0 .8vh; border: .3vh solid transparent; border-radius: .8vh; background: #e6d2a6; color: var(--ink); cursor: pointer; border-bottom: .9vh solid var(--c); } #who button.on { background: #fff; border-color: var(--ink); border-bottom-color: var(--c); transform: translateY(-.4vh); }
+  .go { width: 100%; font: 900 max(20px, 3.3vh) "Trebuchet MS", system-ui, sans-serif; color: #fff; background: var(--red); border: 0; border-radius: .9vh; padding: .45em; cursor: pointer; box-shadow: 0 .7vh 0 #6e1a14; } .go:active { transform: translateY(.4vh); box-shadow: 0 .3vh 0 #6e1a14; }
+  .lang { position: absolute; right: 2vw; top: 2.4vh; font: 900 max(14px, 2vh) "Trebuchet MS", system-ui, sans-serif; background: var(--paper); color: var(--ink); border: 0; border-radius: .7vh; padding: .35em .8em; cursor: pointer; z-index: 2; }
+  #menu { background: rgba(12, 7, 6, .55); } #menu .box { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(56vh, 90vw); background: var(--paper); color: var(--ink); border-radius: 1.4vh; padding: 3vh; box-shadow: 0 1.2vh 0 #7a4a26, 0 2.4vh 6vh rgba(0,0,0,.6); font-weight: 800; font-size: max(15px, 2.1vh); } #menu .row { display: flex; justify-content: space-between; align-items: center; margin: 1.7vh 0; gap: 2vh; } #menu input[type=range] { width: 55%; accent-color: var(--red); } #menu .link { display: flex; gap: 1vh; } #menu .link input { flex: 1; min-width: 0; font: 700 max(13px, 1.8vh) ui-monospace, monospace; padding: .5em; border: .25vh solid var(--ink); border-radius: .6vh; background: #fffaf0; } #menu .link button { font: 900 max(14px, 1.9vh) "Trebuchet MS", system-ui, sans-serif; border: 0; background: #2a6a5e; color: #fff; border-radius: .6vh; padding: 0 1.1em; cursor: pointer; }
+  #stats { position: fixed; right: 8px; top: 8px; z-index: 20; display: none; font: 12px/1.4 ui-monospace, monospace; background: rgba(0,0,0,.6); padding: 5px 9px; border-radius: 6px; white-space: pre; pointer-events: none; }
+</style>
+<script type="importmap">
+{ "imports": { "three": "../../vendor/three/three.module.js", "three/addons/": "../../vendor/three/addons/", "peerjs": "../../vendor/peerjs/peerjs.min.js" } }
+</script>
+<link rel="modulepreload" href="src/main.js">
+<link rel="modulepreload" href="src/door/box.js">
+<link rel="modulepreload" href="src/door/games.js">
+<link rel="modulepreload" href="src/door/index.js">
+<link rel="modulepreload" href="src/door/room.js">
+<link rel="modulepreload" href="../mau-mau/src/net/smooth.js">
+<link rel="modulepreload" href="src/door/lines.js">
+<link rel="modulepreload" href="../mau-mau/src/net/transports.js">
+<link rel="modulepreload" href="../mau-mau/src/net/pack.js">
+<link rel="modulepreload" href="src/house.js">
+<link rel="modulepreload" href="src/kit/mesh.js">
+<link rel="modulepreload" href="src/kit/mat.js">
+<link rel="modulepreload" href="src/kit/things.js">
+<link rel="modulepreload" href="src/kit/art.js">
+<link rel="modulepreload" href="src/plan.js">
+<link rel="modulepreload" href="src/kit/machine-list.js">
+<link rel="modulepreload" href="src/kit/machine.js">
+<link rel="modulepreload" href="src/map.js">
+<link rel="modulepreload" href="src/people/crowd.js">
+<link rel="modulepreload" href="src/people/walker.js">
+<link rel="modulepreload" href="../mau-mau/src/view/people.js">
+<link rel="modulepreload" href="../mau-mau/src/view/labels.js">
+<link rel="modulepreload" href="../mau-mau/src/etiketa.js">
+<link rel="modulepreload" href="../mau-mau/src/lettering.js">
+<link rel="modulepreload" href="../mau-mau/src/view/gfx.js">
+<link rel="modulepreload" href="../mau-mau/src/view/mats.js">
+<link rel="modulepreload" href="../mau-mau/src/view/rig.js">
+<link rel="modulepreload" href="../mau-mau/src/view/skin-map.js">
+<link rel="modulepreload" href="../mau-mau/src/view/bodies.js">
+<link rel="modulepreload" href="../mau-mau/src/view/heads.js">
+<link rel="modulepreload" href="../mau-mau/src/view/sculpt.js">
+<link rel="modulepreload" href="../mau-mau/src/view/clothes.js">
+<link rel="modulepreload" href="../mau-mau/src/view/fabric.js">
+<link rel="modulepreload" href="../mau-mau/src/view/skins.js">
+<link rel="modulepreload" href="../mau-mau/src/view/faces.js">
+<link rel="modulepreload" href="../mau-mau/src/view/seat-kinds.js">
+<link rel="modulepreload" href="../mau-mau/src/view/table-chair.js">
+<link rel="modulepreload" href="../mau-mau/src/view/room/joints.js">
+<link rel="modulepreload" href="../mau-mau/src/view/room/fine.js">
+<link rel="modulepreload" href="../mau-mau/src/view/room/seats.js">
+<link rel="modulepreload" href="../mau-mau/src/view/sleeves.js">
+<link rel="modulepreload" href="../mau-mau/src/view/youarm.js">
+<link rel="modulepreload" href="../mau-mau/src/view/hand-rig.js">
+<link rel="modulepreload" href="../mau-mau/src/view/hand-mesh.js">
+<link rel="modulepreload" href="../mau-mau/src/view/hand-paint.js">
+<link rel="modulepreload" href="../mau-mau/src/view/touch.js">
+<link rel="modulepreload" href="../mau-mau/src/view/cast.js">
+<link rel="modulepreload" href="src/people/gait.js">
+<link rel="modulepreload" href="src/rooms/arcade/build.js">
+<link rel="modulepreload" href="src/rooms/arcade/index.js">
+<link rel="modulepreload" href="src/rooms/arcade/screens.js">
+<link rel="modulepreload" href="src/rooms/cards/build.js">
+<link rel="modulepreload" href="src/rooms/cards/index.js">
+<link rel="modulepreload" href="src/rooms/stairs/build.js">
+<link rel="modulepreload" href="src/rooms/stairs/index.js">
+<link rel="modulepreload" href="src/rooms/toilets/build.js">
+<link rel="modulepreload" href="src/rooms/toilets/fly.js">
+<link rel="modulepreload" href="src/rooms/toilets/index.js">
+<link rel="modulepreload" href="src/sky.js">
+<link rel="modulepreload" href="src/sound/sound.js">
+<link rel="modulepreload" href="src/walk.js">
+<link rel="modulepreload" href="src/words.js">
+<link rel="modulepreload" href="../../vendor/three/three.module.js">
+<link rel="modulepreload" href="../../vendor/three/three.core.js">
+</head>
+<body>
+<canvas id="room" tabindex="0"></canvas>
+<div id="layer"></div>
+<div id="hud"><div id="dot"></div><div id="hint"></div><div id="word"></div><div id="how" class="off"></div><div id="small"><span></span><div class="bar"><i></i></div></div><div id="signs"></div></div>
+<div id="title"><h1>IGRAONICA<small></small></h1><button class="lang"></button><div id="card"><label></label><input id="name" maxlength="14" autocomplete="off" spellcheck="false"><div id="who"></div><button class="go"></button></div></div>
+<div id="menu"><div class="box"></div></div>
+<div id="stats"></div>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
