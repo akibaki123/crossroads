@@ -40,7 +40,7 @@ export function openDoor({ layer, params = new URLSearchParams(location.search),
     const G = GAMES[u.game]; if (!G) return null; const B = X.load(key, u.game, { ...(G.table ? { place: u.place || 'stadion' } : {}), ...(local ? Object.fromEntries(['net', 'delay', 'jitter', 'loss', 'sig', 'nobloom', 'lite', 'plain', 'nophys', 'q'].filter((k) => params.has(k)).map((k) => [k, params.get(k)])) : {}) });
     B.place = u.place; B.leftAt = now(); return B;
   }
-  function gone(B) { if (B.runs) { R.fact('table:' + B.key, null); R.fact('seats:' + B.key, null); forget(); } X.drop(B); }
+  function gone(B) { if (B.runs) { R.fact('table:' + B.key, null); R.fact('seats:' + B.key, null); R.fact('radio:' + B.key, null); forget(); } X.drop(B); }
   const others = (key) => door.sitting(key).some((P) => P.id !== me.id);
   const played = (g) => !!get(localStorage, 'played/' + g);
   function heard(B, type, d) {
@@ -51,6 +51,7 @@ export function openDoor({ layer, params = new URLSearchParams(location.search),
     else if (type === 'table') { if (B.runs) { B.join = d.join; R.fact('table:' + B.key, { join: d.join, place: B.place }, { tie: true }); } }
     else if (type === 'seats') { if (B.runs) seatsOut(B, d); }
     else if (type === 'ate') { if (B.runs && B.useId) R.act(B.useId.replace(/[^/]*$/, 'vuce'), { k: 'ate', name: String(d.name || '').slice(0, 14), n: d.n | 0 }); }   // (somebody at this table ate that many cards in one go: the board on the wall, rooms/cards/vuce.js)
+    else if (type === 'radio') { B.radio = d; if (B.runs) R.fact('radio:' + B.key, d, { tie: true }); }   // (the table's own radio: what it plays, for those who walk by)
     else if (type === 'save') { if (B.runs) keepSaved(B, d); }
     else if (type === 'hostgone') { if (B.role === 'join' && !B.goneAt) B.goneAt = now(); }
     else if (type === 'hostback') B.goneAt = 0;
@@ -161,6 +162,8 @@ export function openDoor({ layer, params = new URLSearchParams(location.search),
     sitting: (key) => (R ? R.list().filter((P) => P.use && (P.use === key || (useOf(P.use) || {}).table === key)) : []),
     sign(g) { if (R) R.sign(g); }, act(use, msg) { if (R) R.act(use, msg); }, stream(key, v) { if (R) R.stream(key, v); }, follow: (key) => (R ? R.follow(key) : null),
     tell(name, data) { if (cur && cur.B && cur.B.seat && cur.B.G.table) cur.B.seat.emit(name, data); },   // to the table he sits at
+    radio(key, sitting) { const B = sitting && cur && cur.B && cur.B.key === key ? cur.B : null; if (B && B.radio) return B.radio; return R && R.get('table:' + key) ? R.get('radio:' + key) || null : null; },   // a table's radio { on, st, vol, url, name }; the one he sits at: as his own page of it plays it
+    bump(data) { if (cur && cur.on && !cur.up && cur.B && cur.B.seat) cur.B.seat.emit('bump', data); },   // somebody shoved the machine he plays (a game that has a nudge listens)
     near(id) { if (id !== nearId) { nearId = id; nearAt = now(); } },
     async sit(id) {
       const u = useOf(id); if (!u) return { ok: false, why: 'none' }; if (cur) door.stand();

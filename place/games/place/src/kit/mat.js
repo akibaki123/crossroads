@@ -8,7 +8,8 @@ export const LAMPS = 12, PULSE = 24;
 const VERT = `
 attribute vec2 aM; varying vec3 vC, vP, vN; varying vec2 vUv, vM;
 #include <common>
-void main() { vC = color; vUv = uv; vM = aM; vec4 w = modelMatrix * vec4(position, 1.0); vP = w.xyz; vN = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * viewMatrix * w; }`;
+uniform vec4 uJolt[2]; uniform vec2 uJoltV[2];   // a cabinet that was shoved: where it stands (x, z, half its size), how far a metre of its height leans now
+void main() { vC = color; vUv = uv; vM = aM; vec4 w = modelMatrix * vec4(position, 1.0); vec2 lean = vec2(0.0); for (int i = 0; i < 2; i++) { vec2 q = abs(w.xz - uJolt[i].xy); if (q.x < uJolt[i].z && q.y < uJolt[i].w) lean += uJoltV[i]; } w.xz += lean * clamp(w.y - 0.03, 0.0, 2.35); vP = w.xyz; vN = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * viewMatrix * w; }`;
 const FRAG = `
 varying vec3 vC, vP, vN; varying vec2 vUv, vM;
 uniform vec4 uL[${LAMPS}]; uniform vec3 uLc[${LAMPS}]; uniform float uPulse[${PULSE}]; uniform sampler2D uArt; uniform float uTime, uDim; uniform vec3 uTint; uniform vec4 uGone; uniform vec3 uGoneC;
@@ -50,7 +51,7 @@ const shared = { uTime: { value: 0 }, uGone: { value: new THREE.Vector4(0, 0, 0,
 export const gone = (x, y, z, k, color) => { shared.uGone.value.set(x, y, z, k); if (color != null) shared.uGoneC.value.set(color).multiplyScalar(1.6); };
 export const time = (t) => { shared.uTime.value = t; };
 export function roomMat(art, tint = 0x2a2420) {
-  const u = { uL: { value: Array.from({ length: LAMPS }, () => new THREE.Vector4(0, -99, 0, 0.0001)) }, uLc: { value: Array.from({ length: LAMPS }, () => new THREE.Vector3()) }, uPulse: { value: new Array(PULSE).fill(1) }, uArt: { value: art }, uTime: shared.uTime, uGone: shared.uGone, uGoneC: shared.uGoneC, uDim: { value: 1 }, uTint: { value: new THREE.Color(tint) } };
+  const u = { uL: { value: Array.from({ length: LAMPS }, () => new THREE.Vector4(0, -99, 0, 0.0001)) }, uLc: { value: Array.from({ length: LAMPS }, () => new THREE.Vector3()) }, uPulse: { value: new Array(PULSE).fill(1) }, uArt: { value: art }, uTime: shared.uTime, uGone: shared.uGone, uGoneC: shared.uGoneC, uDim: { value: 1 }, uJolt: { value: [new THREE.Vector4(), new THREE.Vector4()] }, uJoltV: { value: [new THREE.Vector2(), new THREE.Vector2()] }, uTint: { value: new THREE.Color(tint) } };
   const m = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, uniforms: u, vertexColors: true }); return m;
 }
 // what glows over the rest: halos round lamps, light in the air

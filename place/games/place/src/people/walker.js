@@ -60,7 +60,7 @@ export class Walker extends Person {
     this.fan = null; this.held = new Held(root); body.holdGoal = bottleGoal; root.traverse((q) => { q.frustumCulled = false; });
   }
   get b() { return this.body2; }
-  sign(g) { this.body2.sign(g); }
+  sign(g, at) { this.body2.sign(g, at); }
   // o { x y z yaw pitch }: where he is; floor(x, z); does: what he is at (gait.js)
   move(dt, o, floor, does) {
     const b = this.body2, a = this.actor; b.step(dt, o, floor, does); a.T = b.T; a.handBig = b.handBig; a.count = does && does.cards ? does.cards : 0; a.drunk = b.drunk > 0.3 || b.lie > 0 ? { lv: b.drunk, out: b.lie > 0.4, k: b.lie } : 0; a.drunkRed = 0.9 * Math.max(0, Math.min(1, (b.drunk - 1.2)));

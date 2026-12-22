@@ -191,4 +191,6 @@ fresh((Date.now() % 1e6) | 0); if (!Q.has('film')) beast.setIce(0); view(0.016);
 if (!Q.has('film')) { renderer.info.autoReset = false; requestAnimationFrame(frame); } else renderer.info.autoReset = false;
 if (Q.has('play')) start();
 // (the place: shared/seat.js; nothing when the game runs alone)
+// a friend shoves his machine in the place: the ball feels it, the tilt doesn't count it (it wasn't him)
+window.SEAT?.on('bump', ({ side }) => { if (started && !paused && !rules.over && !rules.attract && !entry) sim.bump(side < 0 ? -1 : 1); });
 if (window.SEAT) { window.SEAT.game({ start, score: () => (started ? rules.score : null), over: () => started && rules.over, balls: () => (started ? 3 - rules.ball : null), pause: setPause }); for (const k of ['jackpot', 'wake', 'mbIntro', 'avalanche', 'thaw']) { const f = say[k]; say[k] = (e) => { if (started) window.SEAT.say('big', { what: k === 'jackpot' && e.big ? 'super' : k }); f(e); }; } }

@@ -16,8 +16,8 @@ export function legBuild(spec, B) {
   const h = 0.9 + ((spec.h || 1) - 0.88) * 0.75, tr = clamp(B.bellyR.x * 0.36, 0.058, 0.1), lx = Math.max(tr + 0.012, B.bellyR.x * 0.5);
   return { tr, lx, thigh: 0.4 * h, shin: 0.375 * h, ankle: 0.085, hip: 0.4 * h + 0.375 * h + 0.085 + 0.03 - 0.003, drop: 0.03, toe: 0.135 };
 }
-export const SIGNS = { bird: 1.9, wave: 1.9, ok: 1.7, slit: 1.8, wag: 1.8, clap: 2.0, point: 1.7 };
-const FACES = { bird: 'sneer', wave: 'grin', ok: 'smile', slit: 'snarl', wag: 'pressed', clap: 'laugh', point: 'grin' };
+export const SIGNS = { shove: 0.8, bird: 1.9, wave: 1.9, ok: 1.7, slit: 1.8, wag: 1.8, clap: 2.0, point: 1.7 };
+const FACES = { shove: 'grit', bird: 'sneer', wave: 'grin', ok: 'smile', slit: 'snarl', wag: 'pressed', clap: 'laugh', point: 'grin' };
 
 export class Body {
   constructor(spec, seed = 1) {
@@ -28,7 +28,7 @@ export class Body {
     this.face = { px: [0, 0], py: [0, 0], lid: [0, 0], low: [0, 0], squeeze: 0, brow: [{ lift: 0, tilt: 0 }, { lift: 0, tilt: 0 }], mouth: 'line', open: 0, mside: 1, pop: 1, red: 0, tears: 0, sweat: 0, steam: 0 };
     this.nextBlink = 2; this.blink = 9; this.handBig = 0; this.mine = false; this.eye = new V(); this.rnd = (() => { let s = seed * 9301 + 7; return () => (s = (s * 16807) % 2147483647) / 2147483647; })();
   }
-  sign(g) { if (SIGNS[g]) this.sg = { g, t: 0 }; }
+  sign(g, at) { if (SIGNS[g]) this.sg = { g, t: 0, at }; }   // (at: where in the house, for a shove)
   // o: { x, y, z, yaw, pitch } where he is and looks; floor(x, z) -> the height a foot stands at; does: null | { kind: 'seat', x, y, z, yaw, h, cards } | { kind: 'machine' } | { kind: 'wee' }
   step(dt, o, floor, does = null) {
     dt = Math.min(dt, 0.1); this.T += dt; const L = this.L, B = this.B;
@@ -75,7 +75,7 @@ export class Body {
     const up = B.leanRest * (1 - s), use = this.use = (this.use || 0) + ((does && does.kind === 'machine' ? 1 : 0) - (this.use || 0)) * (1 - Math.exp(-dt * 7)), wee = this.wee = (this.wee || 0) + ((does && does.kind === 'wee' ? 1 : 0) - (this.wee || 0)) * (1 - Math.exp(-dt * 7));
     p.breath = Math.sin(this.T * 1.7); p.lean = -up * 0.96 + this.lean + use * 0.2 - wee * 0.1 + this.bump * 0.25 + Math.sin(PI * this.sit) * 0.35; p.twist = this.swing * 0.12 + this.look * 0.18; p.side = going ? Math.sin(this.ph * TAU + 0.4) * 0.02 : 0; p.shrugL = p.shrugR = 0; const rock = this.T * 1.05 + this.spec.shW * 30, up2 = (1 - lie) * (1 - 0.88 * kn); p.side += DW * 1.25 * Math.sin(rock - 0.5) * up2; p.lean += (DW * 0.9 * Math.sin(rock * 0.77 + 1.3) + 0.06 * D2) * up2 - this.jolt * 0.06; p.twist += DW * 0.6 * Math.sin(rock * 0.6) * up2; p.lean += hv * 0.75 * (1 - kn * 0.75) + kn * 0.95; if (lie > 0) { p.lean = mix(p.lean, 0, lie); p.side = mix(p.side, 0.06, lie); }
     p.hYaw = this.look * 0.82; p.hPitch = this.nod - (p.lean + up) * 0.7 + (going ? Math.cos(this.ph * TAU * 2) * 0.012 : 0); p.hPitch += kn * 0.5 + hv * 0.35; p.hRoll = DW * 1.5 * Math.sin(rock - 1.2) * up2; p.hPitch += (0.22 * D2 * (0.5 + 0.5 * Math.sin(rock * 0.5)) - 0.1 * this.jolt) * up2 - (this.hold ? 0.3 * ease(this.hold.u) : 0); if (lie > 0) { p.hYaw = mix(p.hYaw, 0.5, lie); p.hPitch = mix(p.hPitch, -0.05, lie); p.hRoll = 0.2 * lie; } p.rise = 0;
-    this.signFace(dt, p, use);
+    this.signFace(dt, p, use); if (does && does.pose) does.pose(this, p);   // (a thing of a room may bring its own trunk and arms: `pose`, `arm`)
     this.seatM.makeRotationY(this.yaw).setPosition(hx, hy - B.hipY, hz); if (lie > 0) this.seatM.makeRotationY(this.yaw).multiply(_m.makeRotationX(-1.5 * lie)).setPosition(hx, hy, hz).multiply(_m.makeTranslation(0, -B.hipY, 0)); solveBody(B, this.seatM, p, this.k);
     // --- the legs, from the hips to the nailed feet
     this.hip.copy(this.k.pelvis); for (const l of this.legs) this.leg(l, hx, hy, hz, fx, fz, s);
@@ -102,7 +102,7 @@ export class Body {
   }
   signFace(dt, p, use) {
     const F = this.face; let mouth = 'line', brow = 0, lift = 0, open = 0.3, low = 0; this.handBig += (0 - this.handBig) * (1 - Math.exp(-dt * 10));
-    if (this.sg) { const g = this.sg; g.t += dt; if (g.t > SIGNS[g.g]) this.sg = null; else { mouth = FACES[g.g]; brow = g.g === 'bird' || g.g === 'slit' || g.g === 'wag' ? 0.8 : 0; lift = g.g === 'wave' || g.g === 'ok' || g.g === 'clap' ? 0.7 : 0.1; low = 0.25; open = 0.5; if (g.g === 'wag') p.hYaw += Math.sin(g.t * 16) * 0.12; if (g.g === 'bird') { p.lean += 0.08; p.hRoll -= 0.08; } } }
+    if (this.sg) { const g = this.sg; g.t += dt; if (g.t > SIGNS[g.g]) this.sg = null; else { mouth = FACES[g.g]; brow = g.g === 'bird' || g.g === 'slit' || g.g === 'wag' ? 0.8 : 0; lift = g.g === 'wave' || g.g === 'ok' || g.g === 'clap' ? 0.7 : 0.1; low = 0.25; open = 0.5; if (g.g === 'wag') p.hYaw += Math.sin(g.t * 16) * 0.12; if (g.g === 'shove') p.lean += 0.24 * Math.sin(clamp(g.t / 0.5, 0, 1) * PI); if (g.g === 'bird') { p.lean += 0.08; p.hRoll -= 0.08; } } }
     else if (this.heave > 0) { mouth = 'aw'; open = 1; brow = 0.3; lift = 0.6; } else if (use > 0.5) { mouth = 'grit'; brow = 0.35; lift = 0.1; } else if (this.hold && this.hold.u > 0.6) { mouth = 'o'; open = 0; } else if (this.drunk >= 2.2 && !this.down) { mouth = 'grin'; open = 0.35 + 0.2 * Math.sin(this.T * 0.7); lift = 0.35; }
     if (this.mood) { this.mood.t -= dt; if (this.mood.t <= 0) this.mood = null; else { mouth = this.mood.mouth; lift = this.mood.lift ?? 0.6; brow = this.mood.brow ?? 0; open = 0.7; } }
     F.mouth = mouth; F.open += (open - F.open) * 0.2; const k = 1 - Math.exp(-dt * 12); this.nextBlink -= dt; this.blink += dt; if (this.nextBlink < 0) { this.blink = 0; this.nextBlink = 1.5 + this.rnd() * 4; } const bl = this.blink < 0.16 ? Math.sin(this.blink / 0.16 * PI) : 0;
@@ -135,6 +135,11 @@ export class Body {
     const mine = this.mine; if (lk > 0.12) { const c = Math.cos(this.yaw), sn = Math.sin(this.yaw), X = sd * (B.shW + 0.24), Q = -0.2 + sd * 0.1; g.on = 1; g.W.set(P0.x + c * X + sn * Q, this.y + 0.05, P0.z - sn * X + c * Q); R(sd * 0.8, 0.02, 0.35 * sd, g.Z).normalize(); g.Y.set(0, 1, 0); g.pole.set(0, 0.4, 0); R(sd * 0.6, 0.3, -0.6, g.pole); g.shape = 'rest'; return g; }
     if (i === 0 && this.hold && this.holdGoal && s < 0.3) return this.holdGoal(this, this.hold, g);
     const put = (x, y, z, Z, Y, shape) => { g.on = 1; if (mine) { z += 0.17; x *= 1.12; y -= 0.05; } R(x, 0, z, g.W); g.W.add(hc); g.W.y = hc.y + y; R(...Z, g.Z).normalize(); R(...Y, g.Y).normalize(); g.shape = shape; return g; };
+    if (this.sg && this.sg.g === 'shove') { // both hands on a thing, and a push
+      const q = this.sg.t, to = this.sg.at || this, dx = to.x - this.x, dz = to.z - this.z, d = Math.hypot(dx, dz) || 1, fx = dx / d, fz = dz / d, far = Math.min(d, 0.56) + (q > 0.18 ? 0.09 * Math.exp(-(q - 0.18) * 6) : -0.12 * (1 - q / 0.18)); if (q > 0.55) return null;
+      g.on = 1; g.W.set(this.x + fx * far + fz * sd * 0.13, (to.y ?? this.y) + (this.mine ? 1.12 : 1.02), this.z + fz * far - fx * sd * 0.13); g.Z.set(fx, 0.75, fz).normalize(); g.Y.set(-fx, 0.6, -fz).normalize(); g.shape = 'flat'; return g;
+    }
+    if (does && does.arm) return does.arm(this, a, i, g, rt);
     if (this.sg && (i === 1 || this.sg.g === 'clap')) {
       const t = this.sg.t, e = t > SIGNS[this.sg.g] - 0.28 ? 0 : 1, r = B.headR; this.handBig = Math.max(this.handBig, i === 1 ? { bird: 0.6, ok: 0.55, wag: 0.5, point: 0.3, wave: 0.35, slit: 0.35 }[this.sg.g] || 0 : 0) * (e || 0.9) * (this.mine ? 0.12 : 1); if (!e) return null;
       // (his own head's turn is in them: a sign goes where he looks)

@@ -151,7 +151,8 @@ export function facing(H, x, z, y, yaw, pitch, reach = 1.9, ok = null) {
     if (u.when && !(ok && ok(u))) continue;   // (only while its room says so: a shelf of an open fridge)
     const dx = u.ax - x, dy = u.ay - y, dz = u.az - z, d = Math.hypot(dx, dz); if (d > (u.reach || reach)) continue;
     const along = dx * fx + dy * fy + dz * fz; if (along < 0.05) continue;
-    const off = Math.hypot(dx - fx * along, dy - fy * along, dz - fz * along), k = off / u.size; if (k > 1) continue;
+    const off = Math.hypot(dx - fx * along, dy - fy * along, dz - fz * along); let k = off / u.size; if (k > 1) continue;
+    if (u.flat) { const s = Math.sin(u.yaw), c = Math.cos(u.yaw), t = (dx * s + dz * c) / Math.max(1e-6, fx * s + fz * c), a = Math.abs((fx * t - dx) * c - (fz * t - dz) * s) / (u.flat[0] / 2), b = Math.abs(fy * t - dy) / (u.flat[1] / 2); if (t < 0 || a > 1.35 || b > 1.35) continue; k = Math.max(a, b) * 0.5; }   // (a button on a panel: where the look meets the panel, its own width and height)
     const s = k + d * 0.25; if (s < bs) { bs = s; best = u; }
   }
   return best;

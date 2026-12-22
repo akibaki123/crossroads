@@ -2,7 +2,7 @@
 // (the host of session.js, as with a link), the next ones join it. He gets up: a bot plays his cards, also the host's own, whose page goes on running the
 // table undrawn; he sits back and they are his. Only loaded when shared/seat.js found the place (window.SEAT).
 // From the place (SEAT.on): start { role: 'host' | 'join' | 'back', join } · leave. To it (SEAT.say): table { join } · live (the cards are there) ·
-// seats { who, turn } (who sits, how many cards: never which) · ate { name, n } (a person ate n cards in one go: the board on the room's wall) · save · hostgone / hostback · failed { why } · up.
+// seats { who, turn } (who sits, how many cards: never which) · radio { on, st, vol, url, name } · ate { name, n } (a person ate n cards in one go: the board on the room's wall) · save · hostgone / hostback · failed { why } · up.
 export function seatPlay({ SEAT, SAVED, E, ses, settings, view, menu, closeMenu, showHud, hideBanner, startHost, startFriend, banner, tr, early, noEarly, setMenuPanel, tryNewGame, onWarm }) {
   let trip = 0;
   // the empty menu layer stays up unseen until there is a table (main.js draws the place behind it slowly and cheaply)
@@ -31,6 +31,8 @@ export function seatPlay({ SEAT, SAVED, E, ses, settings, view, menu, closeMenu,
     if (ses.mode !== 'host' || !ses.g || !ses.host) return; const d = { who: ses.g.seats.map((S) => ({ name: S.name, cast: S.cast, human: !!S.human, cards: S.hand.length })), turn: ses.g.phase === 'play' ? ses.g.turn : -1 };
     const j = JSON.stringify(d); if (j === last && performance.now() - at < 5000) return; last = j; at = performance.now(); SEAT.say('seats', d);
   }, 500);
+  // the table's radio, for the ones who walk by and for the big one on the counter, which keeps quiet for whoever sits here while this one plays
+  let radWas = '', radAt = 0; setInterval(() => { const q = ses.mode === 'host' ? ses.g : ses.snap, r = q && q.radio; if (!r) return; const V = view(), R = V && V.gimmicks && V.gimmicks._radio, L = R && R.list, s = r.on && L && L.length ? L[r.st % L.length] : null, d = { on: r.on ? 1 : 0, st: r.st, vol: r.vol, url: s ? s.url : null, name: s ? s.name : '' }, j = JSON.stringify(d); if (j === radWas && performance.now() - radAt < 5000) return; radWas = j; radAt = performance.now(); SEAT.say('radio', d); }, 120);
   // how many cards somebody ate in one go, from the game's own log (`eaten` in 'draw' and 'paid'); said once, when it is over. People only
   let G0 = null, seen = null; const eat = new Map(), over = (s) => { const e = eat.get(s); eat.delete(s); if (e && e.n >= 3) SEAT.say('ate', { name: e.name, n: e.n }); };
   setInterval(() => {

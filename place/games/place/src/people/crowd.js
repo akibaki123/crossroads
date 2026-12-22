@@ -17,7 +17,7 @@ export class Crowd {
   constructor(H, scene, door, useOf, o = {}) { this.H = H; this.scene = scene; this.door = door; this.useOf = useOf; this.o = o; this.W = new Map(); this.pos = []; this.bots = new Map(); this.n = 0; }
   // what somebody is at, for gait.js
   does(u, who, tab) {
-    if (!u) return null; if (u.kind === 'machine') return { kind: 'machine', w: u.hands.w }; if (u.kind === 'seat') { const k = tab && tab.who ? tab.who.findIndex((q) => q.chair === u.seat) : -1, q = k >= 0 ? tab.who[k] : null; return { kind: 'seat', x: u.x, y: u.y, z: u.z, yaw: u.yaw, h: u.chair, table: 0.755, cards: q ? q.cards : 0, turn: q ? tab.turn === k : false }; } if (u.bowl != null) return { kind: 'wee' }; if (u.sick) return { kind: 'sick' }; return null; }
+    if (!u) return null; if (u.does) return u.does(who && who.id); if (u.kind === 'machine') return { kind: 'machine', w: u.hands.w }; if (u.kind === 'seat') { const k = tab && tab.who ? tab.who.findIndex((q) => q.chair === u.seat) : -1, q = k >= 0 ? tab.who[k] : null; return { kind: 'seat', x: u.x, y: u.y, z: u.z, yaw: u.yaw, h: u.chair, table: 0.755, cards: q ? q.cards : 0, turn: q ? tab.turn === k : false }; } if (u.bowl != null) return { kind: 'wee' }; if (u.sick) return { kind: 'sick' }; return null; }
   floor(x, z, y) { const f = floorAt(this.H, x, z, true); return f == null || Math.abs(f - y) > 0.9 ? y : f; }
   update(dt, vis, cam) {
     const D = this.door, seen = new Set(); this.pos.length = 0; let made = false;
@@ -37,6 +37,6 @@ export class Crowd {
     const keep = new Set(); for (const [tid, us] of want) { const tab = D.table(tid); if (!tab || !tab.who) continue; const taken = new Set([...D.people.values()].map((p) => p.use)), free = us.filter((u) => !taken.has(u.id) && !tab.who.some((q) => q.chair === u.seat)); tab.who.forEach((q, k) => { if (q.human || q.chair >= 0) return; const key = tid + '/' + k + q.cast, was = this.bots.get(key), at = was && free.includes(was.u) ? was.u : free.find((u) => ![...this.bots.values()].some((b) => b.u === u)); if (!at) return; let b = was; if (!b) { if (made) { return; } made = true; b = { w: new Walker(q.cast, q.name, this.scene, { low: true, seed: 40 + k }), u: at }; this.bots.set(key, b); } b.u = at; keep.add(key); const rm = at.room, v = !vis || vis.has(rm); b.w.show(v); if (!v) return; const d = { kind: 'seat', x: at.x, y: at.y, z: at.z, yaw: at.yaw, h: at.chair, table: 0.755, cards: q.cards, turn: tab.turn === k }; if (b.w.b.fresh) b.w.b.sit = 1; b.w.move(dt, { x: at.x, y: at.y, z: at.z, yaw: at.yaw + Math.sin(b.w.b.T * 0.4 + k) * 0.4, pitch: -0.25 }, () => at.y, d); drawFan(b.w, d.cards); }); }
     for (const [k, b] of this.bots) if (!keep.has(k)) { b.w.dispose(); this.bots.delete(k); }
   }
-  sign(id, g) { const e = this.W.get(id); if (e) e.w.sign(g); }
+  sign(id, g, at) { const e = this.W.get(id); if (e) e.w.sign(g, at); }
   get(id) { const e = this.W.get(id); return e && e.w; }
 }

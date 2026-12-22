@@ -45,6 +45,7 @@ export class Sim {
   laneBall(auto = false) { const b = this.addBall(22.25, 5.95); b.lane = true; b.auto = auto; b.autoT = 0; this.emit('served', { ball: b }); return b; }
   plunge(p) { for (const b of this.balls) if (b.lane && b.y < 7.2 && Math.abs(b.vy) < 6) { b.vy = 52 + 66 * p; b.vx = (this.rng() - 0.5) * 0.6; b.fired = true; this.emit('plunge', { p, x: b.x, y: b.y }); return true; } return false; }
   get inPlay() { return this.balls.length; }
+  bump(side) { for (const b of this.balls) if (!b.held && !b.tr && !b.air && b.layer === 0 && !b.lane) { b.vx -= side * (b.y < 13 ? 0 : 7); b.vy += 2; } this.emit('nudge', { dx: -side * 7, dy: 2 }); } // somebody shoved the machine from that side (the place): about half his own nudge, still less down at the flippers
   nudge(dx, dy) { for (const b of this.balls) if (!b.held && !b.tr && !b.air && b.layer === 0 && !b.lane) { b.vx += dx; b.vy += dy; } this.emit('nudge', { dx, dy }); }
 
   step(dt) { this.acc += dt; let n = 0; while (this.acc >= DT - 1e-9 && n < 400) { this.sub(DT); this.acc -= DT; n++; } }
