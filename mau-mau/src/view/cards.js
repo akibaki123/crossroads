@@ -82,10 +82,12 @@ function cardMaterial(overlay) {
       #endif
       vTint = aTint;`);
     sh.fragmentShader = 'varying float vCy;\nvarying float vTint;\nvarying float vSide;\nvarying float vInst;\nvarying vec2 vCardUv;\n' + sh.fragmentShader.replace('#include <opaque_fragment>', `{ // (polish round) a little sheen on the printed face (a card catches the light as it tilts), the cut edge a touch greyer\n        vec3 cL = normalize(vec3(0.28, 0.72, 0.62));\n        float cd = max(dot(normal, cL), 0.0);\n        outgoingLight += vec3(1.0, 0.96, 0.88) * (vSide < 1.5 ? pow(cd, 36.0) * 0.16 + pow(cd, 7.0) * 0.02 : 0.0);\n        float cH = fract(sin(vInst * 12.9898) * 43758.5453);\n        if (vSide > 1.5) { float lY = vCy * 430.0, lF = floor(lY), lK = fract(sin(lF * 78.233) * 43758.5453); outgoingLight *= (0.93 + 0.07 * cH) * (0.84 + 0.16 * mix(lK, 0.5, smoothstep(0.35, 1.2, fwidth(lY)))); }   // (a cut deck: some cards sit a hair in or out, so it is lined, softly)\n        else outgoingLight *= 0.975 + 0.05 * cH;\n        // (fix round) a card turned down to the cloth is lit by the cloth: never darker than this much of its own colour (a near fan's backs went a dark green blade)\n        outgoingLight = max(outgoingLight, diffuseColor.rgb * 0.36);\n      }\n      #include <opaque_fragment>`).replace('#include <map_fragment>', `#include <map_fragment>
-      diffuseColor.rgb *= mix(vec3(1.0), vec3(1.0, 0.86, 0.55), max(vTint, 0.0));
+      diffuseColor.rgb *= mix(vec3(1.0), vec3(1.0, 0.86, 0.55), vTint > 1.5 ? 0.0 : max(vTint, 0.0));
       // a negative tint: a soft red edge (your held card: the others can see it)
       float edgeD = min(min(vCardUv.x, 1.0 - vCardUv.x), min(vCardUv.y, 1.0 - vCardUv.y));
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.95, 0.12, 0.1), max(-vTint, 0.0) * (1.0 - smoothstep(0.04, 0.12, edgeD)));`);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.95, 0.12, 0.1), max(-vTint, 0.0) * (1.0 - smoothstep(0.04, 0.12, edgeD)));
+      // 2 to 3: a gold edge (his own fan while it is his turn; the game round, 22 Dec), 3 to 4: that gold gone red (his time runs out)
+      if (vTint > 1.5) diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(1.0, 0.70, 0.08), vec3(1.0, 0.12, 0.06), clamp(vTint - 3.0, 0.0, 1.0)) * 1.25, clamp(vTint - 2.0, 0.0, 1.0) * (1.0 - smoothstep(0.018, 0.05, edgeD)));`);
   };
   m.customProgramCacheKey = () => kitKey('mm-card' + (overlay ? 'o' : 'w'));
   return m;

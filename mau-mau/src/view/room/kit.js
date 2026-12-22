@@ -6,3 +6,9 @@
 import { Mesher, lambert, basic, canvasTex, rng } from '../gfx.js';
 
 export const kit = { Mesher, lambert, basic, canvasTex, rnd: rng };
+
+// his room's own (fine.js): eased edges, rounder rounds, grain along the boards, metal that is metal. loader.js gives it to his picks and the free things
+import { FineMesher, SoftMesher, withGrain } from './fine.js';
+kit.grain = withGrain;   // (the grain on a material whose geometry carries its coordinates already)
+export const fineKit = { ...kit, Mesher: FineMesher, fine: true };
+export const softKit = { ...kit, Mesher: SoftMesher, fine: true };

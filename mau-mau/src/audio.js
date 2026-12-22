@@ -17,7 +17,7 @@
 //
 // Every sound name in LINES-AUDIO.md works. With no synthesised voices any more: `say` (the mumble
 // under a speech bubble) is silent on purpose, and the six laugh types play real laughs (the director
-// asks for each character's own laugh, `laugh_<cast>`). Extra names beyond the list: laugh_<cast>,
+// asks for each character's own, `laugh_<cast>`). Extra names beyond the list: laugh_<cast>,
 // laugh_group, clap, clap_lively, sigh_m, sigh_f, gasp_m, gasp_f, tsk, table_ooh, table_groan.
 //
 // createAudio({ context, base, onError }): the check renders offline with its own context; `base`
@@ -25,6 +25,7 @@
 
 import { gimSynth } from './gimmick-sound.js';
 import { createRoomSound } from './room-sound.js';
+import { PICKS } from './sound/picks.js';
 
 const START_VOLUME = 0.35;
 
@@ -71,7 +72,7 @@ const SPEC = {
   groan: { ...VOICE, lvl: 0.55 }, sigh_m: { ...VOICE, lvl: 0.5 }, sigh_f: { ...VOICE, lvl: 0.5 }, gasp_m: { ...VOICE, lvl: 0.5 },
   gasp_f: { ...VOICE, lvl: 0.5 }, tsk: { ...VOICE, lvl: 0.35, poly: 2 }, gasp: { ...VOICE, lvl: 0.5, poly: 2 },
   table_ooh: { ...VOICE, lvl: 0.45, poly: 1 }, table_groan: { ...VOICE, lvl: 0.45, poly: 1 },
-  whistle: { ...CROWD, lvl: 0.32, pk: 0.2, pw: 0.01 }, final_whistle: { ...CROWD, lvl: 0.34, pk: 0.2, pw: 0.01, poly: 1 },
+  final_whistle: { ...CROWD, lvl: 0.34, pk: 0.2, pw: 0.01, poly: 1 },
   airhorn: { ...CROWD, lvl: 0.22, pk: 0.3, pw: 0.015, poly: 1 }, firework: { ...CROWD, lvl: 0.3, poly: 4 }, flare: { ...CROWD, lvl: 0.22, poly: 2 },
   crowd_roar: { ...CROWD, lvl: 0.62 }, crowd_ooh: { ...CROWD, lvl: 0.55 }, crowd_groan: { ...CROWD, lvl: 0.55 }, crowd_clap: { ...CROWD, lvl: 0.4, poly: 4 },
 };
@@ -108,13 +109,57 @@ const PERSON = {
   cica: { rate: 1.15, f: 2200, g: 6, top: 5, rough: 0, hz: 0, len: 0.62, vol: 0.78, w: [1, 5], c: [2, 5] },              // Karen: sharp
   seka: { rate: 1.12, f: 750, g: 5, top: -9, rough: 0, hz: 0, len: 0.9, vol: 0.78, w: [4, 6, 7], c: [3, 6] },             // Jade: deadpan, hardly bothers
 };
-const MOUTH = /^(gulp|sip|cough|drag|crunch)/;
+const MOUTH = /^(gulp|sip|cough|drag|crunch|eat_|swallow_|gasp_(wo)?man|hiccup_|sneeze_|sniff_|throat_)/;
 const REAL_FOR = { gl_splash: 'bottle_burst', gl_lighter: 'lighter_on', gl_cough: 'cough', gl_inhale: 'drag', gl_crunch: 'crunch', gl_shutter: 'shutter', gl_static: 'tune' };
 // NO TWO THE SAME, AND EACH AS IT WAS DONE (22 Dec). On top of the takes, every play gets a body of its own (a small bell somewhere in its middle, its
 // width per kind: `BODY`), and its tone from what happened: `hit` 0..1 how hard, `soft` 0..1 what it lands on (a high heap of cards, the carpet), how
 // far away it is, and for a glass or a bottle how full it is and which thing (audio.note: a fuller glass is lower, the radio a heavy box).
+const OWN = new Set(Object.keys(PERSON));
+// ===== HIS PICKS (22 Dec, 03:30 "the biggest problem is that there is no variations in the sounds between these peoples") =====
+// The page he picks on asks 110 questions; test/sound-import.py writes his answer into src/sound/ (the files, picks.js, manifest.json, CREDITS.md) and nothing
+// else has to change: every one of its names has its line here, its one way to be asked for (GOES: whoever asks for a cough, a bite, a swallow gets that person's
+// own as soon as there is one; view/small-life.js and sound-director.js ask for the rest), and is silent while nothing is picked for it.
+//   to     how loud: its loudest 50 ms, dBFS, as it leaves its bus (asked for with gain 1): what is picked is measured and brought there
+//   own    one person's own recording, played as it is (no PERSON, no tone of its own per play, only the speed and level a hair up or down)
+//   voice  comes out of somebody's mouth: one at a time round the table (the floor, below). body: a mouth too, but its act is seen, so it is always heard
+//   win    only this many seconds of it, round its loudest moment (a hand is in the bowl for less than half a second).
+//   idle   life's small noises: never over anybody.   loop: goes on while it is asked for.   bed: the place's own, on the loops' bus
+const HIS = { pk: 0, pw: 0.02, gw: 0.06, poly: 1 }, MAN = { ...VOICE, ...HIS, voice: true }, LOW = { ...HIS, bus: 'table' }, BED = { bus: 'bed', bed: true, poly: 1 };
+for (const c of OWN) Object.assign(SPEC, {
+  ['laugh_' + c]: { ...MAN, lvl: 0.62, own: true, to: -18 }, ['groan_' + c]: { ...MAN, own: true, to: -19 },
+  ['cough_' + c]: { ...LOW, own: true, body: true, to: -21 }, ['after_' + c]: { ...LOW, own: true, body: true, to: -22 }, ['breath_' + c]: { ...LOW, own: true, to: -24.5 },
+});
+Object.assign(SPEC, {
+  eat_loud: { ...CARD, pw: 0.04, to: -20.5 }, eat_normal: { ...CARD, pw: 0.04, to: -22.5 }, eat_neat: { ...CARD, pw: 0.04, to: -23.5 },
+  swallow_big: { ...CARD, poly: 2, pw: 0.03, to: -21.5 }, swallow_small: { ...CARD, poly: 2, pw: 0.03, to: -22 },
+  gasp_man: { ...MAN, to: -18.5 }, gasp_woman: { ...MAN, to: -18.5 }, hiccup_m: { ...MAN, to: -21 }, hiccup_f: { ...MAN, to: -21 }, sleep: { ...MAN, own: true, to: -27 },
+  sneeze_m: { ...MAN, idle: true, to: -20 }, sneeze_f: { ...MAN, idle: true, to: -21 }, sniff_m: { ...MAN, idle: true, to: -28 }, sniff_f: { ...MAN, idle: true, to: -28 }, throat_m: { ...MAN, idle: true, to: -25 }, throat_f: { ...MAN, idle: true, to: -26 },
+  chair: { ...LOW, pw: 0.04, idle: true, to: -29 },
+  clink: { ...LOW, pw: 0.03, to: -22 }, pour_glass: { ...LOW, to: -24 }, rummage: { ...LOW, pw: 0.04, poly: 2, win: 0.42, to: -28 }, bowl_down: { ...CARD, poly: 2, to: -21 }, spill: { ...LOW, pw: 0.04, poly: 2, to: -23 },
+  crackle: { ...LOW, pw: 0.03, poly: 2, to: -32 }, paper: { ...LOW, pw: 0.04, to: -30 }, lick: { ...LOW, pw: 0.04, to: -31 }, grinder: { ...LOW, pw: 0.05, to: -28 },
+  coin_flick: { ...LOW, pw: 0.04, poly: 2, to: -26 }, coin_drop: { ...LOW, pw: 0.04, poly: 2, to: -22 }, lighter: { ...LOW, pw: 0.03, poly: 2, to: -22 },
+  phone_buzz: { ...LOW, to: -26 }, spinner: { ...LOW, loop: true, to: -34 },
+  goal: { ...CROWD, pk: 0, poly: 1, to: -25 }, miss: { ...CROWD, pk: 0, poly: 1, to: -29 }, kick: { ...CROWD, pk: 0, pw: 0.06, poly: 2, to: -38 }, whistle: { ...CROWD, lvl: 0.32, pk: 0.2, pw: 0.01, poly: 1, to: -30 },
+  cat_meow: { ...LOW, to: -27 }, dog: { ...LOW, to: -32 }, cat_purr: { ...BED, to: -42 }, stove: { ...BED, to: -41 }, clock: { ...BED, to: -38 }, room: { ...BED, to: -47 }, far_stadium: { ...BED, to: -42 },
+});
+// how loud the recordings were that these levels were set by (loudest 50 ms, dBFS, the middle of the takes): a new recording in their place comes out as loud as they did
+const WAS = { card_place: -21.6, card_slap: -14.1, card_bang: -13.3, card_draw: -21.7, table_slap: -10, table_bang: -10.6, glass_down: -16.3, bottle_down: -15.4, bottle_burst: -15.5 };
+// who eats how, who has a big throat (the page's own groups; Gramps and Damien were in no throat's: an old man's big one, a thin one's small)
+const EATS = { kum: 'loud', baja: 'loud', laki: 'loud', sef: 'loud', profa: 'neat', cica: 'neat', mica: 'neat' }, BIG = new Set(['baja', 'kum', 'sef', 'zoki', 'gaga', 'deda']);
+const plain = (o) => !(o && o.pitch && o.pitch !== 1);
+const ofHis = (n) => (w) => (OWN.has(w) ? n + w : null);
+// what is asked for -> his name for it, when he has picked one (until then the asking name plays as it always did)
+const GOES = {
+  cough: ofHis('cough_'), drag: ofHis('breath_'), gl_burp: ofHis('after_'), crunch: (w) => (w ? 'eat_' + (EATS[w] || 'normal') : 'grinder'),   // (nobody's bite: the grinder, view/roll.js)
+  card_flick: (w, o) => o && o.pitch >= 1.35 && 'paper',   // (a card's sound that high is the rolling paper, view/roll.js)
+  gulp: (w) => (w ? 'swallow_' + (BIG.has(w) ? 'big' : 'small') : null), gasp: (w) => (w ? (WOMAN.has(w) ? 'gasp_woman' : 'gasp_man') : null),
+  coin_flip: (w, o) => plain(o) && 'coin_flick', coin_land: (w, o) => plain(o) && 'coin_drop', lighter_on: (w, o) => plain(o) && 'lighter',   // (asked for at another pitch they stand in for something else: the keys, a finger's flick, the rakija's fire)
+  pour: () => 'pour_glass', gl_clink: () => 'clink', gl_buzz: () => 'phone_buzz', gl_whirr: () => 'spinner', bottle_down: (w, o) => (o && o.kind === 'bowl' ? 'bowl_down' : null),
+};
+// the recordings behind a name: [{ file, rec }]. rec is the recording itself: his picks by their source, everything older by its file's name
+export function takesOf(name, picks = PICKS) { const p = picks[name]; return p ? p.map((rec, i) => ({ file: `${name}_${i + 1}`, rec })) : Array.from({ length: FILES[name] || 0 }, (_, i) => ({ file: `${name}_${i + 1}`, rec: `${name}_${i + 1}` })); }
 const BODY = { card: [800, 4200, 3.5], hard: [500, 3200, 3], mouth: [500, 2200, 1], air: [700, 2600, 2] };
-const bodyOf = (n) => (/^(card_|deal|cut|shuffle)/.test(n) ? BODY.card : /^(gulp|sip|cough|drag|crunch)/.test(n) ? BODY.mouth : /^(pour|throw|tune)/.test(n) ? BODY.air : BODY.hard);
+const bodyOf = (n) => (/^(card_|deal|cut|shuffle)/.test(n) ? BODY.card : MOUTH.test(n) ? BODY.mouth : /^(pour|throw|tune)/.test(n) ? BODY.air : BODY.hard);
 const HEAVY = { radio: [0.72, 2800], bowl: [0.88, 5200], rakija: [0.97, 20000], bottle: [1.02, 20000], glass: [1, 20000] };   // [speed, low-pass Hz]
 // nothing startles: the loudest 50 ms of any one recording, as it leaves its bus, never passes this (dBFS before the volume knob; a card slapped is at about -17)
 const CEIL = -13.5;
@@ -124,6 +169,7 @@ const ROOM = { SEND: 0.2, SECS: 0.3, RT: 0.26 };
 // the radio breathes round the cards: a card or a hand on the table takes it down by up to this for a moment
 const BREATH = { DOWN: 0.7, IN: 0.012, HOLD: 0.1, OUT: 0.22 };
 const specOf = (name) => SPEC[name] || (name.startsWith('laugh_') ? SPEC.laugh : null);
+const SAID = /^(laugh|cough|groan|breath|after)_([a-z]+)$/, whoseIs = (name) => { const m = SAID.exec(name); return m && OWN.has(m[2]) ? m[2] : null; };
 // the made sounds that measured louder than a card (18 Dec, loudest 100 ms at volume 0.6; a card played is -20 to -22): the radio's
 // tuning hiss -22.7 (it should not be louder than the music it finds), the burp -18.4; the rest sit at or under a card and stay
 const GIM_TRIM = { gl_static: 0.6, gl_burp: 0.7 };
@@ -155,23 +201,29 @@ const RADIO_LEVEL = 0.85;
 // the radio's band: a table radio, not a phone speaker (it was 420 Hz to 3.3 kHz, too thin to enjoy music on)
 const RADIO_HP = 150, RADIO_LP = 7500;
 
-import { radioTrip, applyRadioTrip, dreamLoop, tripShot } from './trip-sound.js';   // (the drunk-high round)
+import { radioTrip, applyRadioTrip, dreamLoop, tripShot, tripBass } from './trip-sound.js';   // (the drunk-high round)
 // His grades on the sound check page (21 Dec 22:40-23:08, every sound rated one by one; test/sound-rate.html): what he called trash is not
 // played at all until something better is in. Kept: the cards, the shuffle, the cut, the deal, the hand and fist on the table, the turn chime, the
-// ticks, the sevens' tone, the živeli clink, the phone's buzz, the heartbeat, the flatline, the siren. A name comes off this list when its new
-// sound passes his ear. createAudio({ all: true }) plays everything (the page he grades on).
+// ticks, the sevens' tone, the živeli clink, the phone's buzz, the heartbeat, the flatline, the siren. createAudio({ all: true }) plays everything
+// (the page he grades on).
+// (22 Dec) The list is of RECORDINGS (takesOf's rec: the old files by name, `laugh_*` = all the old laughs; a made sound by its name), not of what they are asked
+// for by: a name he picks a new recording for is alive at once, and what he called trash stays off under any name.
 export const SOUND_OFF = {
-  play: ['laugh_*', 'groan', 'sigh_*', 'gasp', 'gasp_*', 'tsk', 'table_ooh', 'table_groan', 'clap', 'clap_lively', 'slow_clap', 'crowd_*', 'whistle', 'final_whistle', 'airhorn',
-    'firework', 'flare', 'gl_lastbell', 'gl_glug', 'gl_burp', 'gl_clunk', 'gl_whoosh', 'gl_splash', 'gl_inhale', 'gl_exhale', 'gl_cough', 'gl_lighter', 'gl_lighter_off', 'gl_tick',
+  play: ['laugh_*', 'groan_*', 'sigh_*', 'gasp_*', 'tsk_*', 'table_ooh_*', 'table_groan_*', 'clap_*', 'slow_clap', 'crowd_*', 'whistle_*', 'final_whistle_*', 'airhorn_*',
+    'firework_*', 'flare_*', 'gl_lastbell', 'gl_glug', 'gl_burp', 'gl_clunk', 'gl_whoosh', 'gl_splash', 'gl_inhale', 'gl_exhale', 'gl_cough', 'gl_lighter', 'gl_lighter_off', 'gl_tick',
     'gl_flick', 'gl_spin', 'gl_whirr', 'gl_ring', 'gl_clack', 'gl_rattle', 'gl_shutter', 'gl_static',
     'drag_out'],   // (the breath out with the smoke, his 22 Dec, on hearing it: "yeah it sounds stupid on grandpa lol": silent for everyone, like the made one, gl_exhale, above)
   trip: ['thud', 'whoomp', 'sweep', 'breath'],
   beds: true,    // the stadium's loops, and in the room the crowd on the TV
   room: true,    // the room's clock, street, car and knock
 };
-export const isOff = (name, list = SOUND_OFF.play) => list.some((k) => (k.endsWith('*') ? name.startsWith(k.slice(0, -1)) : k === name));
+const offRec = (rec, list) => list.some((k) => (k.endsWith('*') ? rec.startsWith(k.slice(0, -1)) : k === rec));
+export const isOff = (name, list = SOUND_OFF.play) => { const t = takesOf(name); return t.length ? t.every((x) => offRec(x.rec, list)) : offRec(name, list); };   // (nothing of it may be heard)
 export function createAudio(opts) {
-  const ALL = !!(opts && opts.all);
+  const ALL = !!(opts && opts.all), P1 = (opts && opts.picks) || PICKS;   // (picks: a made-up answer, the checks')
+  // what may be heard of a name (his picks count for nothing on the page of the old grades): none = silent, and not a word about it
+  const TAKES = {}, takes = (name) => TAKES[name] || (TAKES[name] = ALL ? takesOf(name, {}) : takesOf(name, P1).filter((t) => !offRec(t.rec, SOUND_OFF.play)));
+  const has = (name) => !ALL && !!P1[name] && takes(name).length > 0;
   const injected = (opts && opts.context) || null;
   const onError = (opts && opts.onError) || null;      // the check listens here; the page never does
   let base = (opts && opts.base) || null;
@@ -186,6 +238,7 @@ export function createAudio(opts) {
   let bed = null, stackNodes = null;
   const buffers = {};            // file name -> AudioBuffer (once loaded)
   const startAt = {};            // file name -> seconds to skip: the decoder's lead-in and whatever quiet comes before the sound itself
+  const peakAt = {};             // file name -> where its loudest moment is (s)
   const loudOf = {};             // file name -> its loudest 50 ms (dBFS), measured as it arrives
   const failed = new Set();
   const turn = {};               // name -> next take (round robin, shuffled)
@@ -280,11 +333,13 @@ export function createAudio(opts) {
     try { base = new URL('./sound/', import.meta.url).href; } catch (e) { base = 'sound/'; }
     return base;
   }
+  let folk = null; const asked = new Set(), queue = [];   // who sits at the table (null: nobody said, so everyone); what has been sent for
+  function people(list) { const l = list.filter((c) => OWN.has(c)); if (folk && l.every((c) => folk.has(c))) return; folk = new Set([...(folk || []), ...l]); if (loadStarted) load(true); }
   function fileList() {
     const all = [];
-    for (const [name, n] of Object.entries(FILES)) for (let i = 1; i <= n; i++) all.push(`${name}_${i}`);
-    for (const name of Object.keys(LOOPS)) all.push(name);
-    if (!ALL) for (let i = all.length - 1; i >= 0; i--) if (LOOPS[all[i]] ? SOUND_OFF.beds : isOff(all[i].replace(/_\d+$/, ''))) all.splice(i, 1);   // (not fetched either)
+    for (const name of new Set([...Object.keys(FILES), ...(ALL ? [] : Object.keys(P1))])) { const w = ALL ? null : whoseIs(name); if (!w || !folk || folk.has(w)) for (const t of takes(name)) if (!asked.has(t.file)) all.push(t.file); }   // (what is off is not fetched either; nor the voices of who is not here)
+    if (ALL || !SOUND_OFF.beds) for (const name of Object.keys(LOOPS)) if (!asked.has(name)) all.push(name);
+    for (const f of all) asked.add(f);
     const rank = (f) => { for (let k = 0; k < ORDER.length; k++) if (f.startsWith(ORDER[k])) return k; return ORDER.length; };
     return all.sort((a, b) => rank(a) - rank(b));
   }
@@ -292,18 +347,42 @@ export function createAudio(opts) {
   // reaches a twentieth of its peak; and how loud it is at its loudest. Once, as it arrives
   function measure(buf) {
     const f = buf.__name; startAt[f] = 0; if (LOOPS[f]) return;
-    const d = buf.getChannelData(0), sr = buf.sampleRate, w = Math.max(1, Math.floor(sr * 0.05)); let pk = 0, sum = 0, best = 0;
-    for (let i = 0; i < d.length; i++) { const v = d[i], a = v < 0 ? -v : v; if (a > pk) pk = a; sum += v * v; if (i >= w) sum -= d[i - w] * d[i - w]; if (sum > best) best = sum; }
-    loudOf[f] = 10 * Math.log10(best / w + 1e-12);
+    const d = buf.getChannelData(0), sr = buf.sampleRate, w = Math.max(1, Math.floor(sr * 0.05)); let pk = 0, sum = 0, best = 0, at = 0;
+    for (let i = 0; i < d.length; i++) { const v = d[i], a = v < 0 ? -v : v; if (a > pk) pk = a; sum += v * v; if (i >= w) sum -= d[i - w] * d[i - w]; if (sum > best) { best = sum; at = i - w / 2; } }
+    loudOf[f] = 10 * Math.log10(best / w + 1e-12); peakAt[f] = at / sr;
     const n = Math.min(d.length, Math.floor(sr * 0.12)), thr = pk * 0.05;
     for (let i = 0; i < n; i++) if (d[i] > thr || d[i] < -thr) { startAt[f] = Math.max(0, i / sr - 0.0015); return; }
   }
   // the kind's usual loudness: a take louder than its brothers is brought most of the way to them, so how loud it is says how hard it was, not which take came up
   const evenOf = {};
   function even(name, file) {
-    const n = FILES[name] || 0; let E = evenOf[name];
-    if (!E || E.n !== loadedCount) { let a = 0, k = 0; for (let i = 1; i <= n; i++) { const l = loudOf[`${name}_${i}`]; if (l != null) { a += l; k++; } } E = evenOf[name] = { n: loadedCount, m: k ? a / k : 0, k }; }
+    const L = takes(name); let E = evenOf[name];
+    if (!E || E.n !== loadedCount) { let a = 0, k = 0; for (const x of L) { const l = loudOf[x.file]; if (l != null) { a += l; k++; } } E = evenOf[name] = { n: loadedCount, m: k ? a / k : 0, k }; }
     return E.k > 1 && loudOf[file] != null ? Math.pow(10, 0.75 * (E.m - loudOf[file]) / 20) : 1;
+  }
+  // how loud this name is played: as it always was, or, for his picks, to where the ones before them sat (WAS) or its own `to`
+  function level(name, sp) {
+    if (ALL || !P1[name]) return sp.lvl ?? 1; even(name, ''); const E = evenOf[name], m = E.k ? E.m : -18;
+    return sp.to != null ? Math.pow(10, (sp.to - m) / 20) / (BUS[sp.bus] || BED_LEVEL) : sp.lvl * (WAS[name] != null ? Math.pow(10, (WAS[name] - m) / 20) : 1);
+  }
+  // a stretch of a recording that goes round without a seam: its last `fade` s laid over its first
+  function seam(buf, cutA, cutB, fade) {
+    const sr = buf.sampleRate, d = buf.getChannelData(0), a = Math.floor(cutA * sr), f = Math.floor(fade * sr), m = d.length - Math.floor(cutB * sr) - a - f; if (m < f * 2) return buf;
+    const b = ctx.createBuffer(1, m, sr), o = b.getChannelData(0); for (let i = 0; i < m; i++) { const k = i < f ? (i / f) * Math.PI / 2 : 0; o[i] = i < f ? d[a + i] * Math.sin(k) + d[a + m + i] * Math.cos(k) : d[a + i]; } return b;
+  }
+  // the place's own sounds (his picks: the room, the clock, the stove, the cat asleep, the stadium far away): there while somebody asks, a few times a second
+  const beds = {};
+  function bed0(name, o) {
+    try {
+      if (!live() || !has(name)) return; const sp = SPEC[name], t = ctx.currentTime; let B = beds[name];
+      if (!B || t > B.until + 2.5) {
+        const file = takeOf(name); if (!file) return; const s = ctx.createBufferSource(), g = ctx.createGain(), p = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
+        s.buffer = seam(buffers[file], 0.06, 0.06, 0.06); s.loop = true; g.gain.value = 0.0001; s.connect(g); if (p) { g.connect(p); p.connect(bedBus); } else g.connect(bedBus); s.start(t, Math.random() * s.buffer.duration * 0.9);
+        B = beds[name] = { s, g, p, until: 0, file }; heard(name, name, o, file, level(name, sp), t, s.buffer.duration);
+      }
+      B.until = t + 1.5; B.g.gain.cancelScheduledValues(t); B.g.gain.setTargetAtTime(level(name, sp) * (o && Number.isFinite(o.gain) ? o.gain : 1), t, 0.5); B.g.gain.setTargetAtTime(0.0001, B.until, 0.5); B.s.stop(B.until + 3);
+      if (B.p && o && Number.isFinite(o.pan)) B.p.pan.setTargetAtTime(clamp(o.pan, -1, 1), t, 0.2);
+    } catch (e) { if (onError) onError(e); }
   }
   async function fetchOne(file) {
     try {
@@ -325,12 +404,12 @@ export function createAudio(opts) {
     }
     loadedCount++;
   }
-  function load() {
-    if (loadStarted) return;
+  let running = 0;
+  function load(more) {
+    if (loadStarted && !more) return;
     loadStarted = true;
-    const queue = fileList();
-    total = queue.length;
-    let running = 0;
+    const add = fileList(); queue.push(...add); total += add.length;
+    if (more && !add.length) return;
     const next = () => {
       while (running < 4 && queue.length) {
         const f = queue.shift();
@@ -385,10 +464,10 @@ export function createAudio(opts) {
   function takeOf(name, own, who) {   // (own: only these takes, one person's; who: his own turn through them)
     const pools = POOL[name] || [name];
     const files = [];
-    for (const p of pools) for (let i = 1; i <= (FILES[p] || 0); i++) { const f = `${p}_${i}`; if (buffers[f] && (!own || own.includes(i))) files.push(f); }
+    for (const p of pools) takes(p).forEach((x, i) => { if (buffers[x.file] && (!own || own.includes(i + 1))) files.push(x.file); });
     if (!files.length) return null;
     const key = who ? name + '|' + who : name; let t = turn[key];
-    if (!t || t.n !== files.length) t = turn[key] = { n: files.length, order: [], k: 0, last: null };
+    if (!t || t.n !== files.length) t = turn[key] = { n: files.length, order: [], k: 0, last: t ? t.last : null };   // (another take has come in: still never the one just heard)
     if (t.k >= t.order.length) {
       t.order = files.slice().sort(() => Math.random() - 0.5);
       if (t.order.length > 1 && t.order[0] === t.last) t.order.push(t.order.shift());
@@ -408,14 +487,20 @@ export function createAudio(opts) {
   function play(name, o) {
     try {
       if (!live() || isMuted) return;
+      const as = name;
       if (!ALL && REAL_FOR[name]) { name = REAL_FOR[name]; o = { ...o, pitch: 1 }; }   // (a recording at its own pitch)
+      if (!ALL && name === 'drag') play('crackle', o);                                  // (a pull is a breath and the ember's crackle)
+      { const n = his(name, o); if (n) { o = { ...o, spin: o && o.pitch, pitch: 1 }; name = n; } }
       if (o && WOMAN.has(o.who) && BY_WOMAN[name]) name = BY_WOMAN[name];
-      if (!ALL && isOff(String(name))) return;       // (he called it trash)
+      if (!ALL && (P1[name] ? !takes(name).length : isOff(String(name)))) return;       // (he called it trash)
       if (name === 'slow_clap') { slowClap(o); return; }
       if (name.startsWith('gl_')) { gimSound(name, o); return; }   // the gimmicks' made sounds (gimmick-sound.js)
       const sp = specOf(name);
       if (!sp) return;                               // `say` and unknown names: nothing, on purpose
-      const me = o && MOUTH.test(name) ? PERSON[o.who] : null, own = !me ? null : name === 'crunch' ? me.c : name === 'cough' ? me.m : name === 'cough_f' ? me.w : null;
+      if (sp.loop) { hold(name, { ...o, rate: clamp(0.55 + 0.4 * (o && o.spin || 1), 0.7, 1.35) }); return; }
+      const ours = !ALL && !!P1[name], own1 = ours && sp.own, size = o && o.size || 1;
+      if (ours && (sp.voice || sp.idle) && floor && floor.end > ctx.currentTime && !(floor.voice && !sp.idle && size >= floor.size + 2)) return;   // (one voice at a time: a much bigger one cuts in, never over a cough)
+      const me = o && !own1 && MOUTH.test(name) ? PERSON[o.who] : null, own = !me ? null : name === 'crunch' ? me.c : name === 'cough' ? me.m : name === 'cough_f' ? me.w : null;
       const file = takeOf(name, own, me ? o.who : null);
       if (!file) return;                             // not loaded (yet) or failed: silent
       const opt = o || {};
@@ -423,13 +508,13 @@ export function createAudio(opts) {
       const askPitch = clamp(Number.isFinite(opt.pitch) && opt.pitch > 0 ? opt.pitch : 1, 0.25, 4);
       const when = Number.isFinite(opt.at) ? Math.max(ctx.currentTime, opt.at) : ctx.currentTime;   // `at`: the check schedules ahead
       const t = when + 0.002;
-      const buf = buffers[file], off = startAt[file] || 0;
-      const throat = me ? me.rate : name.startsWith('laugh_') ? THROAT[opt.who] || 1 : 1, th = tone(name, opt);
-      const rate = throat * (Number.isFinite(opt.rate) && opt.rate > 0 ? clamp(opt.rate, 0.25, 4) : clamp((1 + (askPitch - 1) * sp.pk) * (1 + rnd(-sp.pw, sp.pw) * (me ? 0.6 : 1)) * th.rate, 0.5, 2));   // (rate: the drunk-high round's laughter at half speed)
-      const whole = (buf.duration - off) / rate, dur = me && name === 'drag' ? whole * me.len : whole;
+      const buf = buffers[file], off = ours && sp.win ? clamp((peakAt[file] || 0) - sp.win / 2, startAt[file] || 0, Math.max(startAt[file] || 0, buf.duration - sp.win)) : startAt[file] || 0;
+      const throat = me ? me.rate : !own1 && name.startsWith('laugh_') ? THROAT[opt.who] || 1 : 1, th = tone(name, opt);
+      const rate = throat * (Number.isFinite(opt.rate) && opt.rate > 0 ? clamp(opt.rate, 0.25, 4) : clamp((1 + (askPitch - 1) * sp.pk) * (1 + rnd(-sp.pw, sp.pw) * (me ? 0.6 : 1)) * (own1 ? 1 : th.rate), 0.5, 2));   // (rate: the drunk-high round's laughter at half speed)
+      const whole = (buf.duration - off) / rate, dur = me && name === 'drag' ? whole * me.len : ours && sp.win ? Math.min(whole, sp.win) : whole;
       if (!room(name, t, dur, sp.poly)) return;
-      gain *= sp.lvl * (1 + rnd(-sp.gw, sp.gw)) * even(name, file) * th.gain * (me ? me.vol : 1);
-      if (loudOf[file] != null) gain = Math.min(gain, Math.pow(10, (CEIL - loudOf[file]) / 20));
+      gain *= level(name, sp) * (1 + rnd(-sp.gw, sp.gw)) * even(name, file) * th.gain * (me ? me.vol : 1);
+      if (loudOf[file] != null) gain = Math.min(gain, Math.pow(10, (CEIL - loudOf[file]) / 20) / (ours && sp.to != null ? BUS[sp.bus] || 1 : 1));
       const s = ctx.createBufferSource();
       s.buffer = buf;
       s.playbackRate.value = rate;
@@ -437,7 +522,7 @@ export function createAudio(opts) {
       g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(gain, t + 0.0012);   // (no click where the quiet before it was cut off)
       let tail = s;
       if (ctx.createBiquadFilter) {
-        const B = bodyOf(name), b = ctx.createBiquadFilter(); b.type = 'peaking'; b.Q.value = 0.9; b.frequency.value = B[0] * Math.pow(B[1] / B[0], Math.random()); b.gain.value = rnd(-B[2], B[2]); tail.connect(b); tail = b;
+        if (!own1) { const B = bodyOf(name), b = ctx.createBiquadFilter(); b.type = 'peaking'; b.Q.value = 0.9; b.frequency.value = B[0] * Math.pow(B[1] / B[0], Math.random()); b.gain.value = rnd(-B[2], B[2]); tail.connect(b); tail = b; }
         if (th.lp < 15000) { const l = ctx.createBiquadFilter(); l.type = 'lowpass'; l.Q.value = 0.5; l.frequency.value = th.lp; tail.connect(l); tail = l; }
       }
       if (me && ctx.createBiquadFilter) tail = throatOf(me, tail, g, t, dur);
@@ -447,13 +532,23 @@ export function createAudio(opts) {
       if (pan && ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = pan; g.connect(p); tail = p; }
       tail.connect(buses[sp.bus]);
       s.start(t, off); if (dur < whole) s.stop(t + dur + 0.02);
-      if (me && name === 'drag') breath[opt.who] = { g, end: t + dur };
-      else if (me && breath[opt.who] && breath[opt.who].end > t) { const p = breath[opt.who].g.gain; try { if (p.cancelAndHoldAtTime) p.cancelAndHoldAtTime(t); else p.cancelScheduledValues(t); p.setTargetAtTime(0.0001, t, 0.015); } catch (e) { /* ignore */ } breath[opt.who] = null; }   // (one mouth: a cough cuts his breath off)
+      if (ours && (sp.voice || sp.body)) {   // (the floor is his now; whoever had it is let down in a breath)
+        if (floor && floor.end > t) { try { floor.g.gain.cancelScheduledValues(t); floor.g.gain.setTargetAtTime(0.0001, t, 0.05); } catch (e) { /* ignore */ } }
+        floor = { name, voice: !!sp.voice, size, end: t + dur, g };
+      }
+      if ((me && name === 'drag') || (own1 && name.startsWith('breath_'))) breath[opt.who] = { g, end: t + dur };
+      else if ((me || own1) && breath[opt.who] && breath[opt.who].end > t) { const p = breath[opt.who].g.gain; try { if (p.cancelAndHoldAtTime) p.cancelAndHoldAtTime(t); else p.cancelScheduledValues(t); p.setTargetAtTime(0.0001, t, 0.015); } catch (e) { /* ignore */ } breath[opt.who] = null; }   // (one mouth: a cough cuts his breath off)
       if (sp.bus === 'table') breathe(name, gain, t);
       last.name = name; last.file = file; last.rate = rate; last.gain = gain; last.lp = th.lp; last.at = t;   // (for the checks)
+      heard(as, name, opt, file, gain, t, dur, off);
+      return t - ctx.currentTime + Math.max(0, (peakAt[file] || 0) - off) / rate;   // (how long until its loudest moment: a sneeze throws his head on it)
     } catch (e) { if (onError) onError(e); }   // a sound that fails is a sound that is not heard
   }
   const last = {}, breath = {};
+  let floor = null;   // whose voice is being heard: { name, voice, size, end, g }
+  // his own name for what is asked for, when he has picked something for it
+  function his(name, o) { if (ALL) return null; const f = GOES[name], n = f ? f(o && o.who, o) : null; return n && has(n) ? n : null; }
+  function heard(as, name, o, file, gain, at, dur, off) { if (api.onHeard) { const sp = specOf(name); api.onHeard({ as, name, who: (o && o.who) || null, seat: o && o.seat, file, at, dur, gain, lead: (peakAt[file] || 0) - (off ?? startAt[file] ?? 0), db: loudOf[file] + 20 * Math.log10(gain * (BUS[sp.bus] || BED_LEVEL) + 1e-9) }); } }   // (test/sound-dry.mjs)
   // the one whose sound it is: his chest or nose, his brightness, his wheeze. In: a node; out: the node to go on from
   function throatOf(me, tail, g, t, dur) {
     const b = ctx.createBiquadFilter(); b.type = 'peaking'; b.Q.value = 1.1; b.frequency.value = me.f; b.gain.value = me.g; tail.connect(b);
@@ -500,17 +595,18 @@ export function createAudio(opts) {
         if (stream) { const t = ctx.currentTime, S = stream; stream = null; S.g.gain.cancelScheduledValues(t); S.g.gain.setTargetAtTime(0.0001, t, 0.012); S.s.stop(t + 0.12); if (!isMuted && S.into && t - S.t0 > 0.25) play('pour_end', { gain: 1, pan: S.pan, dist: S.dist, at: t + 0.03 }); }
         return;
       }
-      const sp = specOf(name), t = ctx.currentTime, fill = clamp(o.fill || 0, 0, 1);
+      name = his(name, o) || name; const sp = specOf(name), t = ctx.currentTime, fill = clamp(o.fill || 0, 0, 1);
       if (!stream) {
         const file = takeOf(name); if (!sp || !file) return;
         const s = ctx.createBufferSource(), g = ctx.createGain(), f = ctx.createBiquadFilter(), p = ctx.createStereoPanner ? ctx.createStereoPanner() : null, buf = buffers[file];
         s.buffer = buf; s.loop = true; s.loopStart = startAt[file] || 0; s.loopEnd = buf.duration - 0.03; f.type = 'lowpass'; f.Q.value = 0.6;
         s.connect(f); f.connect(g); if (p) { g.connect(p); p.connect(buses[sp.bus]); } else g.connect(buses[sp.bus]);
         g.gain.value = 0.0001; s.start(t, s.loopStart + Math.random() * Math.max(0, s.loopEnd - s.loopStart - 0.1));
+        heard('pour', name, o, file, level(name, sp), t, 0);
         stream = { s, g, f, p, t0: t, wob: rnd(0.97, 1.03), into: false, pan: 0, dist: 0 };
       }
       const S = stream, T = tone(name, o); S.into = !!o.into; S.pan = clamp(o.pan || 0, -1, 1); S.dist = o.dist || 0;
-      S.g.gain.setTargetAtTime(clamp(o.gain ?? 1, 0, 3) * sp.lvl * T.gain, t, 0.012); S.s.playbackRate.setTargetAtTime(S.wob * (0.9 + 0.32 * fill * fill + 0.06 * fill), t, 0.05);
+      S.g.gain.setTargetAtTime(clamp(o.gain ?? 1, 0, 3) * level(name, sp) * T.gain, t, 0.012); S.s.playbackRate.setTargetAtTime(S.wob * (0.9 + 0.32 * fill * fill + 0.06 * fill), t, 0.05);
       S.f.frequency.setTargetAtTime(Math.min(T.lp, o.into ? 9000 : 3200), t, 0.03); if (S.p) S.p.pan.setTargetAtTime(S.pan, t, 0.03);
     } catch (e) { if (onError) onError(e); }
   }
@@ -522,14 +618,15 @@ export function createAudio(opts) {
       if (!live() || isMuted) return;
       if (name === 'gulp') { swallow(o); return; }                // (one swallow each time it is asked for, on that frame)
       if (name === 'pour' && api.eyes) return;                    // (the stream is heard while it is seen: flow, from table-ear.js)
-      const sp = specOf(name), pan = clamp(o && Number.isFinite(o.pan) ? o.pan : 0, -1, 1), key = name + '|' + pan.toFixed(1), t = ctx.currentTime; let H = holds[key];
+      name = his(name, o) || name; const sp = specOf(name), pan = clamp(o && Number.isFinite(o.pan) ? o.pan : 0, -1, 1), key = name + '|' + pan.toFixed(1), t = ctx.currentTime; let H = holds[key];
       if (!H || t > H.until + 0.25) {
         const file = takeOf(name); if (!sp || !file) return;
         const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = buffers[file]; s.loop = true; s.playbackRate.value = THROAT[o && o.who] || 1; s.loopStart = (startAt[file] || 0) + Math.min(0.15, s.buffer.duration * 0.1); s.loopEnd = s.buffer.duration * 0.94;
+        if (sp.loop) { s.buffer = seam(buffers[file], 0.05, 0.42, 0.3); s.loopStart = 0; s.loopEnd = s.buffer.duration; }
         g.gain.value = 0.0001; s.connect(g); let tail = g; if (pan && ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = pan; g.connect(p); tail = p; }
-        tail.connect(buses[sp.bus]); s.start(t, startAt[file] || 0); H = holds[key] = { s, g, until: 0 };
+        tail.connect(buses[sp.bus]); s.start(t, sp.loop ? 0 : startAt[file] || 0); H = holds[key] = { s, g, until: 0 }; heard(name, name, o, file, level(name, sp), t, 0);
       }
-      const lv = clamp(o && Number.isFinite(o.gain) ? o.gain : 1, 0, 3) * sp.lvl; H.until = t + HOLD_FOR;
+      const lv = clamp(o && Number.isFinite(o.gain) ? o.gain : 1, 0, 3) * level(name, sp); H.until = t + HOLD_FOR; if (sp.loop && o && o.rate) H.s.playbackRate.setTargetAtTime(o.rate, t, 0.08);
       H.g.gain.cancelScheduledValues(t); H.g.gain.setTargetAtTime(lv, t, 0.03); H.g.gain.setTargetAtTime(0.0001, H.until, 0.05); H.s.stop(H.until + 0.4);   // (stop() again moves the end)
     } catch (e) { if (onError) onError(e); }
   }
@@ -718,10 +815,13 @@ export function createAudio(opts) {
     } catch (e) { /* ignore */ }
   }
 
-  const NAMES = [...new Set([...Object.keys(FILES), ...Object.keys(POOL), 'slow_clap', 'say'])];
+  const NAMES = [...new Set([...Object.keys(FILES), ...Object.keys(POOL), ...Object.keys(SPEC), 'slow_clap', 'say'])];
   const api = {
+    tripBass: () => (radioT && radioOn && live() ? tripBass(radioT) : 0),   // (his picture moves with the radio's bass: tipsy.js)
     eyes: false,   // (table-ear.js is watching the table: it plays the cards)
     seats, placeOf, note, flow, last,
+    has, people, bed: bed0, get voiceOn() { return !!(ctx && floor && floor.end > ctx.currentTime); },   // (his picks: is there one of this name, who sits here, the place's own sounds, is a voice being heard)
+    onHeard: null,
     unlock, play, hold, crowd, stack, setPlace, get placeId() { return placeId; }, get roomOn() { return PLACE_SOUND[placeId].room; }, roomKnock: () => { if (roomSnd) roomSnd.knock(); }, setVolume, setSfx, setMusic, musicNode, levels: () => ({ sfx: sfxLevel, music: musicLevel, sfxGain: sfxOut ? sfxOut.gain.value : null, musicGain: musicOut ? musicOut.gain.value : null }), setHaze, setTrip, trip, dispose, setPaused, addPauseHook, radioInput, radioVolume, radioPlaying, get radioOn() { return radioOn; },
     get muted() { return isMuted; },
     set muted(v) { isMuted = !!v; applyVolume(); },

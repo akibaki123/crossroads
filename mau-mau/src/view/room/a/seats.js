@@ -5,70 +5,13 @@
 //   stool: the plain wooden stool, no back          armchair: the beige tufted armchair with wooden arms
 //   garden: the white plastic monobloc armchair with a fanned slatted back
 import { roundBox, PI } from './util.js';
+import { kitchenChair, stoolSeat } from '../seats.js';
 
 const Y = 0.45;                                   // the seat's top
-const backZ = (y) => -0.225 - (y - 0.45) * 0.07;   // the back posts lean back a little with height
 
-function rails(m, c, wood, o = {}) {              // the legs and aprons every wooden kitchen chair shares
-  const { legR = 0.017, seatY = Y - 0.0175 } = o;
-  for (const sx of [-1, 1]) {
-    m.cyl(legR * 1.15, legR * 0.8, Y - 0.03, 7, { x: sx * 0.188, y: (Y - 0.03) / 2, z: 0.186, rz: -sx * 0.025, color: wood, color2: c, grad: 0.3 });                  // front legs
-    m.rod([sx * 0.186, 0.0, -0.221], [sx * 0.186, Y, -0.226], legR, { color: wood, grad: 0.3, seg: 7 });                                                              // back legs: feet near z = -0.22
-    m.rod([sx * 0.186, Y, -0.226], [sx * 0.186, 0.93, backZ(0.93)], legR, { color: wood, grad: 0.1, seg: 7 });                                                          // ...going on up as the back posts
-  }
-  m.box(0.37, 0.045, 0.02, { y: Y - 0.065, z: 0.19, color: wood, grad: 0.1 });                                  // the aprons under the seat
-  m.box(0.37, 0.045, 0.02, { y: Y - 0.065, z: -0.2, color: wood, grad: 0.1 });
-  for (const sx of [-1, 1]) m.box(0.02, 0.045, 0.4, { x: sx * 0.188, y: Y - 0.065, z: -0.005, color: wood, grad: 0.1 });
-  for (const sx of [-1, 1]) m.rod([sx * 0.19, 0.17, 0.186], [sx * 0.19, 0.17, -0.222], 0.009, { color: c, grad: 0.2, seg: 5 });   // side stretchers
-  m.rod([-0.19, 0.17, 0.0], [0.19, 0.17, 0.0], 0.009, { color: c, grad: 0.2, seg: 5 });
-}
-
-export function buildKitchen(THREE, kit, opts = {}) {
-  const v = (opts.variant | 0) % 3, m = new kit.Mesher();
-  if (v === 0) {                                                // ---- ladder back, plain wooden seat, light beech
-    const W = 0x9a6234, W2 = 0xb27a46;
-    rails(m, W2, W);
-    m.box(0.42, 0.035, 0.43, { y: Y - 0.0175, z: 0.003, color: W2, color2: 0xc58b57, grad: 0.15 });
-    m.cyl(0.0175, 0.0175, 0.42, 8, { y: Y - 0.0175, z: 0.218, rz: PI / 2, color: W2, grad: 0.1 });                  // the rounded front lip
-    for (const yy of [0.6, 0.72, 0.84]) m.box(0.37, 0.07, 0.018, { y: yy, z: backZ(yy) + 0.006, rx: 0.07, color: W, color2: W2, grad: 0.15 });
-    m.box(0.395, 0.09, 0.022, { y: 0.9, z: backZ(0.9) + 0.002, rx: 0.07, color: W, color2: 0xd9a06a, grad: 0.1 });       // the top rail, wider
-    for (const sx of [-1, 1]) m.sphere(0.02, { x: sx * 0.186, y: 0.945, z: backZ(0.945), color: W2, grad: 0.1 }, 6, 4);      // finials
-  } else if (v === 1) {                                         // ---- spindle back, a green vinyl seat, darker stain
-    const W = 0x7a4728, W2 = 0x94593a, GREEN = 0x3f6e4c;
-    rails(m, W2, W);
-    m.box(0.42, 0.035, 0.43, { y: Y - 0.0675, z: 0.003, color: W, grad: 0.15 });
-    m.add(roundBox(THREE, 0.44, 0.055, 0.45, 0.022, 2), { y: Y - 0.0275, z: 0.005, color: GREEN, color2: 0x5a9a68, grad: 0.2 });   // the padded seat, rounded
-    m.box(0.4, 0.04, 0.018, { y: 0.56, z: backZ(0.56) + 0.004, rx: 0.07, color: W, grad: 0.15 });
-    m.box(0.4, 0.075, 0.02, { y: 0.89, z: backZ(0.89) + 0.003, rx: 0.07, color: W, color2: W2, grad: 0.1 });
-    for (let i = 0; i < 7; i++) { const x = -0.15 + i * 0.05; m.rod([x, 0.57, backZ(0.57) + 0.004], [x, 0.855, backZ(0.855) + 0.004], 0.0095, { color: W2, grad: 0.1, seg: 5 }); }
-    for (let i = 0; i < 3; i++) m.sphere(0.012, { x: -0.1 + i * 0.1, y: 0.935, z: backZ(0.935), color: W2 }, 5, 4);
-  } else {                                                      // ---- splat back with cut-out boards, a red seat, mid brown
-    const W = 0x84522e, W2 = 0x9a6638, RED = 0xa63a2e;
-    rails(m, W2, W);
-    m.box(0.42, 0.035, 0.43, { y: Y - 0.0675, z: 0.003, color: W, grad: 0.15 });
-    m.add(roundBox(THREE, 0.44, 0.055, 0.45, 0.022, 2), { y: Y - 0.0275, z: 0.005, color: RED, color2: 0xc9503f, grad: 0.2 });
-    m.box(0.4, 0.045, 0.02, { y: 0.55, z: backZ(0.55) + 0.004, rx: 0.07, color: W, grad: 0.15 });
-    m.box(0.42, 0.085, 0.022, { y: 0.88, z: backZ(0.88) + 0.003, rx: 0.07, color: W, color2: 0xc08454, grad: 0.1 });
-    for (const sx of [-1, 1]) m.cyl(0.04, 0.04, 0.022, 8, { x: sx * 0.21, y: 0.88, z: backZ(0.88) + 0.003, rx: PI / 2 + 0.07, color: W2, grad: 0.1 });
-    for (const x of [-0.085, 0, 0.085]) m.box(0.055, 0.28, 0.016, { x, y: 0.7, z: backZ(0.7) + 0.005, rx: 0.07, color: W2, color2: 0xc08454, grad: 0.1 });
-    m.box(0.22, 0.03, 0.018, { y: 0.74, z: backZ(0.74) + 0.003, rx: 0.07, color: W, grad: 0.1 });
-  }
-  return m.build();
-}
-
-export function buildStool(THREE, kit) {
-  const m = new kit.Mesher(), W = 0xbd9356, W2 = 0xd0a768, D = 0x93703c;
-  m.box(0.38, 0.04, 0.38, { y: Y - 0.02, z: 0.005, color: W2, color2: 0xecc78f, grad: 0.1 });                    // the seat, worn pale on top
-  m.box(0.39, 0.012, 0.39, { y: Y - 0.046, z: 0.005, color: D, grad: 0 });                                       // its darker underside edge
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-    m.rod([sx * 0.15, Y - 0.04, sz * 0.15 + 0.005], [sx * 0.185, 0.0, sz * 0.185 + 0.005], 0.019, { color: W, color2: W, grad: 0.3, seg: 6 });
-  }
-  for (const sx of [-1, 1]) m.box(0.022, 0.05, 0.3, { x: sx * 0.15, y: Y - 0.07, z: 0.005, color: W, grad: 0.1 });         // the frame under the seat
-  for (const sz of [-1, 1]) m.box(0.3, 0.05, 0.022, { y: Y - 0.07, z: sz * 0.15 + 0.005, color: W, grad: 0.1 });
-  for (const sx of [-1, 1]) m.rod([sx * 0.17, 0.18, -0.168], [sx * 0.17, 0.18, 0.178], 0.012, { color: D, grad: 0.2, seg: 5 });
-  m.rod([-0.17, 0.18, 0.005], [0.17, 0.18, 0.005], 0.012, { color: D, grad: 0.2, seg: 5 });
-  return m.build();
-}
+// (the looks round, 22 Dec: his picks, the three kitchen chairs and the stool, are modelled in room/seats.js)
+export const buildKitchen = (THREE, kit, opts = {}) => kitchenChair((((opts.variant | 0) % 3) + 3) % 3);
+export const buildStool = () => stoolSeat();
 
 export function buildArmchair(THREE, kit) {
   const m = new kit.Mesher(), WOOD = 0xa9763f, WOOD2 = 0xbd8a53, B = 0xcdb68e, B2 = 0xdfcba5, BD = 0xa08657;

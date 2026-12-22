@@ -4,6 +4,7 @@
 // same on every screen) kept as it is, blending between 0.42 and 0.6 m out: the same warp as the hands' (index.js warpFrom). Pure.
 import { layoutFor, placeItem, TABLE_R_OF, radioShapes, phoneTurn } from '../view/shared-layout.js';
 import { KINDS, kindOf } from './kinds.js';
+import { JOINTS, isJoint, lieQ, TRAY_BED, JOINT_LIE, trayAt } from './roll.js';
 
 const PI = Math.PI, TAU = PI * 2;
 export const CLOTH_Y = 0.742;   // (rig.js TABLE_Y + 0.002: the cloth's top)
@@ -41,7 +42,7 @@ export function toEven(x, z, E, V, out = {}) {
 // rides over their edge). A number per kind, or one per circle of its footprint (shared-layout.js FOOT; null: that circle is a thing now):
 // [{ x, z, r } | { x, z, hx, hz, yaw }, h]
 export const PROP_H = { scen: { plate: 0.02, pack: 0.0145, cap: 0.0072, napkin: 0.0054 }, ash: 0.04, bowl: [0.079, 0.022], chips: [0.048, 0.003], keys: 0.0095, chipBlue: 0.0075, chipRed: 0.0091, phone: 0.0104, phoneB: 0.0104, phoneC: 0.0104, weed: 0.045, cc: [null, 0.0028] };
-const THINGLIKE = /^(shot\d|bottleA|bottleB|rakija|radio|deck|spinner|coin|cl\d)$/;
+const THINGLIKE = /^(joint\d|shot\d|bottleA|bottleB|rakija|radio|deck|spinner|coin|cl\d)$/;
 export function solidProps(n) {
   const E = evenAngles(n), L = layoutFor(n).items, out = [];
   for (const s of radioShapes(n, (k) => E[k])) {
@@ -49,7 +50,7 @@ export function solidProps(n) {
     const it = L.find((i) => i.id === s.id), kind = it ? it.kind : s.id; let h = PROP_H[kind];
     if (Array.isArray(h)) h = h[s.k || 0]; else if (h && typeof h === 'object') h = h[s.pick || (it && it.pick)] ?? 0.02;
     if (h === null) continue; if (!(h > 0)) h = 0.015;
-    out.push({ ...s, h, ...(PHONE_LIKE.test(s.id) || (s.id === 'bowl' && !s.k) ? { thing: true } : {}) });   // (the chips round: the bowl's own circle is the bowl, a thing; its second one is the chips bag beside it, a prop)
+    out.push({ ...s, h, ...(PHONE_LIKE.test(s.id) || s.id === 'keys' || (s.id === 'bowl' && !s.k) ? { thing: true } : {}) });   // (the chips round: the bowl's own circle is the bowl, a thing; its second one is the chips bag beside it, a prop)
   }
   return out;
 }
@@ -122,12 +123,28 @@ export function homes(n) {
   // yaw the turn table-set.js drew them with (shared-layout.js phoneTurn)
   for (const it of L0) if (PHONE_LIKE.test(it.id)) { const p = placeItem(it, n, th); out[it.id] = [Math.sin(p.ang) * p.rho, Math.cos(p.ang) * p.rho, p.ang + phoneTurn(it, n)]; }
   for (const [id, h] of Object.entries(PHONE_FIX[n] || {})) out[id] = h.slice();
+  // (the play round) the keys lie where the layout has always drawn them, turned as table-set.js turned them
+  { const it = L0.find((i) => i.id === 'keys'); if (it) { const p = placeItem(it, n, th); out.keys = [Math.sin(p.ang) * p.rho, Math.cos(p.ang) * p.rho, p.ang + 0.5]; } }
   // (the chips round) the bowl stands where the seed bowl stood (its first footprint circle: every other home was found clear of it)
   { const b = solid.find((q) => q.id === 'bowl' && q.thing); if (b) out.bowl = [+b.x.toFixed(4), +b.z.toFixed(4)]; }
+  // (the joint round) the joints lie side by side on the weed tray's bed (h[2] their turn, h[3] how high): the first where the old one lay
+  { const w = L0.find((i) => i.id === 'weed'); if (w) JOINTS.forEach((id, k) => { const p = placeItem(w, n, th), c = Math.cos(p.ang), s = Math.sin(p.ang), du = JOINT_LIE.u, dv = JOINT_LIE.v[k]; out[id] = [s * p.rho + c * du + s * dv, c * p.rho - s * du + c * dv, p.ang + (w.yaw || 0) - 0.1, TRAY_BED]; }); }
   for (const [id, h] of Object.entries(HOME_FIX[n] || {})) if (out[id]) out[id] = h.concat(out[id].slice(2));
   HOMES.set(n, out); return out;
 }
+// the pose of a thing lying at home, or put down at [x, y, z] (its foot's height): upright; a joint on its side (roll.js lieQ)
+export const downQ = (id, x, z) => (isJoint(id) ? lieQ(x, z) : [0, 0, 0, 1]);
+export const downY = (id) => (isJoint(id) ? KINDS.joint.r : KINDS[kindOf(id)].h / 2);
+export function homePose(id, n) { const h = homes(n)[id] || [0, 0], a = h[2] || 0; if (isJoint(id)) return [h[0], CLOTH_Y + (h[3] || 0) + KINDS.joint.r, h[1], ...lieQ(h[0], h[1], a - Math.atan2(h[0], h[1]))]; return [h[0], CLOTH_Y + KINDS[kindOf(id)].h / 2, h[1], 0, Math.sin(a / 2), 0, Math.cos(a / 2)]; }
 // a seat's body on the even table: where his head is (aimed at), and his chest's axis (the capsule a thrown thing bounces off)
 export const BODY = { out: 0.3, r: 0.19, y0: 0.62, y1: 1.18, head: 1.2 };
 export function headOf(s, n) { const a = evenAngle(s, n), R = tableR(n) + BODY.out - 0.03; return [Math.sin(a) * R, BODY.head, Math.cos(a) * R]; }
 export function bodyOf(s, n) { const a = evenAngle(s, n), R = tableR(n) + BODY.out; return [Math.sin(a) * R, Math.cos(a) * R]; }
+// (the joint round) which side of his cards the tray stands in use, 1 his right, -1 his left: not where the deck or his neighbour's laid cards are, not
+// behind or under a tall thing at its home (with 6 at the table the radio stands just right of seat 0 and hid it all). The same on every screen
+export function sideFor(seat, n, snap) {
+  if (n < 2) return 1; const H = homes(n), gap = TAU / n;
+  const bad = (q) => { const nb = (seat - q + n) % n, [da, r] = trayAt(gap, q), a = evenAngle(seat, n) + da, x = Math.sin(a) * r, z = Math.cos(a) * r; let k = n > 2 && snap && (snap.dealer === nb || (snap.seats && snap.seats[nb] && snap.seats[nb].down > 0)) ? 3 : 0;
+    for (const [id, w] of [['radio', 2], ['bottleA', 1], ['bottleB', 1], ['rakija', 1]]) { const h = H[id]; if (h) k += w * Math.max(0, 1 - Math.max(0, Math.hypot(h[0] - x, h[1] - z) - 0.12) / 0.12); } return k; };
+  return bad(-1) < bad(1) - 0.3 ? -1 : 1;
+}

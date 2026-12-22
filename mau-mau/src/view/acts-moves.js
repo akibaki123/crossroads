@@ -30,7 +30,7 @@ export const MOVES = {
     A.dv('chest', s * (P.wide ?? 0.5), 0.55 + 0.45 * (P.high ?? 1), 0.24, o.dir);
     o.grip.copy(S).addScaledVector(o.dir, A.B.reach * 0.86); o.grip.y += w;
     A.dv('chest', 0, 0, 1, o.palm); A.dv('chest', s * 0.62, -0.35, 0.7, o.pole);   // (the people round, 22 Dec: the arm nearly straight and its elbow forward; folded at 0.72 with the elbow sideways it stuck out like a wing, worst on Chad's and Damien's long arms)
-    o.raise = true; o.shape = P.shape || 'fist'; o.k = 2.6; // (an arm up rides the shoulder: rocking side to side, a lagging hand left the arm straight up and the head rolled into it)
+    o.raise = true; o.shape = P.shape || 'fist'; o.k = P.slow ? 0.45 : 2.6; // (slow: a stretch, sit.js) (an arm up rides the shoulder: rocking side to side, a lagging hand left the arm straight up and the head rolled into it)
   },
   // devil horns, pumped on the beat (P.f: pumps per second, default 2.5)
   hornsUp(A, s, t, P, o) {
@@ -49,7 +49,7 @@ export const MOVES = {
   // (o.raise): a short arm cannot get its hand to its eye with the elbow below the shoulder
   dab(A, s, t, P, o) {
     const B = A.B, h = B.headR3, rub = 0.014 * Math.sin(t * 14);
-    A.at('head', s * h.x * 0.42 + rub, B.headC.y + h.y * 0.12, B.headC.z + h.z * 0.9 + 0.04, o.grip);
+    A.at('head', s * h.x * 0.42 + rub, B.headC.y - h.y * 0.05, B.headC.z + h.z * 0.9 + 0.04, o.grip);
     A.dv('head', -s * 0.35, 1, 0, o.dir); A.dv('head', 0, 0, -1, o.palm); A.dv('seat', s * 0.75, -0.65, 0.05, o.pole);
     o.raise = true; o.shape = 'fist';
   },
@@ -57,7 +57,7 @@ export const MOVES = {
   // with the head thrown right back the mouth is above the shoulders
   hush(A, s, t, P, o) {
     const B = A.B, h = B.headR3;
-    A.at('head', -s * 0.01, B.headC.y - h.y * 0.4, B.headC.z + h.z * 0.95 + 0.035, o.grip);
+    A.at('head', s * 0.03, B.headC.y - h.y * 0.78, B.headC.z + h.z * 0.93 + 0.035, o.grip);
     A.dv('head', -s * 0.85, 0.5, 0, o.dir); A.dv('head', 0, 0, -1, o.palm); A.dv('seat', s * 0.6, -0.8, 0.1, o.pole);
     o.raise = true; o.shape = 'open';
   },
@@ -276,7 +276,7 @@ const FUN = {
     const n = P.n ?? 3, at = P.at || target(A, s, P, _t2), ph = t - 0.4, k = ease(t / 0.4);
     const p = ph < 0 || ph > n * 0.38 ? 0 : Math.sin((ph % 0.38) / 0.38 * Math.PI) ** 2;
     const S = A.k.sh[sIdx(s)];
-    o.grip.copy(at); o.grip.y += 0.07 - 0.03 * p + (1 - k) * 0.1;
+    o.grip.copy(at); o.grip.y += 0.07 - 0.03 * p + (1 - k) * 0.2;
     o.dir.copy(at).sub(S); o.dir.y = -0.15; o.dir.normalize(); o.grip.addScaledVector(o.dir, -0.02);
     A.dv('seat', 0, -1, 0, o.palm); o.palm.addScaledVector(o.dir, -o.palm.dot(o.dir)).normalize(); A.dv('seat', s * 0.9, -0.1, 0.05, o.pole);
     o.shape = 'open'; o.k = 2.6; o.raise = true;

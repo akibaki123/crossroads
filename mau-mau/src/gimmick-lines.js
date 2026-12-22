@@ -1,243 +1,37 @@
-// What the table says about the props (17 Dec, the gimmicks round): somebody swigs his beer, flicks a seed at somebody, spins a chip,
-// takes a drag. Same voice as lines.js (old friends who know each other too well); merged into CATEGORIES and LINES there.
-// {name} is the one who did it (for gim_seed_hit: the one who threw the seed). Plain module, no imports, runs in Node.
-
-export const GIM_CATEGORIES = {
-  gim_swig: [1],       // the one drinking, about himself, on the way up
-  gim_burp: [1],       // somebody else, after the burp
-  gim_seed: [1],       // a neighbour, after a seed went across the table
-  gim_seed_hit: [1],   // the one the seed hit
-  gim_spin: [1],       // the one who spun a chip, or a watcher
-  gim_toke: [1],       // a neighbour, about the smoke
-  gim_toke_self: [1],  // the one who took a drag
-  gim_phone: [1],      // a neighbour, about whatever just buzzed
-  gim_phone_self: [1], // the one holding the phone, reading it
-  gim_drank: [1],      // (fixes3) the one whose glass somebody else just drank from
-  gim_chug: [1],       // (the drunk-high round) a friend, when somebody starts chugging the bottle
-  gim_out: [1],        // (the drunk-high round) anyone, laughing at somebody face-down on the table
-  gim_wild: [1],       // (the drunk-high round) a friend, when he has smoked on top of the drink ("eeej, ovaj se razbio!")
+// What each of them says about the things on the table: a drink, a burp, a chip in the face, a smoke, somebody else's glass, somebody face down.
+// The same rules as lines.js (one person's own words, a feeling in front; merged into SAYS there). {name} is the one who did it; for gim_swig,
+// gim_toke_self and gim_spin he talks about himself, after it is down.
+export const GIM_SAYS = {
+  zoki: { gim_swig: ["Not drinking. Medicine."], gim_burp: ['I felt that in my moustache, {name}.'], gim_seed_hit: ['R|WHO THREW THAT? {name}! WHO THREW THAT!'], gim_drank: ["R|That's MY glass, {name}. I count those too."], gim_toke: ['Blow it at somebody who likes you, {name}.'], gim_toke_self: ["I'm calm. No, really. This time really."], gim_chug: ["{name}! It's a bottle, not a RACE! Polako!"], gim_out: ['DOWN! {name} is down! Count to ten!'], gim_wild: ['Rakija AND weed? Hide the car keys.'] },
+  mica: { gim_swig: ['For my circulation, dears.'], gim_burp: ['My second husband went like that, {name}.'], gim_seed_hit: ['Y|I saw your hand, {name}. Say goodbye to it.'], gim_seed: ['W|Children. Not with food.'], gim_drank: ["W|Enjoy it, {name}. I wasn't going to say what's in it."], gim_toke: ['W|Pass it here, {name}. For my hip.'], gim_toke_self: ['Hee hee. My hip went to the moon.'], gim_chug: ['Polako, {name}! The hospital knows my name already!'], gim_out: ["Hee hee! Leave {name}. I'll get the rug."], gim_wild: ['L|Look at the eyes! Hee hee! Nobody\'s home!'] },
+  gaga: { gim_swig: ['S|Zero carbs. I think.'], gim_burp: ['L|{name}! Bro! Respect!'], gim_seed_hit: ['THE HAIR, {name}! NOT THE HAIR!'], gim_seed: ['L|Shots fired!'], gim_drank: ['Bro. That had my lips on it. You\'re welcome.'], gim_spin: ['S|Look at that wrist. Look at it.'], gim_toke: ['My cousin grows better, {name}.'], gim_toke_self: ['Bro. My hair is singing.'], gim_chug: ['L|GO! GO! GO! No, wait, polako! Bro!'], gim_out: ["{name}'s out! Bro! Somebody draw on {him}!"], gim_wild: ['Bro. {name}. How many of me do you see? Enjoy it.'] },
+  baja: { gim_swig: ['Hm. Small glass.'], gim_burp: ['P|Hm. That was a good one. Healthy.'], gim_seed_hit: ['W|Hm. Free chip.'], gim_drank: ['Y|{name}. Not my glass. Not my plate. Ever.'], gim_spin: ['Hm. Round.'], gim_toke: ['Hm. Now I am hungrier.'], gim_toke_self: ['Hm. I can hear the fridge. It misses me.'], gim_chug: ['Hm. {name}. Breathe between.'], gim_out: ['Hhh. I can carry {name}. After the food.'], gim_wild: ['Hm. {name} is petting the table.'] },
+  cica: { gim_swig: ['S|One. I allow myself one. This is one again.'], gim_burp: ['O|{name}! We are in COMPANY!'], gim_seed_hit: ['This is dry-clean only, {name}!'], gim_seed: ["Who's going to vacuum that, {name}?"], gim_drank: ['O|{name}, that glass had my NAME on it. Look. A label.'], gim_toke: ['O|Fire regulations, {name}. Page one.'], gim_toke_self: ['Oh. Oh, the cards are not straight. And I don\'t mind.'], gim_chug: ['{name}! There are GLASSES! That is what they are FOR!'], gim_out: ['Hah! {name}! Use a COASTER!'], gim_wild: ['O|Two substances, {name}? On a card night?'] },
+  laki: { gim_swig: ["X|wow that's not an energy drink"], gim_burp: ['L|hehehe {name}! do it again do it again'], gim_seed_hit: ['X|ow! sniper! SNIPER!'], gim_seed: ['L|hehe chip fight chip fight'], gim_drank: ['H|{name} I was pacing myself with that'], gim_spin: ['look look look it\'s still going look'], gim_toke: ["F|is that legal? are we in a film?"], gim_toke_self: ['guys. guys. my hands are so far away'], gim_chug: ["{name} no no no polako POLAKO that's the whole bottle"], gim_out: ["hehe is {name} dead? {he}'s not dead. right? hehe"], gim_wild: ['X|{name} is looking THROUGH me guys'] },
+  profa: { gim_swig: ['D|Forty percent. By volume. I checked.'], gim_burp: ['Four seconds, {name}. A personal best.'], gim_seed_hit: ['A perfect parabola, {name}. I hate it.'], gim_seed: ['The angle was good, {name}. The idea was not.'], gim_drank: ['That was measured, {name}. MEASURED.'], gim_spin: ['D|Angular momentum. You\'re welcome.'], gim_toke: ['Second-hand, {name}. I\'ll be second-hand high.'], gim_toke_self: ['Two plus two is... lovely. It\'s lovely.'], gim_chug: ['{name}! That is nine glasses! I am counting!'], gim_out: ['Asleep! Hm-hm! Time: noted!'], gim_wild: ['{name} has left the bell curve.'] },
+  kum: { gim_swig: ['L|TO US! To me! TO EVERYBODY!'], gim_burp: ['L|HA! {name}! From the HEART!'], gim_seed_hit: ['L|HA! {name}! Throw the whole bowl! COWARD!'], gim_seed: ['L|LIKE AT A WEDDING! THROW MORE!'], gim_drank: ["W|Drink, {name}! Mine is yours! WHO DRANK MINE?"], gim_toke: ['L|{name}! Are you on FIRE?'], gim_toke_self: ['W|I love this chair. Did I tell you I love this chair?'], gim_chug: ['{name}! POLAKO! Leave some for the SPEECHES!'], gim_out: ["HA HA! {name}! The first one down pays the band!"], gim_wild: ['{name}! My friend! WHERE ARE YOU? COME BACK!'] },
+  seka: { gim_swig: ['D|Mm. Tastes like regret. Nice.'], gim_burp: ['D|Mm. That\'s my ringtone now, {name}.'], gim_seed_hit: ['D|Mm. A chip. In my eye. Romantic.'], gim_drank: ['D|{name}. I spit in every glass. Just so you know.'], gim_spin: ['D|Mm. This got more views than me.'], gim_toke: ['D|Nice filter, {name}.'], gim_toke_self: ['D|Mm. I feel... a feeling. Gross.'], gim_chug: ['D|Polako, {name}. I\'m not in focus yet.'], gim_out: ['S|{name} is down. Live. We are live.'], gim_wild: ['D|{name}\'s eyes don\'t match. Mm. Great content.'] },
+  deda: { gim_swig: ['Doctor\'s orders. The doctor is dead.'], gim_burp: ['Z|Hm? Who fired?'], gim_seed_hit: ["X|I'm hit! Heh. It's a chip. I'm fine."], gim_drank: ['R|Halt! {name}! That was my ration!'], gim_spin: ['W|Heh. I had one of these. We called it "television".'], gim_toke: ['Z|Fog. Like at the bridge.'], gim_toke_self: ['Heh. I can see my wife. She\'s still angry.'], gim_chug: ['Polako, {name}, polako! That\'s how we lost Miodrag!'], gim_out: ['Heh heh! NOW who fell asleep?'], gim_wild: ['Heh. {name} has the look. I saw it in sixty-eight.'] },
+  zile: { gim_swig: ['D|It burns. Good.'], gim_burp: ['L|{name}! You\'re our new singer!'], gim_seed_hit: ['D|Salt. In my wounds. Literally.'], gim_drank: ['D|Drink, {name}. It was cursed.'], gim_spin: ['D|Round and round. Then it falls. Like us.'], gim_toke: ['P|Finally. A smoke machine.'], gim_toke_self: ['I see colours. I hate it. I love it.'], gim_chug: ["{name}! Polako! We don't need a dead drummer AGAIN!"], gim_out: ['HA! {name}! Stage dive! NOBODY CAUGHT {him}!'], gim_wild: ['{name} has seen the other side. Ask if there\'s parking.'] },
+  sef: { gim_swig: ['A plum. Seventy-nine. The tree was unhappy.'], gim_burp: ['P|A compliment to the chef! Thank you, {name}!'], gim_seed_hit: ['You throw FOOD, {name}?! In front of ME?!'], gim_seed: ['R|That chip had a FUTURE, {name}!'], gim_drank: ["O|You didn't even SMELL it first, {name}!"], gim_toke: ['Notes of old sock, {name}.'], gim_toke_self: ['W|I\'m hungry. Who cooks here? Ah. Me.'], gim_chug: ['{name}! SIP! You SIP it! Polako, barbarian!'], gim_out: ['HAH! {name} is done! Flip {him} over!'], gim_wild: ['Too many ingredients, {name}! I SAID SO!'] },
 };
-
-export const GIM_LINES = {
-  gim_swig: {
-    1: [
-      "Thirsty work, losing.",
-      "Cheers. To me.",
-      "This one's for my cards.",
-      "Don't judge me.",
-      "Medicinal.",
-      "I earned this.",
-      "Drinking to forget this hand.",
-      "One for the road. The road is short.",
-      "Liquid courage, activate.",
-      "Needed that.",
-      "Save some for me, thief.",
-      "Cold one. Warm game.",
-      "Every sip makes me better. Science.",
-    ],
-  },
-  gim_burp: {
-    1: [
-      "{name}! Manners!",
-      "Wow. Just wow, {name}.",
-      "Was that a burp or a bus?",
-      "Beautiful, {name}. Truly.",
-      "Did the table just move?",
-      "Say excuse me, {name}.",
-      "That's why nobody sits near you.",
-      "Disgusting. Do it again.",
-      "{name}, the neighbours heard that.",
-      "Ten out of ten. Technique's perfect.",
-      "My ears. {name}, my ears.",
-      "That came from the soul, {name}.",
-      "Is that what the beer does?",
-    ],
-  },
-  gim_seed: {
-    1: [
-      "Hey, no ammo wars!",
-      "{name}, stop wasting seeds.",
-      "Good aim, {name}. Terrible manners.",
-      "The bowl is for eating, {name}.",
-      "Oh, that's war now.",
-      "{name} started it. I saw.",
-      "Seeds are for snacking, not sniping.",
-      "Ha! Right in the face.",
-      "Somebody's getting seeds back.",
-      "Sunflower sniper over here.",
-      "Look at {name}, fighting with food.",
-      "I'd duck if I were you.",
-      "{name}, you're gonna lose an eye.",
-    ],
-  },
-  gim_seed_hit: {
-    1: [
-      "Really, {name}? Seeds?",
-      "I felt that, {name}.",
-      "Oh, it's on now.",
-      "You missed my eye. Barely.",
-      "{name}, you'll pay for that.",
-      "Hey! That one had a shell on it.",
-      "That's how you want it, {name}?",
-      "Ow. Okay. Okay.",
-      "A seed. In my face. Wow.",
-      "Remember this, {name}. I will.",
-      "Keep flicking, {name}. See what happens.",
-      "My eyebrow, {name}!",
-      "I'm keeping that seed as evidence.",
-    ],
-  },
-  gim_spin: {
-    1: [
-      "Bet you can't keep it going.",
-      "Look at it go.",
-      "Ten dinars it falls over first.",
-      "That chip has more spin than my hand.",
-      "Spin it again. It's the best thing here.",
-      "It's wobbling. Like my luck.",
-      "Easy, {name}, it's a game, not a casino.",
-      "The only winner at this table.",
-      "Round and round. Like my mother's advice.",
-      "Okay, that's actually cool.",
-      "Did you pay for that chip?",
-      "It's slowing. Just like this game.",
-      "Faster, chip. Faster.",
-    ],
-  },
-  gim_toke: {
-    1: [
-      "{name}, open a window.",
-      "Smells like a Saturday in here.",
-      "Great, now we're all in it.",
-      "Pass it, {name}. Don't be like that.",
-      "That's a lot of smoke for one lung.",
-      "{name}, we're outdoors. It still reached me.",
-      "The cloud's got better cards than me.",
-      "Blow it the other way, {name}.",
-      "I'm cool. I'm totally cool. Pass it.",
-      "That's not a cigar, {name}. We all know.",
-      "Is that the weather or you?",
-      "{name} is on a different level tonight.",
-      "Fog on the pitch. Thanks, {name}.",
-    ],
-  },
-  gim_toke_self: {
-    1: [
-      "Mmm. Smooth.",
-      "Now I'm relaxed. Deal.",
-      "Don't tell my mother.",
-      "That's the good stuff.",
-      "I can hear colours. Is that normal?",
-      "Everything's funny now.",
-      "Ahh. Cards, you say?",
-      "Totally for my health.",
-      "Where was I? Who am I?",
-      "I'm fine. You're fine. Everyone's fine.",
-      "My turn? Was it my turn?",
-      "I can see the future. It's cards.",
-      "Okay. Now I'm winning.",
-    ],
-  },
-  gim_phone: {
-    1: [
-      "Who's texting you at this hour?",
-      "Phones away, {name}. This is a card game.",
-      "Is that your mother again?",
-      "{name}, get off the phone. Play.",
-      "Read it out loud, {name}.",
-      "Oh, now we're all waiting for the phone.",
-      "Bet it's the bank.",
-      "{name}'s popular tonight.",
-      "Put that thing down and deal.",
-      "Is it important? It never is.",
-      "That ringtone should be illegal.",
-      "{name}, we saw that. Share it.",
-      "Somebody needs {name}, badly.",
-    ],
-  },
-  gim_phone_self: {
-    1: [
-      "Mama. Again.",
-      "It's the bank. We're doomed.",
-      "Nobody. It's nobody. Shut up.",
-      "Hold on, this is important.",
-      "I didn't win a kidney, did I?",
-      "My battery is at two percent. Like my luck.",
-      "I'll answer later. Never.",
-      "He wants the car back.",
-      "Wrong number. Ha. Wrong number.",
-      "Great. Now I owe somebody money.",
-      "Delete. Delete. Delete.",
-      "Sorry, sorry. Zoran again.",
-      "I'm reading. I'm allowed to read.",
-    ],
-  },
-  gim_drank: {
-    1: [
-      "Hey! That's mine, {name}!",
-      "{name}, that's my glass.",
-      "Get your own, {name}.",
-      "Did I say you could, {name}?",
-      "Thief! Pour me another, {name}.",
-      "{name}. My rakija. Really?",
-      "Oi! I was saving that.",
-      "You owe me a glass, {name}.",
-      "Hands off my glass, {name}!",
-      "That was mine, you animal.",
-      "{name} drinks for two now?",
-      "Unbelievable. My own glass.",
-      "Fine. I'll drink yours, {name}.",
-    ],
-  },
-  gim_chug: {
-    1: [
-      "Polako! Polako, {name}!",
-      "Whoa whoa, polako!",
-      "{name}, it's not water!",
-      "Polako, bre, there's a whole night!",
-      "He's chugging it. He's actually chugging it.",
-      "Leave some for the rest of us!",
-      "{name}, polako! You'll die!",
-      "Somebody stop him.",
-      "That's a bottle, not a glass, {name}!",
-      "Ooo, here we go...",
-      "Polako, sine, polako.",
-      "I'm not carrying you home, {name}.",
-    ],
-  },
-  gim_out: {
-    1: [
-      "Hahaha, gotov je!",
-      "{name} is done. Finished.",
-      "Look at him! Face in the cards!",
-      "Somebody take a picture of {name}!",
-      "Laku noć, {name}!",
-      "He's sleeping on my cards!",
-      "Hahaha, the champion!",
-      "I told you. Polako. I told you.",
-      "Leave him. He's happy there.",
-      "Is he breathing? He's breathing.",
-      "{name} folds. Literally.",
-      "Night night, legend.",
-    ],
-  },
-  gim_wild: {
-    1: [
-      "Eeej, ovaj se razbio!",
-      "Eeej, {name} se razbio!",
-      "Rakija and weed? Bravo, genius.",
-      "Look at his eyes. Gone.",
-      "{name}, where are you? Come back.",
-      "Oh no. He mixed them.",
-      "He's on another planet now.",
-      "Uuu, {name} is flying.",
-      "Nobody give him anything else.",
-      "He's staring at the wall again.",
-      "That's it, {name} is in space.",
-      "Eeej, gledaj ga, razbio se!",
-    ],
-  },
+// (the joint round, 22 Dec) the joint: held out to {name}, no thanks, yes, {name} has had it too long, the last of it burnt his fingers, {name}
+// rolled a disgrace, {name} rolled a beauty. A list of its own, laid into the one above
+const JNT_SAYS = {
+  zoki: { jnt_pass: ["Take it, {name}, before I calm down completely."], jnt_no: ["R|No! Somebody here has to stay ANGRY!"], jnt_yes: ["Give. For the vein. The one you made."], jnt_back: ["R|{name}! Are you smoking it or RAISING it?"], jnt_burn: ["AAH! It BIT me! Even the weed hates me!"], jnt_bad: ["R|{name}! I've seen straighter TRAFFIC ACCIDENTS!"], jnt_good: ["Hm. That's good, {name}. I'm angry how good."] },
+  mica: { jnt_pass: ["Here, {name}, dear. Small sips."], jnt_no: ["Not after ten, dear. I start singing."], jnt_yes: ["Oh, go on then. For the hip."], jnt_back: ["{name}, dear, I may not live long enough."], jnt_burn: ["Ooh! Hot! Like my third husband!"], jnt_bad: ["Oh, {name}. Did it fall down some stairs, dear?"], jnt_good: ["{name}! Such hands! My second husband would cry."] },
+  gaga: { jnt_pass: ["{name}! Bro! Catch the vibe! Don't drop it!"], jnt_no: ["No, bro. Smoke gets in the mullet."], jnt_yes: ["S|Bro. I thought you'd never ask."], jnt_back: ["Bro. {name}. It's a joint, not a girlfriend."], jnt_burn: ["NOT THE FINGERS, BRO! I GEL WITH THOSE!"], jnt_bad: ["L|{name}! Bro! Did you roll that with elbows?"], jnt_good: ["Bro. {name}. That's prettier than my car."] },
+  baja: { jnt_pass: ["Hm. {name}. Trade for food."], jnt_no: ["Hm. No. Then I eat the table."], jnt_yes: ["Hm. Is there a filling?"], jnt_back: ["{name}. Hm. Plates go round. So does that."], jnt_burn: ["Hm! Ow. Overcooked."], jnt_bad: ["Hm. {name}. That is a spring roll."], jnt_good: ["Hm. {name}. I would put mustard on that."] },
+  cica: { jnt_pass: ["Take it, {name}. By the CLEAN end."], jnt_no: ["O|After all your mouths? No, thank you."], jnt_yes: ["Fine. But I'm wiping it first."], jnt_back: ["{name}! There is an ORDER! We go CLOCKWISE!"], jnt_burn: ["OW! This is why we have an ASHTRAY!"], jnt_bad: ["{name}, that has CRUMBS coming out of it."], jnt_good: ["{name}. The edges. They MEET. I need a moment."] },
+  laki: { jnt_pass: ["{name} take it take it my face is gone"], jnt_no: ["F|no no last time I was scared of my shoes"], jnt_yes: ["X|wait really? me? okay okay okay"], jnt_back: ["{name} hello? hello? it's my go? hello?"], jnt_burn: ["ow ow ow why is it so SHORT ow"], jnt_bad: ["L|hehe {name} it looks like my first drawing"], jnt_good: ["X|{name} WHAT that looks like from a shop"] },
+  profa: { jnt_pass: ["Your share, {name}. One tenth. Exactly."], jnt_no: ["I need my brain. Somebody here should have one."], jnt_yes: ["For science. I'll take notes. I won't read them."], jnt_back: ["{name}, that's three turns. I have a chart."], jnt_burn: ["Ow! Thermal conduction! Ow!"], jnt_bad: ["{name}, that is not a cylinder. That is an apology."], jnt_good: ["A perfect cone, {name}. I checked it by eye. Twice."] },
+  kum: { jnt_pass: ["{name}! From MY hand to YOUR lungs! CHEERS!"], jnt_no: ["L|NO! If I sit still I fall ASLEEP!"], jnt_yes: ["GIVE IT! To the bride! To the GROOM! To ME!"], jnt_back: ["{name}! Is it YOUR wedding?! PASS IT!"], jnt_burn: ["AAAH! FIRE! Somebody play something SAD!"], jnt_bad: ["HA! {name}! It's PREGNANT!"], jnt_good: ["{name}! I'm naming my next SON after that!"] },
+  seka: { jnt_pass: ["D|{name}. Hold this. It ruins my angle."], jnt_no: ["D|Mm. No. My eyes go red in 4K."], jnt_yes: ["D|Mm. Fine. For content."], jnt_back: ["D|{name}. You're buffering."], jnt_burn: ["D|Ow. My nail. That was forty euros."], jnt_bad: ["D|{name}. I'd put a filter on that. Several."], jnt_good: ["D|Mm. {name}. I'd actually post that."] },
+  deda: { jnt_pass: ["Here, {name}. Keep the lit end down. Snipers."], jnt_no: ["Heh. I gave it up in fifty-two. Twice."], jnt_yes: ["Heh. Give it here. The doctor's dead anyway."], jnt_back: ["{name}! We shared one between forty men!"], jnt_burn: ["I'm HIT! In the fingers! Tell my wife!"], jnt_bad: ["Heh. {name}. We buried men in better shape."], jnt_good: ["Heh. {name}. In my unit you'd be a general."] },
+  zile: { jnt_pass: ["D|Take it, {name}. It's already dying."], jnt_no: ["D|No. I'm dark enough inside."], jnt_yes: ["Finally. Something that burns like me."], jnt_back: ["D|{name}. Even death shares."], jnt_burn: ["PAIN! REAL PAIN! ...Write that down!"], jnt_bad: ["D|{name}. It suffers. Light it. End it."], jnt_good: ["P|{name}. So black. So tight. Like our second album."] },
+  sef: { jnt_pass: ["Taste, {name}! And say something INTELLIGENT!"], jnt_no: ["My tongue is INSURED! Take it away!"], jnt_yes: ["W|Ah. Let me smell it first. Ahh. Basement."], jnt_back: ["{name}! It's getting COLD! SERVE it!"], jnt_burn: ["AAH! BURNT! I have never burnt ANYTHING!"], jnt_bad: ["{name}! Who taught you to stuff a cabbage roll?!"], jnt_good: ["{name}! You're HIRED! Tomorrow, six o'clock!"] },
 };
+for (const id of Object.keys(JNT_SAYS)) Object.assign(GIM_SAYS[id], JNT_SAYS[id]);
 // (the phone round, 21 Dec) a bot's answer to a text a person sent it: short and rude, Serbian on every screen (English in i18n-en.js, keyed by
 // these exact words; the text travels as written here). bots.js picks one by a hash of the moment.
 export const TEXT_BACK = [

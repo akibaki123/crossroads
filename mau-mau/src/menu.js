@@ -2,9 +2,10 @@
 // the invitation, waiting for the host, errors). All of it is drawn here; main.js only says when and what to do
 // (createMenu({...}) in main.js, then M.front(), M.lobby(), M.join() ...).
 //
-// The same plates and type as the in-game signs (index.html's SIGNAGE: dark plates, a thin amber rim, bold
-// condensed capitals). Everything is sized from one unit (--u, from the window's height and width), so it
-// reads the same at 1280x720, 1920x1080 and a narrow 900x700 window.
+// THE LOOK (the looks round, 22 Dec): old matchbox labels, the same inks, frames and lettering as the in-game HUD (etiketa.js, lettering.js): the title
+// is a label with the house cat looking over it, the person he picked sits on a giant matchbox in the light of the place he picked (the place itself
+// is behind the whole screen, main.js menuScene), the twelve are a collector's row of small labels, IGRAJ strikes a match under the mouse.
+// Everything is sized from one unit (--u, from the window's height and width), so it reads the same at 1280x720, 1920x1080 and a narrow 900x700 window.
 //
 // The character stage is src/view/preview.js: its own small renderer, made when the menu opens (if the 3D table
 // loaded at all), freed the moment the menu closes (the #menu element getting `off` is what this watches).
@@ -13,23 +14,24 @@
 import * as K from './keys.js'; // the keys as they are now, for the footer
 import { CAST } from './view/cast.js';
 import { PLACE_IDS, placeOf, cleanPlace } from './places.js'; // (the room round) MESTO: where the table stands
+import { installEtiketa } from './etiketa.js';
 import { createMenuSound } from './menu-sound.js';
-import { t as tr, onLang, getLang, setLang } from './i18n.js'; // the interface's one language (his 18 Dec 03:05): every text made with el() goes through it
+import { t as tr, onLang, getLang, setLang, pick as pickLang } from './i18n.js'; // the interface's one language (his 18 Dec 03:05): every text made with el() goes through it
 
-// ---- what is said on screen: Serbian; the twelve have their English names (cast.js) and these lines
+// ---- what is said on screen: the twelve have their English names (cast.js); what each is like, [Serbian, English]
 const WHO = {
-  zoki: ['SHORT FUSE', 'Slams cards down, glares, and steams when he loses.'],
-  mica: ['RUTHLESS', 'A tiny smile, then a cackle with her head thrown back.'],
-  gaga: ['COCKY', 'Finger guns, leans back, arm over the chair.'],
-  baja: ['HEAVY', 'Slow hands, silent wheeze. The staller.'],
-  cica: ['NEAT', 'Places cards square. Slow clap, one raised brow.'],
-  laki: ['TWITCHY', 'Fast, giggly and sloppy. Leaves an ace open.'],
-  profa: ['PEDANT', 'Counts your cards out loud, with a finger.'],
-  kum: ['LOUD', 'Bangs the table, belly laugh, hugs the air.'],
-  seka: ['DEADPAN', 'Chews gum. Films you when you eat cards.'],
-  deda: ['SLEEPY', 'Dozes off while you stall. Wakes up and laughs late.'],
-  zile: ['METAL', 'Headbangs as the sevens stack. Devil horns for a win.'],
-  sef: ['DRAMATIC', "Chef's kiss for a good play, hands on head for a bad one."],
+  zoki: [['KRATAK FITILJ', 'Tresne kartu, prostreli te pogledom i puši se kad gubi.'], ['SHORT FUSE', 'Slams cards down, glares, and steams when he loses.']],
+  mica: [['BEZ MILOSTI', 'Mali osmeh, pa kikot zabačene glave.'], ['RUTHLESS', 'A tiny smile, then a cackle with her head thrown back.']],
+  gaga: [['FRAJER', 'Puca iz prstiju, zavali se, ruka preko stolice.'], ['COCKY', 'Finger guns, leans back, arm over the chair.']],
+  baja: [['TEŠKAŠ', 'Spore ruke, smeje se bez glasa. Vuče igru do jutra.'], ['HEAVY', 'Slow hands, silent wheeze. The staller.']],
+  cica: [['UREDNA', 'Kartu poravna pod konac. Tapše polako, jedna obrva gore.'], ['NEAT', 'Places cards square. Slow clap, one raised brow.']],
+  laki: [['NERVČIK', 'Brz, kikoće se i zabrlja. Zaboravi otvorenog keca.'], ['TWITCHY', 'Fast, giggly and sloppy. Leaves an ace open.']],
+  profa: [['CEPIDLAKA', 'Broji tvoje karte naglas, prstom.'], ['PEDANT', 'Counts your cards out loud, with a finger.']],
+  kum: [['GLASAN', 'Lupa o sto, smeje se iz stomaka, grli vazduh.'], ['LOUD', 'Bangs the table, belly laugh, hugs the air.']],
+  seka: [['LEDENA', 'Žvaće žvaku. Snima te dok vučeš karte.'], ['DEADPAN', 'Chews gum. Films you when you eat cards.']],
+  deda: [['POSPAN', 'Zaspi dok razmišljaš. Probudi se i smeje sa zakašnjenjem.'], ['SLEEPY', 'Dozes off while you stall. Wakes up and laughs late.']],
+  zile: [['METALAC', 'Klima glavom dok se sedmice slažu. Rogovi za pobedu.'], ['METAL', 'Headbangs as the sevens stack. Devil horns for a win.']],
+  sef: [['DRAMA', 'Poljubac prstima za dobar potez, ruke na glavu za loš.'], ['DRAMATIC', "Chef's kiss for a good play, hands on head for a bad one."]],
 };
 const ERRORS = {
   network: ['NEMA VEZE', 'Ne mogu da stignem do servera za povezivanje. Proveri internet i probaj ponovo.'],
@@ -38,6 +40,7 @@ const ERRORS = {
   full: ['STO JE PUN', 'Nema slobodnog mesta za još jednog igrača. Probaj ponovo ako neko izađe.'],
   closed: ['DOMAĆIN JE OTIŠAO', 'Sto je zatvoren. Traži novi link da bi opet igrali.'],
   version: ['DRUGA VERZIJA IGRE', 'Domaćin i ti imate različite verzije stranice. Neka oboje osveže stranicu, pa probaj ponovo.'],
+  chair: ['TVOJE MESTO IGRA BOT', 'Domaćin ga je dao botu dok te nije bilo. Možeš odmah nazad.'],
   other: ['NE MOGU DA SE POVEŽEM', 'Veza nije uspela. Probaj ponovo; ako ne ide, traži od domaćina novi link.'],
 };
 export function errorKind(err) {
@@ -57,27 +60,37 @@ const shade = (h, k) => { const v = hexN(h), f = (c) => Math.max(0, Math.min(255
 const BY_ID = Object.fromEntries(CAST.map((c) => [c.id, c]));
 const nameOf = (id) => (BY_ID[id] ? BY_ID[id].name : id);
 
-// ---- the logo: three chunky letters drawn as thick strokes (no font needed), a sign with a drop edge, two cards behind it
+// ---- the title: a matchbox label. MAU MAU painted across a sunburst, each letter a little off its line; the house cat (mau!) hangs over the top edge
+// with four cards in its paw, its eyes on the mouse (logoBox moves .mm-pup), blinking now and then; the small print is a box's small print
 function logo() {
-  const M = 'M13 102V8L40 62L67 8V102', A = 'M13 102L40 8L67 102M24 79H56', U = 'M13 8V72Q13 102 40 102Q67 102 67 72V8';
-  const word = (x0) => [[M, 0], [A, 92], [U, 184]].map(([d, dx]) => ({ d, x: x0 + dx }));
-  const letters = [...word(66), ...word(388)];
-  const layer = (stroke, w, dx, dy, extra = '') => letters.map((l) => `<path d="${l.d}" transform="translate(${l.x + dx} ${22 + dy})" fill="none" stroke="${stroke}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" ${extra}/>`).join('');
-  const heart = 'M0 15C-20 2-17-15 0-7C17-15 20 2 0 15Z', spade = 'M0-15C16-3 19 6 9 11C5 13 2 10 2 10L4 17H-4L-2 10C-2 10-5 13-9 11C-19 6-16-3 0-15Z';
-  const card = (x, y, rot, suit, col) => `<g transform="translate(${x} ${y}) rotate(${rot})"><rect x="-29" y="-40" width="58" height="80" rx="7" fill="#f7f0dc" stroke="#0d111b" stroke-width="4"/><path d="${suit}" transform="scale(1.25) translate(0 2)" fill="${col}"/><path d="${suit}" transform="translate(-17 -27) scale(.4)" fill="${col}"/><path d="${suit}" transform="translate(17 27) rotate(180) scale(.4)" fill="${col}"/></g>`;
-  return `<svg viewBox="0 0 700 168" role="img" aria-label="MAU MAU" xmlns="http://www.w3.org/2000/svg">
-    <defs><linearGradient id="mmg" x1="0" y1="14" x2="0" y2="124" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#ffe58f"/><stop offset=".5" stop-color="#ffb627"/><stop offset="1" stop-color="#f07a1a"/></linearGradient></defs>
-    <g transform="rotate(-2 350 84)">
-      ${card(38, 84, -15, heart, '#d0141c')}${card(664, 78, 13, spade, '#141418')}
-      <g transform="skewX(-6) translate(8 0)">
-        ${layer('#06080f', 41, 3, 11)}${layer('#8a3a0e', 31, 0, 8)}${layer('#0d111b', 41, 0, 0)}${layer('url(#mmg)', 28, 0, 0)}${layer('rgba(255,255,255,.6)', 3.5, -4.5, -5)}
-      </g>
-    </g></svg>`;
+  const L = [['M', 78, 4, -5], ['A', 172, -5, 3], ['U', 257, 1, -2], ['M', 379, -4, 4], ['A', 473, 5, -4], ['U', 557, -1, 5]];
+  const word = (dx, dy, extra) => L.map(([ch, x, y, r]) => `<text x="${x + dx}" y="${214 + y + dy}" transform="rotate(${r} ${x} ${175 + y})" ${extra}>${ch}</text>`).join('');
+  const notch = (x, y, w, h, r) => `M${x + r} ${y}H${x + w - r}A${r} ${r} 0 0 0 ${x + w} ${y + r}V${y + h - r}A${r} ${r} 0 0 0 ${x + w - r} ${y + h}H${x + r}A${r} ${r} 0 0 0 ${x} ${y + h - r}V${y + r}A${r} ${r} 0 0 0 ${x + r} ${y}Z`;
+  let rays = ''; for (let i = 0; i < 26; i++) { const q = (k) => { const t = k / 26 * Math.PI * 2; return `${(318 + 420 * Math.cos(t)).toFixed(1)} ${(168 + 420 * Math.sin(t)).toFixed(1)}`; }; rays += `M318 168L${q(i)}L${q(i + 0.5)}Z`; }
+  const card = (x, y, rot, ch, col) => `<g transform="translate(${x} ${y}) rotate(${rot})"><rect x="-17" y="-44" width="34" height="48" rx="4" fill="#fffaf0" stroke="#21130c" stroke-width="3"/><text x="0" y="-11" font-size="27" text-anchor="middle" fill="${col}">${ch}</text></g>`;
+  const cat = `<g class="mm-cat"><g transform="translate(424 76)">${card(-20, -18, -30, '♠', '#21130c')}${card(-6, -25, -10, '♥', '#cf2a1c')}${card(9, -25, 10, '♣', '#21130c')}${card(23, -18, 30, '♦', '#cf2a1c')}</g>
+    <path d="M250 84C246 52 250 30 247 6C246 -3 254 -4 259 3L281 27C300 20 336 20 355 27L377 3C382 -4 390 -3 389 6C386 30 390 52 386 84Z" fill="#21130c" stroke="#f9eed5" stroke-width="4" stroke-linejoin="round"/>
+    <path d="M255 12L272 31L257 41ZM381 12L364 31L379 41Z" fill="#c4553f"/>
+    <g class="mm-eyes"><ellipse cx="291" cy="50" rx="19" ry="17" fill="#f5b52a"/><ellipse cx="345" cy="50" rx="19" ry="17" fill="#f5b52a"/><g class="mm-pup"><ellipse cx="291" cy="51" rx="5.5" ry="13" fill="#21130c"/><ellipse cx="345" cy="51" rx="5.5" ry="13" fill="#21130c"/></g><path d="M268 38C280 30 300 36 314 48L314 28L268 24ZM368 38C356 30 336 36 322 48L322 28L368 24Z" fill="#21130c"/></g>
+    <path d="M309 64H327L318 74Z" fill="#e58f7a"/><path d="M318 74V79M318 79C313 86 305 86 301 81M318 79C323 86 331 86 335 81" stroke="#f9eed5" stroke-width="3" fill="none" stroke-linecap="round"/>
+    <path d="M276 66L238 60M276 73L240 77M360 66L398 60M360 73L396 77" stroke="#f9eed5" stroke-width="2.5" stroke-linecap="round"/></g>`;
+  const paw = (x) => `<g transform="translate(${x} 88)"><path d="M-25 13C-28 -10 -18 -20 0 -20S28 -10 25 13C24 22 -24 22 -25 13Z" fill="#21130c" stroke="#f9eed5" stroke-width="4"/><path d="M-8 6V17M8 6V17" stroke="#f9eed5" stroke-width="3.5" stroke-linecap="round"/></g>`;
+  return `<svg viewBox="-4 -14 644 296" role="img" aria-label="MAU MAU" xmlns="http://www.w3.org/2000/svg" style="font-family:var(--font);font-weight:900">
+    <defs><clipPath id="mmlb"><path d="${notch(4, 78, 628, 192, 22)}"/></clipPath></defs>
+    ${cat}
+    <path d="${notch(4, 88, 628, 192, 22)}" fill="#21130c"/><path d="${notch(4, 78, 628, 192, 22)}" fill="#cf2a1c"/>
+    <g clip-path="url(#mmlb)"><path d="${rays}" fill="#b81f14"/><path d="M0 232H640V272H0Z" fill="#234c94"/><path d="M0 230H640" stroke="#f9eed5" stroke-width="4"/></g>
+    <path d="${notch(4, 78, 628, 192, 22)}" fill="none" stroke="#21130c" stroke-width="7"/><path d="${notch(15, 89, 606, 170, 22)}" fill="none" stroke="#ffdf9a" stroke-width="3.5"/>
+    <g font-size="150" text-anchor="middle" transform="translate(0 6)"><g>${word(6, 9, 'fill="#21130c" stroke="#21130c" stroke-width="20" stroke-linejoin="round"')}</g><g>${word(0, 0, 'fill="#21130c" stroke="#21130c" stroke-width="16" stroke-linejoin="round"')}</g><g>${word(0, 0, 'fill="#fff3d2"')}</g></g>
+    ${paw(262)}${paw(414)}
+    <text x="318" y="255" font-size="21" text-anchor="middle" fill="#fff3d2" letter-spacing="3">${tr('KARTE ZA SVAĐU · 160 KOM.')}</text>
+  </svg>`;
 }
+const MATCH = '<svg class="mm-mt" viewBox="0 0 64 40" aria-hidden="true"><rect x="2" y="24" width="44" height="7" rx="1.5" fill="#f0cf94" stroke="#21130c" stroke-width="3"/><ellipse cx="49" cy="27.5" rx="9" ry="7.5" fill="#cf2a1c" stroke="#21130c" stroke-width="3"/><g class="fl"><path d="M50 0C52 9 62 13 62 24a11 11 0 0 1-22 0C40 16 46 14 46 8c2 1 3 3 3 5 2-3 2-8 1-13z" fill="#ff6a1c" stroke="#21130c" stroke-width="2.5"/><path d="M51 15c1 4 5 5 5 9a5 6 0 0 1-10 0c0-3 4-5 5-9z" fill="#ffe27a"/></g></svg>';
 
 const SIL = '<svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMax slice"><circle cx="50" cy="40" r="19"/><path d="M10 100c0-25 17-34 40-34s40 9 40 34z"/></svg>';
 const ICON = {
-  play: '<svg viewBox="0 0 24 24"><path d="M6 3.5v17l15-8.5z" fill="currentColor"/></svg>',
+  play: MATCH,
   friends: '<svg viewBox="0 0 28 24"><circle cx="9" cy="8" r="4.2" fill="currentColor"/><path d="M1 21c0-5 3.6-8 8-8s8 3 8 8z" fill="currentColor"/><circle cx="20" cy="9" r="3.4" fill="currentColor" opacity=".7"/><path d="M17.5 14.2c4-.8 9 1.4 9 6.8h-7.5c0-2.8-.6-5-1.5-6.8z" fill="currentColor" opacity=".7"/></svg>',
   copy: '<svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="2.4" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M16 5.5V5a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>',
   note: '<svg viewBox="0 0 20 24"><path d="M7 18V4l11-2v14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/><ellipse cx="4.6" cy="18.6" rx="3.4" ry="2.8" fill="currentColor"/><ellipse cx="15.6" cy="16.6" rx="3.4" ry="2.8" fill="currentColor"/></svg>',
@@ -87,7 +100,7 @@ const ICON = {
 // ---------------------------------------------------------------------------------------------
 export function createMenu(ctx) {
   const { root, settings, save } = ctx;
-  injectStyles();
+  installEtiketa(); injectStyles();
 
   // ---- the heads (rendered once by the preview; every screen reads them from here)
   const FACES = {}, waiters = [];
@@ -104,7 +117,7 @@ export function createMenu(ctx) {
   }
 
   // ---- the stage: one preview for the page, moved into whichever screen shows a stage
-  let pv = null, pvLoading = false, pvDead = false, stageHost = null, facesStarted = false, wantCast = settings.cast;
+  let pv = null, pvLoading = false, pvDead = false, stageHost = null, facesStarted = false, wantCast = settings.cast, wantPlace = cleanPlace(settings.place);
   async function wakeStage() {
     if (pv || pvLoading || pvDead || ctx.plain || !ctx.has3d()) return;
     pvLoading = true;
@@ -114,7 +127,7 @@ export function createMenu(ctx) {
       // the screen that asked may have been replaced while the module loaded: take the one showing now, or a hidden one
       if (!stageHost || !stageHost.isConnected) { const holder = el('div', 'mm-hiddenstage'); root.append(holder); stageHost = holder; }
       const canvas = el('canvas', 'mm-canvas'); stageHost.prepend(canvas);
-      pv = mod.createPreview(canvas, { cast: wantCast });
+      pv = mod.createPreview(canvas, { cast: wantCast, place: wantPlace });
       pv.setCast(wantCast);
       stageHost.classList.add('live'); pv.pause(stageHost.classList.contains('mm-hiddenstage'));
       if (typeof ResizeObserver !== 'undefined') { const ro = new ResizeObserver(() => pv && pv.resize()); ro.observe(canvas); pv.ro = ro; }
@@ -153,7 +166,7 @@ export function createMenu(ctx) {
   });
   // the tune can be switched off on its own (the menu's top right); it is saved
   function musicButton() {
-    const b = el('button', 'mm-music'); b.type = 'button'; b.setAttribute('aria-label', tr('MUZIKA'));
+    const b = el('button', 'mm-music lb'); b.type = 'button'; b.setAttribute('aria-label', tr('MUZIKA'));
     const paint = () => { const on = settings.music !== false && !settings.muted; b.classList.toggle('off', !on); b.setAttribute('aria-pressed', String(on)); b.innerHTML = ICON.note + '<span>' + tr(on ? 'MUZIKA' : 'MUZIKA ISKLJ.') + '</span>'; };
     b.addEventListener('click', () => { settings.music = settings.music === false; save(settings); paint(); wake(); ms.refresh(); });
     paint(); return b;
@@ -194,14 +207,21 @@ export function createMenu(ctx) {
     root.classList.add('mm'); root.classList.remove('off');
     root.innerHTML = ''; if (pv) pv.pause(true); // no stage on this screen until one is attached
     const scr = el('div', 'mm-screen ' + cls);
-    root.append(el('div', 'mm-bg'), scr, musicButton());
+    // the top right corner of every screen, a friend's too: the language (one setting for every text; the screen is drawn again in it) and the tune
+    const top = el('div', 'mm-top'), lg = seg([['sr', 'SRPSKI'], ['en', 'ENGLISH']], () => getLang(), (v) => setLang(v)); lg.setAttribute('aria-label', tr('JEZIK')); top.append(lg, musicButton());
+    root.append(el('div', 'mm-bg'), scr, top);
     return scr;
   }
-  function logoBox(small) { const b = el('div', 'mm-logo' + (small ? ' small' : '')); b.innerHTML = logo(); return b; }
-  function bigButton(cls, text, icon) { const b = el('button', cls); b.type = 'button'; if (icon) { const i = el('span', 'mm-ico'); i.innerHTML = icon; b.append(i); } b.append(el('span', 'mm-btx', text)); return b; }
+  function logoBox(small) {
+    const b = el('div', 'mm-logo' + (small ? ' small' : '')); b.innerHTML = logo();
+    const pup = b.querySelector('.mm-pup'); let q = 0; // the cat's eyes follow the mouse (moved at most once a frame, only when the mouse moves)
+    const see = (e) => { if (!b.isConnected) { window.removeEventListener('pointermove', see); return; } if (q) return; q = requestAnimationFrame(() => { q = 0; const r = b.getBoundingClientRect(), dx = e.clientX - (r.left + r.width * 0.5), dy = e.clientY - (r.top + r.height * 0.2), m = Math.hypot(dx, dy) || 1, k = Math.min(1, m / 160); pup.setAttribute('transform', `translate(${(dx / m * 11 * k).toFixed(1)} ${(dy / m * 5 * k).toFixed(1)})`); }); };
+    window.addEventListener('pointermove', see); return b;
+  }
+  function bigButton(cls, text, icon) { const b = el('button', cls + ' lb'); b.type = 'button'; if (icon) { const i = el('span', 'mm-ico'); i.innerHTML = icon; b.append(i); } b.append(el('span', 'mm-btx', text)); return b; }
   // PRAVILA: the rules screen (src/rules.js, opened by main.js); the same button on the front, the friend's and the host's screens
   function rulesButton(cls = '') {
-    const b = el('button', 'mm-rules ' + cls); b.type = 'button'; b.setAttribute('aria-label', tr('Pravila igre'));
+    const b = el('button', 'mm-rules lb ' + cls); b.type = 'button'; b.setAttribute('aria-label', tr('Pravila igre'));
     b.append(el('span', 'mm-q', '?'), el('span', 'mm-btx', 'PRAVILA'));
     b.addEventListener('click', () => { if (ctx.onRules) ctx.onRules(); });
     return b;
@@ -229,12 +249,12 @@ export function createMenu(ctx) {
     wantCast = settings.cast;
     const col = el('section', 'mm-right');
     const stage = el('div', 'mm-stage');
-    const spot = el('div', 'mm-spot'), fall = el('div', 'mm-fall'), who = el('div', 'mm-who'), hint = el('div', 'mm-hint', 'prevuci da ga okreneš · klik = slavlje');
+    const spot = el('div', 'mm-spot'), fall = el('div', 'mm-fall'), who = el('div', 'mm-who lb'), hint = el('div', 'mm-hint', 'prevuci da ga okreneš · klik = slavlje');
     stage.append(spot, fall, who, hint);
     const roster = el('div', 'cast mm-roster');
     const tiles = new Map();
     const paint = () => {
-      const id = settings.cast, c = BY_ID[id] || CAST[0], w = WHO[id] || ['', ''];
+      const id = settings.cast, c = BY_ID[id] || CAST[0], w = pickLang(WHO[id] || [['', ''], ['', '']]);
       who.innerHTML = '';
       const nm = el('div', 'mm-wname', c.name), tag = el('div', 'mm-wtag', w[0]); tag.style.background = c.color; tag.style.color = lum(c.color) > 0.55 ? '#10131c' : '#fff';
       who.append(nm, tag, el('div', 'mm-wline', w[1]));
@@ -243,7 +263,7 @@ export function createMenu(ctx) {
       for (const [k, b] of tiles) { b.classList.toggle('on', k === id); b.setAttribute('aria-pressed', String(k === id)); }
     };
     for (const c of CAST) {
-      const b = el('button', 'mm-tile'); b.type = 'button'; b.dataset.cast = c.id; b.setAttribute('aria-label', c.name);
+      const b = el('button', 'mm-tile lb'); b.type = 'button'; b.dataset.cast = c.id; b.setAttribute('aria-label', c.name);
       b.append(face(c.id), el('span', 'mm-tname', c.name));
       if (taken.has(c.id) || locked) b.disabled = true;
       if (taken.has(c.id)) { b.classList.add('taken'); b.append(el('span', 'mm-taken', 'ZAUZET')); }
@@ -252,7 +272,7 @@ export function createMenu(ctx) {
         settings.cast = c.id; wantCast = c.id; save(settings); paint();
         if (pv) pv.setCast(c.id);
       });
-      tiles.set(c.id, b); roster.append(b);
+      b.style.setProperty('--i', tiles.size); tiles.set(c.id, b); roster.append(b);
     }
     paint();
     col.append(stage, roster);
@@ -272,7 +292,7 @@ export function createMenu(ctx) {
       const it = el('span', 'mm-k'); it.append(el('kbd', null, K.labelOf(id)), el('b', null, a.name)); if (a.note) it.append(el('i', null, a.note)); row.append(it);
     }
     const mouse = el('div', 'mm-krow mouse');
-    for (const t of ['MIŠ', 'prevuci kartu iz ruke na gomilu', 'klik na špil = vučeš', 'zadrži miš na igraču = pokazuješ na njega (Esc skida)', 'drži levi na čaši, flaši ili radiju = u ruci je, pusti = spustiš', 'uz to drži desni = piješ', 'desni na čašu = obori je', 'u izboru brojevi 1–8 biraju', 'Esc = MENI (tu menjaš tastere)']) {
+    for (const t of ['MIŠ', 'prevuci kartu iz ruke na gomilu', 'klik na špil = vučeš', 'zadrži miš na igraču = pokazuješ na njega (Esc skida)', 'drži levi na stvari = u ruci je', 'sve ostalo: dugme ? za stolom']) {
       mouse.append(el(t === 'MIŠ' ? 'b' : 'span', t === 'MIŠ' ? 'mm-mlab' : 'mm-m', t));
     }
     box.append(row, mouse);
@@ -294,9 +314,8 @@ export function createMenu(ctx) {
     const duo = el('div', 'mm-duo'); duo.append(friends, rulesButton());
     left.append(play, duo, fnote);
 
-    const set = el('div', 'mm-plate mm-settings');
-    set.append(el('div', 'mm-ptitle', 'PODEŠAVANJA'));
-    const grid = el('div', 'mm-fgrid');
+    const set = el('div', 'mm-plate mm-settings lb');
+        const grid = el('div', 'mm-fgrid');
     grid.append(field('NAČIN', seg([[true, 'ULETANJE'], [false, 'BEZ ULETANJA']], () => settings.uletanje, (v) => { settings.uletanje = v; })));
     // scoring, and the points target only when it is points
     const scoring = field('BODOVANJE');
@@ -309,22 +328,21 @@ export function createMenu(ctx) {
     scoreRow.append(seg([['wins', 'POBEDE'], ['points', 'POENI']], () => settings.scoring, (v) => { settings.scoring = v; syncTarget(); }), target);
     scoring.append(scoreRow); syncTarget();
     grid.append(scoring);
-    grid.append(field('MESTO', seg(PLACE_IDS.map((id) => [id, placeOf(id).label]), () => cleanPlace(settings.place), (v) => { settings.place = v; }))); // (the room round: the stadium or the living room; the table is built in it)
+    grid.append(field('MESTO', seg(PLACE_IDS.map((id) => [id, placeOf(id).label]), () => cleanPlace(settings.place), (v) => { settings.place = v; wantPlace = cleanPlace(v); if (pv && pv.setPlace) pv.setPlace(wantPlace); if (ctx.onPlace) ctx.onPlace(); }))); // (the room round: the stadium or the living room; the table is built in it)
+    grid.append(field('BROJ IGRAČA', seg([2, 3, 4, 5, 6].map((n) => [n, String(n)]), () => Number(settings.seats), (v) => { settings.seats = v; })));
+    grid.append(field('IME', nameInput('Tvoje ime (za drugare)')));
+    if (ctx.quality && ctx.quality.get() != null) grid.append(field('KVALITET', seg(ctx.quality.levels, ctx.quality.get, ctx.quality.set))); // (how much the picture draws: src/quality.js)
     // the frame's picture (the room round): his own pictures for the frame on the living room's wall, kept in this browser; the last one is the default
-    { const row = el('div', 'mm-inline'), info = el('span', 'mm-fnote'), add = el('button', null, tr('DODAJ SLIKU')), del = el('button', null, tr('OBRIŠI'));
+    { const row = el('div', 'mm-inline'), info = el('span', 'mm-fnote'), add = el('button', null, 'DODAJ SLIKU'), del = el('button', null, 'OBRIŠI');
       add.type = 'button'; del.type = 'button';
       // which frame (the walls round: the one beside the TV, or the second one over the PC, each with its own pictures)
-      let which = 'S'; const pickS = el('button', 'on', tr('KOD TV-A')), pickN = el('button', null, tr('IZNAD RAČUNARA')); pickS.type = 'button'; pickN.type = 'button';
+      let which = 'S'; const pickS = el('button', 'on', 'KOD TV-A'), pickN = el('button', null, 'IZNAD RAČUNARA'); pickS.type = 'button'; pickN.type = 'button';
       const sync = () => { const f = ctx.frameInfo ? ctx.frameInfo() : { n: 0, max: 10, on: 0 }; info.textContent = (f.on === 0 ? tr(f.dflt || 'PORTRET') : tr('TVOJA SLIKA') + ' ' + f.on) + ' · ' + f.n + '/' + f.max; del.disabled = f.on === 0; pickS.classList.toggle('on', which === 'S'); pickN.classList.toggle('on', which === 'N'); };
       const choose = (w) => { which = w; if (ctx.onFramePick) ctx.onFramePick(w); sync(); };
       pickS.addEventListener('click', () => choose('S')); pickN.addEventListener('click', () => choose('N'));
       add.addEventListener('click', () => { if (ctx.onAddPicture) ctx.onAddPicture(sync); }); del.addEventListener('click', () => { if (ctx.onRemovePicture) ctx.onRemovePicture(sync); });
       const which2 = el('div', 'mm-seg'); which2.append(pickS, pickN);
-      const box = el('div', 'mm-seg'); box.append(add, del); row.append(which2, box, info); if (ctx.onFramePick) ctx.onFramePick('S'); sync(); grid.append(field('SLIKA U RAMU', row)); }
-    grid.append(field('BROJ IGRAČA', seg([2, 3, 4, 5, 6].map((n) => [n, String(n)]), () => Number(settings.seats), (v) => { settings.seats = v; })));
-    grid.append(field('IME', nameInput('Tvoje ime (za drugare)')));
-    if (ctx.quality && ctx.quality.get() != null) grid.append(field('KVALITET', seg(ctx.quality.levels, ctx.quality.get, ctx.quality.set))); // (how much the picture draws: src/quality.js)
-    grid.append(field('JEZIK', seg([['sr', 'SRPSKI'], ['en', 'ENGLISH']], () => getLang(), (v) => setLang(v)))); // (SRPSKI / ENGLISH: one setting for every text; the screen is drawn again in it)
+      const box = el('div', 'mm-seg'); box.append(add, del); row.append(which2, box, info); if (ctx.onFramePick) ctx.onFramePick('S'); sync(); const f = field('SLIKA U RAMU', row); f.classList.add('wide'); grid.append(f); }
     set.append(grid);
     left.append(set);
     { const rp = radioPanel(); if (rp) left.append(rp); } // (the radio: the snap round)
@@ -339,12 +357,12 @@ export function createMenu(ctx) {
     const wrap = el('div', 'mm-seats'), keys = []; wrap.style.setProperty('--n', Math.max(1, Math.min(6, seats.length)));
     for (const S of seats) {
       const c = BY_ID[S.cast] || { color: '#999', name: S.cast };
-      const role = S.you || S.seat === youSeat ? 'TI' : S.host ? 'DOMAĆIN' : S.friend || S.human ? 'DRUGAR' : 'BOT';
+      const role = S.you || S.seat === youSeat ? 'TI' : S.host ? 'DOMAĆIN' : S.friend || S.human ? 'DRUGAR' : S.gone ? 'ČEKAMO GA' : 'BOT';
       const key = `${S.seat}:${S.cast}:${role}:${S.name}`; keys.push(key);
-      const card = el('div', 'mm-seat ' + (role === 'BOT' ? 'bot' : 'human')); card.style.setProperty('--c', c.color);
+      const card = el('div', 'mm-seat lb ' + (role === 'BOT' ? 'bot' : 'human')); card.style.setProperty('--c', c.color);
       if (lastKeys && !lastKeys.split('|').includes(key) && role !== 'BOT') card.classList.add('fresh');
-      const nm = el('div', 'mm-sname'); nm.append(el('span', 'dot'), el('span', 'nm', S.name || c.name));
-      card.append(face(S.cast, 'seatface'), nm, el('div', 'mm-ssub', (S.name && S.name !== c.name) ? c.name : '\u00a0'), el('div', 'mm-role ' + role.toLowerCase(), role));
+      const nm = el('div', 'mm-sname'); nm.append(el('span', 'nm', S.name || c.name));
+      card.append(face(S.cast, 'seatface'), nm, el('div', 'mm-ssub', (S.name && S.name !== c.name) ? c.name : '\u00a0'), el('div', 'mm-role ' + role.toLowerCase().replace(/ .*/, ''), role));
       wrap.append(card);
     }
     lastKeys = keys.join('|');
@@ -352,10 +370,11 @@ export function createMenu(ctx) {
   }
 
   // THE HOST'S LOBBY
+  let copied = ''; // (the link that is on his clipboard already: IGRAJ SA DRUGARIMA is one press, the link copies itself the moment it exists)
   function lobby({ link, seats, wait, error, onCopy, onStart, onRetry }) {
     const scr = screen('mm-lobby');
     const head = el('div', 'mm-lhead'); head.append(logoBox(true)); scr.append(head);
-    const card = el('div', 'mm-plate mm-lcard');
+    const card = el('div', 'mm-plate mm-lcard lb');
     card.append(el('div', 'mm-ptitle', 'TVOJ STO JE OTVOREN'));
     if (error) {
       const kind = errorKind(error), e = ERRORS[kind];
@@ -370,7 +389,9 @@ export function createMenu(ctx) {
       const b = bigButton('mm-copy', 'KOPIRAJ', ICON.copy);
       b.addEventListener('click', async () => { inp.select(); let ok = await onCopy(link); if (!ok) { try { ok = document.execCommand('copy'); } catch (e) { ok = false; } } const t = b.querySelector('.mm-btx'); t.textContent = tr(ok === false ? 'KOPIRAJ' : 'KOPIRANO'); b.classList.toggle('done', ok !== false); setTimeout(() => { t.textContent = 'KOPIRAJ'; b.classList.remove('done'); }, 1800); });
       row.append(inp, b); card.append(row);
-      card.append(el('div', 'mm-lnote', 'Drugari samo otvore link i uđu: ništa ne instaliraju.'));
+      const say = el('div', 'mm-lnote', 'Drugari samo otvore link i uđu: ništa ne instaliraju.'), have = () => { say.textContent = tr('Link je već kopiran: nalepi ga drugarima. Samo otvore i uđu, ništa ne instaliraju.'); say.classList.add('done'); };
+      card.append(say);
+      if (copied === link) have(); else if (navigator.userActivation && navigator.userActivation.isActive && ctx.copy) ctx.copy(link).then((ok) => { if (ok) { copied = link; have(); } });
     }
     if (!error) {
       const lonely = !(seats || []).some((x) => x.friend);
@@ -398,7 +419,7 @@ export function createMenu(ctx) {
     const k = errorKind(kind), e = ERRORS[k];
     const scr = screen('mm-center');
     scr.append(logoBox());
-    const card = el('div', 'mm-plate mm-ecard');
+    const card = el('div', 'mm-plate mm-ecard lb');
     const bad = el('div', 'mm-err'); const ic = el('span', 'mm-eico'); ic.innerHTML = ICON.warn; const tx = el('div'); tx.append(el('div', 'mm-etitle', e[0]), el('div', 'mm-etext', e[1]));
     bad.append(ic, tx); card.append(bad);
     const r = bigButton('go mm-retry', 'PROBAJ PONOVO'); r.addEventListener('click', () => onRetry && onRetry()); card.append(r);
@@ -416,14 +437,15 @@ export function createMenu(ctx) {
   }
   let joinUI = null;
   function join({ host, mode, table, onJoin, place }) {
-    const humans = (t) => new Set((t || []).filter((x) => x.human).map((x) => x.cast));
+    if (place) { wantPlace = cleanPlace(place); if (pv && pv.setPlace) pv.setPlace(wantPlace); }
+    const humans = (t) => new Set((t || []).filter((x) => x.human || x.connected === false).map((x) => x.cast));
     const scr = screen('mm-front mm-join');
     const left = el('section', 'mm-left');
     left.append(logoBox(true));
     const inv = el('div', 'mm-invite');
     const nm = el('span', 'mm-host', host || 'Domaćin'); inv.append(nm, el('span', null, ' te zove na\u00a0Mau\u00a0Mau'));
     left.append(inv, el('div', 'mm-sub', 'Sto je spreman. Izaberi lika, upiši ime i uđi.'), rulesButton('wide'));
-    const card = el('div', 'mm-plate mm-settings');
+    const card = el('div', 'mm-plate mm-settings lb');
     card.append(el('div', 'mm-ptitle', 'PRAVILA STOLA'), chips(mode, table, place));
     const body = el('div', 'mm-jbody');
     card.append(body);
@@ -451,6 +473,7 @@ export function createMenu(ctx) {
     const ui = joinUI; if (!ui || !ui.body.isConnected) return;
     ui.table = table;
     if (ui.state === 'wait') drawWaiting(table);
+    else if (ui.state === 'busy') return; // (he has pressed UĐI: the person now taken is himself; it used to flip him to the next free one and save that)
     else {
       const taken = humans2(table);
       for (const b of ui.right.querySelectorAll('.mm-tile')) {
@@ -460,7 +483,7 @@ export function createMenu(ctx) {
       if (taken.has(settings.cast)) { const free = CAST.find((c) => !taken.has(c.id)); if (free) { const b = ui.right.querySelector(`.mm-tile[data-cast="${free.id}"]`); if (b) b.click(); } }
     }
   }
-  const humans2 = (t) => new Set((t || []).filter((x) => x.human).map((x) => x.cast));
+  const humans2 = (t) => new Set((t || []).filter((x) => x.human || x.connected === false).map((x) => x.cast));
   // he is in: a waiting state with whoever is at the table
   function joinSeated(table, youSeat) {
     const ui = joinUI; if (!ui || !ui.body.isConnected || ui.state === 'wait') return;
@@ -472,7 +495,7 @@ export function createMenu(ctx) {
   function drawWaiting(table) {
     const ui = joinUI; if (!ui) return;
     ui.body.innerHTML = '';
-    const seats = (table || []).map((t) => ({ seat: t.seat, name: t.name, cast: t.cast, human: t.human, friend: t.human, host: t.seat === 0, you: t.seat === ui.youSeat })); // the host always sits in seat 0
+    const seats = (table || []).map((t) => ({ seat: t.seat, name: t.name, cast: t.cast, human: t.human, friend: t.human, gone: t.connected === false, host: t.seat === 0, you: t.seat === ui.youSeat })); // the host always sits in seat 0
     const w = el('div', 'mm-waiting'); w.append(el('div', 'mm-wtitle', 'ČEKAMO DA DOMAĆIN POČNE'), el('div', 'mm-dots'));
     ui.body.append(w, seatCards(seats, ui.youSeat));
   }
@@ -489,7 +512,7 @@ export function createMenu(ctx) {
   let redraw = null;
   const keep = (fn, redrawable = true) => (...a) => { if (redrawable) redraw = () => fn(...a); return fn(...a); };
   onLang(() => { if (redraw && !root.classList.contains('off') && root.classList.contains('mm')) redraw(); });
-  return { front: keep(front), lobby: keep(lobby), connecting: keep(connecting), error: keep(error), join: keep(join), joinTable, joinSeated: keep(joinSeated), joinError: keep(joinError), dispose: freeStage, errorKind };
+  return { faceOf: (id) => FACES[id] || '', front: keep(front), lobby: keep(lobby), connecting: keep(connecting), error: keep(error), join: keep(join), joinWaits: () => !!(joinUI && joinUI.body.isConnected), joinTable, joinSeated: keep(joinSeated), joinError: keep(joinError), dispose: freeStage, errorKind };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -499,230 +522,137 @@ function injectStyles() {
   const s = document.createElement('style'); s.id = 'mm-menu-css'; s.textContent = CSS; document.head.append(s);
 }
 const CSS = `
-#menu { --u: clamp(11.5px, min(1.7vh, 1.2vw), 26px); --amber: #ffb627; --rim: #e9a531; --ink: #f4f1ea; --dim: #a9b2c8; --edge: #05070c;
-  --font: "Bahnschrift", "DIN Condensed", "Roboto Condensed", "Arial Narrow", "Trebuchet MS", system-ui, sans-serif;
-  --plate: linear-gradient(180deg, #1d2333 0%, #0d111b 100%);
-  position: fixed; inset: 0; z-index: 30; overflow: hidden; color: var(--ink); font: 700 var(--u)/1.15 var(--font); font-stretch: condensed; letter-spacing: .02em; -webkit-font-smoothing: antialiased; }
+#menu { --u: clamp(11.5px, min(1.7vh, 1.2vw), 26px); position: fixed; inset: 0; z-index: 30; overflow: hidden; color: #f9eed5; font: 700 var(--u)/1.14 var(--font); letter-spacing: .015em; -webkit-font-smoothing: antialiased; }
 #menu *, #menu *::before, #menu *::after { box-sizing: border-box; }
-#menu button { font: inherit; font-stretch: inherit; letter-spacing: inherit; color: inherit; cursor: pointer; }
-#menu button:disabled { cursor: default; }
-#menu button:focus-visible, #menu input:focus-visible { outline: .15em solid #fff; outline-offset: .15em; }
+#menu button { font: inherit; letter-spacing: inherit; color: inherit; cursor: pointer; background: none; border: 0; }
+#menu button.lb { border: 1px solid transparent; border-image: var(--lb, var(--lb-paper)) 40 fill / var(--bw, .85em) stretch; color: var(--lbc, #21130c); } #menu button:disabled { cursor: default; }
+#menu button:focus-visible, #menu input:focus-visible { outline: .16em solid #f5b52a; outline-offset: .12em; }
 #menu .off { display: none !important; }
-#menu .mm-bg { position: absolute; inset: 0; backdrop-filter: blur(5px) brightness(.62) saturate(1.2); -webkit-backdrop-filter: blur(5px) brightness(.62) saturate(1.2);
-  background: radial-gradient(ellipse 60% 70% at 72% 46%, rgba(255,184,80,.16), transparent 70%), linear-gradient(90deg, rgba(7,10,19,.78) 0%, rgba(7,10,19,.42) 40%, rgba(7,10,19,.12) 100%), radial-gradient(ellipse at 50% 50%, transparent 52%, rgba(0,0,0,.6) 100%); }
-#menu .mm-screen { position: absolute; inset: 0; overflow-x: hidden; overflow-y: auto; padding: 2.6em 3.4em 1.9em; display: grid; animation: mm-in .45s ease-out both; }
+/* the place behind (its own canvas) goes darker at the edges and behind the words: the light stays on the stage */
+#menu .mm-bg { position: absolute; inset: 0; background: radial-gradient(ellipse 46% 62% at 71% 42%, rgba(255, 206, 120, .12), rgba(18, 9, 5, .5) 90%), linear-gradient(90deg, rgba(24, 12, 7, .72) 0%, rgba(24, 12, 7, .3) 46%, rgba(24, 12, 7, 0) 70%), linear-gradient(0deg, rgba(24, 12, 7, .7), transparent 34%); }
+#menu .mm-screen { position: absolute; inset: 0; overflow-x: hidden; overflow-y: auto; padding: 1.5em 3em 1.2em; display: grid; animation: mm-in .4s ease-out both; }
 @keyframes mm-in { from { opacity: 0; transform: translateY(.8em); } to { opacity: 1; transform: none; } }
-/* ---- the front screen and the friend's: a left column (logo, actions, settings) and a right one (the stage, the twelve) */
-#menu .mm-front { grid-template-columns: minmax(0, 37em) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; column-gap: 3em; row-gap: 1.2em; }
-#menu .mm-left { display: flex; flex-direction: column; justify-content: center; gap: .85em; min-height: 0; min-width: 0; }
-#menu .mm-right { display: flex; flex-direction: column; gap: .8em; min-height: 0; min-width: 0; }
+/* ---- the front screen and the friend's: a left column (title, actions, settings) and a right one (the stage, the twelve) */
+#menu .mm-front { grid-template-columns: minmax(0, 37em) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; column-gap: 2.6em; row-gap: .8em; }
+#menu .mm-left { display: flex; flex-direction: column; justify-content: center; gap: .62em; min-height: 0; min-width: 0; }
+#menu .mm-right { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
 #menu .mm-keys { grid-column: 1 / -1; }
-#menu .mm-logo svg { display: block; width: 100%; height: auto; filter: drop-shadow(0 .35em .6em rgba(0,0,0,.55)); }
-#menu .mm-logo.small { width: 62%; }
-#menu .mm-go, #menu .go { display: block; }
-#menu .mm-play, #menu .mm-start, #menu .mm-retry { display: flex; align-items: center; justify-content: center; gap: .6em; width: 100%; padding: .5em 1em; border: 0; border-radius: .5em;
-  background: linear-gradient(180deg, #ffd25a 0%, #ffb627 55%, #f09a14 100%); color: #12151f; font-size: 2.3em; font-weight: 900; letter-spacing: .08em; box-shadow: 0 .14em 0 #a8640a, 0 .5em 1.2em rgba(255,150,20,.28); transition: transform .08s, filter .15s; }
-#menu .mm-play:hover:not(:disabled), #menu .mm-start:hover, #menu .mm-retry:hover { filter: brightness(1.08); transform: translateY(-.04em); }
-#menu .mm-play:active:not(:disabled), #menu .mm-start:active, #menu .mm-retry:active { transform: translateY(.1em); box-shadow: 0 .04em 0 #a8640a; }
-#menu .mm-play:disabled { filter: grayscale(.5) brightness(.8); }
-#menu .mm-ico svg { display: block; height: .8em; width: auto; }
-#menu .mm-friends, #menu .mm-copy { display: flex; align-items: center; justify-content: center; gap: .6em; width: 100%; padding: .55em 1em; background: var(--plate); color: var(--ink); border: .12em solid var(--rim); border-radius: .5em;
-  font-size: 1.45em; font-weight: 800; letter-spacing: .08em; box-shadow: 0 .1em 0 var(--edge); transition: background .15s, transform .08s; }
-#menu .mm-friends:hover, #menu .mm-copy:hover { background: linear-gradient(180deg, #2a3350, #141a2b); }
-#menu .mm-friends:active, #menu .mm-copy:active { transform: translateY(.08em); }
-#menu .mm-friends .mm-ico svg { height: .95em; color: var(--amber); }
-/* PRAVILA: a plate with an amber "?" disc; on the front it sits beside IGRAJ SA DRUGARIMA */
-#menu .mm-duo { display: flex; gap: .6em; align-items: stretch; }
-#menu .mm-duo .mm-friends { flex: 1 1 auto; width: auto; min-width: 0; }
-#menu .mm-rules { display: flex; align-items: center; justify-content: center; gap: .5em; flex: none; padding: .55em .9em; background: var(--plate); color: var(--ink); border: .12em solid var(--rim); border-radius: .5em;
-  font-size: 1.2em; font-weight: 800; letter-spacing: .08em; box-shadow: 0 .1em 0 var(--edge); transition: background .15s, transform .08s; }
-#menu .mm-rules:hover { background: linear-gradient(180deg, #2a3350, #141a2b); } #menu .mm-rules:active { transform: translateY(.08em); }
-#menu .mm-q { display: inline-flex; align-items: center; justify-content: center; width: 1.45em; height: 1.45em; border-radius: 50%; background: var(--amber); color: #14110d; font-weight: 900; font-size: .95em; letter-spacing: 0; box-shadow: 0 .08em 0 #8a5a08; }
-#menu .mm-rules.wide { width: 100%; font-size: 1.35em; } #menu .mm-rules.lobby { align-self: center; }
-#menu .mm-note { padding: .5em .8em; border-left: .22em solid var(--amber); background: rgba(13,17,27,.82); border-radius: .35em; font-size: .9em; font-weight: 600; color: #ffd9a0; line-height: 1.25; }
-/* the plates */
-#menu .mm-plate { background: rgba(13,17,27,.86); border: .12em solid var(--rim); border-radius: .55em; padding: .85em 1.05em 1em; box-shadow: 0 .14em 0 var(--edge), 0 .8em 1.6em rgba(0,0,0,.35); }
-#menu .mm-ptitle { font-size: .8em; letter-spacing: .22em; color: var(--rim); margin-bottom: .7em; }
-#menu .mm-fgrid { display: flex; flex-wrap: wrap; gap: .8em 1.3em; }
-#menu .mm-field { display: flex; flex-direction: column; gap: .35em; min-width: 0; }
-#menu .mm-field > label { font-size: .78em; letter-spacing: .16em; color: var(--dim); }
-#menu .mm-field:nth-child(2), #menu .mm-field:nth-child(3), #menu .mm-field:nth-child(4) { }
-#menu .mm-fgrid .mm-field:nth-child(3), #menu .mm-fgrid .mm-field:nth-child(4) { flex: 1 1 100%; }
-#menu .mm-inline { display: flex; align-items: center; gap: .6em; flex-wrap: wrap; }
-#menu .mm-seg { display: inline-flex; width: max-content; max-width: 100%; background: rgba(4,6,13,.75); border: .1em solid rgba(233,165,49,.5); border-radius: .5em; padding: .15em; gap: .15em; }
-#menu .mm-seg button { padding: .5em .8em; border: 0; border-radius: .38em; background: transparent; color: #c9d1e4; font-size: .95em; font-weight: 800; letter-spacing: .07em; white-space: nowrap; transition: background .12s, color .12s; }
-#menu .mm-seg button:hover { background: rgba(255,255,255,.08); }
-#menu .mm-seg button:disabled { opacity: .4; pointer-events: none; }
-#menu .mm-fnote { color: var(--dim); font-size: .85em; letter-spacing: .08em; }
-#menu .mm-seg button.on { background: var(--amber); color: #12151f; box-shadow: 0 .1em 0 #a8640a; }
-#menu .mm-seg.num button { min-width: 2.1em; padding: .5em .5em; text-align: center; }
-#menu .mm-target { display: flex; align-items: center; gap: .4em; color: var(--dim); font-size: .85em; letter-spacing: .1em; }
-#menu input[type=text], #menu input[type=number] { width: 100%; padding: .5em .7em; background: rgba(4,6,13,.8); color: #fff; border: .1em solid rgba(233,165,49,.5); border-radius: .45em; font: 700 1.05em var(--font); font-stretch: condensed; letter-spacing: .04em; outline: none; }
-#menu input[type=number] { width: 5em; padding: .35em .45em; }
-#menu input:focus { border-color: var(--amber); box-shadow: 0 0 0 .12em rgba(255,182,39,.3); }
-#menu input::placeholder { color: #66708a; }
-/* ---- the stage */
-#menu .mm-stage { position: relative; flex: 1 1 auto; min-height: 15em; border-radius: .7em; overflow: hidden; }
-#menu .mm-spot { position: absolute; inset: 0; background: radial-gradient(ellipse 44% 56% at 50% 60%, rgba(255,214,140,.2), rgba(255,214,140,0) 72%); pointer-events: none; }
-#menu .mm-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; -webkit-mask-image: linear-gradient(180deg, #000 82%, transparent 99%); mask-image: linear-gradient(180deg, #000 82%, transparent 99%); }
-#menu .mm-fall { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
-#menu .mm-fall .mm-face.big { width: 46%; max-width: 15em; aspect-ratio: 1; border-radius: 50%; }
-#menu .mm-stage.live .mm-fall { display: none; }
-#menu .mm-who { position: absolute; left: 0; top: 0; padding: .3em .4em; pointer-events: none; text-shadow: 0 .08em .4em rgba(0,0,0,.7); max-width: 55%; }
-#menu .mm-who.pop > * { animation: mm-pop .35s ease-out both; }
-#menu .mm-who.pop > *:nth-child(2) { animation-delay: .05s; } #menu .mm-who.pop > *:nth-child(3) { animation-delay: .1s; }
-@keyframes mm-pop { from { opacity: 0; transform: translateX(-.6em); } to { opacity: 1; transform: none; } }
-#menu .mm-wname { font-size: 3.1em; font-weight: 900; line-height: .95; letter-spacing: .04em; text-transform: uppercase; color: #fff; -webkit-text-stroke: .02em rgba(0,0,0,.4); }
-#menu .mm-wtag { display: inline-block; margin: .35em 0 .4em; padding: .15em .6em; border-radius: .3em; font-size: .85em; letter-spacing: .16em; text-shadow: none; box-shadow: 0 .1em 0 rgba(0,0,0,.5); }
-#menu .mm-wline { font-size: 1.05em; font-weight: 600; line-height: 1.25; color: #e4e8f2; max-width: 22em; letter-spacing: .01em; }
-#menu .mm-hint { position: absolute; right: .7em; bottom: .5em; font-size: .78em; letter-spacing: .1em; color: rgba(255,255,255,.55); pointer-events: none; }
+#menu .mm-logo { flex: none; width: 88%; align-self: center; margin-bottom: -.2em; }
+#menu .mm-logo svg { display: block; width: 100%; height: auto; overflow: visible; }
+#menu .mm-logo.small { width: 70%; }
+#menu .mm-cat { animation: mmPeek .7s .25s cubic-bezier(.2, 1.4, .4, 1) backwards; transform-box: fill-box; transform-origin: 50% 100%; }
+@keyframes mmPeek { from { transform: translateY(75%); } to { transform: none; } }
+#menu .mm-eyes { transform-box: fill-box; transform-origin: 50% 55%; animation: mmBlink 5.2s infinite; } @keyframes mmBlink { 0%, 95%, 100% { transform: scaleY(1); } 97.5% { transform: scaleY(.06); } }
+/* the buttons: IGRAJ is the loudest thing on the screen */
+#menu .mm-play, #menu .mm-start, #menu .mm-retry { --lb: var(--lb-must); --bw: .5em; display: flex; align-items: center; justify-content: center; gap: .32em; width: 100%; padding: .2em .8em .36em; font-size: 3.5em; font-weight: 900; line-height: 1; letter-spacing: .05em; transition: transform .1s; }
+#menu .mm-play:hover:not(:disabled), #menu .mm-start:hover, #menu .mm-retry:hover, #menu .mm-play:focus-visible, #menu .mm-start:focus-visible { --lb: var(--lb-red); --lbc: #fff6df; transform: rotate(-.8deg) scale(1.02); }
+#menu .mm-play:active:not(:disabled), #menu .mm-start:active, #menu .mm-retry:active { transform: translateY(.05em); }
+#menu .mm-play:disabled { --lb: var(--lb-grey); }
+#menu .mm-ico svg { display: block; height: .82em; width: auto; } #menu .mm-ico .mm-mt { height: .86em; margin-right: .1em; }
+#menu .mm-mt .fl { transform-box: fill-box; transform-origin: 50% 90%; transform: scale(0); transition: transform .16s cubic-bezier(.2, 1.8, .4, 1); }
+#menu button:hover .mm-mt .fl, #menu button:focus-visible .mm-mt .fl { transform: scale(1.15); animation: mmFl .3s .16s steps(3) infinite; } @keyframes mmFl { 50% { transform: scale(1.02, 1.32) rotate(5deg); } }
+#menu .mm-friends, #menu .mm-copy { --bw: .7em; --lb: var(--lb-blue); --lbc: #fff6df; display: flex; align-items: center; justify-content: center; gap: .5em; width: 100%; padding: .38em .8em .58em; font-size: 1.62em; font-weight: 900; line-height: 1; transition: transform .1s; }
+#menu .mm-friends:hover, #menu .mm-copy:hover, #menu .mm-rules:hover, #menu .mm-music:hover { --lb: var(--lb-red); --lbc: #fff6df; transform: rotate(-.6deg) translateY(-.05em); }
+#menu .mm-friends:active, #menu .mm-copy:active, #menu .mm-rules:active { transform: translateY(.06em); }
+#menu .mm-duo { display: flex; gap: .5em; align-items: stretch; } #menu .mm-duo .mm-friends { flex: 1 1 auto; width: auto; min-width: 0; white-space: nowrap; }
+#menu .mm-rules { --bw: .7em; display: flex; align-items: center; justify-content: center; gap: .4em; flex: none; padding: .3em .8em .5em; font-size: 1.45em; font-weight: 900; line-height: 1; transition: transform .1s; }
+#menu .mm-q { display: inline-flex; align-items: center; justify-content: center; width: 1.3em; height: 1.3em; border-radius: 50%; background: #cf2a1c; color: #fff6df; } #menu .mm-rules:hover .mm-q { background: #f5b52a; color: #21130c; }
+#menu .mm-rules.wide { width: 100%; } #menu .mm-rules.lobby { align-self: center; }
+#menu .mm-note { padding: .5em .8em; border-left: .4em solid #cf2a1c; background: #f9eed5; color: #21130c; font-size: .95em; font-weight: 600; line-height: 1.2; word-break: break-word; }
+/* the settings: the back of the box, printed small */
+#menu .mm-plate { --bw: 1.5em; padding: 1.05em 1.35em 1.25em; color: #21130c; }
+#menu .mm-ptitle { font-size: 1.5em; font-weight: 900; color: #cf2a1c; margin-bottom: .35em; line-height: 1; }
+#menu .mm-fgrid { display: grid; grid-template-columns: minmax(0, 1.22fr) minmax(0, 1fr); gap: .5em 1.1em; }
+#menu .mm-field { display: flex; flex-direction: column; gap: .16em; min-width: 0; } #menu .mm-field.wide { grid-column: 1 / -1; }
+#menu .mm-field > label { font-size: .92em; font-weight: 900; color: #8c150f; line-height: 1; }
+#menu .mm-inline { display: flex; align-items: center; gap: .25em .6em; flex-wrap: wrap; }
+#menu .mm-seg { display: inline-flex; width: max-content; max-width: 100%; border: .13em solid #21130c; background: #fffaf0; }
+#menu .mm-seg button { padding: .42em .7em .32em; font-size: 1.02em; font-weight: 800; line-height: 1; white-space: nowrap; border-left: .13em solid #21130c; } #menu .mm-seg button:first-child { border-left: 0; }
+#menu .mm-seg button:hover:not(:disabled) { background: #ffe39a; } #menu .mm-seg button.on { background: #cf2a1c; color: #fff6df; font-weight: 900; } #menu .mm-seg button:disabled { color: #a89a7c; }
+#menu .mm-fnote { font-size: .9em; font-weight: 600; }
+#menu .mm-target { display: flex; align-items: center; gap: .3em; font-size: .95em; font-weight: 900; }
+#menu input[type=text], #menu input[type=number] { width: 100%; padding: .36em .6em .28em; background: #fffaf0; color: #21130c; border: .13em solid #21130c; border-radius: 0; font: 800 1.05em/1.1 var(--font); letter-spacing: .02em; outline: none; }
+#menu input[type=number] { width: 4.6em; padding: .3em .35em .22em; } #menu input:focus { background: #fff; box-shadow: 0 0 0 .13em #f5b52a; } #menu input::placeholder { color: #8d7a5a; }
+/* ---- the stage: he sits on a giant matchbox, his own label hangs beside him */
+#menu .mm-stage { position: relative; flex: 1 1 auto; min-height: 15em; margin: -1.5em 0 -1.4em; }
+#menu .mm-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+#menu .mm-spot { display: none; }
+#menu .mm-fall { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; } #menu .mm-fall .mm-face.big { width: 46%; max-width: 15em; aspect-ratio: 1; border-radius: 50%; } #menu .mm-stage.live .mm-fall { display: none; }
+#menu .mm-who { --bw: 1.4em; position: absolute; left: 0; top: 2.6em; width: 17.5em; padding: 1em 1.3em 1.35em; pointer-events: none; color: #21130c; transform: rotate(-3deg); }
+#menu .mm-who.pop { animation: mm-pop .4s cubic-bezier(.2, 1.4, .4, 1) both; } @keyframes mm-pop { from { transform: rotate(-14deg) scale(.7); opacity: 0; } to { transform: rotate(-3deg); opacity: 1; } }
+#menu .mm-wname { font-size: 3.7em; font-weight: 900; line-height: .9; text-transform: uppercase; color: #cf2a1c; text-shadow: .025em .035em 0 #21130c; }
+#menu .mm-wtag { display: inline-block; margin: .3em 0 .35em; padding: .22em .55em .12em; font-size: 1.05em; font-weight: 900; line-height: 1; border: .12em solid #21130c; }
+#menu .mm-wline { font-size: 1.12em; font-weight: 600; line-height: 1.16; }
+#menu .mm-hint { position: absolute; right: .4em; top: 3.8em; padding: .3em .6em .2em; background: rgba(27, 15, 9, .82); font-size: 1.15em; font-weight: 700; color: #fff6df; pointer-events: none; }
 #menu .mm-hiddenstage { position: absolute; width: 4px; height: 4px; left: -9px; top: -9px; overflow: hidden; }
-/* ---- the twelve portraits */
-#menu .mm-roster { display: grid; grid-template-columns: repeat(6, 1fr); gap: .5em; }
-#menu .mm-tile { position: relative; display: flex; flex-direction: column; align-items: stretch; padding: 0; border: .14em solid rgba(255,255,255,.16); border-radius: .55em; overflow: hidden; background: #0d111b; text-align: center; transition: transform .12s, border-color .12s, box-shadow .12s; }
-#menu .mm-tile:hover:not(:disabled) { transform: translateY(-.15em); border-color: rgba(255,255,255,.5); }
-#menu .mm-tile.on { border-color: var(--amber); box-shadow: 0 0 0 .14em rgba(255,182,39,.45), 0 .4em 1em rgba(0,0,0,.5); transform: translateY(-.2em); }
-#menu .mm-tile .mm-face { width: 100%; aspect-ratio: 1.2; border-radius: 0; }
-#menu .mm-tname { padding: .28em .2em; background: rgba(6,9,17,.9); font-size: .85em; font-weight: 800; letter-spacing: .09em; text-transform: uppercase; color: #fff; }
-#menu .mm-tile.on .mm-tname { background: var(--amber); color: #12151f; }
-#menu .mm-tile:disabled.taken { filter: grayscale(1) brightness(.55); }
-#menu .mm-taken { position: absolute; left: 50%; top: 38%; transform: translate(-50%, -50%) rotate(-10deg); padding: .1em .5em; border: .12em solid #fff; border-radius: .3em; font-size: .78em; letter-spacing: .12em; color: #fff; background: rgba(0,0,0,.55); }
-#menu .mm-right.locked .mm-tile:not(.on) { opacity: .5; }
-#menu .mm-face { position: relative; display: block; overflow: hidden; background: radial-gradient(ellipse at 50% 30%, var(--c1), var(--c) 55%, var(--c0)); }
-#menu .mm-face .mm-ph { position: absolute; inset: 0; transition: opacity .3s; }
-#menu .mm-face .mm-ph svg { display: block; width: 100%; height: 100%; fill: rgba(0,0,0,.26); }
-#menu .mm-face:not(.ready)::after { content: ""; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 35%, rgba(255,255,255,.2) 50%, transparent 65%) -100% 0 / 220% 100% no-repeat; animation: mm-shimmer 1.6s ease-in-out infinite; }
-@keyframes mm-shimmer { to { background-position: 100% 0; } }
-#menu .mm-face img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; user-select: none; -webkit-user-drag: none; opacity: 0; transition: opacity .3s; }
-#menu .mm-face.ready img { opacity: 1; }
-#menu .mm-face.ready .mm-ph { opacity: 0; }
-/* ---- the keys */
-#menu .mm-keys { background: rgba(13,17,27,.82); border: .1em solid rgba(233,165,49,.55); border-radius: .5em; padding: .55em .9em .6em; display: grid; grid-template-columns: auto 1fr; column-gap: 1em; row-gap: .3em; align-items: center; }
-#menu .mm-ktitle { grid-row: 1 / span 2; font-size: .8em; letter-spacing: .24em; color: var(--rim); writing-mode: horizontal-tb; }
-#menu .mm-krow { display: flex; flex-wrap: wrap; gap: .3em 1.3em; align-items: center; font-size: .86em; }
-#menu .mm-k { display: inline-flex; align-items: center; gap: .4em; white-space: nowrap; }
-#menu .mm-k b { letter-spacing: .07em; font-weight: 800; }
-#menu .mm-k i { font-style: normal; font-weight: 600; color: var(--dim); letter-spacing: .02em; }
-#menu kbd { display: inline-flex; align-items: center; justify-content: center; min-width: 1.5em; height: 1.5em; padding: 0 .4em; border-radius: .3em; background: #f4f1ea; color: #0d111b; font: 900 .9em var(--font); font-stretch: condensed; box-shadow: 0 .12em 0 #8d8678; }
-#menu .mm-krow.mouse { font-size: .82em; color: #c3cadb; font-weight: 600; }
-#menu .mm-mlab { color: var(--rim); letter-spacing: .16em; font-weight: 800; }
-#menu .mm-m::before { content: ""; display: inline-block; width: .3em; height: .3em; margin-right: .55em; background: var(--rim); border-radius: 50%; vertical-align: .12em; }
+/* ---- the twelve: a collector's row of small labels */
+#menu .mm-roster { position: relative; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: .3em .45em; flex: none; }
+#menu .mm-tile { --bw: .95em; position: relative; display: flex; flex-direction: column; align-items: stretch; padding: .42em .42em .62em; text-align: center; transition: transform .12s; animation: mmTileIn .45s cubic-bezier(.2, 1.4, .4, 1) backwards; animation-delay: calc(var(--i, 0) * 35ms); }
+@keyframes mmTileIn { from { transform: translateY(1.6em) rotate(6deg); opacity: 0; } to { transform: none; opacity: 1; } }
+#menu .mm-tile .mm-face { width: 100%; aspect-ratio: 1.5; border: .11em solid #21130c; }
+#menu .mm-tname { padding: .22em .1em 0; font-size: 1.12em; font-weight: 900; line-height: 1; text-transform: uppercase; }
+#menu .mm-tile:hover:not(:disabled) { --lb: var(--lb-must); --lbc: #21130c; transform: translateY(-.3em) rotate(-2deg) scale(1.05); z-index: 2; } #menu .mm-tile:active:not(:disabled) { transform: scale(.96); }
+#menu .mm-tile.on, #menu .mm-tile.on:hover:not(:disabled) { --lb: var(--lb-red); --lbc: #fff6df; transform: translateY(-.35em) rotate(-1.5deg); z-index: 1; }
+#menu .mm-tile:disabled.taken { filter: grayscale(1) brightness(.6); }
+#menu .mm-taken { position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%) rotate(-12deg); padding: .2em .5em .1em; border: .15em solid #cf2a1c; font-size: 1em; font-weight: 900; color: #cf2a1c; background: #f9eed5; }
+#menu .mm-right.locked .mm-tile:not(.on) { opacity: .55; }
+#menu .mm-face { position: relative; display: block; overflow: hidden; background: repeating-conic-gradient(from 6deg at 50% 62%, var(--c) 0 12deg, var(--c1) 12deg 24deg); }
+#menu .mm-face .mm-ph { position: absolute; inset: 0; transition: opacity .3s; } #menu .mm-face .mm-ph svg { display: block; width: 100%; height: 100%; fill: rgba(33, 19, 12, .5); }
+#menu .mm-face img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 48%; user-select: none; -webkit-user-drag: none; opacity: 0; transition: opacity .3s; }
+#menu .mm-face.ready img { opacity: 1; } #menu .mm-face.ready .mm-ph { opacity: 0; }
+/* ---- the keys: a printed strip along the bottom */
+#menu .mm-keys { display: grid; grid-template-columns: auto 1fr; column-gap: 1.1em; row-gap: .28em; align-items: center; padding: .5em .9em .42em; background: rgba(27, 15, 9, .9); border-top: .16em solid #f5b52a; }
+#menu .mm-ktitle { grid-row: 1 / span 2; font-size: 1.25em; font-weight: 900; color: #f5b52a; }
+#menu .mm-krow { display: flex; flex-wrap: wrap; gap: .25em 1.1em; align-items: center; font-size: 1.2em; } #menu .mm-k { display: inline-flex; align-items: center; gap: .36em; white-space: nowrap; } #menu .mm-k b { font-weight: 900; } #menu .mm-k i { display: none; }
+#menu .mm-krow.mouse { font-size: 1.18em; font-weight: 700; color: #fff6df; } #menu .mm-mlab { color: #f5b52a; font-weight: 900; }
+#menu .mm-m::before { content: "♦"; margin-right: .4em; color: #e2503f; font-size: .8em; }
 /* ---- the friend: the invitation, the rules, the form */
-#menu .mm-invite { font-size: 2.2em; font-weight: 900; line-height: 1.05; letter-spacing: .03em; text-transform: uppercase; text-shadow: 0 .06em .3em rgba(0,0,0,.6); }
-#menu .mm-host { color: var(--amber); }
-#menu .mm-sub { font-size: 1.05em; font-weight: 600; color: #d3d9e8; letter-spacing: .02em; }
-#menu .mm-chips { display: flex; flex-wrap: wrap; gap: .4em; margin-bottom: .8em; }
-#menu .mm-chip { display: inline-flex; align-items: baseline; gap: .5em; padding: .28em .7em; background: rgba(255,255,255,.07); border-radius: .35em; font-size: .9em; }
-#menu .mm-chip i { font-style: normal; color: var(--dim); letter-spacing: .12em; font-size: .85em; }
-#menu .mm-chip b { letter-spacing: .06em; }
-#menu .mm-jform { display: flex; flex-direction: column; gap: .7em; }
-#menu .mm-enter { font-size: 2em; }
-#menu .mm-waiting { margin-bottom: .8em; }
-#menu .mm-wtitle { font-size: 1.15em; letter-spacing: .1em; color: var(--amber); }
-#menu .mm-dots { height: .35em; margin-top: .5em; border-radius: 9em; background: linear-gradient(90deg, transparent 0, var(--amber) 50%, transparent 100%) 0 0 / 40% 100% no-repeat, rgba(255,255,255,.12); animation: mm-slide 1.3s ease-in-out infinite; }
-@keyframes mm-slide { from { background-position: -40% 0, 0 0; } to { background-position: 140% 0, 0 0; } }
-/* ---- seats */
-#menu .mm-seats { display: grid; grid-template-columns: repeat(var(--n, 4), minmax(0, 1fr)); max-width: calc(var(--n, 4) * 13em); gap: .6em; }
-#menu .mm-lonely { color: var(--amber); animation: mm-pulse 1.4s ease-in-out infinite; }
-#menu .mm-seat { position: relative; display: flex; flex-direction: column; align-items: stretch; background: rgba(255,255,255,.05); border: .12em solid rgba(255,255,255,.14); border-radius: .5em; overflow: hidden; border-top: .3em solid var(--c); }
-#menu .mm-seat.human { background: rgba(255,182,39,.1); border-color: rgba(255,182,39,.5); border-top-color: var(--c); }
-#menu .mm-seat.fresh { animation: mm-fresh .6s cubic-bezier(.2,1.6,.4,1) both; }
-@keyframes mm-fresh { from { transform: scale(.7); opacity: 0; } to { transform: none; opacity: 1; } }
-#menu .mm-seat .seatface { width: 100%; aspect-ratio: 1.3; }
-#menu .mm-sname { display: flex; align-items: center; gap: .45em; padding: .4em .55em 0; font-size: 1em; font-weight: 900; letter-spacing: .05em; text-transform: uppercase; white-space: nowrap; }
-#menu .mm-sname .nm { overflow: hidden; text-overflow: ellipsis; }
-#menu .mm-sname .dot { flex: none; width: .7em; height: .7em; border-radius: 50%; background: var(--c); border: .1em solid rgba(255,255,255,.85); }
-#menu .mm-ssub { padding: .05em .55em .5em 1.7em; font-size: .78em; font-weight: 600; color: var(--dim); letter-spacing: .08em; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 1.3em; }
-#menu .mm-role { position: absolute; right: .35em; top: .35em; padding: .12em .5em; border-radius: .3em; font-size: .72em; letter-spacing: .14em; background: rgba(6,9,17,.85); color: #fff; }
-#menu .mm-role.ti { background: var(--amber); color: #12151f; } #menu .mm-role.drugar { background: #3fae5a; color: #06150b; } #menu .mm-role.domaćin { background: #e9eefc; color: #12151f; } #menu .mm-role.bot { color: var(--dim); }
+#menu .mm-invite { font-size: 2.7em; font-weight: 900; line-height: 1; text-transform: uppercase; text-shadow: .03em .05em 0 #21130c; } #menu .mm-host { color: #f5b52a; }
+#menu .mm-sub { font-size: 1.2em; font-weight: 600; }
+#menu .mm-chips { display: flex; flex-wrap: wrap; gap: .4em; margin-bottom: .8em; } #menu .mm-chip { display: inline-flex; align-items: baseline; gap: .4em; padding: .3em .6em .2em; border: .12em solid #21130c; background: #fffaf0; } #menu .mm-chip i { font-style: normal; font-weight: 600; } #menu .mm-chip b { font-weight: 900; color: #cf2a1c; }
+#menu .mm-jform { display: flex; flex-direction: column; gap: .7em; } #menu .mm-enter { font-size: 2.7em; }
+#menu .mm-waiting { margin-bottom: .8em; } #menu .mm-wtitle { font-size: 1.5em; font-weight: 900; color: #cf2a1c; }
+#menu .mm-dots { height: .45em; margin-top: .4em; border: .1em solid #21130c; background: linear-gradient(90deg, transparent, #cf2a1c 50%, transparent) 0 0 / 40% 100% no-repeat #fffaf0; animation: mm-slide 1.3s ease-in-out infinite; }
+@keyframes mm-slide { from { background-position: -40% 0; } to { background-position: 140% 0; } }
+/* ---- seats: each a label, a bot's one paler than a man's */
+#menu .mm-seats { display: grid; grid-template-columns: repeat(var(--n, 4), minmax(0, 1fr)); max-width: calc(var(--n, 4) * 13em); gap: .5em; }
+#menu .mm-lonely { color: #234c94; animation: mm-pulse 1.4s ease-in-out infinite; }
+#menu .mm-seat { --bw: 1.05em; position: relative; display: flex; flex-direction: column; align-items: stretch; padding: .55em .55em .8em; text-align: center; color: #21130c; } #menu .mm-seat.human { --lb: var(--lb-must); } #menu .mm-seat.bot { --lb: var(--lb-grey); }
+#menu .mm-seat.fresh { animation: mm-fresh .6s cubic-bezier(.2, 1.6, .4, 1) both; } @keyframes mm-fresh { from { transform: scale(.6) rotate(-10deg); opacity: 0; } to { transform: none; opacity: 1; } }
+#menu .mm-seat .seatface { width: 100%; aspect-ratio: 1.25; border: .11em solid #21130c; } #menu .mm-sname { padding: .3em .1em 0; font-size: 1.2em; font-weight: 900; line-height: 1; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#menu .mm-ssub { font-size: .85em; font-weight: 600; min-height: 1.15em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#menu .mm-role { position: absolute; right: .3em; top: .3em; padding: .24em .5em .14em; border: .12em solid #21130c; font-size: .9em; font-weight: 900; line-height: 1; background: #fffaf0; transform: rotate(6deg); } #menu .mm-role.ti { background: #cf2a1c; color: #fff6df; } #menu .mm-role.drugar { background: #2f7d3f; color: #fff6df; } #menu .mm-role.čekamo { background: #f5b52a; } #menu .mm-role.domaćin { background: #234c94; color: #fff6df; }
 /* ---- the lobby, the waits and the errors */
-#menu .mm-lobby, #menu .mm-center { display: flex; flex-direction: column; align-items: center; gap: 1.2em; }
-#menu .mm-lobby > *, #menu .mm-center > * { flex: none; }
-#menu .mm-lobby > :first-child, #menu .mm-center > :first-child { margin-top: auto; }
-#menu .mm-lobby > :last-child, #menu .mm-center > :last-child { margin-bottom: auto; }
-#menu .mm-lobby .mm-lhead .mm-logo { width: 22em; margin: 0 auto; }
-#menu .mm-lcard { width: min(52em, 100%); display: flex; flex-direction: column; gap: .75em; padding: 1.2em 1.4em 1.3em; }
-#menu .mm-lab { font-size: .8em; letter-spacing: .2em; color: var(--dim); }
-#menu .mm-lab.seatslab { margin-top: .3em; }
-#menu .mm-link { display: flex; gap: .6em; align-items: stretch; }
-#menu .mm-link input { flex: 1; min-width: 0; font: 700 1.05em ui-monospace, "Cascadia Mono", Consolas, monospace; letter-spacing: 0; padding: .45em .7em; color: var(--amber); }
-#menu .mm-copy { width: auto; flex: none; font-size: 1.3em; padding: .4em 1em; }
-#menu .mm-copy.done { background: #2f7a45; border-color: #6fd08c; }
-#menu .mm-lnote { font-size: .95em; font-weight: 600; color: #cfd6e6; letter-spacing: .01em; }
-#menu .mm-lnote.small { font-size: .8em; color: var(--dim); }
-#menu .mm-start { font-size: 2.4em; margin-top: .1em; }
-#menu .mm-wait { font-size: 1.2em; letter-spacing: .08em; color: var(--amber); }
-#menu .mm-wait.big { font-size: 1.8em; margin-top: .6em; animation: mm-pulse 1.4s ease-in-out infinite; }
-@keyframes mm-pulse { 50% { opacity: .45; } }
-#menu .mm-center .mm-logo { width: 30em; max-width: 90%; }
-#menu .mm-ecard { width: min(40em, 100%); padding: 1.1em 1.3em 1.3em; display: flex; flex-direction: column; gap: .9em; }
-#menu .mm-err { display: flex; gap: .8em; align-items: flex-start; padding: .2em 0 .2em; }
-#menu .mm-eico svg { display: block; width: 3em; height: 3em; flex: none; }
-#menu .mm-etitle { font-size: 1.8em; font-weight: 900; letter-spacing: .06em; color: #ff8a80; }
-#menu .mm-etext { margin-top: .3em; font-size: 1.2em; font-weight: 600; line-height: 1.3; color: #dde2ee; letter-spacing: .01em; }
-#menu .mm-retry { font-size: 1.7em; }
-
-/* ---- 17 Dec polish B: the menu moves. The logo bobs, IGRAJ has a shine that sweeps across it now and then, the portraits
-   drop in one after another and wobble under the mouse, the stage's light breathes; and the tune's switch. */
-#menu .mm-logo { animation: mmBob 4.6s ease-in-out infinite; transform-origin: 50% 70%; }
-@keyframes mmBob { 0%, 100% { transform: translateY(0) rotate(0); } 50% { transform: translateY(-.3em) rotate(-.7deg); } }
-#menu .mm-play, #menu .mm-start { position: relative; overflow: hidden; }
-#menu .mm-play::after, #menu .mm-start::after { content: ''; position: absolute; top: -10%; bottom: -10%; left: -45%; width: 26%; transform: skewX(-22deg); pointer-events: none;
-  background: linear-gradient(90deg, transparent, rgba(255,255,255,.6), transparent); animation: mmShine 3.6s ease-in-out 1s infinite; }
-@keyframes mmShine { 0%, 60% { left: -45%; } 100% { left: 150%; } }
-#menu .mm-tile { animation: mmTileIn .45s cubic-bezier(.2,1.4,.4,1) backwards; }
-#menu .mm-tile:nth-child(1) { animation-delay: .05s; } #menu .mm-tile:nth-child(2) { animation-delay: .09s; } #menu .mm-tile:nth-child(3) { animation-delay: .13s; }
-#menu .mm-tile:nth-child(4) { animation-delay: .17s; } #menu .mm-tile:nth-child(5) { animation-delay: .21s; } #menu .mm-tile:nth-child(6) { animation-delay: .25s; }
-#menu .mm-tile:nth-child(7) { animation-delay: .29s; } #menu .mm-tile:nth-child(8) { animation-delay: .33s; } #menu .mm-tile:nth-child(9) { animation-delay: .37s; }
-#menu .mm-tile:nth-child(10) { animation-delay: .41s; } #menu .mm-tile:nth-child(11) { animation-delay: .45s; } #menu .mm-tile:nth-child(12) { animation-delay: .49s; }
-@keyframes mmTileIn { from { transform: translateY(1.4em) scale(.85); opacity: 0; } to { transform: none; opacity: 1; } }
-#menu .mm-tile:hover:not(:disabled) { transform: translateY(-.28em) rotate(-1.4deg) scale(1.04); box-shadow: 0 .5em .9em rgba(0,0,0,.45); z-index: 2; }
-#menu .mm-tile:active:not(:disabled) { transform: translateY(0) scale(.96); }
-#menu .mm-spot { animation: mmSpot 5s ease-in-out infinite; }
-@keyframes mmSpot { 0%, 100% { opacity: .75; } 50% { opacity: 1; } }
-#menu .mm-seg button { transition: background .12s, transform .1s; } #menu .mm-seg button:active { transform: scale(.94); }
-#menu .mm-music { position: absolute; top: 1.1em; right: 1.4em; z-index: 3; display: flex; align-items: center; gap: .5em; padding: .35em .8em; border-radius: .4em; border: .12em solid var(--rim); background: var(--plate); color: var(--ink);
-  font-size: .9em; letter-spacing: .1em; box-shadow: 0 .14em 0 var(--edge); transition: transform .12s, filter .12s; }
-#menu .mm-music svg { width: 1.1em; height: 1.1em; color: var(--amber); } #menu .mm-music:hover { filter: brightness(1.25); transform: translateY(-.06em); }
-#menu .mm-music.off { opacity: .65; } #menu .mm-music.off svg { color: #7c869c; }
-/* ---- the radio (the snap round): one plate, the display (RADIO, the station, six volume steps) over the five buttons */
-#menu .mm-radio { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .5em .9em; padding: .6em .9em .65em; }
-#menu .mm-rdisp { display: flex; align-items: center; gap: .6em; min-width: 0; padding: .35em .6em; border-radius: .35em; background: #120d06; border: .1em solid #3a2a12; box-shadow: inset 0 .1em .4em rgba(0,0,0,.7); }
-#menu .mm-rtag { flex: none; font-size: .72em; letter-spacing: .22em; color: var(--rim); }
-#menu .mm-rname { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 800 1.05em ui-monospace, "Cascadia Mono", Consolas, monospace; letter-spacing: .02em; color: #6b4a1c; }
-#menu .mm-radio.on .mm-rname { color: #ffcf6a; text-shadow: 0 0 .5em rgba(255,180,60,.55); }
-#menu .mm-radio.none .mm-rname { color: #ff6a48; text-shadow: 0 0 .5em rgba(255,90,56,.5); }
-#menu .mm-rvol { flex: none; display: inline-flex; align-items: flex-end; gap: .14em; height: 1em; }
-#menu .mm-rvol i { display: block; width: .26em; background: #3a2a12; border-radius: .06em; }
-#menu .mm-rvol i:nth-child(1) { height: 30%; } #menu .mm-rvol i:nth-child(2) { height: 44%; } #menu .mm-rvol i:nth-child(3) { height: 58%; }
-#menu .mm-rvol i:nth-child(4) { height: 72%; } #menu .mm-rvol i:nth-child(5) { height: 86%; } #menu .mm-rvol i:nth-child(6) { height: 100%; }
-#menu .mm-rvol i.lit { background: #ffcf6a; box-shadow: 0 0 .3em rgba(255,180,60,.6); }
-#menu .mm-rpad { display: grid; grid-template-columns: repeat(6, 1.05em); gap: .3em; font-size: 1.15em; }
-#menu .mm-rb { grid-column: span 2; height: 1.6em; padding: 0; border: 0; border-radius: .3em; background: linear-gradient(180deg, #3a3530, #221f1b); color: #e9e2d2; font-weight: 900; line-height: 1; box-shadow: 0 .12em 0 #0b0a08; transition: transform .06s, filter .12s; }
-#menu .mm-rb.prev, #menu .mm-rb.next { grid-column: span 3; font-size: .8em; height: 2em; letter-spacing: -.08em; }
-#menu .mm-rb.pow { background: linear-gradient(180deg, #d8372a, #9c1c14); color: #fff; }
-#menu .mm-radio.on .mm-rb.pow { box-shadow: 0 .12em 0 #0b0a08, 0 0 .6em rgba(255,80,40,.6); }
-#menu .mm-rb:hover { filter: brightness(1.25); } #menu .mm-rb:active { transform: translateY(.1em); box-shadow: 0 .03em 0 #0b0a08; }
-#menu .mm-rnote { grid-column: 1 / -1; font-size: .8em; font-weight: 600; color: #ffd9a0; line-height: 1.25; letter-spacing: .01em; }
-#menu .mm-rnote a { color: var(--amber); word-break: break-all; }
-@media (max-width: 760px) { #menu .mm-music { top: .5em; right: .6em; padding: .3em .5em; } #menu .mm-music span { display: none; } }
-@media (prefers-reduced-motion: reduce) { #menu .mm-logo, #menu .mm-spot, #menu .mm-play::after, #menu .mm-start::after, #menu .mm-tile { animation: none; } }
-/* ---- a narrower window: four portraits to a row */
-@media (max-width: 1000px) {
-  #menu .mm-screen { padding: 2em 2.2em 1.4em; }
-  #menu .mm-front { grid-template-columns: minmax(0, 32em) minmax(0, 1fr); column-gap: 2em; }
-  #menu .mm-wname { font-size: 2.5em; }
-  #menu .mm-wline { font-size: .95em; }
-}
-@media (max-width: 860px) {
-  #menu .mm-roster { grid-template-columns: repeat(4, 1fr); }
-}
+#menu .mm-lobby, #menu .mm-center { display: flex; flex-direction: column; align-items: center; gap: .9em; } #menu .mm-lobby > *, #menu .mm-center > * { flex: none; }
+#menu .mm-lobby > :first-child, #menu .mm-center > :first-child { margin-top: auto; } #menu .mm-lobby > :last-child, #menu .mm-center > :last-child { margin-bottom: auto; }
+#menu .mm-lobby .mm-lhead .mm-logo { width: 23em; margin: 0 auto -1.1em; }
+#menu .mm-lcard { width: min(54em, 100%); display: flex; flex-direction: column; gap: .55em; padding: 1.5em 1.8em 1.7em; }
+#menu .mm-lcard > .mm-ptitle { font-size: 2.1em; margin: 0; text-align: center; }
+#menu .mm-lab { font-size: 1.05em; font-weight: 900; color: #8c150f; } #menu .mm-link { display: flex; gap: .5em; align-items: stretch; }
+#menu .mm-link input { flex: 1; min-width: 0; font: 700 1.05em ui-monospace, Consolas, monospace; letter-spacing: 0; color: #234c94; } #menu .mm-copy { width: auto; flex: none; font-size: 1.5em; } #menu .mm-copy.done { --lb: var(--lb-must); --lbc: #21130c; }
+#menu .mm-lnote { font-size: 1.05em; font-weight: 600; } #menu .mm-lnote.done { font-weight: 900; color: #2f7d3f; } #menu .mm-lnote.small { font-size: .95em; }
+#menu .mm-start { font-size: 3.1em; } #menu .mm-wait { font-size: 1.4em; font-weight: 900; color: #cf2a1c; } #menu .mm-wait.big { font-size: 2.6em; color: #f9eed5; text-shadow: .03em .05em 0 #21130c; animation: mm-pulse 1.4s ease-in-out infinite; } @keyframes mm-pulse { 50% { opacity: .45; } }
+#menu .mm-center .mm-logo { width: 34em; max-width: 90%; } #menu .mm-ecard { width: min(42em, 100%); padding: 1.5em 1.8em 1.7em; display: flex; flex-direction: column; gap: .8em; }
+#menu .mm-err { display: flex; gap: .8em; align-items: flex-start; } #menu .mm-eico svg { display: block; width: 3.4em; height: 3.4em; flex: none; } #menu .mm-etitle { font-size: 2em; font-weight: 900; line-height: 1; color: #cf2a1c; } #menu .mm-etext { margin-top: .3em; font-size: 1.2em; font-weight: 600; line-height: 1.2; } #menu .mm-retry { font-size: 2.2em; }
+#menu .mm-top { position: absolute; top: .7em; right: 1em; z-index: 3; display: flex; align-items: center; gap: .6em; color: #21130c; }
+#menu .mm-music { --bw: .75em; display: flex; align-items: center; gap: .4em; padding: .32em .8em .55em; font-size: 1.05em; font-weight: 900; line-height: 1; transition: transform .1s; } #menu .mm-music svg { width: 1em; height: 1.1em; color: #cf2a1c; } #menu .mm-music:hover svg { color: #fff6df; } #menu .mm-music.off { display: flex !important; --lb: var(--lb-grey); } #menu .mm-music.off svg { color: #8a7a5c; }
+/* ---- the radio: a little set of red bakelite, its glass lit when it plays */
+#menu .mm-plate.mm-radio { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .3em .7em; padding: .4em .55em .5em; background: linear-gradient(180deg, #a3241a, #75130e); border: .16em solid #21130c; border-radius: .7em .7em .4em .4em; box-shadow: inset 0 .16em 0 rgba(255, 220, 190, .35), 0 .22em 0 #21130c; }
+#menu .mm-rdisp { display: flex; align-items: center; gap: .6em; min-width: 0; height: 2.1em; padding: 0 .6em; background: #2a1a0c; border: .14em solid #21130c; border-radius: .3em; box-shadow: inset 0 .16em .4em rgba(0, 0, 0, .8), 0 0 0 .1em #e6c58c; }
+#menu .mm-radio.on .mm-rdisp { background: linear-gradient(180deg, #ffcf66, #f0a02c); }
+#menu .mm-rtag { flex: none; font-weight: 900; color: #c78a2c; } #menu .mm-rname { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 800; font-size: 1.05em; color: #a5763a; } #menu .mm-radio.on .mm-rtag { color: #8c150f; } #menu .mm-radio.on .mm-rname { color: #21130c; }
+#menu .mm-radio.none .mm-rname { color: #8c150f; }
+#menu .mm-rvol { flex: none; display: inline-flex; align-items: flex-end; gap: .14em; height: 1em; } #menu .mm-rvol i { display: block; width: .26em; background: rgba(33, 19, 12, .3); }
+#menu .mm-radio:not(.on) .mm-rvol i { background: #5a3c1c; }
+#menu .mm-rvol i:nth-child(1) { height: 30%; } #menu .mm-rvol i:nth-child(2) { height: 44%; } #menu .mm-rvol i:nth-child(3) { height: 58%; } #menu .mm-rvol i:nth-child(4) { height: 72%; } #menu .mm-rvol i:nth-child(5) { height: 86%; } #menu .mm-rvol i:nth-child(6) { height: 100%; } #menu .mm-rvol i.lit { background: #8c150f; }
+#menu .mm-rpad { display: flex; gap: .3em; }
+#menu .mm-rb { min-width: 2em; height: 2em; padding: 0 .4em; border: .12em solid #21130c; border-radius: .3em; background: linear-gradient(180deg, #fbf0d8, #dcc79a); color: #21130c; font-weight: 900; line-height: 1; box-shadow: 0 .16em 0 #21130c; transition: transform .06s; } #menu .mm-rb.prev, #menu .mm-rb.next { letter-spacing: -.12em; }
+#menu .mm-rb.pow { background: linear-gradient(180deg, #f5b52a, #d1870f); } #menu .mm-rb:hover { filter: brightness(1.1); } #menu .mm-rb:active { transform: translateY(.13em); box-shadow: 0 .03em 0 #21130c; }
+#menu .mm-rnote { grid-column: 1 / -1; font-size: .92em; font-weight: 600; color: #ffe9c2; line-height: 1.2; } #menu .mm-rnote a { color: #ffd45a; word-break: break-all; }
+@media (prefers-reduced-motion: reduce) { #menu * { animation: none !important; } }
+/* ---- a narrower window */
+@media (max-width: 1000px) { #menu .mm-screen { padding: 1.4em 1.6em 1em; } #menu .mm-front { grid-template-columns: minmax(0, 33em) minmax(0, 1fr); column-gap: 1.6em; } #menu .mm-who { width: 14em; } #menu .mm-wname { font-size: 2.8em; } }
+@media (max-width: 860px) { #menu .mm-roster { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 /* a narrow or a short window: one column that scrolls, nothing squeezed over anything */
-@media (max-width: 760px), (max-height: 560px) {
-  #menu .mm-front { display: flex; flex-direction: column; gap: 1.2em; }
-  #menu .mm-front > * { flex: none; }
-  #menu .mm-left { justify-content: flex-start; }
-  #menu .mm-stage { flex: none; height: 24em; min-height: 0; }
-  #menu .mm-logo.small { width: 70%; }
-}
+@media (max-width: 760px), (max-height: 560px) { #menu .mm-front { display: flex; flex-direction: column; gap: 1em; } #menu .mm-front > * { flex: none; } #menu .mm-left { justify-content: flex-start; } #menu .mm-stage { flex: none; height: 26em; min-height: 0; } #menu .mm-music span { display: none; } }
 `;

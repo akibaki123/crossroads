@@ -34,7 +34,7 @@ export const POSES = {
   // the fan held from below: the fingers lie behind the cards, the thumb comes round in front and pins them
   hold: P([[0.0, 0.07, 0.06], [0.0, 0.08, 0.06], [0.02, 0.1, 0.07], [0.05, 0.14, 0.09]], 0.75, [-0.3, 0.5, -3.1, 0.15, 0.3]),
   // his own left hand on his cards, seen from his side, from one card up: flat fingers behind them, the thumb over the front, its pad on the first card's
-  // face right over the fingers' roots (test/tmp/fanfit.mjs)
+  // face right over the fingers' roots (test/fanfit.mjs)
   fanYou: Float32Array.from([-0.17, 0.03, 0.02, -0.17, 0.03, 0.02, -0.15, 0.04, 0.02, -0.12, 0.06, 0.03, 0.3, -0.22, 0.487, -3.084, 0.258, 0.112]),
   gun: P([[0.02, 0.04, 0.02], CURL, CURL, [1.48, 1.62, 0.62]], 0.1, [1.1, 0.05, -0.5, 0.0, 0.05]),
   horns: Float32Array.from([0.02, 0.04, 0.02, 1.45, 1.68, 0.75, 1.48, 1.7, 0.78, 0.04, 0.06, 0.04, 0.9, -0.45, 1.059, -3.102, 0.387, 0.338]),

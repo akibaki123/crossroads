@@ -95,7 +95,7 @@ export function buildTable(scene, n, you, angleOf = (i) => seatAngle(i, n), clot
     // the penalty plate
     let owner = -1, big = '', small = '', dia = false;
     if (s && s.seats) {
-      for (const st of s.seats) if (st.owes && st.owes.left > 0) { if (owner < 0 || st.seat === s.turn) { owner = st.seat; const o = st.owes; dia = o.kind === 'diamonds'; big = dia ? String(o.left) : '+' + o.left; small = o.kind === 'ten' ? 'SVI' : o.drawn ? 'vec ' + o.drawn : ''; } }
+      for (const st of s.seats) if (st.owes && st.owes.left > 0) { if (owner < 0 || st.seat === you || (st.seat === s.turn && owner !== you)) { /* (the game round, 22 Dec: his own first: a 10 of diamonds hits everybody, and the plate stood in front of somebody else) */ owner = st.seat; const o = st.owes; dia = o.kind === 'diamonds'; big = dia ? String(o.left) : '+' + o.left; small = o.kind === 'ten' ? 'SVI' : o.drawn ? 'vec ' + o.drawn : ''; } }
       if (owner < 0 && s.debt && s.debt.total > 0) { owner = (s.debt.targets || [])[0] ?? -1; dia = s.debt.kind === 'diamonds'; big = dia ? String(s.debt.total) : '+' + s.debt.total; small = s.debt.kind === 'ten' ? 'SVI' : ''; }
     }
     const sig = owner + '|' + big + '|' + small;

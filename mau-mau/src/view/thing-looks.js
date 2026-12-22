@@ -7,8 +7,10 @@
 // labels from the one picture sheet (table-art.js), clear glass its own mesh over it, and a liquid whose surface stays flat when the glass tips.
 import * as THREE from 'three';
 import { M as M_ } from './mats.js';
+import { glowTex } from './gfx.js';
 import { Parts, Clear, turn, turnGeo, rbox, rboxGeo, rrect, slab, sticker, disc, wrap, tube, tableMat, glassMat, liquidOf, setLevel, liquidTick } from './table-kit.js';
 import { KINDS, BOTTLE_PROF, GLASS_PROF, GLASS_IN, RAKIJA_BASE, RAKIJA_S, kindOf, BOWL_PROF, CHIP } from '../things/kinds.js';
+import { keysLook } from './keys-look.js';   // (the play round: the keys)
 import { paintRadio, FACE_W, FACE_H, RADIO_BODY, RADIO_K, RADIO_BUTTONS, BUTTON_DEPTH, drawIcon } from './radio-face.js';
 
 const PI = Math.PI, TAU = PI * 2;
@@ -328,7 +330,38 @@ export function bowlFill(grp, left) {
   const n = Math.max(0, Math.min(BOWL_HEAP, Math.round(left)));
   if (grp.userData.left === n) return; grp.userData.left = n; const bed = n > 3 ? 0 : BED * 3; H.visible = n > 0; H.geometry.setDrawRange(bed, BED * 3 + n * H.userData.per - bed);
 }
-export const LOOKS = { bowl: bowlLook, phone: phoneLook, bottleA: () => bottleLook(true), bottleB: () => bottleLook(false), glass: glassLook, radio: radioLook, rakija: rakijaLook, coin: coinLook, spinner: spinnerLook, lighter: () => lighterLook(0x2fc060) };
+// ---- (the joint round, 22 Dec) a joint, as it was made and as far as it is smoked: a rolled card filter at the mouth end, the paper cone (its shape is how
+// even he laid the weed and how crooked it came out: roll.js madeOf), green showing through, the twist while it is new; burning, a red edge, the ash past
+// it, a glow. jointSet(grp, j) draws a state { left, max, lit, ash, made }; only a change builds anything (ten times in its life)
+export const JOINT_L = { FIL: 0.03, FULL: 0.152, END: 0.036, TWIST: 0.034, ASH: 0.0065 };
+export const jointLen = (j) => JOINT_L.END + (JOINT_L.FULL - JOINT_L.END) * Math.max(0, j.left) / j.max;
+export function jointSet(grp, j) {
+  const U = grp.userData, M = (j && j.made) || {}; if (!j) return; const key = [j.left, j.max, j.lit, j.ash, M.crook, M.loose, M.fat, (M.f || []).join()].join('|'); if (U.key === key) return; U.key = key;
+  const L = jointLen(j), Q = new Parts(), f = M.f || [1, 1, 1, 1, 1, 1, 1, 1], fat = 0.8 + 0.28 * (M.fat ?? 1), crook = M.crook || 0, loose = M.loose || 0, fresh = j.left >= j.max && !j.lit, Y0 = JOINT_L.FIL - 0.003, YF = JOINT_L.FULL;
+  const bend = (y) => { const u = Math.max(0, (y - Y0) / (YF - Y0)); return [crook * 0.013 * Math.sin(u * 5.2) * u ** 0.6 * (u < 1 ? 1 : 1), crook * 0.007 * Math.sin(u * 8.5 + 1) * u]; };
+  const fAt = (u) => { const x = Math.max(0, Math.min(f.length - 1.001, u * f.length - 0.5)), i = Math.floor(x); return f[i] + (f[i + 1] - f[i]) * (x - i); };
+  const rAt = (y) => { const u = Math.max(0, Math.min(1, (y - Y0) / (YF - Y0))); return (0.0042 + 0.0058 * u) * fat * (1 + loose * 0.16) * (1 + (Math.sqrt(Math.max(0.2, fAt(u))) - 1) * (0.25 + 0.75 * Math.min(1, u * 3))); };
+  const line = (a, b, n) => Array.from({ length: n + 1 }, (_, i) => { const y = a + (b - a) * i / n, c = bend(y); return [c[0], y, c[1]]; });
+  const pal = (b, fn) => { const p = Q.pos; for (let i = b; i < Q.n; i++) { const k = fn(p[i * 3], p[i * 3 + 1], p[i * 3 + 2]); for (let q = 0; q < 3; q++) Q.col[i * 3 + q] *= Array.isArray(k) ? k[q] : k; } };
+  tube(Q, [[0, 0, 0], [0, JOINT_L.FIL, 0]], 0.0049, { mat: 'paper', color: 0xc8924a, grad: 0 }, 14); for (const [r, c] of [[0.0036, 0xf0d8a8], [0.0022, 0x6a4418]]) turn(Q, [[0.0001, -0.0003], [r, -0.0003]], { mat: 'paper', color: c, grad: 0, y: r < 0.003 ? -0.0002 : 0 }, 12);
+  const pts = line(Y0, L, 14); let b = Q.n; tube(Q, pts, pts.map((p, i) => Math.max(0.0051 * (i < 2 ? 1.04 : 0.8), rAt(p[1]) * (1 + 0.015 * Math.sin(p[1] * 700)))), { mat: 'paper', color: 0xfbf7ea, grad: 0 }, 14);
+  pal(b, (x, y, z) => { const u = (y - Y0) / (YF - Y0), g = Math.max(0.15, Math.min(1, u * 1.6)), m = Math.sin(y * 900 + z * 700) * Math.sin(y * 510 - z * 900 + x * 600), w = j.lit || j.left < j.max ? Math.max(0, 1 - (L - y) / 0.012) : 0, e = m > 0.35 ? [1 - 0.28 * g, 1 - 0.1 * g, 1 - 0.36 * g] : [1, 1, 1]; return e.map((v, i) => v * (1 - w * [0.45, 0.62, 0.75][i])); });   // (the green inside showing through; brown where it has burnt up to)
+  if (loose > 0.35) for (let k = 0; k < Math.round(loose * 7); k++) { const y = Y0 + 0.02 + (L - Y0 - 0.02) * ((k * 0.618) % 1), a = k * 2.4, c = bend(y), r = rAt(y); Q.add(new THREE.IcosahedronGeometry(0.0021, 0), { x: c[0] + Math.cos(a) * r, y, z: c[1] + Math.sin(a) * r, color: 0x4f9a34, grad: 0, mat: 'leaf' }); }   // (loose: bits poke out)
+  const tip = bend(L), rt = rAt(L);
+  if (fresh) { const t = L, tw = [[0, 1], [0.006, 0.94], [0.012, 0.6], [0.017, 0.34], [0.023, 0.44], [0.029, 0.34], [JOINT_L.TWIST, 0.1]], k = 0.6 + 0.4 * (M.tuck ?? 1); b = Q.n; tube(Q, tw.map(([y]) => [tip[0] + (1 - k) * y * 0.6, t + y, tip[1]]), tw.map((q) => rt * q[1]), { mat: 'paper', color: 0xf4eedc, grad: 0 }, 9); pal(b, (x, y, z) => 0.84 + 0.2 * Math.sin(Math.atan2(x - tip[0], z - tip[1]) * 3 + y * 260)); }
+  else {
+    b = Q.n; tube(Q, [[tip[0], L - 0.0002, tip[1]], [tip[0], L + 0.0016, tip[1]]], rt * 1.01, { mat: 'matte', color: j.lit ? 0xff6a18 : 0x1c1814, grad: 0 }, 12); if (j.lit) pal(b, () => [1.9, 0.75, 0.3]);
+    const ah = 0.0025 + JOINT_L.ASH * Math.min(4, j.ash || 0); tube(Q, [[tip[0], L + 0.0012, tip[1]], [tip[0] + 0.0004, L + ah * 0.5, tip[1]], [tip[0] + ah * 0.08, L + ah, tip[1]]], [rt * 0.96, rt * 0.93, rt * 0.7], { mat: 'matte', color: 0xb6b4ac, grad: 0 }, 11);
+  }
+  if (U.body.geometry) U.body.geometry.dispose(); U.body.geometry = Q.build(); U.ember.position.set(tip[0], L + 0.002, tip[1]); U.len = L; U.glow.visible = !!j.lit;
+}
+export function jointLook() {
+  const g = newLook('joint'), mat = tableMat(); g.userData.mats.push(mat); const m = g.userData.body = new THREE.Mesh(new THREE.BufferGeometry(), mat); g.add(m);
+  const e = g.userData.ember = new THREE.Object3D(); e.name = 'ember'; g.add(e);
+  const sp = g.userData.glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0xff7a1a, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); sp.renderOrder = 8; sp.scale.setScalar(0.03); e.add(sp);
+  jointSet(g, { left: 10, max: 10, lit: false, ash: 0, made: null }); return markers(g, 'joint');
+}
+export const LOOKS = { joint: jointLook, keys: keysLook, bowl: bowlLook, phone: phoneLook, bottleA: () => bottleLook(true), bottleB: () => bottleLook(false), glass: glassLook, radio: radioLook, rakija: rakijaLook, coin: coinLook, spinner: spinnerLook, lighter: () => lighterLook(0x2fc060) };
 // the look for a thing id (a .glb look, when one is loaded for its kind, wins)
 export const GLB = {};
 export function lookFor(id) {

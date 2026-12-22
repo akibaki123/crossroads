@@ -11,337 +11,366 @@
   .off { display: none !important; }
   /* the menu: all of it is drawn and styled by src/menu.js; this is only the layer it sits in */
   #menu { position: fixed; inset: 0; z-index: 30; }
-  /* ---- the HUD: one style (navy plastic, white, amber), scaling with the window ----
-     The buttons' corner is the right --hud-right px and the bottom --hud-bottom px of the window; the page
-     sets both (src/main.js, on every resize) and nothing else is ever drawn there. The view reads them. */
-  :root { --hud-right: 24vw; --hud-bottom: 30vh; --navy: #14213d; --navy-hi: #22365f; --rim: #5b7fc0; --edge: #070d1c; --ink: #f4f1ea; --amber: #ffb627; --soft: rgba(8, 14, 30, 0.66);
-    --r: clamp(8px, 1.1vh, 18px); --f: clamp(15px, 2.2vh, 38px); --font: "Bahnschrift", "DIN Condensed", "Roboto Condensed", "Arial Narrow", "Trebuchet MS", system-ui, sans-serif; }
-  #hud { position: fixed; inset: 0; pointer-events: none; z-index: 20; font: 700 var(--f)/1.15 var(--font); color: var(--ink); font-stretch: condensed; }
-  #hud button { font-family: var(--font); }
-  /* top left: MENI, then what just happened */
-  #menuBtn { position: absolute; left: clamp(8px, 0.8vw, 16px); top: clamp(6px, 1vh, 14px); pointer-events: auto; padding: 0.25em 0.7em; border-radius: var(--r); border: 2px solid var(--rim); background: var(--navy); color: var(--ink); font: 800 clamp(12px, 1.6vh, 24px) var(--font); cursor: pointer; }
-  #feed { position: absolute; left: clamp(8px, 0.8vw, 16px); top: clamp(44px, 6.5vh, 96px); display: flex; flex-direction: column; gap: 0.3em; max-width: 34vw; }
-  #feed .it { display: flex; align-items: center; gap: 0.35em; padding: 0.22em 0.6em 0.22em 0.45em; border-radius: var(--r); background: var(--soft); white-space: nowrap; transition: opacity 0.4s linear; width: max-content; }
-  .dot { display: inline-block; width: 0.62em; height: 0.62em; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.85); flex: none; }
-  .tc { display: inline-block; min-width: 1.55em; padding: 0.02em 0.22em; border-radius: 0.22em; background: #fbf6ea; color: #161616; font-weight: 900; text-align: center; box-shadow: 0 1px 0 rgba(0, 0, 0, 0.5); }
-  .tc.red { color: #d0141c; }
-  .sym.red { color: #ff5a5f; } .sym.blk { color: #fff; }
-  #feed .dim { opacity: 0.75; } #feed .amb { color: var(--amber); }
-  /* top centre: the friends' link, the countdown between rounds */
-  #top { position: absolute; left: 50%; top: clamp(6px, 1vh, 14px); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 0.3em; }
-  #linkBox { pointer-events: auto; display: flex; gap: 0.4em; align-items: center; background: var(--soft); padding: 0.25em 0.5em; border-radius: var(--r); font-size: clamp(12px, 1.6vh, 24px); }
-  #linkBox input { width: clamp(220px, 22vw, 480px); font: clamp(11px, 1.4vh, 20px) ui-monospace, monospace; background: #0b1224; color: #ffd9b0; border: 1px solid var(--rim); border-radius: 0.4em; padding: 0.2em 0.4em; }
-  #linkBox button { font: 800 1em var(--font); padding: 0.15em 0.6em; border-radius: 0.4em; border: 0; background: var(--amber); color: var(--navy); cursor: pointer; }
-  #status { background: var(--soft); border-radius: var(--r); padding: 0.15em 0.7em; }
-  #status:empty { display: none; }
-  /* above his hand: TVOJ RED / VUČEŠ n, with his own clock */
-  #cue { position: absolute; left: clamp(10px, 2.2vw, 48px); bottom: 19vh; display: flex; flex-direction: column; align-items: flex-start; gap: 0.25em; }
-  #cue .big { font: 900 clamp(18px, 3.6vh, 60px)/1 var(--font); font-stretch: condensed; letter-spacing: 0.05em; color: #fff; text-shadow: 0 2px 0 var(--edge), 0 0 12px rgba(0, 0, 0, 0.6); white-space: nowrap; }
-  #cue .big b { color: var(--amber); font-size: 1.2em; }
-  .bar { width: clamp(180px, 20vw, 520px); height: clamp(5px, 0.8vh, 12px); border-radius: 99px; background: rgba(255, 255, 255, 0.2); overflow: hidden; box-shadow: 0 1px 0 var(--edge); }
-  .bar i { display: block; height: 100%; width: 0; background: var(--amber); border-radius: 99px; }
-  /* the symbol picker */
-  #picker { position: absolute; left: calc((100vw - var(--hud-right)) / 2); top: 42%; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 1.2vh; pointer-events: auto; }
-  #picker .syms { display: flex; gap: clamp(10px, 1.2vw, 26px); }
-  #picker button { width: clamp(84px, 13vh, 210px); height: clamp(96px, 15vh, 240px); border-radius: var(--r); border: clamp(3px, 0.45vh, 7px) solid var(--rim); background: #fbf6ea; font: 900 clamp(60px, 10vh, 160px)/1 serif; cursor: pointer; padding: 0; box-shadow: 0 clamp(4px, 0.8vh, 12px) 0 var(--edge); }
-  #picker button.r { color: #d0141c; } #picker button.b { color: #141414; }
-  /* bottom left: the taunt keys */
-  #taunts { position: absolute; left: clamp(8px, 0.8vw, 16px); bottom: clamp(8px, 1.2vh, 18px); display: flex; gap: 0.35em; background: var(--soft); border-radius: var(--r); padding: 0.25em 0.4em; font-size: clamp(13px, 1.8vh, 30px); }
-  #taunts span { display: flex; align-items: center; gap: 0.2em; } #taunts kbd { display: inline-block; min-width: 1.2em; text-align: center; border-radius: 0.25em; background: var(--ink); color: var(--navy); font: 900 0.85em var(--font); padding: 0.05em 0.2em; }
-  #banner { position: absolute; left: calc((100vw - var(--hud-right)) / 2); top: 14%; transform: translateX(-50%); padding: 0.5em 1em; background: var(--soft); border-radius: var(--r); text-align: center; pointer-events: auto; }
-  #banner small { display: block; font-size: 0.75em; font-weight: 600; opacity: 0.85; margin-top: 0.2em; }
-  #end { position: absolute; left: calc((100vw - var(--hud-right)) / 2); top: 42%; transform: translate(-50%, -50%); min-width: clamp(280px, 26vw, 600px); padding: 0.8em 1em; background: rgba(12, 20, 40, 0.94); border: clamp(3px, 0.45vh, 7px) solid var(--rim); border-radius: var(--r); pointer-events: auto; }
-  #end h2 { margin: 0 0 0.4em; font-size: 1.6em; } #end .r { display: flex; justify-content: space-between; gap: 1em; padding: 0.15em 0; border-top: 1px solid rgba(255, 255, 255, 0.12); }
-  #end button { margin-top: 0.7em; width: 100%; padding: 0.5em; font: 900 1em var(--font); border: 0; border-radius: var(--r); background: var(--amber); color: var(--navy); cursor: pointer; }
-  /* the hit: a penalty lands on him */
-  #hit { position: absolute; left: calc((100vw - var(--hud-right)) / 2); top: 8vh; transform: translate(-50%, 0); display: flex; align-items: center; gap: clamp(14px, 2vw, 40px);
-    padding: clamp(12px, 2vh, 30px) clamp(18px, 2.4vw, 48px); background: rgba(120, 12, 18, 0.88); border: clamp(3px, 0.5vh, 8px) solid #ffcf4a; border-radius: calc(var(--r) * 1.4);
-    box-shadow: 0 clamp(4px, 0.8vh, 12px) 0 var(--edge), 0 0 60px rgba(255, 60, 40, 0.5); pointer-events: none; animation: hitIn 0.18s ease-out; }
-  @keyframes hitIn { from { transform: translate(-50%, 0) scale(1.25); opacity: 0; } to { transform: translate(-50%, 0) scale(1); opacity: 1; } }
-  #hit .card { width: clamp(70px, 11vh, 180px); height: clamp(98px, 15.4vh, 252px); border-radius: calc(var(--r) * 0.8); background: #fbf6ea; color: #161616; position: relative; box-shadow: 0 4px 0 rgba(0,0,0,.45); flex: none; }
-  #hit .card.red { color: #d0141c; }
-  #hit .card .c { position: absolute; left: 8%; top: 5%; font: 900 clamp(22px, 4vh, 64px)/1 var(--font); }
-  #hit .card .b { position: absolute; right: 8%; bottom: 4%; font: 900 clamp(40px, 7vh, 112px)/1 serif; }
-  #hit .what { display: flex; flex-direction: column; gap: 0.25em; }
-  #hit .amt { font: 900 clamp(40px, 8.5vh, 140px)/0.95 var(--font); color: #fff; text-shadow: 0 4px 0 var(--edge); letter-spacing: 0.03em; white-space: nowrap; }
-  #hit .amt b { color: #ffcf4a; }
-  #hit .how { font: 800 clamp(15px, 2.4vh, 40px)/1.1 var(--font); color: #ffe9c2; letter-spacing: 0.03em; white-space: nowrap; }
-  #cue .row { display: flex; align-items: center; gap: 0.5em; }
-  #cue .bar { width: clamp(130px, 13vw, 340px); }
-  #cue .secs { font: 900 clamp(18px, 3.4vh, 56px)/1 var(--font); color: var(--amber); min-width: 1.6em; text-align: right; text-shadow: 0 2px 0 var(--edge); font-variant-numeric: tabular-nums; }
-  /* the insult wheel */
-  #wheel { position: fixed; z-index: 40; width: 0; height: 0; pointer-events: none; }
-  #wheel .hub { position: absolute; left: 0; top: 0; transform: translate(-50%, -50%); width: clamp(64px, 10vh, 160px); height: clamp(64px, 10vh, 160px); border-radius: 50%; background: rgba(8, 14, 30, 0.85); border: 3px solid var(--rim); display: flex; align-items: center; justify-content: center; font: 800 clamp(12px, 1.7vh, 26px) var(--font); color: #cfd8ea; text-align: center; }
-  #wheel .opt { position: absolute; transform: translate(-50%, -50%); padding: 0.35em 0.7em; border-radius: var(--r); background: var(--navy); border: 3px solid var(--rim); color: #fff; font: 800 clamp(14px, 2.1vh, 34px)/1.05 var(--font); white-space: nowrap; box-shadow: 0 4px 0 var(--edge); transition: transform 0.08s; }
-  #wheel .opt.on { transform: translate(-50%, -50%) scale(1.22); background: var(--amber); color: var(--navy); border-color: #fff; }
-  #sayBox { position: absolute; left: calc((100vw - var(--hud-right)) / 2); top: 40%; transform: translate(-50%, -50%); pointer-events: auto; background: var(--soft); border-radius: var(--r); padding: 0.4em 0.6em; display: flex; flex-direction: column; gap: 0.3em; }
-  #sayBox input { width: clamp(260px, 32vw, 700px); font: 700 var(--f) var(--font); background: #0b1224; color: #fff; border: 3px solid var(--rim); border-radius: 0.4em; padding: 0.3em 0.5em; }
-  #sayBox small { font-size: 0.7em; opacity: 0.8; }
-  #taunts { flex-direction: column; gap: 0.25em; align-items: flex-start; }
-  #taunts .keys { display: flex; gap: 0.4em; } #taunts .ins { pointer-events: auto; cursor: pointer; }
-  #taunts .aim { font-size: 0.9em; min-height: 1.1em; display: flex; align-items: center; gap: 0.3em; }
-  #soundBtn { position: absolute; left: calc(clamp(8px, 0.8vw, 16px) + 5.2em); top: clamp(6px, 1vh, 14px); pointer-events: auto; padding: 0.15em 0.5em; border-radius: var(--r); border: 2px solid var(--rim); background: var(--navy); color: var(--ink); font: 800 clamp(12px, 1.6vh, 24px) var(--font); cursor: pointer; }
-  #menuPanel { position: absolute; left: clamp(8px, 0.8vw, 16px); top: clamp(40px, 5.5vh, 80px); pointer-events: auto; background: rgba(12, 20, 40, 0.96); border: 3px solid var(--rim); border-radius: var(--r); padding: 0.6em 0.8em; display: flex; flex-direction: column; gap: 0.5em; z-index: 30; min-width: 14em; max-height: calc(100vh - clamp(40px, 5.5vh, 80px) - 12px); overflow-y: auto; overscroll-behavior: contain; }   /* (the drinks round: KONTROLE's mouse lines grew with every thing; on a short window the panel scrolls, its buttons never off screen) */
-  #soundPop { position: absolute; pointer-events: auto; z-index: 31; display: flex; flex-direction: column; gap: 0.35em; padding: 0.5em 0.7em; background-image: var(--led), var(--plate); background-color: #0d111b; border: clamp(1.5px, 0.28vh, 4px) solid var(--plate-rim); border-radius: var(--plate-r); box-shadow: var(--lit), 0 clamp(3px, 0.6vh, 9px) 0 #05070c; font: 800 clamp(12px, 1.6vh, 24px) var(--font); letter-spacing: 0.05em; }
-  #soundPop .row { display: flex; align-items: center; gap: 0.6em; } #soundPop .row span { min-width: 4.6em; } #soundPop input[type=range] { flex: 1; width: 9em; accent-color: var(--amber); }
-  #menuPanel .row { display: flex; align-items: center; gap: 0.6em; } #menuPanel input[type=range] { flex: 1; accent-color: var(--amber); }
-  #menuPanel button { font: 800 0.9em var(--font); padding: 0.35em 0.7em; border-radius: var(--r); border: 2px solid var(--rim); background: var(--navy); color: #fff; cursor: pointer; }
-  #menuPanel button.warn { background: #6e1a1a; }
-  /* ---- SIGNAGE (17 Dec, the looks judge: "three navy web-app buttons cover Kum and a quarter of the table"):
-     every HUD piece is a stadium plate: dark panel, thin amber rim, bold condensed white capitals. ---- */
-  :root { --plate: linear-gradient(180deg, #1d2333 0%, #0d111b 100%); --plate-rim: #e9a531; --plate-r: clamp(4px, 0.6vh, 9px); }
-  #menuBtn, #soundBtn { background: var(--plate); border: clamp(1.5px, 0.25vh, 3px) solid var(--plate-rim); border-radius: var(--plate-r); }
-  #feed { max-width: 22vw; top: clamp(40px, 6vh, 90px); gap: 0.25em; }
-  #feed .it { max-width: 22vw; overflow: hidden; text-overflow: ellipsis; background: rgba(13, 17, 27, 0.82); border-left: clamp(2px, 0.35vh, 5px) solid var(--plate-rim); border-radius: var(--plate-r); font-size: clamp(14px, 2.05vh, 32px); }
-  #taunts { background: rgba(13, 17, 27, 0.86); border: clamp(1.5px, 0.25vh, 3px) solid var(--plate-rim); border-radius: var(--plate-r); padding: 0.35em 0.5em; font-size: clamp(15px, 2.3vh, 38px); flex-direction: row; align-items: center; gap: 0.7em; }
-  #taunts .keys { gap: 0.45em; }
-  #taunts .keys > span { display: flex; align-items: center; gap: 0.25em; }
-  #taunts kbd { min-width: 0; width: clamp(22px, 3.6vh, 58px); height: clamp(22px, 3.6vh, 58px); display: inline-flex; align-items: center; justify-content: center; font: 900 clamp(14px, 2.3vh, 36px)/1 var(--font); border-radius: var(--plate-r); background: #f4f1ea; color: #0d111b; padding: 0; }
-  #taunts svg { width: clamp(22px, 3.6vh, 58px); height: clamp(22px, 3.6vh, 58px); }
-  #taunts .aim { font-size: 1em; font-weight: 900; letter-spacing: 0.03em; min-height: 0; }
-  #taunts .aim:empty { display: none; }
-  #cue { background: rgba(13, 17, 27, 0.86); border: clamp(1.5px, 0.25vh, 3px) solid var(--plate-rim); border-radius: var(--plate-r); padding: 0.35em 0.6em; }
-  #cue .big { text-shadow: none; }
-  #hit { background: var(--plate); border: clamp(2px, 0.4vh, 6px) solid var(--plate-rim); border-radius: var(--plate-r); box-shadow: 0 clamp(3px, 0.6vh, 9px) 0 #05070c, 0 0 0 clamp(3px, 0.5vh, 8px) rgba(200, 30, 30, 0.85); }
-  #hit .amt { text-shadow: none; } #hit .amt b { color: var(--amber); } #hit .how { color: #e9e3d4; }
-  #wheel .hub, #wheel .opt { background: var(--plate); border-color: var(--plate-rim); border-radius: var(--plate-r); }
-  #wheel .hub { border-radius: 50%; border-width: 2px; }
-  #wheel .opt { border-width: 2px; box-shadow: 0 3px 0 #05070c; }
-  #wheel .opt.on { background: var(--plate-rim); color: #0d111b; border-color: #fff; }
-  /* the taunt strip (17 Dec 03:2x): one big insult plate, two small ones (laugh, clap), and who it goes to;
-     above the left end of his hand, the TVOJ RED / VUČEŠ cue above it */
-  #taunts { all: unset; position: absolute; left: clamp(8px, 1.2vw, 24px); bottom: 19vh; display: flex; align-items: center; gap: clamp(5px, 0.6vw, 12px); font: 800 clamp(13px, 2vh, 34px)/1 var(--font); color: #fff; }
-  #taunts .tp { display: flex; align-items: center; gap: 0.35em; box-sizing: border-box; padding: 0 0.55em; background: var(--plate); border: clamp(1.5px, 0.28vh, 4px) solid var(--plate-rim); border-radius: var(--plate-r); box-shadow: 0 clamp(2px, 0.4vh, 6px) 0 #05070c; pointer-events: auto; cursor: default; }
-  #taunts .big { height: clamp(32px, 5.6vh, 90px); font-size: clamp(14px, 2.2vh, 36px); letter-spacing: 0.05em; }
-  #taunts .small { height: clamp(24px, 4.2vh, 68px); padding: 0 0.4em; }
-  #taunts .ic { display: inline-flex; } #taunts .ic svg { width: auto; height: 1.6em; }
-  #taunts .small .ic svg { height: 1.35em; }
-  #taunts .ms svg { height: 1.4em; }
-  #taunts kbd { all: unset; display: inline-flex; align-items: center; justify-content: center; width: 1.35em; height: 1.35em; border-radius: var(--plate-r); background: #f4f1ea; color: #0d111b; font: 900 0.95em/1 var(--font); }
-  #taunts .aim { display: flex; align-items: center; gap: 0.35em; padding: 0.3em 0.6em; background: rgba(13, 17, 27, 0.82); border-radius: var(--plate-r); font-weight: 900; letter-spacing: 0.03em; }
-  #taunts .aim .arr { color: var(--plate-rim); } #taunts .aim .svi { color: #e8e4da; letter-spacing: 0.08em; }
-  #cue { bottom: calc(19vh + clamp(32px, 5.6vh, 90px) + 1.2vh); }
-  #wheel .sec { position: absolute; left: 0; transform: translateX(-50%); display: flex; gap: 0.6em; }
-  #wheel .mini { display: flex; align-items: center; gap: 0.3em; padding: 0.25em 0.55em; background: var(--plate); border: 2px solid var(--plate-rim); border-radius: var(--plate-r); color: #fff; font: 800 clamp(12px, 1.7vh, 28px)/1 var(--font); letter-spacing: 0.05em; box-shadow: 0 3px 0 #05070c; }
-  #wheel .mini .ic svg { width: 1.3em; height: 1.3em; display: block; }
-  #wheel .mini.on { background: var(--plate-rim); color: #0d111b; border-color: #fff; }
-  /* ---- 17 Dec 03:36, the owner: the right-hand stack is gone. DALJE shows only when he may pass (above the
-     middle of his hand); POSLEDNJA KARTA is a speech bubble at the right end of his hand, always the same;
-     NISI REKAO is key 4 on the strip. ---- */
-  #dalje { position: absolute; transform: translateX(-50%); display: flex; align-items: center; gap: 0.45em; height: clamp(32px, 5.6vh, 90px); padding: 0 0.8em; box-sizing: border-box;
-    background: var(--plate); border: clamp(1.5px, 0.28vh, 4px) solid var(--plate-rim); border-radius: var(--plate-r); box-shadow: 0 clamp(2px, 0.4vh, 6px) 0 #05070c;
-    font: 800 clamp(15px, 2.3vh, 38px)/1 var(--font); letter-spacing: 0.06em; color: #fff; pointer-events: auto; cursor: default; user-select: none; }
-  #dalje svg { height: 1.3em; width: auto; }
-  #dalje kbd, #last kbd { all: unset; display: inline-flex; align-items: center; justify-content: center; height: 1.35em; padding: 0 0.35em; border-radius: var(--plate-r); background: #f4f1ea; color: #0d111b; font: 900 0.72em/1 var(--font); letter-spacing: 0.04em; }
-  #last { position: absolute; display: flex; align-items: center; gap: 0.5em; padding: 0.5em 0.8em; box-sizing: border-box; white-space: nowrap;
-    background: #fbf6ea; color: #14110d; border: clamp(2px, 0.35vh, 5px) solid #14110d; border-radius: 1.1em; box-shadow: 0 clamp(2px, 0.4vh, 6px) 0 rgba(0,0,0,0.55);
-    font: 900 clamp(14px, 2.2vh, 36px)/1 var(--font); letter-spacing: 0.04em; pointer-events: auto; cursor: default; user-select: none; }
-  #last::after { content: ''; position: absolute; left: 1.2em; bottom: calc(-1 * clamp(10px, 1.6vh, 26px)); width: 0; height: 0;
-    border-left: clamp(6px, 0.9vh, 15px) solid transparent; border-right: clamp(6px, 0.9vh, 15px) solid transparent; border-top: clamp(10px, 1.6vh, 26px) solid #14110d; }
-  #last kbd { background: #14110d; color: #fbf6ea; }
-  #taunts .tp .w { font-size: 0.78em; letter-spacing: 0.06em; }
-  #taunts .small { padding: 0 0.5em; gap: 0.3em; }
-  #taunts .small .ic svg { height: 1.55em; }
-
-  /* ---- 17 Dec polish B (the looks, only): plates get an LED-board skin and a lit edge; the feed rows slide in and wear the
-     colour of whoever acted; the clock goes red and throbs in its last 3 s; the hit lands like a slam with hazard bars;
-     the round-end board is a podium. Nothing here moves a plate or changes a word. ---- */
-  :root { --led: repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.028) 0 1px, transparent 1px 3px); --lit: inset 0 1px 0 rgba(255, 255, 255, 0.13), inset 0 -0.7em 1em rgba(0, 0, 0, 0.32); }
-  #menuBtn, #soundBtn, #cue, #taunts .tp, #dalje, #wheel .hub, #wheel .opt, #wheel .mini { background-image: var(--led), var(--plate); box-shadow: var(--lit), 0 clamp(2px, 0.4vh, 6px) 0 #05070c; }
-  #menuBtn, #soundBtn { transition: transform 0.12s, filter 0.12s; box-shadow: var(--lit), 0 2px 0 #05070c; }
-  #menuBtn:hover, #soundBtn:hover { filter: brightness(1.25); transform: translateY(-1px); }
-  #menuBtn:active, #soundBtn:active { transform: translateY(1px); }
-  #feed .it { border-left-color: var(--tc, var(--plate-rim)); background-image: linear-gradient(90deg, color-mix(in srgb, var(--tc, #e9a531) 20%, transparent), transparent 70%), var(--led);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 2px 0 rgba(0, 0, 0, 0.45); animation: feedIn 0.32s cubic-bezier(0.2, 0.9, 0.3, 1.25) backwards; }
-  @keyframes feedIn { from { transform: translateX(-36%) scale(0.92); opacity: 0; } to { transform: none; opacity: 1; } }
-  #feed .dot { box-shadow: 0 0 0.5em currentColor, 0 0 0 1px rgba(0, 0, 0, 0.5); }
-  #status { background-image: var(--led), var(--plate); border: clamp(1.5px, 0.25vh, 3px) solid var(--plate-rim); border-radius: var(--plate-r); box-shadow: var(--lit); letter-spacing: 0.05em; text-transform: uppercase; font-size: 0.85em; }
-  #linkBox { background-image: var(--led), var(--plate); border: clamp(1.5px, 0.25vh, 3px) solid var(--plate-rim); border-radius: var(--plate-r); box-shadow: var(--lit); }
-  #linkBox button { box-shadow: 0 2px 0 #7a4f0a; transition: filter 0.12s; } #linkBox button:hover { filter: brightness(1.15); }
-  /* TVOJ RED: the number is the star, and the whole plate warns when it runs out */
-  #cue { border-left: clamp(4px, 0.7vh, 10px) solid var(--plate-rim); }
-  #cue .big { font-size: clamp(20px, 3.9vh, 64px); }
-  #cue .bar { background: rgba(255, 255, 255, 0.13); box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.6); }
-  #cue .bar i { background: linear-gradient(90deg, #f59e0b, #ffd166); box-shadow: 0 0 8px rgba(255, 182, 39, 0.6); }
-  #cue.low { border-color: #ff4b3a; animation: cueLow 0.5s ease-in-out infinite alternate; }
-  #cue.low .bar i { background: linear-gradient(90deg, #ff3b2e, #ff7a5c); box-shadow: 0 0 10px rgba(255, 70, 50, 0.8); }
-  #cue.low .secs { color: #ff6a58; animation: secThrob 0.5s ease-in-out infinite alternate; }
-  @keyframes cueLow { from { box-shadow: var(--lit), 0 2px 0 #05070c, 0 0 0 rgba(255, 60, 40, 0); } to { box-shadow: var(--lit), 0 2px 0 #05070c, 0 0 26px rgba(255, 60, 40, 0.65); } }
-  @keyframes secThrob { from { transform: scale(1); } to { transform: scale(1.22); } }
-  /* DALJE and the bubble pop in */
+  /* ---- the HUD (the looks round, 22 Dec: written anew as one set). Everything is a matchbox label: the inks, the frame (.lb, --lb-*), the keys' chips,
+     the match that is a clock and the lettering are src/etiketa.js and src/lettering.js. One unit, --u, from the window's height.
+     WHERE THINGS STAND: the corners hold what is always there (top left MENI, sound, pause and the news; bottom left the taunts; bottom right the two
+     things to shout); everything that happens TO him (the hit, the symbol picker, DALJE, the end of a hand) stands in one place, the strip of table
+     between the pile and his cards, so it never covers a face, the pile or a card (main.js placeHandUi puts it there).
+     --hud-right / --hud-bottom: the corner the two bubbles need, which his hand keeps clear of (main.js, on every resize; CONTRACT.md) ---- */
+  :root { --hud-right: 24vw; --hud-bottom: 30vh; --ink: #21130c; --font: "Etiketa", "Bahnschrift", "Arial Narrow", "Trebuchet MS", system-ui, sans-serif; }
+  #hud { --u: clamp(14px, 2.15vh, 40px); position: fixed; inset: 0; pointer-events: none; z-index: 20; font: 800 var(--u)/1.12 var(--font); letter-spacing: 0.02em; color: #fff6df; }
+  #hud button { font-family: var(--font); letter-spacing: inherit; }
+  .dot { display: inline-block; width: 0.66em; height: 0.66em; border-radius: 50%; border: 0.12em solid #21130c; box-sizing: border-box; flex: none; }
+  .tc { display: inline-block; min-width: 1.5em; padding: 0.06em 0.22em 0; border-radius: 0.2em; background: #fffaf0; color: #1b120c; font-weight: 900; text-align: center; box-shadow: 0 0 0 0.07em #21130c; }
+  .tc.red, .sym.red { color: #cf2a1c; } .sym.blk { color: #21130c; }
+  /* ---- top left: MENI, sound, pause */
+  #topRow { position: absolute; left: clamp(6px, 0.7vw, 16px); top: clamp(5px, 0.8vh, 14px); display: flex; align-items: center; gap: 0.35em; font-size: clamp(13px, 1.8vh, 32px); }
+  #topRow button, #helpBtn { --bw: 0.72em; pointer-events: auto; display: inline-flex; align-items: center; justify-content: center; gap: 0.42em; height: 2.3em; box-sizing: border-box; padding: 0.05em 0.72em 0.25em; font: 900 1em/1 var(--font); cursor: pointer; transition: transform 0.1s; }
+  #topRow button:hover:not(:disabled), #helpBtn:hover { --lb: var(--lb-must); transform: translateY(-0.08em); } #topRow button:active:not(:disabled), #helpBtn:active { transform: translateY(0.1em); }
+  #soundBtn svg { display: block; height: 1.15em; width: auto; }
+  #pauseBtn:disabled { opacity: 0.55; cursor: default; --lb: var(--lb-grey); } #pauseBtn.on { --lb: var(--lb-red); --lbc: #fff6df; }
+  #helpBtn { position: absolute; right: clamp(6px, 0.7vw, 16px); top: clamp(5px, 0.8vh, 14px); min-width: 2.1em; padding: 0.05em 0.5em 0.25em; font-size: clamp(14px, 2vh, 36px); }
+  #hud.help-on #helpBtn { --lb: var(--lb-red); --lbc: #fff6df; }
+  /* what just happened: strips of paper under the buttons, the actor's colour at the edge */
+  #feed { position: absolute; left: clamp(6px, 0.7vw, 16px); top: calc(clamp(5px, 0.8vh, 14px) + clamp(13px, 1.8vh, 32px) * 2.65); display: flex; flex-direction: column; gap: 0.24em; max-width: 24vw; font-size: clamp(13px, 1.95vh, 34px); }
+  #feed .it { display: flex; align-items: center; gap: 0.3em; box-sizing: border-box; width: max-content; max-width: 24vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0.26em 0.6em 0.2em 0.45em; background: #f9eed5; color: #21130c; border-left: 0.42em solid var(--tc, #cf2a1c); box-shadow: 0 0 0 0.09em #21130c, 0 0.16em 0 0.09em rgba(0, 0, 0, 0.45); transition: opacity 0.4s linear; animation: feedIn 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.25) backwards; }
+  @keyframes feedIn { from { transform: translateX(-36%) rotate(-3deg); opacity: 0; } to { transform: none; opacity: 1; } }
+  #feed .dim { opacity: 0.66; } #feed .amb { color: #b3200f; } #feed .it > * { flex: none; }
+  /* ---- top centre: the friends' link, what the table waits for */
+  #top { position: absolute; left: 50%; top: clamp(5px, 0.8vh, 14px); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 0.3em; }
+  #linkBox { --bw: 0.8em; pointer-events: auto; display: flex; gap: 0.45em; align-items: center; padding: 0.32em 0.75em 0.5em; font-size: clamp(12px, 1.7vh, 30px); }
+  #linkBox input { width: clamp(200px, 20vw, 480px); font: 700 0.85em ui-monospace, Consolas, monospace; background: #fffaf0; color: #234c94; border: 0.1em solid #21130c; border-radius: 0.2em; padding: 0.22em 0.4em; }
+  #linkBox button { font: 900 1em/1 var(--font); padding: 0.28em 0.6em 0.2em; border-radius: 0.2em; border: 0.1em solid #21130c; background: #cf2a1c; color: #fff6df; box-shadow: 0 0.13em 0 #21130c; cursor: pointer; } #linkBox button:hover { filter: brightness(1.12); }
+  #status { --bw: 0.7em; padding: 0.3em 0.9em 0.45em; text-transform: uppercase; font-size: 0.9em; } #status:empty { display: none; }
+  /* ---- bottom left: whose turn (his own), and the four taunts. A taunt is its picture and its key; the word comes with the mouse, and stands there for
+     his first games in this browser (#hud.teach) */
+  #cue { --bw: 1em; position: absolute; left: clamp(6px, 0.8vw, 18px); bottom: 40vh; padding: 0.5em 0.9em 0.72em; min-width: clamp(168px, 16.5vw, 420px); display: flex; flex-direction: column; gap: 0.42em; transform-origin: 0 100%; --lb: var(--lb-must); }
+  #cue:not(.off) { animation: cueIn 0.42s cubic-bezier(0.2, 1.4, 0.4, 1) backwards; }
+  @keyframes cueIn { from { transform: translateX(-70%) rotate(-9deg) scale(1.35); opacity: 0; } to { transform: none; opacity: 1; } }
+  #cue .big { font: 900 clamp(25px, 4.5vh, 84px)/0.95 var(--font); letter-spacing: 0.03em; white-space: nowrap; }
+  #cue .big b { font-size: 1.22em; color: #ffd23a; } #cue .big .sym.red { color: #ffd23a; }
+  #cue .row { display: flex; align-items: center; gap: 0.6em; }
+  #cue .bar { flex: 1; font-size: clamp(16px, 2.6vh, 48px); }
+  #cue .secs { font: 900 clamp(21px, 3.6vh, 66px)/1 var(--font); min-width: 1.2em; text-align: right; font-variant-numeric: tabular-nums; }
+  #cue.owe, #cue.low { --lb: var(--lb-red); --lbc: #fff6df; }
+  #cue.low { animation: cueLow 0.25s ease-in-out infinite alternate; }
+  @keyframes cueLow { from { transform: rotate(-1.6deg) scale(1); } to { transform: rotate(1.6deg) scale(1.05); } }
+  /* the edges of the screen while the table waits for him: a warm glow, red when he owes or time runs out */
+  #edge { position: absolute; inset: 0; opacity: 0; transition: opacity 0.35s; box-shadow: inset 0 0 5vh 0 rgba(255, 184, 42, 0.6); }
+  #edge.on { opacity: 1; } #edge.owe { box-shadow: inset 0 0 9vh 1.2vh rgba(214, 32, 18, 0.85); } #edge.hot { animation: edgeHot 0.5s ease-in-out infinite alternate; }
+  @keyframes edgeHot { from { opacity: 0.45; } to { opacity: 1; } }
+  #taunts { position: absolute; left: clamp(6px, 0.8vw, 18px); bottom: clamp(8px, 1.4vh, 26px); display: flex; flex-direction: column; align-items: flex-start; gap: 0.22em; font-size: clamp(14px, 2.05vh, 38px); }
+  #taunts .tp { --bw: 0.74em; display: flex; align-items: center; gap: 0.4em; box-sizing: border-box; height: 2.5em; padding: 0.02em 0.62em 0.26em 0.55em; pointer-events: auto; cursor: pointer; transition: transform 0.1s; }
+  #taunts .tp:hover { --lb: var(--lb-must); transform: translateX(0.2em) rotate(-1.2deg); } #taunts .tp:active { transform: translateY(0.12em); }
+  #taunts .ic { display: inline-flex; order: -1; width: 1.85em; justify-content: center; } #taunts .ic svg { display: block; height: 1.62em; width: auto; }
+  #taunts .lab, #taunts .w { display: none; white-space: nowrap; } #hud.teach #taunts .lab, #hud.teach #taunts .w, #taunts .tp:hover .lab, #taunts .tp:hover .w { display: inline; }
+  #taunts .aim { display: flex; align-items: center; gap: 0.3em; padding: 0.24em 0.55em 0.18em; background: rgba(27, 16, 11, 0.86); color: #fff6df; font-weight: 900; font-size: 0.95em; }
+  #taunts .aim .arr { color: #f5b52a; }
+  /* ---- bottom right: the two things to shout, cut-out paper bubbles; always there, always the same (they never hint) */
+  #last, #nisi { position: absolute; display: flex; align-items: center; gap: 0.5em; box-sizing: border-box; padding: 0.5em 0.85em 0.42em; white-space: nowrap; background: #f9eed5; color: #21130c; border: 0.15em solid #21130c; border-radius: 1.15em 1.3em 1.2em 1em;
+    box-shadow: inset 0 0 0 0.13em #f9eed5, inset 0 0 0 0.23em #cf2a1c, 0 0.2em 0 rgba(0, 0, 0, 0.45); font: 900 clamp(16px, 2.5vh, 46px)/1 var(--font); pointer-events: auto; cursor: pointer; user-select: none; transition: transform 0.1s; }
+  #nisi { box-shadow: inset 0 0 0 0.13em #f9eed5, inset 0 0 0 0.23em #234c94, 0 0.2em 0 rgba(0, 0, 0, 0.45); }
+  #last:hover, #nisi:hover { background: #ffe9a8; transform: rotate(-1.2deg) scale(1.03); } #last:active, #nisi:active { transform: translateY(0.12em); }
+  #last::before, #last::after, #nisi::before, #nisi::after { content: ''; position: absolute; width: 0; height: 0; border-style: solid; border-color: transparent; }
+  #last::before { left: 1.2em; bottom: -0.78em; border-width: 0.75em 0.55em 0 0.2em; border-top-color: #21130c; } #last::after { left: 1.36em; bottom: -0.45em; border-width: 0.56em 0.36em 0 0.13em; border-top-color: #cf2a1c; }
+  #nisi::before { right: 1.2em; bottom: -0.78em; border-width: 0.75em 0.2em 0 0.55em; border-top-color: #21130c; } #nisi::after { right: 1.36em; bottom: -0.45em; border-width: 0.56em 0.13em 0 0.36em; border-top-color: #234c94; }
+  /* ---- the strip between the pile and his cards. DALJE (only when he may pass) */
+  #dalje { --bw: 0.95em; position: absolute; transform: translateX(-50%); display: flex; align-items: center; gap: 0.5em; padding: 0.42em 1em 0.62em; font: 900 clamp(18px, 2.9vh, 54px)/1 var(--font); letter-spacing: 0.05em; pointer-events: auto; cursor: pointer; user-select: none; --lb: var(--lb-blue); --lbc: #fff6df; }
+  #dalje:hover { --lb: var(--lb-must); --lbc: #21130c; } #dalje svg { height: 0.95em; width: auto; } #dalje svg path { stroke: currentColor; }
   #dalje:not(.off) { animation: popIn 0.22s cubic-bezier(0.2, 1.5, 0.4, 1) backwards; }
   @keyframes popIn { from { transform: translateX(-50%) scale(0.6); opacity: 0; } to { transform: translateX(-50%) scale(1); opacity: 1; } }
-  #last { background-image: radial-gradient(120% 90% at 30% 0%, #ffffff 0%, #fbf6ea 55%, #efe4cc 100%); box-shadow: inset 0 -0.3em 0 rgba(0, 0, 0, 0.07), 0 clamp(2px, 0.4vh, 6px) 0 rgba(0, 0, 0, 0.55); }
-  /* the hit: red board, hazard bars, a slam */
-  #hit { background: linear-gradient(180deg, #8b141c 0%, #4a0a10 55%, #2a0408 100%); border: clamp(2px, 0.4vh, 6px) solid #ffcf4a; overflow: hidden;
-    padding-top: calc(clamp(12px, 2vh, 30px) + clamp(6px, 1vh, 14px)); padding-bottom: calc(clamp(12px, 2vh, 30px) + clamp(6px, 1vh, 14px));
-    box-shadow: 0 clamp(4px, 0.8vh, 12px) 0 #05070c, 0 0 0 clamp(3px, 0.5vh, 8px) rgba(210, 30, 30, 0.9), 0 0 80px rgba(255, 70, 40, 0.55);
-    animation: hitSlam 0.5s cubic-bezier(0.2, 1.3, 0.4, 1) backwards; }
-  #hit::before, #hit::after { content: ''; position: absolute; left: 0; right: 0; height: clamp(6px, 1vh, 14px); background: repeating-linear-gradient(-45deg, #ffcf4a 0 0.9em, #1a0a0a 0.9em 1.8em); }
-  #hit::before { top: 0; } #hit::after { bottom: 0; }
-  #hit .card { transform: rotate(-7deg); box-shadow: 0 clamp(4px, 0.8vh, 12px) 0 rgba(0, 0, 0, 0.5), 0 0 24px rgba(255, 255, 255, 0.28); }
-  #hit .amt { text-shadow: 0 3px 0 #1a0508; } #hit .amt b { color: #ffcf4a; font-size: 1.14em; text-shadow: 0 0 26px rgba(255, 200, 60, 0.75), 0 3px 0 #1a0508; display: inline-block; animation: amtPunch 0.5s 0.12s cubic-bezier(0.2, 1.6, 0.4, 1) backwards; }
-  #hit .how { color: #ffd9c2; letter-spacing: 0.08em; }
-  @keyframes hitSlam { 0% { transform: translate(-50%, -40%) scale(1.8) rotate(-4deg); opacity: 0; } 50% { transform: translate(-50%, 4%) scale(0.94) rotate(1.2deg); opacity: 1; } 75% { transform: translate(-50%, -1%) scale(1.03) rotate(-0.5deg); } 100% { transform: translate(-50%, 0) scale(1) rotate(0); opacity: 1; } }
-  @keyframes amtPunch { from { transform: scale(2.2); opacity: 0; } to { transform: scale(1); opacity: 1; } }
-  /* the symbol picker and the insult wheel */
-  #picker { animation: pickIn 0.3s cubic-bezier(0.2, 1.4, 0.4, 1) backwards; }
-  @keyframes pickIn { from { transform: translate(-50%, -30%) scale(0.6); opacity: 0; } to { transform: translate(-50%, -50%) scale(1); opacity: 1; } }
-  #picker button { background: linear-gradient(180deg, #fffdf6 0%, #f4ebd6 60%, #e6dac0 100%); border-color: var(--plate-rim); transition: transform 0.1s;
-    box-shadow: inset 0 -0.12em 0 rgba(0, 0, 0, 0.07), 0 clamp(4px, 0.8vh, 12px) 0 var(--edge), 0 1.4vh 2.6vh rgba(0, 0, 0, 0.45); }
-  #picker button:hover { transform: translateY(-0.6vh) rotate(-2deg) scale(1.07); } #picker button:active { transform: translateY(0.3vh) scale(0.97); }
-  #picker .bar { width: clamp(180px, 22vw, 520px); background: rgba(255, 255, 255, 0.16); } #picker .bar i { background: linear-gradient(90deg, #f59e0b, #ffd166); }
-  #wheel .opt, #wheel .mini { animation: wheelIn 0.16s ease-out backwards; }
-  #wheel .opt { background-image: var(--led), var(--plate); }
-  #wheel .opt.on { box-shadow: 0 3px 0 #05070c, 0 0 18px rgba(233, 165, 49, 0.7); }
-  @keyframes wheelIn { from { opacity: 0; scale: 0.5; } to { opacity: 1; scale: 1; } }
-  /* the in-game MENI panel in the plates' language */
-  #menuPanel { background: var(--led), var(--plate); border: clamp(1.5px, 0.28vh, 4px) solid var(--plate-rim); border-radius: var(--plate-r); box-shadow: var(--lit), 0 clamp(3px, 0.6vh, 9px) 0 #05070c, 0 1.5vh 4vh rgba(0, 0, 0, 0.5); letter-spacing: 0.05em; animation: panelIn 0.18s ease-out backwards; transform-origin: 0 0; }
-  @keyframes panelIn { from { transform: scale(0.85); opacity: 0; } to { transform: none; opacity: 1; } }
-  #menuPanel button { background: var(--plate); border: clamp(1.5px, 0.25vh, 3px) solid var(--plate-rim); border-radius: var(--plate-r); letter-spacing: 0.06em; box-shadow: 0 2px 0 #05070c; transition: transform 0.1s, filter 0.1s; }
-  #menuPanel button:hover { filter: brightness(1.3); transform: translateY(-1px); } #menuPanel button:active { transform: translateY(1px); box-shadow: none; }
-  #menuPanel button.warn { background: linear-gradient(180deg, #8c2424, #561212); border-color: #ff8a7a; }
-  #menuPanel button.on { background: var(--plate-rim); color: #0d111b; } /* the chosen one: language, KVALITET, frame */
-  @media (prefers-reduced-motion: reduce) { #feed .it, #hit, #hit .amt b, #end, #dalje, #picker, #menuPanel, #wheel .opt, #wheel .mini, #cue.low, #cue.low .secs { animation: none !important; } }
-  /* the banner */
-  #banner { background-image: var(--led), var(--plate); border: clamp(1.5px, 0.28vh, 4px) solid var(--plate-rim); border-radius: var(--plate-r); box-shadow: var(--lit), 0 3px 0 #05070c; letter-spacing: 0.05em; }
-  /* the round-end board: a podium */
-  #end { padding: 0; overflow: hidden; background: linear-gradient(180deg, #1c2438 0%, #0a0e18 100%); border: clamp(2px, 0.35vh, 5px) solid var(--plate-rim); border-radius: calc(var(--plate-r) * 1.6);
-    min-width: clamp(300px, 28vw, 640px); box-shadow: 0 clamp(4px, 0.8vh, 12px) 0 #05070c, 0 0 60px rgba(233, 165, 49, 0.3); animation: endIn 0.55s cubic-bezier(0.2, 1.25, 0.4, 1) backwards; }
-  @keyframes endIn { from { transform: translate(-50%, -50%) scale(0.7) rotate(-2deg); opacity: 0; } to { transform: translate(-50%, -50%) scale(1) rotate(0); opacity: 1; } }
-  #end h2 { margin: 0; padding: 0.3em 0.8em; text-align: center; letter-spacing: 0.28em; font-size: 1.55em; color: #1a1305; background: repeating-linear-gradient(-45deg, rgba(0,0,0,0.07) 0 0.5em, transparent 0.5em 1em), linear-gradient(180deg, #ffd35a, #d9951a); text-shadow: 0 1px 0 rgba(255, 255, 255, 0.45); }
-  #end .r { display: flex; align-items: center; gap: 0.7em; padding: 0.32em 0.9em; border-top: 1px solid rgba(255, 255, 255, 0.08); }
-  #end .r .pl { flex: none; width: 1.55em; height: 1.55em; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: #2a3248; font-size: 0.9em; font-weight: 900; box-shadow: inset 0 -0.15em 0 rgba(0, 0, 0, 0.35); }
-  #end .r .nm { flex: 1; text-align: left; } #end .r .sc { font-variant-numeric: tabular-nums; color: var(--amber); font-size: 1.15em; }
-  #end .r.p1 { padding: 0.5em 0.9em; font-size: 1.22em; background: linear-gradient(90deg, rgba(255, 200, 70, 0.28), rgba(255, 200, 70, 0.02) 85%); }
-  #end .r.p1 .pl { background: radial-gradient(circle at 35% 30%, #fff0a8, #e0a520 60%, #a86f08); color: #2a1a00; }
-  #end .r.p2 .pl { background: radial-gradient(circle at 35% 30%, #ffffff, #b9c0cc 60%, #7d8696); color: #151a24; }
-  #end .r.p3 .pl { background: radial-gradient(circle at 35% 30%, #f2c196, #c27a3e 60%, #86501f); color: #1f1004; }
-  #end .r svg { height: 1.05em; width: auto; vertical-align: -0.12em; margin-right: 0.3em; }
-  #end button { margin: 0.6em 0.8em 0.8em; width: calc(100% - 1.6em); box-shadow: 0 0.14em 0 #8a5a08; letter-spacing: 0.12em; transition: transform 0.1s, filter 0.1s; }
-  #end button:hover { filter: brightness(1.12); transform: translateY(-1px); } #end button:active { transform: translateY(1px); box-shadow: none; }
-  /* JUDGE-2 item 10: the board sat in the middle over the far seat and the pile, the round's winner show; it now stands at the left edge, smaller, so the table stays in view */
-  #end { left: 1.6vw; top: 52%; transform: translate(0, -50%); min-width: clamp(240px, 21vw, 460px); font-size: 0.92em; }
-  @keyframes endIn { from { transform: translate(-30%, -50%) scale(0.8) rotate(-2deg); opacity: 0; } to { transform: translate(0, -50%) scale(1) rotate(0); opacity: 1; } }
-  /* JUDGE-2 item 4: the wheel read as a scatter of chips; a dark disc behind it and options of one width make it one menu */
-  #wheel .back { position: absolute; left: 0; top: 0; transform: translate(-50%, -50%); border-radius: 50%; pointer-events: none; background: radial-gradient(ellipse at center, rgba(5, 9, 20, 0.82) 0%, rgba(5, 9, 20, 0.7) 52%, rgba(5, 9, 20, 0.35) 64%, rgba(5, 9, 20, 0) 72%); }
-  #wheel .opt { min-width: 10.5em; text-align: center; }
-  /* ---- 17 Dec 12:10-12:21, the owner: "the 1 2 and 3 should be more on the side ... stacked ... at the edge of the left
-     side ... buttons should be slightly smaller"; NISI REKAO "on a similar button" as POSLEDNJA KARTA, apart from the bonus
-     keys. The bonus keys (1 UVREDA, 2 SMEH, 3 APLAUZ, 4 ZNAK, then who it goes to) are one column of equal plates at the
-     left edge, TVOJ RED above them (main.js puts it there); NISI REKAO is a second bubble just above POSLEDNJA KARTA. ---- */
-  #taunts { flex-direction: column; align-items: stretch; gap: clamp(3px, 0.6vh, 10px); left: clamp(6px, 0.7vw, 16px); bottom: clamp(8px, 2.4vh, 40px); font-size: clamp(12px, 1.75vh, 28px); }
-  #taunts .tp, #taunts .big, #taunts .small { height: clamp(24px, 3.9vh, 62px); padding: 0 0.5em 0 0.35em; gap: 0.35em; font-size: clamp(12px, 1.75vh, 28px); letter-spacing: 0.05em; }
-  #taunts .tp .lab, #taunts .tp .w { font-size: 1em; letter-spacing: 0.06em; flex: 1; }
-  #taunts .ic svg, #taunts .small .ic svg { height: 1.45em; }
-  #taunts .ms svg { height: 1.3em; }
-  #taunts kbd { width: 1.3em; height: 1.3em; font-size: 0.95em; }
-  #taunts .aim { align-self: flex-start; padding: 0.25em 0.5em; font-size: 0.95em; }
-  #nisi { position: absolute; display: flex; align-items: center; gap: 0.5em; padding: 0.5em 0.8em; box-sizing: border-box; white-space: nowrap;
-    color: #14110d; border: clamp(2px, 0.35vh, 5px) solid #14110d; border-radius: 1.1em;
-    background: #fbf6ea; background-image: radial-gradient(120% 90% at 30% 0%, #ffffff 0%, #fbf6ea 55%, #efe4cc 100%); box-shadow: inset 0 -0.3em 0 rgba(0, 0, 0, 0.07), 0 clamp(2px, 0.4vh, 6px) 0 rgba(0, 0, 0, 0.55);
-    font: 900 clamp(14px, 2.2vh, 36px)/1 var(--font); letter-spacing: 0.04em; pointer-events: auto; cursor: default; user-select: none; }
-  #nisi::after { content: ''; position: absolute; right: 1.2em; bottom: calc(-1 * clamp(10px, 1.6vh, 26px)); width: 0; height: 0;
-    border-left: clamp(6px, 0.9vh, 15px) solid transparent; border-right: clamp(6px, 0.9vh, 15px) solid transparent; border-top: clamp(10px, 1.6vh, 26px) solid #14110d; }
-  #nisi kbd { all: unset; display: inline-flex; align-items: center; justify-content: center; height: 1.35em; padding: 0 0.35em; border-radius: var(--plate-r); background: #14110d; color: #fbf6ea; font: 900 0.72em/1 var(--font); letter-spacing: 0.04em; }
-  /* the sign wheel: four plates, each with its drawn hand */
-  #wheel .opt.sg { min-width: 8.5em; display: flex; align-items: center; justify-content: center; gap: 0.4em; }
-  #wheel .opt.sg .ic svg { width: 1.5em; height: 1.5em; display: block; }
-  /* pause: the PAUZA board (17 Dec 14:53, the owner: pauses, 2 a person with friends, others resume from 45 s), in the
-     middle of the free width, a stadium board like the rest; only its NASTAVI button takes the mouse */
-  #pauseBoard { position: absolute; left: calc((100vw - var(--hud-right)) / 2); top: 38%; transform: translate(-50%, -50%); z-index: 25;
-    display: flex; flex-direction: column; align-items: center; gap: clamp(6px, 1.1vh, 18px); min-width: clamp(300px, 30vw, 640px); box-sizing: border-box;
-    padding: clamp(14px, 2.4vh, 40px) clamp(22px, 2.8vw, 56px); pointer-events: none; text-align: center;
-    background-image: var(--led), linear-gradient(180deg, #1d2333 0%, #0d111b 100%); border: clamp(2px, 0.4vh, 6px) solid var(--plate-rim); border-radius: var(--plate-r);
-    box-shadow: var(--lit), 0 clamp(4px, 0.8vh, 12px) 0 #05070c, 0 0 0 100vmax rgba(5, 8, 16, 0.28), 0 2vh 6vh rgba(0, 0, 0, 0.6); animation: pauseIn 0.28s cubic-bezier(0.2, 1.3, 0.4, 1) backwards; }
-  @keyframes pauseIn { from { transform: translate(-50%, -50%) scale(0.75); opacity: 0; } to { transform: translate(-50%, -50%) scale(1); opacity: 1; } }
-  #pauseBoard .pt { font: 900 clamp(44px, 9vh, 150px)/0.95 var(--font); letter-spacing: 0.18em; padding-left: 0.18em; color: var(--plate-rim); text-shadow: 0 0.04em 0 #05070c, 0 0 0.4em rgba(233, 165, 49, 0.45); }
-  #pauseBoard .pw { font: 800 clamp(16px, 2.6vh, 44px)/1.1 var(--font); letter-spacing: 0.05em; color: var(--tc, #fff); }
-  #pauseBoard .pl { font: 700 clamp(13px, 2vh, 32px)/1.1 var(--font); letter-spacing: 0.04em; color: #cfd6e4; }
-  #pauseBoard .pl:empty { display: none; }
-  #pauseBoard button { pointer-events: auto; margin-top: clamp(4px, 0.8vh, 14px); padding: 0.45em 1.4em; font: 900 clamp(16px, 2.6vh, 44px)/1 var(--font); letter-spacing: 0.12em;
-    border: 0; border-radius: var(--plate-r); background: var(--amber); color: #0d111b; box-shadow: 0 0.14em 0 #7a4f0a; cursor: pointer; font-variant-numeric: tabular-nums; }
-  #pauseBoard button:hover:not(:disabled) { filter: brightness(1.12); }
-  #pauseBoard button kbd { display: inline-flex; align-items: center; justify-content: center; margin-left: 0.6em; height: 1.2em; padding: 0 0.35em; border-radius: var(--plate-r); background: #0d111b; color: var(--amber); font: 900 0.62em/1 var(--font); letter-spacing: 0.04em; vertical-align: 0.12em; }
-  #pauseBoard button:disabled { background: #39414f; color: #c4cad6; box-shadow: 0 0.14em 0 #05070c; cursor: default; }
-  @media (prefers-reduced-motion: reduce) { #pauseBoard { animation: none; } }
-  /* keys and KONTROLE (17 Dec 14:53, the owner: the wheels' options numbered "so they know its a keybind", the keys
-     choosable): the chips are the same cream plate as on #last, wherever a key is shown */
-  #menuBtn { display: inline-flex; align-items: center; gap: 0.45em; }
-  #soundBtn { left: calc(clamp(8px, 0.8vw, 16px) + 7.4em); } /* (MENI grew by its Esc chip) */
-  #menuBtn kbd, #pauseBtn kbd, #wheel kbd, #menuPanel kbd { all: unset; display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; min-width: 1.35em; height: 1.35em; padding: 0 0.3em; border-radius: var(--plate-r); background: #f4f1ea; color: #0d111b; font: 900 0.78em/1 var(--font); letter-spacing: 0.04em; box-shadow: 0 0.12em 0 #8d8678; }
-  #taunts kbd { width: auto; min-width: 1.3em; padding: 0 0.25em; box-sizing: border-box; flex: none; }
-  /* the PAUZA button: the top row, after MENI and the sound button, the same plate */
-  #pauseBtn { position: absolute; left: calc(clamp(8px, 0.8vw, 16px) + 10.4em); top: clamp(6px, 1vh, 14px); pointer-events: auto; display: inline-flex; align-items: center; gap: 0.45em; padding: 0.25em 0.7em; color: var(--ink); font: 800 clamp(12px, 1.6vh, 24px) var(--font); letter-spacing: 0.03em; cursor: pointer;
-    background: var(--plate); background-image: var(--led), var(--plate); border: clamp(1.5px, 0.25vh, 3px) solid var(--plate-rim); border-radius: var(--plate-r); box-shadow: var(--lit), 0 2px 0 #05070c; transition: transform 0.12s, filter 0.12s; }
-  #pauseBtn:hover:not(:disabled) { filter: brightness(1.25); transform: translateY(-1px); } #pauseBtn:active:not(:disabled) { transform: translateY(1px); }
-  #pauseBtn:disabled { opacity: 0.4; cursor: default; }
-  #pauseBtn.on { background: var(--plate-rim); background-image: none; color: #0d111b; border-color: #fff; }
-  #pauseBtn.on kbd { background: #0d111b; color: #f4f1ea; box-shadow: 0 0.12em 0 #000; }
-  /* the wheels: [number] [picture] text, the number the key that picks it */
-  #wheel .opt { display: flex; align-items: center; justify-content: center; gap: 0.5em; }
-  #wheel .opt .t { white-space: nowrap; }
-  #wheel .opt kbd.n { flex: none; font-size: 0.85em; }
-  #wheel .opt.on kbd.n { background: #0d111b; color: #f4f1ea; box-shadow: 0 0.12em 0 #000; }
-  #wheel .mini kbd { flex: none; font-size: 0.85em; }
-  #wheel .mini.on kbd { background: #0d111b; color: #f4f1ea; }
-  /* MENI: KONTROLE, PAUZA and the keys list */
-  #menuPanel button:disabled { opacity: 0.4; cursor: default; filter: none; transform: none; }
-  #menuPanel .row > .kbtn, #menuPanel .row > .pbtn { flex: 1; }
-  #menuPanel .row > .rbtn { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 0.55em; }
-  #menuPanel .qmark { display: inline-flex; align-items: center; justify-content: center; width: 1.45em; height: 1.45em; border-radius: 50%; background: var(--amber); color: #14110d; font-weight: 900; box-shadow: 0 0.1em 0 #8a5a08; }
-  #menuPanel .ktitle { font-weight: 900; letter-spacing: 0.24em; color: var(--plate-rim); font-size: 0.9em; }
-  #menuPanel .klist { display: flex; flex-direction: column; gap: 0.22em; }
-  #menuPanel .krow { display: flex; align-items: center; justify-content: space-between; gap: 1.2em; text-align: left; padding: 0.22em 0.5em 0.22em 0.7em; }
-  #menuPanel .krow .kn { letter-spacing: 0.06em; }
-  #menuPanel .krow.wait { border-color: #fff; background: var(--plate-rim); color: #0d111b; }
-  #menuPanel .krow .kw { font-size: 0.85em; letter-spacing: 0.04em; }
-  #menuPanel .kmouse { font-size: 0.72em; font-weight: 600; color: #c3cadb; max-width: 24em; line-height: 1.35; margin: 0.2em 0 0.4em; }
-  #menuPanel .kmouse b { display: block; color: #e8ecf5; letter-spacing: 0.06em; }
-  #menuPanel .knote { font-size: 0.72em; font-weight: 600; letter-spacing: 0.03em; color: #c3cadb; max-width: 22em; min-height: 1.2em; }
-  /* ---- the help (his 18 Dec 00:40): the ? button top right, and a layer of tags that never takes a click ---- */
-  #helpBtn { position: absolute; right: clamp(8px, 0.8vw, 16px); top: clamp(6px, 1vh, 14px); pointer-events: auto; width: 2em; height: 2em; padding: 0; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
-    font: 900 clamp(13px, 1.9vh, 28px)/1 var(--font); color: var(--ink); cursor: pointer; background-image: var(--led), var(--plate); background-color: #0d111b; border: clamp(1.5px, 0.25vh, 3px) solid var(--plate-rim); box-shadow: var(--lit), 0 2px 0 #05070c; }
-  #helpBtn:hover { filter: brightness(1.25); } #hud.help-on #helpBtn { background: var(--plate-rim); background-image: none; color: #0d111b; border-color: #fff; }
-  #help { position: fixed; inset: 0; z-index: 22; pointer-events: none; overflow: hidden; font: 700 clamp(11px, 1.5vh, 20px)/1.2 var(--font); color: var(--ink); font-stretch: condensed; }
-  #help .hp-lines { position: absolute; left: 0; top: 0; pointer-events: none; overflow: visible; }
-  #help .hp-lines line { stroke: rgba(255, 207, 74, 0.75); stroke-width: 1.2; } #help .hp-lines circle { fill: #ffcf4a; stroke: #0d111b; stroke-width: 1; }
-  #help .hp-tag { position: absolute; left: 0; top: 0; transform-origin: 0 0; box-sizing: border-box; max-width: 14em; padding: 0.2em 0.45em 0.25em; background: rgba(13, 17, 27, 0.93); border: 1px solid #e9a531; border-radius: 4px; pointer-events: none; box-shadow: 0 2px 0 rgba(0, 0, 0, 0.5); }
-  #help .hp-tag.note { max-width: 27em; border-color: rgba(233, 165, 49, 0.7); background: rgba(24, 33, 54, 0.93); }
-  #help .hp-h { color: #ffcf4a; letter-spacing: 0.06em; font-weight: 900; margin-bottom: 0.1em; }
-  #help .hp-l b { color: #fff; font-weight: 900; } #help .hp-l { color: #d8deec; font-weight: 600; }
-  #help kbd { display: inline-block; min-width: 1.2em; padding: 0 0.3em; text-align: center; border-radius: 3px; background: #f4f1ea; color: #0d111b; font: 900 0.9em/1.25 var(--font); box-shadow: 0 0.1em 0 #8d8678; }
-  /* the insult wheel's middle: his own line (17 Dec 17:48) */
-  #wheel { pointer-events: none; } #wheel .own { pointer-events: auto; }
-  #wheel .own { position: absolute; left: 0; top: 0; transform: translate(-50%, -50%); display: flex; align-items: center; gap: 0.4em; padding: 0.35em 0.45em 0.35em 0.7em; border-radius: var(--plate-r); background-image: var(--led), var(--plate); border: 2px solid var(--plate-rim); box-shadow: var(--lit), 0 3px 0 #05070c; font: 800 clamp(14px, 2vh, 32px)/1 var(--font); }
-  #wheel .own input { all: unset; width: 9.5em; color: #fff; font: inherit; caret-color: var(--amber); }
-  #wheel .own input::placeholder { color: #cfd8ea; opacity: 0.85; font-style: italic; }
-  #wheel .own .ent { font: 900 0.62em/1 var(--font); padding: 0.35em 0.45em; border-radius: 0.3em; background: #f4f1ea; color: #0d111b; white-space: nowrap; }
-  #wheel .own.typing { border-color: #fff; box-shadow: 0 3px 0 #05070c, 0 0 18px rgba(233, 165, 49, 0.7); }
+  /* the symbol picker */
+  #picker { position: absolute; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 0.5em; pointer-events: auto; }
+  #picker:not(.off) { animation: popIn 0.26s cubic-bezier(0.2, 1.4, 0.4, 1) backwards; }
+  #picker .syms { display: flex; gap: clamp(6px, 1vh, 20px); }
+  #picker button { width: clamp(66px, 11.4vh, 220px); height: clamp(66px, 11.4vh, 220px); padding: 0 0 0.06em; font: 900 clamp(44px, 7.6vh, 150px)/1 var(--font); cursor: pointer; --bw: clamp(12px, 2vh, 40px); transition: transform 0.1s; }
+  #picker button.r { color: #cf2a1c; } #picker button.b { color: #21130c; }
+  #picker button:hover { --lb: var(--lb-must); transform: translateY(-0.06em) rotate(-3deg) scale(1.08); } #picker button:active { transform: scale(0.95); }
+  #picker .bar { width: 82%; font-size: clamp(15px, 2.3vh, 44px); }
+  /* the hit: a penalty lands on him */
+  #hit { --bw: 1.25em; position: absolute; transform: translateX(-50%); transform-origin: 50% 100%; display: flex; align-items: center; gap: 0.8em; padding: 0.45em 1.2em 0.68em 0.9em; pointer-events: none; }
+  #hit:not(.off) { animation: hitSlam 0.5s cubic-bezier(0.2, 1.3, 0.4, 1) backwards; }
+  #hit .card { position: relative; flex: none; width: clamp(48px, 8.2vh, 150px); height: clamp(68px, 11.4vh, 208px); margin: -0.9em 0 -0.4em; border-radius: 0.4em; background: #fffaf0; color: #1b120c; border: 0.13em solid #21130c; box-sizing: border-box; transform: rotate(-8deg); box-shadow: 0 0.25em 0 rgba(0, 0, 0, 0.4); }
+  #hit .card.red { color: #cf2a1c; }
+  #hit .card .c { position: absolute; left: 9%; top: 6%; font: 900 clamp(18px, 3.2vh, 58px)/1 var(--font); }
+  #hit .card .b { position: absolute; right: 8%; bottom: 3%; font: 900 clamp(32px, 5.6vh, 104px)/1 var(--font); }
+  #hit .what { display: flex; flex-direction: column; gap: 0.16em; }
+  #hit .amt { font: 900 clamp(36px, 7vh, 130px)/0.92 var(--font); letter-spacing: 0.02em; white-space: nowrap; }
+  #hit .amt b { color: #ffd23a; font-size: 1.12em; display: inline-block; animation: amtPunch 0.5s 0.12s cubic-bezier(0.2, 1.6, 0.4, 1) backwards; }
+  #hit .how { font: 800 clamp(13px, 2.1vh, 38px)/1.1 var(--font); color: #ffe9c2; white-space: nowrap; }
+  @keyframes hitSlam { 0% { transform: translate(-50%, -30%) scale(1.8) rotate(-6deg); opacity: 0; } 50% { transform: translate(-50%, 4%) scale(0.94) rotate(1.4deg); opacity: 1; } 75% { transform: translate(-50%, 0) scale(1.03) rotate(-0.6deg); } 100% { transform: translate(-50%, 0); opacity: 1; } }
+  @keyframes amtPunch { from { transform: scale(2.2) rotate(-14deg); opacity: 0; } to { transform: none; opacity: 1; } }
+  /* the end of a hand: his win takes the whole strip where his cards were; a loss is a smaller label over the cards he is left with */
+  #deal { position: absolute; transform: translateX(-50%); display: flex; align-items: center; gap: 0.9em; pointer-events: none; --bw: 1.4em; padding: 0.7em 1.5em 0.95em 1.1em; }
+  #deal:not(.off) { animation: hitSlam 0.6s cubic-bezier(0.2, 1.3, 0.4, 1) backwards; }
+  #deal .face { flex: none; width: clamp(62px, 11vh, 210px); height: clamp(62px, 11vh, 210px); border: 0.16em solid #21130c; border-radius: 50%; overflow: hidden; background: radial-gradient(circle at 50% 35%, color-mix(in srgb, var(--c) 60%, #fff), var(--c)); box-sizing: border-box; transform: rotate(-5deg); }
+  #deal .face img { display: block; width: 100%; height: 100%; object-fit: cover; }
+  #deal .face svg, #end .r .face svg { position: static; transform: none; display: block; width: 100%; height: 100%; fill: rgba(33, 19, 12, 0.55); }
+  #deal .t { font: 900 clamp(28px, 5vh, 94px)/0.95 var(--font); letter-spacing: 0.02em; white-space: nowrap; } #deal .s { font-weight: 800; font-size: 1.02em; margin-top: 0.2em; white-space: nowrap; }
+  #deal .sc { display: flex; flex-wrap: wrap; gap: 0.25em 0.7em; margin-top: 0.4em; font-weight: 900; font-size: 0.95em; } #deal .sc span { display: inline-flex; align-items: center; gap: 0.28em; white-space: nowrap; } #deal .sc b { color: #b3200f; font-size: 1.12em; } #deal .sc .up { text-decoration: underline; text-decoration-thickness: 0.12em; text-underline-offset: 0.14em; }
+  #deal .bar { margin-top: 0.5em; font-size: 0.95em; }
+  #deal.win { --bw: 2em; padding: 1em 2.2em 1.4em 1.8em; font-size: 1.12em; } #deal.win .t { font-size: clamp(56px, 11vh, 210px); color: #cf2a1c; paint-order: stroke fill; text-shadow: 0.035em 0.045em 0 #21130c; }
+  #deal.win .rays { position: absolute; z-index: -1; left: 50%; top: 50%; width: 92vh; height: 92vh; margin: -46vh 0 0 -46vh; border-radius: 50%; background: repeating-conic-gradient(rgba(245, 181, 42, 0.55) 0 10deg, transparent 10deg 20deg); -webkit-mask-image: radial-gradient(circle, #000 25%, transparent 62%); mask-image: radial-gradient(circle, #000 25%, transparent 62%); animation: rays 24s linear infinite; }
+  @keyframes rays { to { transform: rotate(360deg); } }
+  /* the end of the match: the podium, in the same place, over his cards (the hand is over); the faces round the table stay in sight */
+  #end { --bw: 1.6em; position: absolute; left: 50%; bottom: 1.6vh; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 0.7em; padding: 1.1em 1.7em 1.35em; pointer-events: auto; min-width: 30em; box-sizing: border-box; }
+  #end:not(.off) { animation: endIn 0.6s cubic-bezier(0.2, 1.25, 0.4, 1) backwards; }
+  @keyframes endIn { from { transform: translate(-50%, 60%) rotate(-3deg); opacity: 0; } to { transform: translateX(-50%); opacity: 1; } }
+  #end h2 { margin: 0 0 0.3em; font: 900 clamp(26px, 4.6vh, 86px)/0.95 var(--font); letter-spacing: 0.06em; color: #cf2a1c; white-space: nowrap; }
+  #end .pod { display: flex; align-items: flex-end; justify-content: center; gap: 0.5em; }
+  #end .r { position: relative; display: flex; flex-direction: column; align-items: center; width: clamp(72px, 12.4vh, 240px); }
+  #end .r .face { position: relative; width: 78%; aspect-ratio: 1; border-radius: 50%; border: 0.14em solid #21130c; box-sizing: border-box; overflow: hidden; background: radial-gradient(circle at 50% 35%, color-mix(in srgb, var(--c) 60%, #fff), var(--c)); }
+  #end .r .face img { display: block; width: 100%; height: 100%; object-fit: cover; }
+  #end .r > svg { position: absolute; z-index: 1; top: -1.15em; width: 2.3em; height: auto; transform: rotate(-7deg); }
+  #end .r .nm { max-width: 100%; margin: 0.16em 0 0.1em; font-weight: 900; font-size: 0.98em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #end .r .st { width: 100%; box-sizing: border-box; display: flex; align-items: center; justify-content: center; gap: 0.4em; border: 0.13em solid #21130c; background: #e8d5a8; font: 900 1.5em/1 var(--font); }
+  #end .r .st i { font-style: normal; font-size: 0.62em; opacity: 0.75; }
+  #end .r.p1 .st { height: 2.4em; background: #f5b52a; } #end .r.p2 .st { height: 1.85em; background: #d9d6cf; } #end .r.p3 .st { height: 1.5em; background: #d99a62; } #end .r .st { height: 1.2em; }
+  #end button { --bw: 1em; padding: 0.42em 2.2em 0.62em; font: 900 1.5em/1 var(--font); letter-spacing: 0.05em; cursor: pointer; transition: transform 0.1s; } #end button:hover { transform: translateY(-0.06em) scale(1.03); }
+  #banner { --bw: 1.2em; position: absolute; left: 50%; top: 12%; transform: translateX(-50%); padding: 0.8em 1.5em 1em; text-align: center; font-size: 1.2em; pointer-events: auto; } #banner small { display: block; font-size: 0.75em; font-weight: 700; margin-top: 0.25em; }
+  /* ---- the wheels: labels in a ring over one dark coaster */
+  #wheel { position: fixed; z-index: 40; width: 0; height: 0; pointer-events: none; font: 800 clamp(15px, 2.3vh, 42px)/1 var(--font); letter-spacing: 0.02em; color: #21130c; }
+  #wheel .back { position: absolute; transform: translate(-50%, -50%); border-radius: 50%; background: radial-gradient(closest-side, rgba(20, 11, 8, 0.72), rgba(20, 11, 8, 0.5) 62%, rgba(20, 11, 8, 0)); }
+  #wheel .hub { position: absolute; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.25em; width: 4.6em; height: 4.6em; border-radius: 50%; background: #f9eed5; border: 0.16em solid #21130c; box-shadow: inset 0 0 0 0.16em #f9eed5, inset 0 0 0 0.27em #234c94; font-size: 0.86em; }
+  #wheel .opt { --bw: 0.92em; position: absolute; transform: translate(-50%, -50%); display: flex; align-items: center; justify-content: center; gap: 0.45em; padding: 0.44em 0.9em 0.66em 0.75em; white-space: nowrap; animation: wheelIn 0.18s cubic-bezier(0.2, 1.4, 0.4, 1) backwards; }
+  #wheel .opt.on { --lb: var(--lb-red); --lbc: #fff6df; transform: translate(-50%, -50%) scale(1.2) rotate(-2deg); z-index: 1; }
+  #wheel .opt.sg { flex-direction: column; gap: 0.25em; min-width: 6.4em; padding: 0.7em 0.9em 0.85em; } #wheel .opt.sg .ic svg { display: block; width: 3em; height: 3em; } #wheel .opt.sg kbd.n { position: absolute; left: 0.55em; top: 0.6em; }
+  @keyframes wheelIn { from { opacity: 0; scale: 0.4; } to { opacity: 1; scale: 1; } }
+  #wheel .own { --bw: 0.9em; position: absolute; transform: translate(-50%, -50%); display: flex; align-items: center; gap: 0.4em; padding: 0.42em 0.8em 0.64em 0.9em; pointer-events: auto; --lb: var(--lb-blue); --lbc: #fff6df; }
+  #wheel .own input { all: unset; width: 9em; color: #fff6df; font: inherit; caret-color: #f5b52a; } #wheel .own input::placeholder { color: #dfe4f0; opacity: 0.85; }
+  #wheel .own .ent { font-size: 0.66em; } #wheel .own.typing { --lb: var(--lb-red); }
+  #sayBox { --bw: 1em; position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%); pointer-events: auto; padding: 0.7em 1em 0.9em; display: flex; flex-direction: column; gap: 0.3em; }
+  #sayBox input { width: clamp(260px, 32vw, 700px); font: 800 1.1em var(--font); background: #fffaf0; color: #21130c; border: 0.1em solid #21130c; padding: 0.3em 0.5em; } #sayBox small { font-size: 0.75em; }
+  /* ---- MENI and the sound's little panel: a sheet of label card, a match for every slider */
+  #menuPanel, #soundPop { --bw: 1.1em; position: absolute; pointer-events: auto; font: 800 clamp(13px, 1.95vh, 34px)/1.12 var(--font); }
+  #menuPanel { left: clamp(6px, 0.7vw, 16px); top: calc(clamp(5px, 0.8vh, 14px) + clamp(13px, 1.8vh, 32px) * 2.5); z-index: 30; min-width: 16em; max-width: 25em; max-height: calc(100vh - 6.6vh - 10px); display: flex; border-image-width: 1.1em; animation: panelIn 0.2s cubic-bezier(0.2, 1.3, 0.4, 1) backwards; transform-origin: 0 0; }
+  #menuPanel .scroll { box-sizing: border-box; flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 0.5em; margin: 0.75em 0.85em 1em; overflow-y: auto; overscroll-behavior: contain; scrollbar-color: #c67d0c transparent; scrollbar-width: thin; padding: 0.1em 0.2em 0.2em; }
+  @keyframes panelIn { from { transform: scale(0.8) rotate(-3deg); opacity: 0; } to { transform: none; opacity: 1; } }
+  #soundPop { z-index: 31; display: flex; flex-direction: column; gap: 0.3em; padding: 0.8em 1.1em 1em; } #soundPop .row { display: flex; align-items: center; gap: 0.6em; } #soundPop .row span { min-width: 4.4em; } #soundPop input[type=range] { width: 9em; }
+  #menuPanel .row { display: flex; align-items: center; gap: 0.45em; flex: none; flex-wrap: wrap; } #menuPanel .row > span { min-width: 4.4em; } #menuPanel .row > input[type=range] { flex: 1; min-width: 0; }
+  #menuPanel button { --bw: 0.72em; flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 0.5em; font: 900 1em/1 var(--font); padding: 0.42em 0.8em 0.62em; box-sizing: border-box; border: 1px solid transparent; border-image: var(--lb, var(--lb-paper)) 40 fill / var(--bw) stretch; background: none; color: var(--lbc, #21130c); cursor: pointer; white-space: nowrap; }
+  #menuPanel button:hover:not(:disabled) { --lb: var(--lb-must); --lbc: #21130c; } #menuPanel button:active:not(:disabled) { transform: translateY(0.08em); }
+  #menuPanel button.warn { --lb: var(--lb-red); --lbc: #fff6df; } #menuPanel button.on { --lb: var(--lb-blue); --lbc: #fff6df; } #menuPanel button:disabled { opacity: 0.5; cursor: default; }
+  #menuPanel .qmark { display: inline-flex; align-items: center; justify-content: center; width: 1.3em; height: 1.3em; margin: -0.2em 0; border-radius: 50%; background: #cf2a1c; color: #fff6df; }
+  #menuPanel .ktitle { flex: none; font-weight: 900; font-size: 1.5em; color: #cf2a1c; letter-spacing: 0.04em; }
+  #menuPanel .klist { flex: none; display: flex; flex-direction: column; }
+  #menuPanel button.krow { border: 0; border-image: none; border-bottom: 0.08em solid rgba(33, 19, 12, 0.28); justify-content: space-between; gap: 1.4em; text-align: left; padding: 0.26em 0.3em 0.24em; } #menuPanel button.krow:hover { background: #f5b52a; } #menuPanel button.krow.wait { background: #cf2a1c; color: #fff6df; }
+  #menuPanel .krow .kw { font-size: 0.9em; }
+  #menuPanel .kmouse { flex: none; font-size: 0.86em; font-weight: 600; max-width: 24em; line-height: 1.24; } #menuPanel .kmouse b { display: block; margin-top: 0.25em; font-weight: 900; color: #cf2a1c; }
+  #menuPanel .knote { flex: none; font-size: 0.86em; font-weight: 700; max-width: 22em; min-height: 1.1em; color: #8c150f; }
+  #menuPanel:not(.off) ~ #pauseBoard { display: none; } /* (MENI has its own NASTAVI) */
+  /* ---- the PAUZA board */
+  #pauseBoard { --bw: 1.7em; position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%); z-index: 25; display: flex; flex-direction: column; align-items: center; gap: 0.5em; min-width: 15em; box-sizing: border-box; padding: 1.2em 2.2em 1.6em; font-size: 1.15em; pointer-events: none; text-align: center; }
+  #pauseBoard:not(.off) { animation: pauseIn 0.28s cubic-bezier(0.2, 1.3, 0.4, 1) backwards; } @keyframes pauseIn { from { transform: translate(-50%, -50%) scale(0.75) rotate(-3deg); opacity: 0; } to { transform: translate(-50%, -50%); opacity: 1; } }
+  #pauseBoard .pt { font: 900 clamp(48px, 9.4vh, 176px)/0.95 var(--font); letter-spacing: 0.05em; color: #cf2a1c; text-shadow: 0.03em 0.04em 0 #21130c; } #pauseBoard .pw { font-weight: 900; font-size: 1.15em; } #pauseBoard .pl:empty { display: none; }
+  #pauseBoard button { --bw: 1em; pointer-events: auto; display: inline-flex; align-items: center; gap: 0.5em; margin-top: 0.2em; padding: 0.46em 1.5em 0.68em; font: 900 1.5em/1 var(--font); cursor: pointer; font-variant-numeric: tabular-nums; } #pauseBoard button kbd { font-size: 0.68em; } #pauseBoard button:hover:not(:disabled) { transform: scale(1.04); } #pauseBoard button:disabled { --lb: var(--lb-grey); --lbc: #5c4e3c; cursor: default; }
+  /* ---- the help: small paper notes, a layer that never takes a click */
+  #help { position: fixed; inset: 0; z-index: 22; pointer-events: none; overflow: hidden; font: 600 clamp(12px, 1.68vh, 28px)/1.14 var(--font); color: #21130c; background: rgba(20, 11, 8, 0.28); }
+  #help .hp-lines { position: absolute; left: 0; top: 0; pointer-events: none; overflow: visible; } #help .hp-lines line { stroke: #ffd45a; stroke-width: 2; } #help .hp-lines circle { fill: #cf2a1c; stroke: #ffd45a; stroke-width: 1.5; }
+  #help .hp-tag { position: absolute; left: 0; top: 0; transform-origin: 0 0; box-sizing: border-box; max-width: 14.5em; padding: 0 0.42em 0.26em; background: #f9eed5; box-shadow: 0 0 0 1.5px #21130c, 0 2px 0 1.5px rgba(0, 0, 0, 0.45); pointer-events: none; }
+  #help .hp-tag.note { max-width: 30em; padding-top: 0.26em; background: #ffe9a8; }
+  #help .hp-h { margin: 0 -0.42em 0.18em; padding: 0.24em 0.42em 0.12em; background: #cf2a1c; color: #fff6df; font-weight: 900; } #help .hp-l b { font-weight: 900; color: #8c150f; }
+  #help kbd { min-width: 1.35em; }
+  /* the hint by his hand (src/hold-hint.js) and the frame's note (main.js) */
+  #holdHint { position: fixed; left: 0; top: 0; pointer-events: none; z-index: 30; display: flex; flex-direction: column; gap: 0.18em; padding: 0.3em 0.55em 0.28em 0.35em; background: #f9eed5; color: #21130c; box-shadow: 0 0 0 2px #21130c, 0 3px 0 2px rgba(0, 0, 0, 0.4); font: 800 clamp(13px, 1.9vh, 32px)/1.05 var(--font); white-space: nowrap; transition: opacity 0.12s; }
+  #holdHint .hh-row { display: flex; align-items: center; gap: 0.4em; } #holdHint .hh-row.on { color: #cf2a1c; } #holdHint svg { height: 1.7em; width: auto; }
+  #frameNote { position: fixed; left: 50%; bottom: 9%; transform: translateX(-50%); padding: 0.55em 1.1em 0.75em; font: 900 clamp(14px, 2.2vh, 38px)/1.1 var(--font); pointer-events: none; z-index: 30; transition: opacity 0.4s; opacity: 0; }
+  /* the drawn hands and faces get the label's ink line round them, so skin reads on cream */
+  #taunts .ic svg :is(rect, circle), #wheel .ic svg :is(rect, circle) { stroke: #21130c; stroke-width: 1.3; paint-order: stroke; }
+  #roomLab.no-tab .tab, #menu:not(.off) ~ #roomLab .tab { display: none; } #roomLab { top: 7vh !important; } /* (under the ?, and not over the start menu) */
+  /* ---- online: the line's chip, a button in the banner, who is there (MENI), the ready marks on the podium */
+  #netChip { --bw: 0.7em; padding: 0.3em 0.9em 0.45em; font-size: 0.9em; }
+  #banner button { --bw: 0.8em; display: block; margin: 0.6em auto 0; padding: 0.4em 1.4em 0.62em; font: 900 0.95em/1 var(--font); cursor: pointer; } #banner button:hover { transform: scale(1.04); }
+  #menuPanel .people { flex: none; display: flex; flex-direction: column; gap: 0.2em; padding-bottom: 0.45em; border-bottom: 0.1em solid rgba(33, 19, 12, 0.4); }
+  #menuPanel .prow { flex-wrap: nowrap; } #menuPanel .row > span.dot { min-width: 0; } #menuPanel .prow .pn { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } #menuPanel .prow .ps { min-width: 0; font-weight: 600; } #menuPanel .prow.away .ps { color: #234c94; font-weight: 900; } #menuPanel .prow.bad .ps, #menuPanel .prow.gone .ps { color: #cf2a1c; font-weight: 900; }
+  #menuPanel .prow button { flex: none; font-size: 0.85em; }
+  #end .r .rdy { position: absolute; z-index: 2; right: 0.3em; top: -0.1em; width: 1.35em; height: 1.35em; border-radius: 50%; display: flex; align-items: center; justify-content: center; font: 900 1.15em/1 var(--font); background: #2f7d3f; color: #fff6df; box-shadow: 0 0 0 0.12em #21130c; } #end .r .rdy:empty { display: none; }
+  #end button.done { --lb: var(--lb-blue); --lbc: #fff6df; }
+  @media (prefers-reduced-motion: reduce) { #hud *, #wheel * { animation: none !important; } }
 </style>
 <script type="importmap">
 { "imports": { "three": "./vendor/three/three.module.js", "three/addons/": "./vendor/three/addons/", "peerjs": "./vendor/peerjs/peerjs.min.js", "rapier": "./vendor/rapier/rapier.mjs" } }
 </script>
+<link rel="modulepreload" href="./src/main.js">
+<link rel="modulepreload" href="./src/view/room/lab.js">
+<link rel="modulepreload" href="./src/view/room/slots.js">
+<link rel="modulepreload" href="./src/audio.js">
+<link rel="modulepreload" href="./src/trip-sound.js">
+<link rel="modulepreload" href="./src/sound/picks.js">
+<link rel="modulepreload" href="./src/room-sound.js">
+<link rel="modulepreload" href="./src/gimmick-sound.js">
+<link rel="modulepreload" href="./src/lines.js">
+<link rel="modulepreload" href="./src/gimmick-lines.js">
+<link rel="modulepreload" href="./src/plain-view.js">
+<link rel="modulepreload" href="./src/view/cast.js">
+<link rel="modulepreload" href="./src/view/index.js">
+<link rel="modulepreload" href="./src/view/warm.js">
+<link rel="modulepreload" href="./src/view/mats.js">
+<link rel="modulepreload" href="./src/view/rig.js">
+<link rel="modulepreload" href="./src/view/gfx.js">
+<link rel="modulepreload" href="./src/view/table-set.js">
+<link rel="modulepreload" href="./src/view/thing-looks.js">
+<link rel="modulepreload" href="./src/view/radio-face.js">
+<link rel="modulepreload" href="./src/i18n.js">
+<link rel="modulepreload" href="./src/i18n-en.js">
+<link rel="modulepreload" href="./src/view/keys-look.js">
+<link rel="modulepreload" href="./src/things/kinds.js">
+<link rel="modulepreload" href="./src/view/table-kit.js">
+<link rel="modulepreload" href="./src/view/table-art.js">
+<link rel="modulepreload" href="./src/things/table.js">
+<link rel="modulepreload" href="./src/things/roll.js">
+<link rel="modulepreload" href="./src/view/shared-layout.js">
+<link rel="modulepreload" href="./src/view/sweep.js">
+<link rel="modulepreload" href="./src/view/fabric.js">
+<link rel="modulepreload" href="./src/view/bodies.js">
+<link rel="modulepreload" href="./src/view/faces.js">
+<link rel="modulepreload" href="./src/view/heads.js">
+<link rel="modulepreload" href="./src/view/sculpt.js">
+<link rel="modulepreload" href="./src/view/skins.js">
+<link rel="modulepreload" href="./src/view/clothes.js">
+<link rel="modulepreload" href="./src/view/readable.js">
+<link rel="modulepreload" href="./src/view/card-fx.js">
+<link rel="modulepreload" href="./src/view/cards.js">
+<link rel="modulepreload" href="./src/view/card-art.js">
+<link rel="modulepreload" href="./src/view/turn.js">
+<link rel="modulepreload" href="./src/view/spotlight.js">
+<link rel="modulepreload" href="./src/view/labels.js">
+<link rel="modulepreload" href="./src/lettering.js">
+<link rel="modulepreload" href="./src/etiketa.js">
+<link rel="modulepreload" href="./src/view/look.js">
+<link rel="modulepreload" href="./src/view/youhands.js">
+<link rel="modulepreload" href="./src/view/youarm.js">
+<link rel="modulepreload" href="./src/view/hand-paint.js">
+<link rel="modulepreload" href="./src/view/hand-mesh.js">
+<link rel="modulepreload" href="./src/view/hand-rig.js">
+<link rel="modulepreload" href="./src/view/room/loader.js">
+<link rel="modulepreload" href="./src/view/room/placeholder.js">
+<link rel="modulepreload" href="./src/view/table-cloth.js">
+<link rel="modulepreload" href="./src/view/seat-kinds.js">
+<link rel="modulepreload" href="./src/view/room/fine.js">
+<link rel="modulepreload" href="./src/view/table-chair.js">
+<link rel="modulepreload" href="./src/view/room/seats.js">
+<link rel="modulepreload" href="./src/view/room/joints.js">
+<link rel="modulepreload" href="./src/view/room/kit.js">
+<link rel="modulepreload" href="./src/view/room/cloth-kit.js">
+<link rel="modulepreload" href="./src/view/room/blob.js">
+<link rel="modulepreload" href="./src/mouse-map.js">
+<link rel="modulepreload" href="./src/view/things.js">
+<link rel="modulepreload" href="./src/view/chips.js">
+<link rel="modulepreload" href="./src/view/moves.js">
+<link rel="modulepreload" href="./src/view/pilemoves.js">
+<link rel="modulepreload" href="./src/view/acts.js">
+<link rel="modulepreload" href="./src/view/fun-acts.js">
+<link rel="modulepreload" href="./src/view/gesture-acts.js">
+<link rel="modulepreload" href="./src/pace.js">
+<link rel="modulepreload" href="./src/view/joint-acts.js">
+<link rel="modulepreload" href="./src/view/grips.js">
+<link rel="modulepreload" href="./src/view/grip-fit.js">
+<link rel="modulepreload" href="./src/view/gimmick-acts.js">
+<link rel="modulepreload" href="./src/view/acts-moves.js">
+<link rel="modulepreload" href="./src/engine.js">
+<link rel="modulepreload" href="./src/insults.js">
+<link rel="modulepreload" href="./src/drunk.js">
+<link rel="modulepreload" href="./src/view/joint.js">
+<link rel="modulepreload" href="./src/view/both-hands.js">
+<link rel="modulepreload" href="./src/view/gimmicks.js">
+<link rel="modulepreload" href="./src/view/beer.js">
+<link rel="modulepreload" href="./src/radio.js">
+<link rel="modulepreload" href="./src/view/phone-screen.js">
+<link rel="modulepreload" href="./src/view/phone-use.js">
+<link rel="modulepreload" href="./src/view/phone-apps.js">
+<link rel="modulepreload" href="./src/view/play-acts.js">
+<link rel="modulepreload" href="./src/view/play.js">
+<link rel="modulepreload" href="./src/things/world.js">
+<link rel="modulepreload" href="./src/things/toss.js">
+<link rel="modulepreload" href="./src/view/drinks.js">
+<link rel="modulepreload" href="./src/view/thing-uses.js">
+<link rel="modulepreload" href="./src/view/coin-fx.js">
+<link rel="modulepreload" href="./src/view/finger.js">
+<link rel="modulepreload" href="./src/net/smooth.js">
+<link rel="modulepreload" href="./src/view/roll.js">
+<link rel="modulepreload" href="./src/view/drunk-view.js">
+<link rel="modulepreload" href="./src/table-ear.js">
+<link rel="modulepreload" href="./src/view/flow.js">
+<link rel="modulepreload" href="./src/view/throw.js">
+<link rel="modulepreload" href="./src/view/pilefx.js">
+<link rel="modulepreload" href="./src/view/tasks.js">
+<link rel="modulepreload" href="./src/view/handui.js">
+<link rel="modulepreload" href="./src/sound-director.js">
+<link rel="modulepreload" href="./src/view/small-life.js">
+<link rel="modulepreload" href="./src/view/actor.js">
+<link rel="modulepreload" href="./src/view/sit.js">
+<link rel="modulepreload" href="./src/view/tipsy.js">
+<link rel="modulepreload" href="./src/view/tipsy-jokes.js">
+<link rel="modulepreload" href="./src/view/tipsy-fx.js">
+<link rel="modulepreload" href="./src/view/bubbles.js">
+<link rel="modulepreload" href="./src/places.js">
+<link rel="modulepreload" href="./src/view/places.js">
+<link rel="modulepreload" href="./src/view/place-soba.js">
+<link rel="modulepreload" href="./src/view/room/life.js">
+<link rel="modulepreload" href="./src/view/room-tv.js">
+<link rel="modulepreload" href="./src/view/stadium-bowl.js">
+<link rel="modulepreload" href="./src/view/stadium-sim.js">
+<link rel="modulepreload" href="./src/view/stadium-squad.js">
+<link rel="modulepreload" href="./src/view/stadium-moves.js">
+<link rel="modulepreload" href="./src/view/stadium-light.js">
+<link rel="modulepreload" href="./src/view/stadium-match.js">
+<link rel="modulepreload" href="./src/view/stadium-body.js">
+<link rel="modulepreload" href="./src/view/room/frame-art.js">
+<link rel="modulepreload" href="./src/view/room/overlap.js">
+<link rel="modulepreload" href="./src/view/room/sight.js">
+<link rel="modulepreload" href="./src/view/stadium.js">
+<link rel="modulepreload" href="./src/view/stadium-fx.js">
+<link rel="modulepreload" href="./src/view/stadium-boards.js">
+<link rel="modulepreload" href="./src/view/stadium-screen.js">
+<link rel="modulepreload" href="./src/view/stadium-crowd.js">
+<link rel="modulepreload" href="./src/view/shown.js">
+<link rel="modulepreload" href="./src/view/reactions.js">
+<link rel="modulepreload" href="./src/view/talk.js">
+<link rel="modulepreload" href="./src/view/social.js">
+<link rel="modulepreload" href="./src/view/table.js">
+<link rel="modulepreload" href="./src/view/people.js">
+<link rel="modulepreload" href="./src/view/sleeves.js">
+<link rel="modulepreload" href="./src/view/who-view.js">
+<link rel="modulepreload" href="./src/quality.js">
+<link rel="modulepreload" href="./src/away.js">
+<link rel="modulepreload" href="./src/frame-pics.js">
+<link rel="modulepreload" href="./src/keys.js">
+<link rel="modulepreload" href="./src/rules.js">
+<link rel="modulepreload" href="./src/rules-text.js">
+<link rel="modulepreload" href="./src/hold-hint.js">
+<link rel="modulepreload" href="./src/help.js">
+<link rel="modulepreload" href="./src/help-layout.js">
+<link rel="modulepreload" href="./src/menu.js">
+<link rel="modulepreload" href="./src/view/preview.js">
+<link rel="modulepreload" href="./src/menu-sound.js">
+<link rel="modulepreload" href="./src/net/transports.js">
+<link rel="modulepreload" href="./src/net/pack.js">
+<link rel="modulepreload" href="./src/net/session.js">
+<link rel="modulepreload" href="./src/bots.js">
+<link rel="modulepreload" href="./vendor/three/three.module.js">
+<link rel="modulepreload" href="./vendor/three/three.core.js">
 </head>
 <body>
 <canvas id="game"></canvas>
 <div id="hud" class="off">
-  <button id="menuBtn" data-help="menu">MENI</button>
+  <div id="edge"></div>
   <div id="feed"></div>
-  <div id="top"><div id="linkBox" class="off"></div><div id="status"></div></div>
-  <div id="cue" class="off"><div class="big"></div><div class="row"><div class="bar"><i></i></div><div class="secs"></div></div></div>
-  <div id="picker" class="off"><div class="syms"></div><div class="bar"><i></i></div></div>
+  <div id="top"><div id="linkBox" class="lb off"></div><div id="status" class="lb"></div></div>
+  <div id="cue" class="lb off"><div class="big"></div><div class="row"><div class="bar match"><i></i></div><div class="secs"></div></div></div>
+  <div id="picker" class="off"><div class="syms"></div><div class="bar match"><i></i></div></div>
   <div id="taunts"></div>
-  <button id="soundBtn" data-help="sound">🔊</button>
-  <div id="menuPanel" class="off"></div>
-  <div id="hit" class="off"></div>
-  <div id="sayBox" class="off"></div>
-  <div id="dalje" class="off" data-help="dalje"></div>
+  <div id="topRow"><button id="menuBtn" class="lb" data-help="menu">MENI</button><button id="soundBtn" class="lb" data-help="sound"></button></div>
+  <div id="menuPanel" class="lb off"></div>
+  <div id="hit" class="lb red off"></div>
+  <div id="deal" class="lb off"></div>
+  <div id="sayBox" class="lb off"></div>
+  <div id="dalje" class="lb off" data-help="dalje"></div>
   <div id="last" data-help="last"></div>
   <div id="nisi" data-help="nisi"></div>
-  <div id="banner" class="off"></div>
-  <button id="helpBtn" data-help="help" aria-label="pomoć">?</button>
-  <div id="end" class="off"></div>
+  <div id="banner" class="lb off"></div>
+  <button id="helpBtn" class="lb" data-help="help" aria-label="pomoć">?</button>
+  <div id="end" class="lb off"></div>
 </div>
 <div id="help" class="off"></div>
 <div id="menu" class="off"></div>

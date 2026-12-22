@@ -18,16 +18,18 @@ const ease = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 const _m = new THREE.Matrix4(), _m2 = new THREE.Matrix4(), _p = new THREE.Vector3(), _p2 = new THREE.Vector3(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _s = new THREE.Vector3(), _s2 = new THREE.Vector3(), _v = new THREE.Vector3(), _e = new THREE.Euler();
 const bez = (a, b, c, t, out) => { const u = 1 - t; return out.set(u * u * a.x + 2 * u * t * b.x + t * t * c.x, u * u * a.y + 2 * u * t * b.y + t * t * c.y, u * u * a.z + 2 * u * t * b.z + t * t * c.z); };
 
-// how each one puts a card down: drop height, speed of the last bit, and a spin
+// how each one puts a card down: drop height, speed of the last bit, and a spin; wind: how high the hand goes up over the pile before it comes down
+// (a jump-in is always a slam: JUMP_WIND), follow: how far it flies up again after it lets go (a slammed hand stays down on the card)
 const STYLE = {
-  slap: { from: 0.14, last: 0.07, spin: 0.15, hit: 1, slide: 0.022, settle: 0.07 }, bang: { from: 0.22, last: 0.08, spin: 0.1, hit: 1.4, slide: 0.026, settle: 0.06 },
-  flick: { from: 0.07, last: 0.1, spin: 0.9, release: 0.06, slide: 0.034, settle: 0.1 }, toss: { from: 0.06, last: 0.1, spin: 0.5, release: 0.04, slide: 0.03, settle: 0.09 },
-  square: { from: 0.05, last: 0.2, spin: 0, slide: 0.006, settle: 0.02 }, neat: { from: 0.06, last: 0.15, spin: 0.05, slide: 0.012, settle: 0.035 }, plop: { from: 0.08, last: 0.14, spin: 0.2, slide: 0.016, settle: 0.05 },
+  slap: { wind: 0.2, follow: 0.004, from: 0.14, last: 0.07, spin: 0.15, hit: 1, slide: 0.022, settle: 0.07 }, bang: { wind: 0.3, follow: 0.004, from: 0.22, last: 0.08, spin: 0.1, hit: 1.4, slide: 0.026, settle: 0.06 },
+  flick: { wind: 0.04, follow: 0.1, from: 0.07, last: 0.1, spin: 0.9, release: 0.06, slide: 0.034, settle: 0.1 }, toss: { wind: 0.05, follow: 0.075, from: 0.06, last: 0.1, spin: 0.5, release: 0.04, slide: 0.03, settle: 0.09 },
+  square: { wind: 0, follow: 0.012, from: 0.05, last: 0.2, spin: 0, slide: 0.006, settle: 0.02 }, neat: { wind: 0.015, follow: 0.03, from: 0.06, last: 0.15, spin: 0.05, slide: 0.012, settle: 0.035 }, plop: { wind: 0.03, follow: 0.02, from: 0.08, last: 0.14, spin: 0.2, slide: 0.016, settle: 0.05 },
 };
 // (the throw round, 17 Dec) a played card is held like this: pinched at its near edge, the card's centre this far ahead of
 // the fingers (in card widths of the hand-held size) and a hair below them
 const HOLD_AHEAD = CARD_H * TABLE_SCALE * 0.42, HOLD_DOWN = 0.022, PILE_R = 0.16;
 const smooth = (u) => { u = u <= 0 ? 0 : u >= 1 ? 1 : u; return u * u * (3 - 2 * u); };
+const JUMP_WIND = 0.26;
 const _pc = { x: 0, z: 0, rot: 0 }, _spotT = { x: 0, z: 0, y: 0, rot: 0 };
 const _land = { p: new THREE.Vector3(), yaw: 0 }, _sv = new THREE.Vector3(), _gg = new THREE.Vector3(), _tmpC = { id: 0, kind: 'pile', pv: null, pr: 0 };
 const _lp = new THREE.Vector3(), _lq = new THREE.Quaternion(), _ls = new THREE.Vector3(), _lm = new THREE.Matrix4(), _lm2 = new THREE.Matrix4(), _f2 = new THREE.Vector3(), _f3 = new THREE.Vector3(), _fq2 = new THREE.Quaternion();
@@ -48,6 +50,21 @@ export class Task {
       : { reach: 0.28, slide: 0.42, lift: 0.62, show: this.o.shown ? (this.o.put ? 0.85 : 0.5) : 0, insert: 0.16, back: 0.3 };
   }
   get style() { return STYLE[this.o.style] || STYLE.neat; }
+  get wind() { return this.o.jump ? Math.max(JUMP_WIND, this.style.wind || 0) : this.style.wind || 0; }
+  // the body behind the hand (actor.js adds it to his targets): a wind-up away from the throw, the shoulder and the trunk into it, the settle after; for a
+  // draw, heavier the more he has eaten: the head follows the card, the shoulders go down with it
+  bodyAdd(tg) {
+    const t = this.t * this.speed, T = this.T, s = -1;
+    if (this.o.hold && !this.o.go) return;
+    if (this.kind === 'play' && !this.o.cancel) {
+      const tt = this.touch, u = clamp((t - T.reach) / Math.max(0.01, tt - T.reach), 0, 1), w = Math.min(1.25, this.wind / 0.22), up = smooth((u - 0.15) / 0.35) * (1 - smooth((u - 0.6) / 0.22)), dn = smooth((u - 0.68) / 0.24) * (1 - smooth((t - tt - 0.1) / 0.4)), sq = this.o.style === 'square' && !this.o.jump ? 1 : 0;
+      tg.twist += -s * (-0.13 * up + 0.15 * dn) * w; tg.lean += (-0.07 * up + 0.13 * dn) * w + 0.07 * sq * dn; tg.shrugR += 0.035 * up * w - 0.015 * dn * w; tg.hPitch += 0.05 * dn * w + 0.12 * sq * dn; tg.bounce += (0.01 * up - 0.008 * dn) * w; tg.rise = Math.max(tg.rise || 0, (this.o.jump ? 0.35 : 0) * smooth((u - 0.1) / 0.3) * (1 - smooth((t - tt - 0.15) / 0.4)));
+      tg.hRoll += 0.1 * sq * dn;
+    } else if (this.kind === 'draw') {
+      const k = clamp((this.o.eaten || 0) / 14, 0, 1), e = smooth(t / 0.3);
+      tg.shrugL -= 0.022 * k * e; tg.shrugR -= 0.014 * k * e; tg.lean += 0.05 * k * e; tg.hPitch += 0.1 * k * e; tg.hRoll += 0.07 * k * Math.sin(this.t * 2.3 + this.a.seat);
+    }
+  }
   // the moment (timeline units) the card touches the pile: the engine's `lands` when a swipe was timed
   // where a swipe waits for the engine's play: a hair (about a frame) before the touch, so the card lands the moment the play comes
   get pin() { return this.touch - 0.02 * this.speed; }
@@ -74,13 +91,13 @@ export class Task {
         const u = (t - tr) / Math.max(0.01, tt - tr);
         this.flightGrip(A, u, out.grip);
         A.dv('seat', 0, -0.45, 1, out.dir); A.dv('seat', 0, -1, 0, out.palm);
-        out.k = 2.2 + (1.2 + 2 * (st.hit || 0)) * smooth((u - 0.5) / 0.5);
+        out.k = 2.2 + 3 * Math.min(1, this.wind / 0.2) * smooth(u / 0.2) + (1.2 + 2 * (this.o.jump ? 1.4 : st.hit || 0)) * smooth((u - 0.5) / 0.5);
         if (st.release && u > 0.9) out.shape = 'open'; // a flick lets go a hair before it lands
       } else if (t < tf) { // let go: the hand opens and follows the card a little, then lifts
         if (!this.released) this.release();
         const w = smooth((t - tt) / (tf - tt)), L0 = this.landing(0, _land), sv = this.slideVec(_sv, L0);
-        this.gripEnd(A, L0, sv, out.grip); out.grip.addScaledVector(sv, 0.7 * w); out.grip.y += 0.035 * w;
-        A.dv('seat', 0, -0.45 + 0.3 * w, 1, out.dir); A.dv('seat', 0, -1, 0, out.palm);
+        this.gripEnd(A, L0, sv, out.grip); out.grip.addScaledVector(sv, 0.7 * w); out.grip.y += (st.follow ?? 0.035) * w * (this.o.jump ? 0.3 : 1);
+        A.dv('seat', 0, -0.45 + (0.3 + 4 * (st.follow || 0)) * w, 1, out.dir); A.dv('seat', 0, -1, 0, out.palm);
         out.shape = this.released ? 'open' : 'pinch'; out.k = 3 + (st.hit || 0) * 2;
       } else if (t < tb) { // back
         if (!this.released) this.release();
@@ -101,7 +118,8 @@ export class Task {
         const u = ease((t - ts) / (tl - ts));
         this.showAt(_p, A, s); const dest = this.o.shown ? _p : this.fanMouth(_p);
         _v.copy(top); _v.y += 0.05;
-        out.grip.lerpVectors(_v, dest, u); out.grip.y += Math.sin(PI * u) * 0.08;
+        out.grip.lerpVectors(_v, dest, u); const drag = this.kind === 'draw' && !this.o.shown && this.ids.length > 1; // (a penalty: a handful raked in along the cloth, only picked up at the end)
+        if (drag) out.grip.y = _v.y + (dest.y - _v.y) * u * u * u; else out.grip.y += Math.sin(PI * u) * 0.08;
         A.dv('seat', -s * 0.3, 0.2, 1, out.dir); A.dv('seat', 0, -0.5, 1, out.palm);
       } else if (t < th) { // shown face up to the whole table
         this.showAt(out.grip, A, s); out.grip.y += 0.01 * Math.sin((t - tl) * 20);
@@ -157,7 +175,8 @@ export class Task {
     const a = 1 - (1 - clamp(u / 0.3, 0, 1)) ** 2, b = clamp((u - 0.3) / 0.7, 0, 1), hc = (hc0 + (low - hc0) * a) * (1 - b * b);
     const D = Math.max(0.2, Math.hypot(g.x - S.x, g.z - S.z)), dtF = (this.touch - this.T.reach) / this.speed;
     const rho = clamp(sv.length() / SLIDE_TAU * dtF / D, 0.05, 0.7), hp = (1 - rho) * smooth(u) + rho * u;
-    out.set(S.x + (g.x - S.x) * hp, L0.p.y + hc + HOLD_DOWN, S.z + (g.z - S.z) * hp);
+    const wd = this.wind * smooth((u - 0.05) / 0.45) * (1 - clamp((u - 0.68) / 0.32, 0, 1) ** 2); // (up over the pile, then down on it)
+    out.set(S.x + (g.x - S.x) * hp, L0.p.y + hc + wd + HOLD_DOWN, S.z + (g.z - S.z) * hp);
     return out;
   }
   startFlight(H) {
@@ -185,7 +204,7 @@ export class Task {
       _p2.copy(G).addScaledVector(_hx, HOLD_AHEAD).addScaledVector(_hz, off * 0.03); _p2.y += -HOLD_DOWN + k * 0.0016;
       _p.lerp(_p2, e);
       // the last part brings it exactly to its place less the slide
-      _p2.copy(Lk.p).sub(sv); _p.lerp(_p2, wF);
+      { const y = _p.y, wy = wF + (smooth((u - 0.8) / 0.2) - wF) * clamp(this.wind / 0.12, 0, 1); _p2.copy(Lk.p).sub(sv); _p.lerp(_p2, wF); _p.y = y + (_p2.y - y) * wy; } // (a card slammed down stays in the hand until the slam: it does not fall out of it on the way)
       const yT = Lk.yaw + this.settle(k) - o.plan.psi;
       // (the turn is the short way, and for a bundle the same way round for every card: the first card decides, the rest follow its side)
       o.yawT = o.yawT === undefined ? (k ? fl[0].yawT + wrapPi(yT - fl[0].yawT) : wrapPi(yT)) : o.yawT + wrapPi(yT - o.yawT); // continuous: the spot may be refined when the play arrives, never a whole turn round
@@ -277,12 +296,16 @@ export class Task {
       } else if (this.kind === 'draw' && w.kind === 'pile') f.flyToPile(c, 0.25);
       else f.moveTo(c, w, 0.12, 0.01);
     });
-    if (this.kind === 'play' && this.style.hit) this.a.impact = Math.max(this.a.impact, 0.5 * this.style.hit);
+    { const hit = this.o.jump ? 1.4 : this.style.hit; if (this.kind === 'play' && hit) { const a = this.a; a.impact = Math.max(a.impact, 0.5 * hit); a.sp.lean.v += 0.2 * hit; a.sp.bounce.v -= 0.04 * hit; a.sp.hPitch.v += 0.35 * hit; } } // (the slam goes back up the arm)
   }
   finish() {
     if (!this.released) this.release();
     this.done = true;
-    if (this.a.task === this) { this.a.task = null; this.a.setMove(-1, 'rest', {}, 0.2); this.a.lookOwn = 0; }
+    if (this.a.task === this) {
+      const a = this.a; a.task = null; a.setMove(-1, 'rest', {}, 0.2); a.lookOwn = 0;
+      // (a few new cards in his hand: he puts them where they belong, sit.js)
+      if (this.kind === 'draw' && !this.o.put && (this.o.eaten || 0) >= 3 && a.sit && !((this.flow.queue[a.seat] || []).length) && a.nextFidget < 1e8) { a.nextFidget = a.T + 0.9; a.sit.next = 'sort'; }
+    }
   }
   // per frame, after the actor: the attached cards follow the hand
   update(dt) {

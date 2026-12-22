@@ -2,8 +2,11 @@
 // only the table ids and channel names changed). See session.js.
 // - peer:     WebRTC data channels through PeerJS (browser; vendored, loaded only when used)
 // - bc:       a BroadcastChannel between tabs of one browser (local test: ?net=bc&delay=<ms>)
+// Every link is given out through packLink (pack.js): a state goes over the wire as what changed since the last one.
 // - loopback: in-memory, on a clock the caller steps (the check, in Node)
 // Only the loopback may be touched in Node: the others reach for window only when called.
+
+import { packLink } from './pack.js';
 
 const rand = (n = 10) => { let s = ''; while (s.length < n) s += Math.random().toString(36).slice(2); return s.slice(0, n); };
 
@@ -29,17 +32,17 @@ async function peerLib() {
   if (!globalThis.peerjs) throw new Error('PeerJS did not load');
   return globalThis.peerjs.Peer;
 }
-function wrapPeer(ctl, rt) {
+function wrapPeer(ctl, rt, after = null) {
   const L = {
     onCtl: null, onRt: null, onClose: null, closed: false,
     sendCtl(m) { if (!L.closed && ctl.open) try { ctl.send(m); } catch { gone(); } },
     sendRt(b) { if (!L.closed && rt.open) try { rt.send(b); } catch { gone(); } },
     congested() { const dc = rt.dataChannel; return !!dc && dc.bufferedAmount > 64 * 1024; },
-    close() { if (L.closed) return; L.closed = true; try { ctl.close(); rt.close(); } catch { /* gone */ } tell(); },
+    close() { if (L.closed) return; L.closed = true; tell(); setTimeout(() => { try { ctl.close(); rt.close(); } catch { /* gone */ } if (after) after(); }, 500); }, // (a goodbye still on its way gets out first: closing at once drops it)
   };
   let told = false, dTimer = 0;
   const tell = () => { if (told) return; told = true; if (L.onClose) L.onClose(); };
-  const gone = () => { L.closed = true; tell(); };
+  const gone = () => { L.closed = true; tell(); if (after) setTimeout(after, 0); };
   ctl.on('data', (m) => { if (L.onCtl) L.onCtl(m); });
   rt.on('data', (d) => { if (L.onRt) L.onRt(d); });
   for (const c of [ctl, rt]) {
@@ -52,15 +55,16 @@ function wrapPeer(ctl, rt) {
   }
   return L;
 }
-export function peerTransport() {
+// (sig: a test's own signalling server on this machine, ?sig=<port>: test/peer-line.mjs plays the real WebRTC way without the internet)
+export function peerTransport({ sig = 0 } = {}) {
+  const opts = { config: sig ? { iceServers: [] } : ICE, debug: 1, ...(sig ? { host: 'localhost', port: sig, path: '/', secure: false } : {}) };
   return {
     kind: 'peer',
     // Opens the table: resolves with its id once the signalling server has it.
-    async host({ onLink, onStatus }) {
+    async host({ onLink, onStatus, id = 'maumau-' + rand(12) }) { // (id: the same table opened again after the host's page was refreshed)
       const Peer = await peerLib();
       return new Promise((resolve, reject) => {
-        const id = 'maumau-' + rand(12);
-        const peer = new Peer(id, { config: ICE, debug: 1 });
+        const peer = new Peer(id, opts);
         const pend = new Map();
         let opened = false;
         peer.on('open', () => { opened = true; if (onStatus) onStatus('open'); resolve({ id, close: () => peer.destroy() }); });
@@ -70,7 +74,7 @@ export function peerTransport() {
           let p = pend.get(tok);
           if (!p) { p = { done: false }; pend.set(tok, p); setTimeout(() => { if (!p.done) { pend.delete(tok); try { p.ctl && p.ctl.close(); p.rt && p.rt.close(); } catch { /* */ } } }, 30000); }
           p[c.label === 'rt' ? 'rt' : 'ctl'] = c;
-          c.on('open', () => { if (!p.done && p.ctl && p.rt && p.ctl.open && p.rt.open) { p.done = true; pend.delete(tok); onLink(wrapPeer(p.ctl, p.rt)); } });
+          c.on('open', () => { if (!p.done && p.ctl && p.rt && p.ctl.open && p.rt.open) { p.done = true; pend.delete(tok); onLink(packLink(wrapPeer(p.ctl, p.rt))); } });
         });
         // lost the signalling server: friends already in keep playing; new ones can't join until it's back
         peer.on('disconnected', () => { if (onStatus) onStatus('signal-lost'); setTimeout(() => { if (!peer.destroyed) peer.reconnect(); }, 2000); });
@@ -81,7 +85,7 @@ export function peerTransport() {
     async join(hostId, { timeoutMs = 15000 } = {}) {
       const Peer = await peerLib();
       return new Promise((resolve, reject) => {
-        const peer = new Peer({ config: ICE, debug: 1 });
+        const peer = new Peer(opts);
         let done = false;
         const fail = (why) => { if (done) return; done = true; try { peer.destroy(); } catch { /* */ } reject(new Error(why)); };
         const timer = setTimeout(() => fail('timeout'), timeoutMs);
@@ -90,7 +94,7 @@ export function peerTransport() {
           const token = rand(16);
           const ctl = peer.connect(hostId, { label: 'ctl', reliable: true, serialization: 'json', metadata: { token } });
           const rt = peer.connect(hostId, { label: 'rt', reliable: false, serialization: 'raw', metadata: { token } });
-          const check = () => { if (!done && ctl.open && rt.open) { done = true; clearTimeout(timer); resolve(wrapPeer(ctl, rt)); } };
+          const check = () => { if (!done && ctl.open && rt.open) { done = true; clearTimeout(timer); resolve(packLink(wrapPeer(ctl, rt, () => { try { peer.destroy(); } catch { /* gone */ } }))); } };
           for (const c of [ctl, rt]) { c.on('open', check); c.on('error', () => fail('webrtc')); c.on('iceStateChanged', (s) => { if (s === 'failed') fail('ice'); }); }
         });
       });
@@ -100,7 +104,7 @@ export function peerTransport() {
 
 // ---------------------------------------------------------------------------------------------
 // BroadcastChannel: host and friends as tabs of one browser (the local test). delayMs is one way.
-export function bcTransport({ delayMs = 0 } = {}) {
+export function bcTransport({ delayMs = 0, jitterMs = 0, loss = 0 } = {}) {
   function mkLink(ch, me, other) {
     const L = {
       onCtl: null, onRt: null, onClose: null, closed: false,
@@ -108,23 +112,34 @@ export function bcTransport({ delayMs = 0 } = {}) {
       close() { if (L.closed) return; send({ k: 'close' }); L.closed = true; },
     };
     // posted at once (a page that's closing still gets its goodbye out); the delay is on the receiving side
-    function send(o) { if (L.closed) return; o.to = other; o.from = me; ch.postMessage(o); }
+    function send(o) { if (L.closed || L.dead) return; o.to = other; o.from = me; ch.postMessage(o); }
     return L;
   }
-  function deliver(L, m) { if (delayMs > 0) setTimeout(() => deliverNow(L, m), delayMs); else deliverNow(L, m); }
+  // the line: a delay with a tail of late ones (jitterMs), and messages lost. On the ordered channel a lost one comes a round trip later and holds the
+  // ones behind it (as the real one does); on the hands' channel it never comes and nothing waits for it
+  const lag = () => delayMs + jitterMs * Math.min(3, -Math.log(1 - Math.random()) * 0.6);
+  function deliver(L, m) {
+    if (!(delayMs > 0 || jitterMs > 0 || loss > 0)) return deliverNow(L, m);
+    if (L.dead) return; // (tests: window.__mm cuts a line without a word)
+    if (m.k === 'rt') { if (Math.random() >= loss) setTimeout(() => deliverNow(L, m), lag()); return; }
+    let d = lag(); while (Math.random() < loss) d += 2 * delayMs + 100;
+    const q = L.q || (L.q = []); L.due = Math.max(L.due || 0, performance.now() + d); q.push(m);
+    setTimeout(() => { if (q.length) deliverNow(L, q.shift()); }, L.due - performance.now());
+  }
   function deliverNow(L, m) {
+    if (L.dead) return;
     if (m.k === 'ctl') { if (L.onCtl) L.onCtl(m.d); }
     else if (m.k === 'rt') { if (L.onRt) L.onRt(m.d); }
     else if (m.k === 'close' && !L.closed) { L.closed = true; if (L.onClose) L.onClose(); }
   }
   return {
     kind: 'bc',
-    async host({ onLink }) {
-      const id = 'local-' + rand(8), ch = new BroadcastChannel('maumau-' + id), links = new Map();
+    async host({ onLink, id = 'local-' + rand(8) }) {
+      const ch = new BroadcastChannel('maumau-' + id), links = new Map();
       ch.onmessage = (ev) => {
         const m = ev.data; if (!m || m.to !== 'host') return;
         let L = links.get(m.from);
-        if (m.k === 'open') { if (!L) { L = mkLink(ch, 'host', m.from); links.set(m.from, L); ch.postMessage({ to: m.from, from: 'host', k: 'ok' }); onLink(L); } return; }
+        if (m.k === 'open') { if (!L) { L = mkLink(ch, 'host', m.from); links.set(m.from, L); ch.postMessage({ to: m.from, from: 'host', k: 'ok' }); onLink(packLink(L)); } return; }
         if (L) deliver(L, m);
       };
       return { id, close: () => ch.close() };
@@ -133,7 +148,7 @@ export function bcTransport({ delayMs = 0 } = {}) {
       const me = 'f' + rand(8), ch = new BroadcastChannel('maumau-' + id), L = mkLink(ch, me, 'host');
       return new Promise((resolve, reject) => {
         const timer = setTimeout(() => reject(new Error('gone')), timeoutMs);
-        ch.onmessage = (ev) => { const m = ev.data; if (!m || m.to !== me) return; if (m.k === 'ok') { clearTimeout(timer); resolve(L); } else deliver(L, m); };
+        ch.onmessage = (ev) => { const m = ev.data; if (!m || m.to !== me) return; if (m.k === 'ok') { clearTimeout(timer); resolve(packLink(L)); } else deliver(L, m); };
         ch.postMessage({ to: 'host', from: me, k: 'open' });
       });
     },
@@ -159,7 +174,7 @@ export function loopTransport({ clock, delayMs = 0 }) {
     kind: 'loop',
     hostNow({ onLink }) { const id = 'loop-' + rand(6); tables.set(id, onLink); return { id, close: () => tables.delete(id) }; },
     async host(o) { return this.hostNow(o); },
-    joinNow(id) { const onLink = tables.get(id); if (!onLink) throw new Error('gone'); const [a, b] = pair(); onLink(a); return b; },
+    joinNow(id) { const onLink = tables.get(id); if (!onLink) throw new Error('gone'); const [a, b] = pair().map(packLink); onLink(a); return b; },
     async join(id) { return this.joinNow(id); },
   };
 }

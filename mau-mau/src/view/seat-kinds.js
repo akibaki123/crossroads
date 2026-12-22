@@ -11,6 +11,8 @@
 import * as THREE from 'three';
 import { Mesher, markShared } from './gfx.js';
 import { gardenChair } from './table-chair.js';
+import { seatMat, finish } from './room/fine.js';
+export { seatMat };   // (what a chair of the room is drawn with: people.js, index.js)
 
 const PI = Math.PI, Y = 0.45;   // the seat's top
 const CACHE = {};
@@ -105,4 +107,4 @@ export const PLACEHOLDER_SEAT = { kitchen: (v) => kitchen(v | 0), stool: () => s
 // the room's versions (the lab's A, B, C) replace a kind's geometry while the room stands: setSeatGeo('kitchen1', geometry) / setSeatGeo('kitchen1', null)
 const OVERRIDE = {};
 export const setSeatGeo = (id, geo) => { if (geo) OVERRIDE[id] = markShared(geo); else delete OVERRIDE[id]; };
-export function seatGeo(id) { const k = seatOf(id); return OVERRIDE[k.id] || CACHE[k.id] || (CACHE[k.id] = k.geo()); }
+export function seatGeo(id) { const k = seatOf(id); return OVERRIDE[k.id] || CACHE[k.id] || (CACHE[k.id] = k.plastic ? k.geo() : finish(k.geo())); }

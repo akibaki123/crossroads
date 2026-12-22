@@ -55,15 +55,14 @@ export const chipMethods = {
   eatClick() {
     const v = this.v, gm = this.gm, T = this.list.bowl; if (!T || !gm) return false;
     const held = !!(this.mine && this.mine.id === 'bowl');
-    if (this.mine && !held) return false;
+    if (this.mine && !held) return false; if (T.by >= 0 && T.by !== v.you && !this.offeredMe(T)) return false;
     if (v.T < (this.eatAt ?? -9) + CHIPS.GAP) { this.log.push({ T: v.T, mine: 'eatSoon' }); return true; }   // (the table's gap: no arm that the table would not follow)
     if (!held && gm.cur) return false;
     this.eatAt = v.T; const sad = !(T.left > 0);
     v.onIntent({ type: 'thing', act: 'eat', id: 'bowl' });
     this.log.push({ T: v.T, mine: 'eat', sad, held });
-    if (!held) gm.start('eat', T.e, { silent: true, sad });
-    else if (!sad) for (const [t, k] of [[0.15, 0], [0.32, 1], [0.52, 2]]) gm.later(t, () => gm.sfx('gl_crunch', { gain: 0.8 - 0.15 * k, pitch: 1 + 0.08 * k, seat: v.you }));
-    else gm.sfx('gl_tick', { gain: 0.5, pitch: 0.5 });
+    if (!held) gm.start(sad && !(T.by >= 0) ? 'look' : 'eat', T.e, { silent: true, sad });   // (the play round: an empty one he picks up and looks into)
+    else this.bowlFlick(this.mine, sad);   // (the play round: a flick of the wrist, a chip hops into his mouth)
     return true;
   },
   // the right button pressed on the bowl, his hand empty: held, a chip to throw (gimmicks.js seedhold); let go at once, a chip eaten (rightUp)
@@ -91,18 +90,21 @@ export const chipMethods = {
     const v = this.v, gm = this.gm; if (mine || !gm) return;
     const a = v.actors[ev.by], pan = this.panOf(ev.by); this.log.push({ T: v.T, ev: 'eat', by: ev.by, none: !!ev.none, left: ev.left });
     if (!a) return;
+    if (T.by === ev.by && this.bowlFlickOf(a, ev)) return;   // (the play round: seen, not only heard)
+    if (ev.none && T.by < 0 && this.bowlLook(a, ev)) return;
     if (T.by === ev.by) { if (!ev.none) for (const t of CHIP_T.CRUNCH) gm.later(t - 0.5, () => this.sfx('gl_crunch', { gain: 0.6, pan, pitch: 0.95 + 0.1 * Math.random(), seat: ev.by })); return; }   // (from the bowl in his own hand: the crunch only)
     if (!PROP_ACTS.chipEat || !MOVES.chipEat) return;
-    const at = this.footOf('bowl', new V()); if (!at) return; at.y = CLOTH_Y + 0.06;
+    const at = this.footOf('bowl', new V()); if (!at) return; at.y = T.by >= 0 ? at.y + 0.07 : CLOTH_Y + 0.06;   // (held out to him: out of the other's hand)
     // the bowl past his reach: his hand goes as far as it can that way, and a chip hops out of the bowl into it (the old seed's way)
     const sh = a.k && a.k.sh ? a.k.sh[1] : null, far = sh && Math.hypot(sh.x - at.x, sh.z - at.z) > CHIP_T.FAR;
     const to = at.clone(); if (far) { const d = _a.subVectors(at, sh).setY(0).normalize(); to.copy(sh).addScaledVector(d, CHIP_T.FAR * 0.7); to.y = CLOTH_Y + 0.08; if (!ev.none) gm.later(0.1, () => gm.seed(at.clone().setY(CLOTH_Y + 0.1), to.clone(), 0.32, () => {})); }
     const act = PROP_ACTS.chipEat.make(a, { at: to, sad: !!ev.none, gesture: !!a.human, seed: (v.T * 1000) | 0 });
     const pointed = !!(v.snap && v.snap.seats && v.snap.seats.some((S, k) => k !== ev.by && S && S.pointing === ev.by));   // (somebody points at him: his head is the pointer's, others-check; he eats with the crunch only)
     const cur = a.act; if (pointed || (cur && !cur.ended && (cur.pri || 0) > 1 && cur.t < cur.dur - 0.4)) { if (!ev.none) for (const t of CHIP_T.CRUNCH) gm.later(t - 0.5, () => this.sfx('gl_crunch', { gain: 0.5, pan, pitch: 0.95 + 0.1 * Math.random(), seat: ev.by })); return; }
-    a.act = act; act.pri = 1;   // (a chip is filler: anything the table does to him (pointed at, a penalty, a sign) takes his head and arm from it) (this.chipActs || (this.chipActs = new Map())).set(a, act);
+    a.act = act; act.pri = 1;   // (a chip is filler: anything the table does to him (pointed at, a penalty, a sign) takes his head and arm from it)
+    (this.chipActs || (this.chipActs = new Map())).set(a, act);   // (the play round: this line had gone into the comment above, so the chip in another's fingers was never drawn)
     if (ev.none) gm.later(0.55, () => this.sfx('gl_tick', { gain: 0.45, pitch: 0.5, pan }));
-    else { gm.later(0.32, () => this.sfx('gl_tick', { gain: 0.35, pitch: 1.3, pan })); for (const t of CHIP_T.CRUNCH) gm.later(t, () => this.sfx('gl_crunch', { gain: 0.6, pan, pitch: 0.95 + 0.1 * Math.random(), seat: ev.by })); }
+    else { gm.later(0.14, () => this.sfx('rummage', { gain: 1, pan, seat: ev.by })); for (const t of CHIP_T.CRUNCH) gm.later(t, () => this.sfx('gl_crunch', { gain: 0.6, pan, pitch: 0.95 + 0.1 * Math.random(), seat: ev.by })); }
   },
   // every frame: the chip in the fingers of everyone eating one (the remote act), in the chip's measured pinch on the hand as it is drawn
   chipsStep() {
@@ -121,6 +123,6 @@ export const chipMethods = {
   // the hint by his hand while he holds the bowl (main.js draws it)
   bowlHint(M) {
     const use = useOf('bowl') || { button: 'right', how: 'click' }, put = rowOf('put'), off = rowOf('offer') || put;
-    return { kind: 'bowl', at: this.v.hand ? this.v.hand.mouse : null, rows: [{ button: use.button, how: use.how, word: 'pojedi čips' }, { button: put.button, how: 'release', word: 'spusti' }, { button: off.button, how: 'release', word: 'nad čovekom: ponudi' }] };
+    return { kind: 'bowl', at: this.v.hand ? this.v.hand.mouse : null, rows: [{ button: use.button, how: use.how, word: 'pojedi čips' }, { button: put.button, how: 'release', word: 'spusti' }, { button: off.button, how: 'release', word: 'nad čovekom: ponudi', on: M.offer != null }] };
   },
 };

@@ -75,7 +75,7 @@ export const PLAN = {
   shell: { at: [0, 0, 0], yaw: 0 },
   wallunit: { wall: 'S', along: 0, floor: true },
   sofa: { wall: 'W', along: 0, floor: true },
-  frame: { wall: 'S', along: -2.1, y: 2.05 },        // seen from seat 0 (facing south) this is the right of the unit. (High, over the heads: sight.js measures
+  frame: { wall: 'S', along: -1.97, y: 2.05 },       // (-2.1 until 22 Dec: nearer the unit the chef's toque leaves more of it at 3 players) seen from seat 0 (facing south) this is the right of the unit. (High, over the heads: sight.js measures
   clock: { wall: 'S', along: 1.95, y: 2.3 },          // ... and this the left.                                  what each seat must see; see ROOM-LOG "the walls round")
   ceiling: { at: [0, 0], top: ROOM.h, lowest: 1.76 },   // the lamp hangs from the ceiling but no lower than 1.76 m (its cord, and what is left of its cup, go up into the ceiling): over the line of sight to the far walls (sight.js counts the lamp)
   floorlamp: { at: [2.6, 2.6], yaw: -3 * Math.PI / 4 },
@@ -85,9 +85,9 @@ export const PLAN = {
   pc: { wall: 'N', along: 1.6, floor: true },
   frame2: { wall: 'N', along: 2.35, y: 2.05 },       // (right of the PC toward the north-east corner, so the seats facing the door wall and the window wall both see it: his 00:40; both frames 20 cm lower: his 00:44)        // the second copy of the picked frame, over the PC, its own pictures ("its gonna hold different picture")
   slippers: { wall: 'N', along: -0.8, floor: true },
-  scarves: { wall: 'N', along: -0.35, y: 2.25 },    // (left of the middle: straight across at 2 players the chef's toque covered a corner of them in the middle)
+  scarves: { wall: 'N', along: 1.05, y: 2.25 },     // (over the PC, between the tree's star and the second frame, since 22 Dec: whole from every seat with the chef anywhere; at -0.35 his toque took a corner at 2 and 5 players)
   // west (the sofa wall): the plates at the north end, the antlers at the south end; the doily on the sofa's back (doilyAt)
-  plates: { wall: 'W', along: -1.8, y: 2.3 },
+  plates: { wall: 'W', along: -2.25, y: 2.27 },     // (toward the door's corner and a hand lower, 22 Dec: whole from every seat with the chef anywhere)
   antlers: { wall: 'W', along: 1.3, y: 2.3 },
   // east (the window wall): the phone table at the north end, the calendar at the south end, the socks on the radiator (the shell's radiatorTop)
   phone: { wall: 'E', along: -1.8, floor: true },
@@ -111,7 +111,7 @@ export const MAX = {
   antlers: [0.7, 0.35, 0.6], phone: [0.5, 0.4, 0.95], socks: [0.8, 0.15, 0.3], calendar: [0.35, 0.03, 0.5], stove: [0.65, 0.9, 2.4],
   doily: [0.45, 0.45, 0.02], free: [1.2, 0.8, 2.0],
 };
-export const TRI_BUDGET = { piece: 4000, shell: 12000 };
+export const TRI_BUDGET = { piece: 34000, shell: 52000 };
 
 // the lab's look buttons: which wall is across the table on this screen ('real' is the real room, the default)
 export const FACINGS = ['S', 'W', 'N', 'E'];

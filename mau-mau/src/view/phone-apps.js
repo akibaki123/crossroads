@@ -12,7 +12,8 @@
 // Three apps (the rule of three for a new system's kinds): PORUKE (texts to anyone at the table), KAMERA (a photo of the table from his eyes),
 // ZMIJA (the snake). The switched-off phone has none: up, it shows its battery alert.
 import { t as tr } from '../i18n.js';
-import { paintPhone } from './phone-screen.js';
+import { FONT } from '../lettering.js';
+import { paintPhone, paintWall } from './phone-screen.js';
 import { TEXT_BACK } from '../gimmick-lines.js';
 
 const TAU = Math.PI * 2;
@@ -110,14 +111,10 @@ export function phoneStep(ui, dt, now) {
 }
 
 // ------------------------------------------------------------------------------------------------ painting (a 256-wide canvas, any height)
-function wall(x, W, H, alert) {
-  const g = x.createLinearGradient(0, 0, W, H); if (alert) { g.addColorStop(0, '#1c6a3a'); g.addColorStop(0.55, '#103a5a'); g.addColorStop(1, '#14082e'); } else { g.addColorStop(0, '#2a56c8'); g.addColorStop(0.55, '#5a2a9a'); g.addColorStop(1, '#14082e'); }
-  x.fillStyle = g; x.fillRect(0, 0, W, H);
-  x.fillStyle = alert ? 'rgba(90,220,140,0.3)' : 'rgba(255,140,60,0.45)'; x.beginPath(); x.arc(W * 0.74, H * 0.94, W * 0.48, 0, TAU); x.fill();
-}
-function bar(x, W) { x.fillStyle = 'rgba(0,0,0,0.35)'; x.fillRect(0, 0, W, 22); x.fillStyle = '#fff'; x.font = '700 14px Arial, sans-serif'; x.textAlign = 'left'; x.textBaseline = 'middle'; x.fillText('21:47', 8, 11); x.textAlign = 'right'; x.fillText('4G ▮▮▮ 63%', W - 8, 11); }
+const wall = (x, W, H, alert) => paintWall(x, W, H, !!alert);
+function bar(x, W) { x.fillStyle = 'rgba(0,0,0,0.35)'; x.fillRect(0, 0, W, 22); x.fillStyle = '#fff'; x.font = `700 14px ${FONT}`; x.textAlign = 'left'; x.textBaseline = 'middle'; x.fillText('21:47', 8, 11); x.textAlign = 'right'; x.fillText('4G ▮▮▮ 63%', W - 8, 11); }
 function wrap(x, text, maxW, font) { x.font = font; const out = []; let line = ''; for (const w of String(text).split(' ')) { const t = line ? line + ' ' + w : w; if (x.measureText(t).width > maxW && line) { out.push(line); line = w; } else line = t; } if (line) out.push(line); const L = []; for (const l of out) { if (x.measureText(l).width <= maxW) { L.push(l); continue; } let s = ''; for (const ch of l) { if (x.measureText(s + ch).width > maxW) { L.push(s); s = ch; } else s += ch; } if (s) L.push(s); } return L; }
-function hint(x, W, H, lines) { x.fillStyle = 'rgba(0,0,0,0.55)'; x.fillRect(0, H - 18 * lines.length - 8, W, 18 * lines.length + 8); x.fillStyle = 'rgba(255,255,255,0.92)'; x.font = '700 13px Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; lines.forEach((l, i) => x.fillText(l, W / 2, H - 18 * (lines.length - i) + 5)); }
+function hint(x, W, H, lines) { x.fillStyle = 'rgba(0,0,0,0.55)'; x.fillRect(0, H - 18 * lines.length - 8, W, 18 * lines.length + 8); x.fillStyle = 'rgba(255,255,255,0.92)'; x.font = `700 13px ${FONT}`; x.textAlign = 'center'; x.textBaseline = 'middle'; lines.forEach((l, i) => x.fillText(l, W / 2, H - 18 * (lines.length - i) + 5)); }
 function icon(x, cx, cy, r, app, on) {
   x.fillStyle = APP_COL[app]; x.beginPath(); x.roundRect(cx - r, cy - r, r * 2, r * 2, r * 0.35); x.fill();
   if (on) { x.strokeStyle = '#ffe14a'; x.lineWidth = 5; x.beginPath(); x.roundRect(cx - r - 5, cy - r - 5, r * 2 + 10, r * 2 + 10, r * 0.45); x.stroke(); }
@@ -128,11 +125,11 @@ function icon(x, cx, cy, r, app, on) {
 }
 // one text as a bubble: who to whom, the words. Returns its height
 function bubble(x, W, y, m, names, you, mine) {
-  const who = m.canned ? m.canned[0] : `${names[m.from] || '?'} → ${names[m.to] || '?'}`, body = m.canned ? m.text : textOf(m.body), lines = wrap(x, body, W - 44, '700 17px Arial, sans-serif');
+  const who = m.canned ? m.canned[0] : `${names[m.from] || '?'} → ${names[m.to] || '?'}`, body = m.canned ? m.text : textOf(m.body), lines = wrap(x, body, W - 44, `700 17px ${FONT}`);
   const h = 28 + lines.length * 20, bx = mine ? 30 : 10;
   x.fillStyle = m.canned ? 'rgba(255,255,255,0.93)' : m.to === you ? '#fff7c8' : '#ffffff'; x.beginPath(); x.roundRect(bx, y, W - 40, h, 10); x.fill();
-  x.fillStyle = m.canned ? (m.canned[2] || '#2f9a45') : m.to === you ? '#c0281e' : '#2a56c8'; x.font = '800 13px Arial, sans-serif'; x.textAlign = 'left'; x.textBaseline = 'alphabetic'; x.fillText(String(who).slice(0, 26), bx + 8, y + 17);
-  x.fillStyle = '#16161c'; x.font = '700 17px Arial, sans-serif'; lines.forEach((l, i) => x.fillText(l, bx + 8, y + 34 + i * 18));
+  x.fillStyle = m.canned ? (m.canned[2] || '#2f9a45') : m.to === you ? '#c0281e' : '#2a56c8'; x.font = `800 13px ${FONT}`; x.textAlign = 'left'; x.textBaseline = 'alphabetic'; x.fillText(String(who).slice(0, 26), bx + 8, y + 17);
+  x.fillStyle = '#16161c'; x.font = `700 17px ${FONT}`; lines.forEach((l, i) => x.fillText(l, bx + 8, y + 34 + i * 18));
   return h;
 }
 // the list a lit phone shows in PORUKE: its canned lines first, then the texts it received (oldest first)
@@ -144,58 +141,58 @@ export function paintUI(x, W, H, ui, o = {}) {
   if (!ui.lit) { x.restore(); paintPhone(x, x.canvas ? x.canvas.width : 256, x.canvas ? x.canvas.height : 528, null, 0, 'battery'); return; }
   if (ui.app === 'home') {
     wall(x, W, H, o.alert); bar(x, W);
-    x.fillStyle = '#fff'; x.textAlign = 'center'; x.font = '800 58px Arial, sans-serif'; x.fillText('21:47', W / 2, 92); x.font = '600 16px Arial, sans-serif'; x.fillText(tr('čet 17. dec'), W / 2, 130);
-    APPS.forEach((a, i) => { const cx = 52 + i * 76, cy = 250; icon(x, cx, cy, 28, a, ui.sel === i); x.fillStyle = '#fff'; x.font = '800 13px Arial, sans-serif'; x.textAlign = 'center'; x.fillText(`${i + 1} ${tr(APP_NAME[a])}`, cx, cy + 46); });
+    x.fillStyle = '#fff'; x.textAlign = 'center'; x.font = `800 58px ${FONT}`; x.fillText('21:47', W / 2, 92); x.font = `600 16px ${FONT}`; x.fillText(tr('čet 17. dec'), W / 2, 130);
+    APPS.forEach((a, i) => { const cx = 52 + i * 76, cy = 250; icon(x, cx, cy, 28, a, ui.sel === i); x.fillStyle = '#fff'; x.font = `800 13px ${FONT}`; x.textAlign = 'center'; x.fillText(`${i + 1} ${tr(APP_NAME[a])}`, cx, cy + 46); });
     hint(x, W, H, [tr('1 · 2 · 3 ili strelice + Enter'), tr('desni klik ili Esc = spusti')]);
   } else if (ui.app === 'poruke') {
     x.fillStyle = '#eef1f4'; x.fillRect(0, 0, W, H); bar(x, W);
-    x.fillStyle = APP_COL.poruke; x.fillRect(0, 22, W, 36); x.fillStyle = '#fff'; x.font = '800 18px Arial, sans-serif'; x.textAlign = 'left'; x.fillText(tr('PORUKE'), 12, 40); x.font = '700 12px Arial, sans-serif'; x.textAlign = 'right'; x.fillText(tr('⌫ nazad'), W - 10, 40);
+    x.fillStyle = APP_COL.poruke; x.fillRect(0, 22, W, 36); x.fillStyle = '#fff'; x.font = `800 18px ${FONT}`; x.textAlign = 'left'; x.fillText(tr('PORUKE'), 12, 40); x.font = `700 12px ${FONT}`; x.textAlign = 'right'; x.fillText(tr('⌫ nazad'), W - 10, 40);
     // the compose bar at the bottom: who it goes to, what he writes
     const cy0 = H - 118;
     // the texts, newest at the bottom, as many as fit over the compose bar
     const L = messagesOf(o.canned || [], o.box || []); let y = cy0 - 8; const hs = [];
     x.save(); x.beginPath(); x.rect(0, 58, W, cy0 - 58); x.clip();
-    for (let i = L.length - 1; i >= 0 && y > 58; i--) { const lines = wrap(x, L[i].canned ? L[i].text : textOf(L[i].body), W - 44, '700 17px Arial, sans-serif'); const h = 28 + lines.length * 20; y -= h + 8; hs.push([i, y]); }
+    for (let i = L.length - 1; i >= 0 && y > 58; i--) { const lines = wrap(x, L[i].canned ? L[i].text : textOf(L[i].body), W - 44, `700 17px ${FONT}`); const h = 28 + lines.length * 20; y -= h + 8; hs.push([i, y]); }
     for (const [i, yy] of hs) bubble(x, W, yy, L[i], ui.names, ui.you, !L[i].canned && L[i].from === ui.you);
     x.restore();
     x.fillStyle = '#fff'; x.fillRect(0, cy0, W, H - cy0); x.fillStyle = '#c8ccd2'; x.fillRect(0, cy0, W, 1.5);
-    x.fillStyle = '#20202a'; x.font = '800 14px Arial, sans-serif'; x.textAlign = 'left'; x.fillText(tr('ZA:'), 10, cy0 + 18);
-    x.fillStyle = '#2a56c8'; x.font = '800 16px Arial, sans-serif'; x.textAlign = 'center'; x.fillText(`◀ ${ui.names[ui.to] || '—'} ▶`, W / 2 + 14, cy0 + 18);
+    x.fillStyle = '#20202a'; x.font = `800 14px ${FONT}`; x.textAlign = 'left'; x.fillText(tr('ZA:'), 10, cy0 + 18);
+    x.fillStyle = '#2a56c8'; x.font = `800 16px ${FONT}`; x.textAlign = 'center'; x.fillText(`◀ ${ui.names[ui.to] || '—'} ▶`, W / 2 + 14, cy0 + 18);
     x.fillStyle = '#f2f3f6'; x.beginPath(); x.roundRect(8, cy0 + 34, W - 16, 46, 10); x.fill(); x.strokeStyle = '#b8bcc4'; x.lineWidth = 1.5; x.stroke();
-    const dl = wrap(x, ui.draft + ((o.now || 0) % 1 < 0.55 ? '|' : ' '), W - 34, '700 17px Arial, sans-serif').slice(-2);
-    x.fillStyle = ui.draft ? '#16161c' : '#8a8e96'; x.font = '700 17px Arial, sans-serif'; x.textAlign = 'left';
+    const dl = wrap(x, ui.draft + ((o.now || 0) % 1 < 0.55 ? '|' : ' '), W - 34, `700 17px ${FONT}`).slice(-2);
+    x.fillStyle = ui.draft ? '#16161c' : '#8a8e96'; x.font = `700 17px ${FONT}`; x.textAlign = 'left';
     if (!ui.draft) x.fillText(tr('kucaj poruku…'), 16, cy0 + 57); else dl.forEach((l, i) => x.fillText(l, 16, cy0 + 48 + i * 18 + (dl.length === 1 ? 9 : 0)));
-    x.fillStyle = '#8a8e96'; x.font = '700 11px Arial, sans-serif'; x.textAlign = 'right'; x.fillText(`${ui.draft.length}/${TEXT_MAX}`, W - 12, cy0 + 90);
+    x.fillStyle = '#8a8e96'; x.font = `700 11px ${FONT}`; x.textAlign = 'right'; x.fillText(`${ui.draft.length}/${TEXT_MAX}`, W - 12, cy0 + 90);
     x.textAlign = 'left'; x.fillText(tr('Enter šalje · strelice = kome'), 10, cy0 + 90);
-    if (ui.note) { x.fillStyle = ui.note.w === 'POSLATO' ? 'rgba(47,154,69,0.95)' : 'rgba(192,40,30,0.95)'; x.beginPath(); x.roundRect(W / 2 - 70, cy0 - 40, 140, 30, 15); x.fill(); x.fillStyle = '#fff'; x.font = '800 14px Arial, sans-serif'; x.textAlign = 'center'; x.fillText(tr(ui.note.w), W / 2, cy0 - 25); }
+    if (ui.note) { x.fillStyle = ui.note.w === 'POSLATO' ? 'rgba(47,154,69,0.95)' : 'rgba(192,40,30,0.95)'; x.beginPath(); x.roundRect(W / 2 - 70, cy0 - 40, 140, 30, 15); x.fill(); x.fillStyle = '#fff'; x.font = `800 14px ${FONT}`; x.textAlign = 'center'; x.fillText(tr(ui.note.w), W / 2, cy0 - 25); }
   } else if (ui.app === 'kamera') {
     x.fillStyle = '#050608'; x.fillRect(0, 0, W, H); bar(x, W);
     const pw = W - 16, ph = pw * 0.75, py = 70;
     if (o.photo) { try { x.drawImage(o.photo, 8, py, pw, ph); } catch { /* none */ } }
     else { x.strokeStyle = 'rgba(255,255,255,0.5)'; x.lineWidth = 2; x.strokeRect(8, py, pw, ph); x.beginPath(); x.moveTo(W / 2 - 14, py + ph / 2); x.lineTo(W / 2 + 14, py + ph / 2); x.moveTo(W / 2, py + ph / 2 - 14); x.lineTo(W / 2, py + ph / 2 + 14); x.stroke(); }
     const fl = Math.max(0, 1 - ((o.now || 0) - ui.snapAt) / 0.35); if (fl > 0) { x.fillStyle = `rgba(255,255,255,${fl})`; x.fillRect(0, 0, W, H); }
-    x.fillStyle = '#fff'; x.font = '800 18px Arial, sans-serif'; x.textAlign = 'center'; x.fillText(tr('KAMERA'), W / 2, 46);
+    x.fillStyle = '#fff'; x.font = `800 18px ${FONT}`; x.textAlign = 'center'; x.fillText(tr('KAMERA'), W / 2, 46);
     x.beginPath(); x.arc(W / 2, py + ph + 70, 30, 0, TAU); x.fillStyle = '#fff'; x.fill(); x.lineWidth = 4; x.strokeStyle = '#050608'; x.beginPath(); x.arc(W / 2, py + ph + 70, 24, 0, TAU); x.stroke();
-    if (ui.note) { x.fillStyle = 'rgba(47,154,69,0.95)'; x.beginPath(); x.roundRect(W / 2 - 80, py + ph - 40, 160, 30, 15); x.fill(); x.fillStyle = '#fff'; x.font = '800 14px Arial, sans-serif'; x.fillText(tr(ui.note.w), W / 2, py + ph - 25); }
+    if (ui.note) { x.fillStyle = 'rgba(47,154,69,0.95)'; x.beginPath(); x.roundRect(W / 2 - 80, py + ph - 40, 160, 30, 15); x.fill(); x.fillStyle = '#fff'; x.font = `800 14px ${FONT}`; x.fillText(tr(ui.note.w), W / 2, py + ph - 25); }
     hint(x, W, H, [tr('Enter = slikaj'), o.photo ? (o.soba ? tr('R = stavi u ram') : tr('(ram je u SOBI)')) : tr('⌫ nazad')]);
   } else {
     // the snake
     x.fillStyle = '#0c1410'; x.fillRect(0, 0, W, H); bar(x, W);
     const c = 16, bw = SNAKE.COLS * c, bh = SNAKE.ROWS * c, bx = (W - bw) / 2, by = 62, Z = ui.snake;
-    x.fillStyle = '#4ce06a'; x.font = '800 16px Arial, sans-serif'; x.textAlign = 'left'; x.fillText(`${tr('ZMIJA')}  ${Z ? Z.score : 0}`, 10, 44); x.textAlign = 'right'; x.fillStyle = '#c8e8c8'; x.font = '700 13px Arial, sans-serif'; x.fillText(`${tr('rekord')} ${ui.best}`, W - 10, 44);
+    x.fillStyle = '#4ce06a'; x.font = `800 16px ${FONT}`; x.textAlign = 'left'; x.fillText(`${tr('ZMIJA')}  ${Z ? Z.score : 0}`, 10, 44); x.textAlign = 'right'; x.fillStyle = '#c8e8c8'; x.font = `700 13px ${FONT}`; x.fillText(`${tr('rekord')} ${ui.best}`, W - 10, 44);
     x.fillStyle = '#16241a'; x.fillRect(bx, by, bw, bh); x.strokeStyle = '#4ce06a'; x.lineWidth = 2; x.strokeRect(bx - 1, by - 1, bw + 2, bh + 2);
     if (Z) {
       x.fillStyle = '#ff4a4a'; x.beginPath(); x.arc(bx + Z.food[0] * c + c / 2, by + Z.food[1] * c + c / 2, c * 0.38, 0, TAU); x.fill();
       Z.body.forEach((b, i) => { x.fillStyle = i ? '#3cc05a' : '#b8ff6a'; x.fillRect(bx + b[0] * c + 1, by + b[1] * c + 1, c - 2, c - 2); });
-      if (Z.over) { x.fillStyle = 'rgba(0,0,0,0.65)'; x.fillRect(bx, by + bh / 2 - 40, bw, 80); x.fillStyle = '#fff'; x.font = '800 22px Arial, sans-serif'; x.textAlign = 'center'; x.fillText(tr('KRAJ'), W / 2, by + bh / 2 - 12); x.font = '700 13px Arial, sans-serif'; x.fillText(tr('strelica ili Enter = opet'), W / 2, by + bh / 2 + 16); }
-    } else { x.fillStyle = '#fff'; x.font = '800 16px Arial, sans-serif'; x.textAlign = 'center'; x.fillText(tr('strelica = kreni'), W / 2, by + bh / 2); }
+      if (Z.over) { x.fillStyle = 'rgba(0,0,0,0.65)'; x.fillRect(bx, by + bh / 2 - 40, bw, 80); x.fillStyle = '#fff'; x.font = `800 22px ${FONT}`; x.textAlign = 'center'; x.fillText(tr('KRAJ'), W / 2, by + bh / 2 - 12); x.font = `700 13px ${FONT}`; x.fillText(tr('strelica ili Enter = opet'), W / 2, by + bh / 2 + 16); }
+    } else { x.fillStyle = '#fff'; x.font = `800 16px ${FONT}`; x.textAlign = 'center'; x.fillText(tr('strelica = kreni'), W / 2, by + bh / 2); }
     hint(x, W, H, [tr('strelice ili WASD'), tr('⌫ nazad')]);
   }
   if (o.banner) { // a text came to this very phone while another app is open: a banner over the top, 3 s
-    const m = o.banner, nm = o.names || ui.names, l = wrap(x, textOf(m.body), W - 28, '700 14px Arial, sans-serif')[0] || '';
+    const m = o.banner, nm = o.names || ui.names, l = wrap(x, textOf(m.body), W - 28, `700 14px ${FONT}`)[0] || '';
     x.fillStyle = 'rgba(20,22,30,0.94)'; x.beginPath(); x.roundRect(6, 26, W - 12, 52, 10); x.fill();
-    x.fillStyle = '#7fd0ff'; x.font = '800 12px Arial, sans-serif'; x.textAlign = 'left'; x.fillText(`${nm[m.from] || '?'} → ${nm[m.to] || '?'}`, 14, 42);
-    x.fillStyle = '#fff'; x.font = '700 14px Arial, sans-serif'; x.fillText(l, 14, 63);
+    x.fillStyle = '#7fd0ff'; x.font = `800 12px ${FONT}`; x.textAlign = 'left'; x.fillText(`${nm[m.from] || '?'} → ${nm[m.to] || '?'}`, 14, 42);
+    x.fillStyle = '#fff'; x.font = `700 14px ${FONT}`; x.fillText(l, 14, 63);
   }
   x.restore();
 }
@@ -203,19 +200,19 @@ export function paintUI(x, W, H, ui, o = {}) {
 export function paintRest(x, W, H, o = {}) {
   x.save(); x.setTransform(W / 256, 0, 0, W / 256, 0, 0); H = H * 256 / W; W = 256;
   wall(x, W, H, o.alert); x.textBaseline = 'middle';
-  x.fillStyle = '#fff'; x.textAlign = 'center'; x.font = '800 62px Arial, sans-serif'; x.fillText('21:47', W / 2, 92); x.font = '600 16px Arial, sans-serif'; x.fillText(tr('čet 17. dec'), W / 2, 130);
+  x.fillStyle = '#fff'; x.textAlign = 'center'; x.font = `800 62px ${FONT}`; x.fillText('21:47', W / 2, 92); x.font = `600 16px ${FONT}`; x.fillText(tr('čet 17. dec'), W / 2, 130);
   const box = o.box || [], rows = box.length ? box.slice(-3).reverse().map((m) => [`${o.names ? o.names[m.from] || '?' : '?'} → ${o.names ? o.names[m.to] || '?' : '?'}`, textOf(m.body), '#2a56c8']) : (o.canned || []).slice(0, 2).map((c) => [c[0], c.text || c[1], c[2]]);
   rows.forEach((r, i) => { const y = 172 + i * 62; x.fillStyle = 'rgba(255,255,255,0.94)'; x.beginPath(); x.roundRect(8, y, W - 16, 54, 9); x.fill(); x.fillStyle = r[2] || '#2f9a45'; x.beginPath(); x.arc(26, y + 27, 9, 0, TAU); x.fill();
-    x.fillStyle = '#20202a'; x.textAlign = 'left'; x.font = '800 13px Arial, sans-serif'; x.fillText(String(r[0]).slice(0, 24), 42, y + 17); x.font = '700 14px Arial, sans-serif'; const l = wrap(x, r[1], W - 60, '700 14px Arial, sans-serif'); x.fillText(l[0] + (l.length > 1 ? '…' : ''), 42, y + 38); });
+    x.fillStyle = '#20202a'; x.textAlign = 'left'; x.font = `800 13px ${FONT}`; x.fillText(String(r[0]).slice(0, 24), 42, y + 17); x.font = `700 14px ${FONT}`; const l = wrap(x, r[1], W - 60, `700 14px ${FONT}`); x.fillText(l[0] + (l.length > 1 ? '…' : ''), 42, y + 38); });
   if (o.pop) {
     const m = o.pop.m, t = o.pop.t, sc = 1 + 0.06 * Math.max(0, Math.sin(Math.min(1, t * 3) * Math.PI));
     x.save(); x.translate(W / 2, 300); x.scale(sc, sc); x.translate(-W / 2, -300);
-    const lines = wrap(x, textOf(m.body), W - 40, '800 22px Arial, sans-serif').slice(0, 5), h = 70 + lines.length * 28;
+    const lines = wrap(x, textOf(m.body), W - 40, `800 22px ${FONT}`).slice(0, 5), h = 70 + lines.length * 28;
     x.fillStyle = 'rgba(0,0,0,0.4)'; x.beginPath(); x.roundRect(10, 214, W - 16, h, 14); x.fill();
     x.fillStyle = '#fff'; x.beginPath(); x.roundRect(6, 208, W - 12, h, 14); x.fill();
     x.fillStyle = '#c0281e'; x.beginPath(); x.roundRect(6, 208, W - 12, 48, [14, 14, 0, 0]); x.fill();
-    x.fillStyle = '#fff'; x.textAlign = 'left'; x.font = '800 15px Arial, sans-serif'; x.fillText(`${tr('ZA')} ${o.names ? o.names[m.to] || '?' : '?'}`.toUpperCase(), 16, 224); x.font = '700 13px Arial, sans-serif'; x.fillText(`${tr('od')} ${o.names ? o.names[m.from] || '?' : '?'}`, 16, 244);
-    x.fillStyle = '#16161c'; x.font = '800 22px Arial, sans-serif'; lines.forEach((l, i) => x.fillText(l, 16, 278 + i * 28));
+    x.fillStyle = '#fff'; x.textAlign = 'left'; x.font = `800 15px ${FONT}`; x.fillText(`${tr('ZA')} ${o.names ? o.names[m.to] || '?' : '?'}`.toUpperCase(), 16, 224); x.font = `700 13px ${FONT}`; x.fillText(`${tr('od')} ${o.names ? o.names[m.from] || '?' : '?'}`, 16, 244);
+    x.fillStyle = '#16161c'; x.font = `800 22px ${FONT}`; lines.forEach((l, i) => x.fillText(l, 16, 278 + i * 28));
     x.restore();
   }
   x.fillStyle = 'rgba(255,255,255,0.12)'; x.beginPath(); x.moveTo(0, 0); x.lineTo(160, 0); x.lineTo(0, 290); x.closePath(); x.fill();

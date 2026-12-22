@@ -8,6 +8,7 @@
 //   armchair: the overstuffed cream tufted armchair with wooden arms
 //   garden: a monobloc white plastic chair, fan back and big arms
 import { PI, TAU, mix } from './util.js';
+import { tuftedChair } from '../seats.js';
 
 const SY = 0.45, BZ = -0.215;
 
@@ -71,34 +72,8 @@ export function buildStool(THREE, kit) {
   return m.build();
 }
 
-export function buildArmchair(THREE, kit) {
-  const m = new kit.Mesher();
-  const CRM = 0xe8d6a8, CRH = 0xfaf0d0, WD = 0x8a4a26, WDH = 0xb26a3a, TUFT = 0x8a6a42;
-  // the wooden base frame and four fat tapered legs
-  m.box(0.52, 0.07, 0.5, { y: 0.255, z: -0.01, color: WD, color2: WDH, grad: 0.25 });
-  for (const [x, z] of [[-0.23, 0.2], [0.23, 0.2], [-0.23, -0.2], [0.23, -0.2]]) m.rod([x, 0.24, z], [x * 1.14, 0.0, z * 1.1], 0.03, { color: WD, color2: WDH, grad: 0.4, seg: 6 });
-  // the arms: stuffed boxes with a rolled top and a wooden cap board on the front, outside edge at x = 0.29
-  for (const sx of [-1, 1]) {
-    const x = sx * 0.245;
-    m.box(0.09, 0.27, 0.5, { x, y: 0.43, z: -0.02, color: CRM, color2: CRH, grad: 0.3 });
-    m.cyl(0.05, 0.05, 0.5, 8, { x, y: 0.57, z: -0.02, rx: PI / 2, color: CRM, color2: CRH, grad: 0.2 });
-    m.box(0.1, 0.03, 0.2, { x, y: 0.62, z: 0.1, color: WD, color2: WDH, grad: 0.15 });
-    m.cyl(0.05, 0.05, 0.03, 8, { x, y: 0.62, z: 0.2, color: WD, color2: WDH, grad: 0.1 });
-    m.box(0.06, 0.24, 0.03, { x, y: 0.42, z: 0.255, color: WD, color2: WDH, grad: 0.2 });
-  }
-  // the seat cushion, fat, top at 0.45, a rolled front
-  m.box(0.4, 0.13, 0.43, { y: 0.385, z: 0.005, color: CRM, color2: CRH, grad: 0.25 });
-  m.cyl(0.065, 0.065, 0.4, 8, { y: 0.385, z: 0.225, rz: PI / 2, color: CRM, color2: CRH, grad: 0.2 });
-  // the back: a tall slab leaning back (its front face at z = -0.215 where it meets the seat), a rolled top, and the quilting: grooves and buttons
-  const lean = 0.15;
-  m.box(0.58, 0.6, 0.13, { y: 0.74, z: -0.3235, rx: -lean, color: CRM, color2: CRH, grad: 0.3 });
-  m.cyl(0.07, 0.07, 0.58, 8, { y: 1.035, z: -0.345, rz: PI / 2, color: CRM, color2: CRH, grad: 0.2 });
-  const fz = (y) => BZ - (y - 0.45) * lean;
-  for (const x of [-0.14, 0, 0.14]) m.box(0.008, 0.42, 0.006, { x, y: 0.75, z: fz(0.75) + 0.001, rx: -lean, color: TUFT, grad: 0 });
-  for (const y of [0.62, 0.78, 0.94]) m.box(0.52, 0.008, 0.006, { y, z: fz(y) + 0.001, color: TUFT, grad: 0 });
-  for (const x of [-0.14, 0, 0.14]) for (const y of [0.62, 0.78, 0.94]) m.sphere(0.018, { x, y, z: fz(y) + 0.004, color: mix(CRM, 0x6a4a2a, 0.6), grad: 0 }, 5, 4);
-  return m.build();
-}
+// (the looks round, 22 Dec: his pick, modelled in room/seats.js)
+export const buildArmchair = () => tuftedChair();
 
 export function buildGarden(THREE, kit) {
   const m = new kit.Mesher(), W = 0xf2efe4, WH = 0xffffff, SH = 0xcfcbbb;

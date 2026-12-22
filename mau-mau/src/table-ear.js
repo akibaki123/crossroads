@@ -146,7 +146,7 @@ export function createEar(view) {
       if (m.ok && drawn && T.by < 0 && m.quiet <= 0 && m.vy < -0.9 && vy > m.vy * 0.4 && Math.abs(vy) < 12) {   // (it was falling and it is not: it hit something)
         if (a && a.note) { const lv = th.drinks && th.drinks.levelNow ? th.drinks.levelNow(id) : null; a.note(T.kind === 'glass' ? 'glass_down' : 'bottle_down', T.kind, lv == null ? 0.5 : T.kind === 'rakija' ? clamp(lv / 10, 0, 1) : clamp(lv, 0, 1)); }
         where(g.x, g.y, g.z, say); say.hit = clamp((-m.vy - 0.6) / 2.6, 0, 1); say.gain = 0.55 + 0.55 * say.hit; say.soft = g.y < 0.5 ? 1 : 0; say.pitch = 1; m.quiet = 0.14;   // (soft: the carpet or the grass, not the table)
-        play(T.kind === 'glass' ? 'glass_down' : 'bottle_down', say);
+        say.kind = T.kind; play(T.kind === 'glass' ? 'glass_down' : 'bottle_down', say);
       }
       m.vy = vy; m.y = g.y; m.ok = drawn;
     }

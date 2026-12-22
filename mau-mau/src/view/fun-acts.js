@@ -16,6 +16,7 @@
 // (acts.js calls funActs() with its own base class and helpers at the end of its load, so whoever
 // imports acts.js gets these too: the rig check runs them like every other act)
 import { MOVES } from './moves.js';
+import { jointActs } from './joint-acts.js'; // (the joint round: a joint in somebody's hand, somebody rolling one)
 import { gestureActs } from './gesture-acts.js'; // the hand signs (17 Dec): registered with these
 
 const mv = (name, fb) => (MOVES[name] ? name : fb); // a move the looks partner has not built yet falls back
@@ -379,8 +380,9 @@ class Pat extends Act {
   run(t, add) {
     const a = this.a, v = this.target, e = env(t, 0.25, this.main, 0.4), sn = win(t, 1.5, this.main, 0.1, 0.3);
     this.eyes(t < 1.5 ? v : -2);
+    if (this.spot && this.once('up')) { const o = a.W && a.W.actors[v]; if (o && o.sit) { o.sit.stop(); o.sit.shift('up'); } } // (the one patted sits up: his head was tipped onto that shoulder)
     this.aim(add, t < 1.5 ? v : -2, { k: e, kb: e * 0.6, open: 0.45, body: 0.6, pitch: 0.06 });
-    if (t > 0.1 && t < 1.6) { if (this.spot) this.arm(-1, 'shoulderPat', 'pat', { at: this.spot, n: 3 }); else this.arm(-1, mv('patAir', 'dismiss'), 'pa', { at: this.at(v) }); } // (out of reach: there, there, patted in the air)
+    if (t > 0.35 && t < 1.7) { if (this.spot) this.arm(-1, 'shoulderPat', 'pat', { at: this.spot, n: 3 }); else this.arm(-1, mv('patAir', 'dismiss'), 'pa', { at: this.at(v) }); } // (out of reach: there, there, patted in the air)
     if (t < 1.5) this.face('pout', { brow: -0.8, lift: 0.4, lid: 0.25 }); else { laugh(this, t, 0.6 * sn, add); }
   }
 }
@@ -418,6 +420,6 @@ const PROPS = {
   chipEat: { sizes: [1], needs: 'chipEat', make: (a, o) => new ChipEat(a, o) },   // (the chips round)
   pat: { sizes: [1], needs: 'shoulderPat', make: (a, o) => new Pat(a, o) },
 };
-Object.assign(NEW, gestureActs(K));
+Object.assign(NEW, gestureActs(K)); Object.assign(PROPS, jointActs(K));
 return { NEW, PROPS };
 }

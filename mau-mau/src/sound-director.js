@@ -9,7 +9,13 @@
 //   sd.attachStadium(st)   the football behind the table (view.stadium); found by itself if not called
 //   sd.setVolume(v), sd.muted
 //
-// Every voice is a real recording (audio.js); each of the twelve has their own laugh. His own cues
+//   sd.voice(q)            a person's voice (the talk round, 22 Dec): q = { who, cast, kind, size, word, feeling } from the picture's own beat
+//                          (view.onVoice, view/talk.js ask()), at the frame that person's mouth opens. This file picks no laugher, groaner or
+//                          gasper of its own any more: it did, at its own moments, and what he heard was never who he saw (his 21 Dec 23:13).
+//                          They are silent until he picks real ones on the sound page (audio.js HIS PICKS). It answers with how long until the sound's
+//                          loudest moment, s, or nothing when it was not heard (the floor: one voice at a time)
+//
+// His own cues
 // are made here on a small synth of their own, louder than everything else and unlike each other: a
 // bright rising two-note bell when his turn's clock starts, a low falling hit the instant a penalty
 // lands on him, a dry wooden tick in each of the last 3 seconds of any clock of his (the last one
@@ -22,7 +28,6 @@ const STYLE = {
   seka: { card: 'card_flick', f: true }, deda: { card: 'card_place' }, zile: { card: 'card_slap' }, sef: { card: 'card_slap' },
 };
 export const styleOf = (cast) => STYLE[cast] || STYLE.gaga;
-const laughOf = (cast) => (STYLE[cast] ? 'laugh_' + cast : 'laugh_belly');
 const later = (ms, fn) => (typeof setTimeout === 'function' ? setTimeout(fn, ms) : fn());
 const rnd = (a, b) => a + Math.random() * (b - a);
 
@@ -139,33 +144,23 @@ export function createSoundDirector({ audio, me, castOf, nSeats, cueContext, sta
   let excite = 0.15, lastNow = 0, hunt = 0, sevenStack = 0, myTurnRunning = false, lastTick = null;
   let tableHotUntil = 0, matchOff = null, hookedOn = null, lookT = 0;
   const clock = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
-  const play = (name, o) => { try { A.play(name, o); } catch { /* never breaks the game */ } SD.plays++; SD.last = name; };
+  const play = (name, o) => { let r; try { r = A.play(name, o); } catch { /* never breaks the game */ } SD.plays++; SD.last = name; return r; };
   const n = () => nSeats() || 4;
   // (22 Dec) where he sits on this screen, from the picture (table-ear.js tells audio.js); without one, round an even table
   const pan = (seat) => { const p = A.placeOf ? A.placeOf(seat) : null; if (p != null) return p; const k = ((seat - me()) % n() + n()) % n(), a = (k / n()) * Math.PI * 2; return -Math.sin(a) * 0.6; };
   const bump = (x) => { excite = Math.min(1, excite + x); };
-  const isF = (seat) => !!styleOf(castOf(seat)).f;
-  const others = (but) => { const r = []; for (let s = 0; s < n(); s++) if (!but.includes(s)) r.push(s); return r.sort(() => Math.random() - 0.5); };
-  const laugh = (s, gain, ms) => later(ms, () => play(laughOf(castOf(s)), { gain, pan: pan(s) }));
-
-  // The watchers laugh, more of them and harder for a bigger disaster; the one eating groans or sighs.
-  // small: one chuckle. medium: two, and the victim sighs. big: most of them, a hand on the table.
-  // huge: everyone at once, overlapping, fists on the table, some laughing again, the stadium roaring.
-  function laughAt(victim, size) {
+  // a person's voice, asked for by his own beat or act: who he is and what kind, nothing chosen here. (`word`: what he says, for spoken words one day)
+  const mw = (n) => (c) => n + (styleOf(c).f ? '_f' : '_m'), VOICES = { laugh: (c) => 'laugh_' + c, groan: (c) => 'groan_' + c, whine: (c) => 'groan_' + c, gasp: () => 'gasp', hiccup: mw('hiccup'), sneeze: mw('sneeze'), sniff: mw('sniff'), throat: mw('throat'), sleep: () => 'sleep' };
+  function voice(q) {
+    const f = q && VOICES[q.kind]; SD.voices++; if (!f) return;   // (a word, a shout, a cheer: no recording of one)
+    if (q.kind === 'laugh' && q.size >= 3) tableHotUntil = clock() + 4000;
+    return play(f(q.cast), { gain: q.kind === 'laugh' || q.kind === 'groan' || q.kind === 'whine' || q.kind === 'gasp' ? 0.45 + 0.13 * Math.min(4, q.size || 1) : 1, pan: pan(q.who), who: q.cast, seat: q.who, size: q.size || 1 });
+  }
+  // how loud the place gets for a disaster this big (the stands, never a person)
+  function disaster(size) {
     const tier = size >= 15 ? 4 : size >= 9 ? 3 : size >= 5 ? 2 : 1;
-    const w = others([victim]);
-    if (!w.length) return;
-    const count = tier === 1 ? 1 : tier === 2 ? Math.min(2, w.length) : tier === 3 ? Math.max(1, Math.ceil(w.length * 0.75)) : w.length;
-    const gap = tier === 1 ? 0 : tier === 2 ? 260 : tier === 3 ? 150 : 70;
-    for (let k = 0; k < count; k++) laugh(w[k], 0.55 + 0.15 * tier, 120 + k * gap + rnd(0, 120));
-    if (tier >= 2) later(60, () => play(isF(victim) ? 'sigh_f' : (tier >= 3 ? 'groan' : 'sigh_m'), { gain: 0.5 + 0.12 * tier, pan: pan(victim) }));
-    if (tier >= 3) tableHotUntil = clock() + 4000;   // (the hands on the table are heard when they are seen to land: view/index.js tableHits, 21 Dec)
-    if (tier >= 4) {
-      later(200, () => play('laugh_group', { gain: 0.7 }));
-      later(150, () => play('crowd_roar', { gain: 0.9 }));
-      for (let k = 0; k < Math.min(2, w.length); k++) laugh(w[k], 0.75, 1900 + k * 350 + rnd(0, 200));   // still going
-      tableHotUntil = clock() + 6000;
-    }
+    if (tier >= 3) tableHotUntil = clock() + (tier >= 4 ? 6000 : 4000);
+    if (tier >= 4) later(150, () => play('crowd_roar', { gain: 0.9 }));
     bump(0.08 * tier);
   }
 
@@ -176,16 +171,16 @@ export function createSoundDirector({ audio, me, castOf, nSeats, cueContext, sta
     const side = ev.team === 0 ? -0.4 : 0.4;   // home one way, away the other (a guess: the bowl turns with the seats)
     switch (ev.type) {
       case 'goal':
-        play('crowd_roar', { gain: 0.9 * quiet, pan: side });
-        later(500, () => play('crowd_roar', { gain: 0.55 * quiet, pan: side * 0.5 }));
+        play('goal', { gain: quiet, pan: side });
         // (in the room the football is a TV: no airhorn and flare from a stadium, a neighbour's cheer through the wall instead)
         if (quiet === 1 && !A.roomOn) { later(700, () => play('airhorn', { gain: 0.8, pan: side * 0.6 })); later(1100, () => play('flare', { gain: 0.5, pan: side })); }
         else if (quiet === 1) later(900, () => play('crowd_clap', { gain: 0.5, pan: -side * 0.6 }));
         bump(0.35 * quiet);
         break;
-      case 'nearmiss': play('crowd_ooh', { gain: 0.75 * quiet, pan: side * 0.5 }); bump(0.12 * quiet); break;
-      case 'save': play('crowd_ooh', { gain: 0.45 * quiet, pan: -side * 0.5 }); bump(0.06 * quiet); break;
-      case 'whistle': case 'kickoff': play('whistle', { gain: (A.roomOn ? 0.3 : 0.55) * quiet }); break;
+      case 'nearmiss': play('miss', { gain: quiet, pan: side * 0.5 }); bump(0.12 * quiet); break;
+      case 'save': bump(0.06 * quiet); break;
+      case 'whistle': play('whistle', { gain: (A.roomOn ? 0.6 : 1) * quiet }); break;   // (the kick-off has its own: { why: 'kickoff' })
+      case 'kick': play('kick', { gain: (ev.k || 1) * quiet }); break;
       default: break;
     }
   }
@@ -198,10 +193,12 @@ export function createSoundDirector({ audio, me, castOf, nSeats, cueContext, sta
     } catch { return false; }
   }
   if (stadium) attachStadium(stadium);
+  // whose voices are needed: only theirs are fetched (twelve people's would be megabytes nobody hears)
+  function folk() { if (!A.people) return; try { const l = []; for (let i = 0; i < nSeats(); i++) { const c = castOf(i); if (c) l.push(c); } if (l.length) A.people(l); } catch { /* no table yet */ } }
 
   const SD = {
-    plays: 0, cues,
-    unlock() { try { A.unlock(); } catch { /* */ } cues.unlock(); },
+    plays: 0, voices: 0, cues, voice,
+    unlock() { folk(); try { A.unlock(); } catch { /* */ } cues.unlock(); },
     setVolume(v) { try { A.setVolume(v); } catch { /* */ } cues.setVolume(v); },
     setSfx(v) { try { A.setSfx && A.setSfx(v); } catch { /* */ } cues.setSfx(v); },
     setMusic(v) { try { A.setMusic && A.setMusic(v); } catch { /* */ } },
@@ -223,13 +220,13 @@ export function createSoundDirector({ audio, me, castOf, nSeats, cueContext, sta
           if (ev.jump) { bump(0.12); play('crowd_ooh', { gain: 0.5 }); }
           break;
         }
-        case 'bounce': if (!A.eyes) play('card_bounce', { pan: pan(ev.seat) }); laughAt(ev.seat, 1); break;
+        case 'bounce': if (!A.eyes) play('card_bounce', { pan: pan(ev.seat) }); disaster(1); break;
         case 'draw': {
           const shown = ev.shown;
           if (!A.eyes) for (let i = 0; i < Math.max(1, ev.cards.length); i++) later(i * 70, () => play(shown ? 'card_flip' : 'card_draw', { gain: 0.8, pan: pan(ev.seat) }));
           if (ev.kind === 'diamonds') { hunt += ev.cards.length; if (hunt >= 4) { for (let i = 0; i < ev.cards.length; i++) later(i * 140, () => play('crowd_clap', { gain: Math.min(1.2, 0.4 + hunt * 0.05) })); bump(0.04 * ev.cards.length); } }
           if (ev.kind === 'seven' && sevenStack) { A.stack && A.stack(0); if (sevenStack >= 2) play('crowd_roar', { gain: 0.6 + 0.1 * sevenStack }); sevenStack = 0; }
-          if (ev.why === 'caught') laughAt(ev.seat, 5);
+          if (ev.why === 'caught') disaster(5);
           break;
         }
         case 'putback': play('card_place', { gain: 0.6 }); break;
@@ -243,47 +240,25 @@ export function createSoundDirector({ audio, me, castOf, nSeats, cueContext, sta
           break;
         }
         case 'paid':
-          if (ev.kind === 'diamonds' && ev.eaten >= 4) later(150, () => play('table_groan', { gain: 0.5 + Math.min(0.4, ev.eaten * 0.03) }));
           if (ev.kind === 'diamonds' && ev.eaten >= 5) play('crowd_groan', { gain: 0.7 + Math.min(0.5, ev.eaten * 0.02) });
-          if (ev.eaten >= 3) laughAt(ev.seat, ev.eaten);
+          if (ev.eaten >= 3) disaster(ev.eaten);
           if (ev.kind === 'diamonds') hunt = 0;
           break;
-        case 'block': play('whistle', { gain: 0.6 }); break;
         case 'reverse': play('crowd_ooh', { gain: 0.45 }); break;
         case 'suit': play('card_flip', { gain: 0.5, pitch: 1.2 }); break;
         case 'lastcard': { for (const ms of [0, 150]) later(ms, () => play('table_slap', { gain: 1.1, pitch: 1.35, pan: pan(ev.seat) })); } bump(0.1); break;   // (21 Dec: he knocks twice on the table, as people do; the bell was trash)
         case 'accuse':
           play('table_slap', { gain: 0.8, pan: pan(ev.by) });
-          if (!ev.right) laughAt(ev.by, 1);
           break;
-        case 'acesteal': if (ev.wins) { play('gasp', { gain: 1 }); laughAt(ev.from, 15); } else play('crowd_ooh', { gain: 0.7 }); break;
+        case 'acesteal': if (ev.wins) disaster(15); else play('crowd_ooh', { gain: 0.7 }); break;
         case 'taunt': {
-          const by = ev.by, tg = Number.isInteger(ev.target) && ev.target >= 0 ? ev.target : -1;
-          if (ev.kind === 'laugh') play(laughOf(castOf(by)), { gain: 0.85, pan: pan(by) });
-          else if (ev.kind === 'clap') {
-            // ironic (he clapped someone who just ate cards): three dry slow claps, and the target may tut
-            // or sigh; genuine (or the engine said nothing): one person clapping along, quick
-            if (ev.ironic === true) {
-              play('slow_clap', { gain: 0.9, pan: pan(by) });
-              if (tg >= 0 && Math.random() < 0.75) later(1350 + rnd(0, 300), () => play(Math.random() < 0.5 ? 'tsk' : (isF(tg) ? 'sigh_f' : 'sigh_m'), { gain: 0.55, pan: pan(tg) }));
-            } else play('clap_lively', { gain: 0.8, pan: pan(by) });
-          } else if (ev.kind === 'gesture') {
-            // a hand sign (17 Dec): no made-up voices, only what the recordings have. The finger: the one it is for
-            // gasps or sighs, someone snickers; the slit: a gasp; the wag: the signer's own tut. OK: nothing
-            if (ev.g === 'bird' && tg >= 0) {
-              later(450 + rnd(0, 200), () => play(Math.random() < 0.6 ? (isF(tg) ? 'gasp_f' : 'gasp_m') : (isF(tg) ? 'sigh_f' : 'sigh_m'), { gain: 0.5, pan: pan(tg) }));
-              const o = others([ev.by, tg]); if (o.length && Math.random() < 0.6) laugh(o[0], 0.45, 900 + rnd(0, 300));
-            } else if (ev.g === 'slit' && tg >= 0) later(500 + rnd(0, 150), () => play(isF(tg) ? 'gasp_f' : 'gasp_m', { gain: 0.5, pan: pan(tg) }));
-            else if (ev.g === 'wag') later(150, () => play('tsk', { gain: 0.6, pan: pan(ev.by) }));
-          } else if (ev.kind === 'insult' && tg >= 0) {
-            // the one insulted takes it: a hurt gasp or a sigh; sometimes someone else snickers
-            later(200 + rnd(0, 200), () => play(Math.random() < 0.6 ? (isF(tg) ? 'gasp_f' : 'gasp_m') : (isF(tg) ? 'sigh_f' : 'sigh_m'), { gain: 0.5, pan: pan(tg) }));
-            const o = others([by, tg]);
-            if (o.length && Math.random() < 0.55) laugh(o[0], 0.4, 750 + rnd(0, 300));
-          }
+          // a clap is hands, not a voice: heard from the one clapping (slow when it is ironic). A laugh, an insult and a sign are heard as their beats are
+          // (his own laugh, the key: on his screen he has no body to laugh it, so it is heard here; everyone else's comes with the body)
+          if (ev.kind === 'laugh' && ev.by === m) voice({ who: m, cast: castOf(m), kind: 'laugh', size: 2 });
+          if (ev.kind === 'clap') play(ev.ironic === true ? 'slow_clap' : 'clap_lively', { gain: ev.ironic === true ? 0.9 : 0.8, pan: pan(ev.by) });
           break;
         }
-        case 'say': break;                 // speech bubbles are silent: no made-up voices
+        case 'say': break;                 // (a typed line: its beat asks for its voice)
         case 'win':
           try { A.stack(0); } catch { /* */ }
           play('final_whistle'); bump(0.6); tableHotUntil = clock() + 8000;
@@ -298,7 +273,7 @@ export function createSoundDirector({ audio, me, castOf, nSeats, cueContext, sta
     frame(snap, now) {
       // the football: hook on by itself once the picture has a stadium (main.js may call attachStadium instead)
       if (--lookT <= 0) {
-        lookT = 30;
+        lookT = 30; folk();
         try {
           const mm = globalThis.__mm, v = mm && typeof mm.view === 'function' ? mm.view() : null;
           // (the room round: the place can change under the director, the football then comes from another face: hook onto the new one)

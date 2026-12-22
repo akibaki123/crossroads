@@ -2,10 +2,11 @@
 // (rebuilt in place each frame: the only per-frame geometry), two mitten hands, and the face parts
 // (googly eyes with pupils, lids, brows, mouths, tears and sweat) riding the head.
 
+import { nameTex } from './labels.js'; export { nameTex };
 import * as THREE from 'three';
 import { lambert, basic, markShared } from './gfx.js';
 import { buildBody, lookOf, RED } from './bodies.js';
-import { seatGeo } from './seat-kinds.js'; // (the room round) what he sits on
+import { seatGeo, seatMat } from './seat-kinds.js'; // (the room round) what he sits on
 import { Sleeve } from './sleeves.js';
 import { SHOULDER_R, isJacket } from './clothes.js';
 import { BONES } from './heads.js';
@@ -105,7 +106,7 @@ export class Person {
     for (const t of this.tubes) scene.add(t.mesh);
     this.hands = [1, -1].map((side) => { const h = personHand(side, skin, B.handScale || 1, spec.id); scene.add(h); return h; });   // (youarm.js: a LiveHand at the others' detail)
     // the chair
-    this.chair = new THREE.Mesh(seatGeo(actor.sk.id), actor.sk.plastic ? dress(lambert({ side: THREE.DoubleSide }), { code: 8 }) : lambert({ side: THREE.DoubleSide, kind: 'wood' })); this.chair.matrixAutoUpdate = false; scene.add(this.chair);
+    this.chair = new THREE.Mesh(seatGeo(actor.sk.id), actor.sk.plastic ? dress(lambert({ side: THREE.DoubleSide }), { code: 8 }) : seatMat()); this.chair.matrixAutoUpdate = false; scene.add(this.chair);
     // the face, in the head bone's frame
     this.headG = new THREE.Group(); this.headG.matrixAutoUpdate = false; scene.add(this.headG);
     this.faceV = new Face(actor, this.headG, skin);
@@ -119,7 +120,7 @@ export class Person {
     this.shadow.rotation.x = -PI / 2; this.shadow.scale.set(0.9, 0.9, 1); scene.add(this.shadow);
     this.outward = [new THREE.Vector3(), new THREE.Vector3()];
     // the name tag: small, in the shirt colour, floating over the head, always facing you
-    this.tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: nameTex(actor.name || spec.name, spec.shirt), transparent: true, depthWrite: false }));
+    this.tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: nameTex(actor.name || spec.name, spec.shirt), transparent: true, depthWrite: false, toneMapped: false, fog: false }));
     const asp = this.tag.material.map.userData.aspect; this.tag.scale.set(0.05 * asp, 0.05, 1); this.tag.renderOrder = 5; scene.add(this.tag);
     this.tagUp = B.headR3.y * ({ toque: 1.78, perm: 1.56, bun: 1.42, beanie: 1.6, mullet: 1.18, parting: 1.2 }[look.hair] || 1.16) + 0.035;
     this.all = [this.body, ...this.bones, ...this.tubes.map((t) => t.mesh), ...this.hands, this.chair, this.headG, this.shadow, this.tag];
@@ -133,6 +134,8 @@ export class Person {
     // bones: world matrices straight from the rig (the scene root is at identity)
     const bw = this.bw || (this.bw = [k.body, k.pelvis, k.chest, k.neck, k.head, new THREE.Matrix4(), new THREE.Matrix4(), new THREE.Matrix4(), new THREE.Matrix4(), new THREE.Matrix4()]);
     bw[0] = k.body; bw[1] = k.pelvis; bw[2] = k.chest; bw[3] = k.neck; bw[4] = k.head; this.faceV.bones(k.head, bw[5], bw[6], bw[7]);
+    // (the looks round 2, move) half out of his chair the thighs go down as the hips go up: lifted flat, his knees came up through the table top
+    if (a.p && a.p.rise > 0.01) { const hy = a.B.hipY; bw[0] = (this.legM || (this.legM = new THREE.Matrix4())).copy(k.body).multiply(_m.makeTranslation(0, hy, 0)).multiply((this.legR || (this.legR = new THREE.Matrix4())).makeRotationX(0.62 * Math.min(1, a.p.rise))).multiply(_m.makeTranslation(0, -hy, 0)); }
     for (let i = 0; i < 2; i++) this.shoulder(i, k, a.arms[i].out, bw[8 + i]);
     for (let i = 0; i < BONES; i++) { this.bones[i].matrix.copy(bw[i]); this.bones[i].matrixWorld.copy(bw[i]); this.bones[i].matrixWorldNeedsUpdate = false; }
     this.headG.matrix.copy(k.head); this.headG.matrixWorldNeedsUpdate = true;
@@ -180,30 +183,7 @@ export class Person {
   dispose(scene) { this.off(); for (const o of this.all) scene.remove(o); if (this.contact) for (let k = 0; k < SH_SLOTS; k++) contactBlob(this.contact, this.slot0 + k, 0, 0, 0, 0, 0, 0); }
 }
 
-// a name tag texture: the name in bold on a glossy pill of the shirt colour, a soft drop shadow, a small pointer down at the head
-// (polish round, 17 Dec: it was a flat pill with an outline)
-export function nameTex(name, shirt) {
-  const c = document.createElement('canvas'), x = c.getContext('2d');
-  const font = '900 42px "Trebuchet MS", "Arial Black", system-ui, sans-serif';
-  x.font = font; const w = Math.min(512, Math.ceil((x.measureText(name).width || 100) + 48)); c.width = w; c.height = 64;
-  const col = new THREE.Color(shirt), lum = 0.3 * col.r + 0.59 * col.g + 0.11 * col.b, light = lum > 0.6;
-  x.font = font; x.textAlign = 'center'; x.textBaseline = 'middle';
-  const top = col.clone().lerp(new THREE.Color(0xffffff), 0.28), bot = col.clone().multiplyScalar(0.8);
-  const px = 4, py = 3, pw = w - 8, ph = 46;
-  const pill = () => { x.beginPath(); x.roundRect ? x.roundRect(px, py, pw, ph, ph / 2) : x.rect(px, py, pw, ph); };
-  // the pointer and a shadow under it all
-  x.save(); x.shadowColor = 'rgba(0,0,0,0.45)'; x.shadowBlur = 6; x.shadowOffsetY = 3; x.fillStyle = '#' + bot.getHexString(); pill(); x.fill();
-  x.beginPath(); x.moveTo(w / 2 - 9, py + ph - 2); x.lineTo(w / 2, 61); x.lineTo(w / 2 + 9, py + ph - 2); x.closePath(); x.fill(); x.restore();
-  const g = x.createLinearGradient(0, py, 0, py + ph); g.addColorStop(0, '#' + top.getHexString()); g.addColorStop(0.55, '#' + col.getHexString()); g.addColorStop(1, '#' + bot.getHexString());
-  x.fillStyle = g; pill(); x.fill();
-  x.beginPath(); x.moveTo(w / 2 - 9, py + ph - 2); x.lineTo(w / 2, 61); x.lineTo(w / 2 + 9, py + ph - 2); x.closePath(); x.fillStyle = '#' + bot.getHexString(); x.fill();
-  x.lineWidth = 4; x.strokeStyle = light ? '#3a3a3a' : '#ffffff'; pill(); x.stroke();
-  // the gloss: a pale band across the top of the pill
-  x.save(); pill(); x.clip(); x.fillStyle = 'rgba(255,255,255,0.22)'; x.fillRect(px, py, pw, ph * 0.42); x.restore();
-  x.fillStyle = light ? '#1a1a1a' : '#ffffff'; if (!light) { x.shadowColor = 'rgba(0,0,0,0.5)'; x.shadowBlur = 3; x.shadowOffsetY = 1.5; }
-  x.fillText(name, w / 2, py + ph / 2 + 2);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; t.userData.aspect = w / 64; return t;
-}
+// (a name tag's picture is labels.js nameTex: the looks round, the screen part)
 
 let BLOB = null;
 export function blobTex() {

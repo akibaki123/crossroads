@@ -53,7 +53,8 @@ void main(){
   float edge = pow(1.0 - abs(dot(normalize(vec3(vN.x, 0.0, vN.z)), V)), 1.6);   // thicker light at the silhouette: a column
   float up = (1.0 - smoothstep(0.55, 1.0, vL.y)) * smoothstep(0.0, 0.04, vL.y);  // fades out at the top
   float base = exp(-y * 2.6) * 0.9;                                              // the soft bright base
-  float v = (0.2 + 0.55 * edge + 0.55 * s + base) * up * arc;
+  // the wall between him and whoever looks keeps to its rim and foot: it lay over his face and cards like milk (22 Dec); the far wall, behind him, carries the light
+  float v = (gl_FrontFacing ? 0.03 + 0.4 * edge * edge * edge + 0.1 * s + base * 0.2 : 0.3 + 0.55 * edge + 0.6 * s + base) * up * arc;
   gl_FragColor = vec4(uCol * v * uI * uK, 1.0);
 }`;
 

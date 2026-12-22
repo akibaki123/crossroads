@@ -184,7 +184,7 @@ export class Flow {
     this.downs[this.v.you] = myDn ? s.you.hand.map((c) => c.id) : null;
     if (s.you && s.you.hand && myDn) { // (the down round) his own cards lying face down: the fan is empty, they are a stack in front of him
       s.you.hand.forEach((c, i) => { want.set(c.id, { kind: 'down', seat: this.v.you, i }); C[c.id].card = c; });
-      for (const [id] of this.pending) if (!s.you.hand.some((c) => c.id === id) || this.v.T - this.pending.get(id).t > 4) this.pending.delete(id);
+      for (const [id] of this.pending) if (!s.you.hand.some((c) => c.id === id) || this.v.T - this.pending.get(id).t > 4) { this.pending.delete(id); if (!s.you.hand.some((c) => c.id === id)) C[id].fromHand = true; }
       this.hand.set([], null); this.hand.picked = []; this.flyIn.clear();
     } else if (s.you && s.you.hand) {
       for (const c of s.you.hand) { want.set(c.id, { kind: 'you' }); C[c.id].card = c; }
@@ -220,7 +220,7 @@ export class Flow {
       if (c.bounce) { if (fresh) c.bounce = null; else { c.after = w; continue; } }   // (a wrong card on its way down and back: bounceOut)
       if (this.pending.has(id)) continue;
       if (fresh && w.kind !== 'you') { c.kind = w.kind; c.seat = w.seat ?? -1; c.i = w.i ?? 0; c.mv = null; c.fl = null; c.pv = null; continue; } // (it used to fly there from the deck: the whole pile hopped)
-      if (c.fromHand) { c.fromHand = false; if (w.kind === 'pile' && c.kind === 'you') { this.settle(c, w); continue; } }
+      if (c.fromHand) { c.fromHand = false; if (w.kind === 'pile' && (c.kind === 'you' || c.kind === 'down')) { this.settle(c, w); continue; } }   // ('down': played while his cards lay on the cloth: it landed and then flew there once more, 22 Dec)
       if (this.cut && this.cut.ids.includes(id) && w.kind === 'deck') { c.kind = 'deck'; continue; } // the cut moves it
       if (this.cut && id === this.cut.start) { c.kind = w.kind; c.seat = -1; continue; } // laid down by the cut
       // the deal: a card leaving the deck for a fan waits for the dealer's hand (one at a time, rhythmic)
@@ -338,7 +338,7 @@ export class Flow {
       const per = ev.shown ? 1 : Math.max(1, Math.ceil(ids.length / 3));
       for (let k = 0; k < ids.length; k += per) {
         const part = ids.slice(k, k + per);
-        this.startTask(a, 'draw', part, { shown: !!ev.shown, speed: 1 / (1 + 0.03 * (ev.eaten || 0)) });
+        this.startTask(a, 'draw', part, { shown: !!ev.shown, eaten: ev.eaten || 0, speed: 1 / (1 + 0.03 * (ev.eaten || 0)) });
       }
     } else if (ev.type === 'putback') {
       // the cards after the diamond that ended the hunt: lifted off the deck, shown face up to the table, laid back on top
@@ -594,7 +594,7 @@ export class Flow {
     // (mpfix) timed so it touches the pile at `lands` on this screen's clock: what this screen got late (lateBy) comes off the
     // picking-out beat first, then off the swipe
     const late = this.lateBy(ev), beat = ev.from != null && ev.t != null ? Math.max(0, ev.from - ev.t) : 0, wait = Math.max(0, beat - late);
-    const t = new Task(this, a, 'play', ids, { drop: ev.drop || { x: 0, z: 0, rot: 0 }, style: a.spec.place, reach: true, ...(wait > 0.02 ? { sel: true, startAt: this.v.T + wait } : {}) });
+    const t = new Task(this, a, 'play', ids, { drop: ev.drop || { x: 0, z: 0, rot: 0 }, style: a.spec.place, reach: true, jump: !!ev.jump || (this.snap && this.snap.turn >= 0 && this.snap.turn !== ev.seat), ...(wait > 0.02 ? { sel: true, startAt: this.v.T + wait } : {}) });
     const T = t.T, dur = Math.max(0.3, (ev.lands ?? ev.t + 0.9) - (ev.t ?? 0) - late - wait);
     t.speed = (T.reach + T.carry + T.place * 0.97) / dur; t.lands = ev.lands;
     for (const id of ids) this.C[id].task = t;
@@ -745,10 +745,14 @@ export class Flow {
       if (toPile) c.slide = { t: 0, vx: tr.sv ? tr.sv.x : 0, vz: tr.sv ? tr.sv.z : 0, dy: 0 };
     }
   }
-  // a card let go over the pile: it drops onto its spot with a small bounce
-  landOnPile(c, style) {
-    this.moveTo(c, { kind: 'pile', seat: -1, i: 0 }, style && style.release ? 0.22 : 0.16, style && style.release ? 0.05 : 0.025);
-    if (c.mv) c.mv.bounce = 1;
+  // (the game round, 22 Dec) a card has come down: the heap feels it. Its top cards jump a few millimetres apart and slide back (their own easing in
+  // placeMatrix, c.pv), k: how hard. Only the picture: their places are the engine's
+  jolt(k = 1) {
+    for (let j = 1; j <= Math.min(7, this.pile.length - 1); j++) {
+      const c = this.C[this.pile[this.pile.length - 1 - j]]; if (!c || !c.pv || c.kind !== 'pile' || c.mv || c.fl) continue;
+      const h = Math.sin((c.id + 1) * 12.9898 + this.pile.length) * 43758.5453, a = (h - Math.floor(h)) * 2 * PI, r = 0.0045 * k * (1 - j / 9);
+      c.pv.x += Math.cos(a) * r; c.pv.z += Math.sin(a) * r; c.pr += Math.sin(a * 3) * 0.03 * k;
+    }
   }
   threat() { const s = this.snap; if (!s || !s.debt || s.turn < 0) return false; return (s.debt.targets || []).includes(s.turn); }
 
@@ -760,7 +764,7 @@ export class Flow {
       if (!a) continue;
       const ids = this.fans[a.seat] || [];
       let n = 0; for (const id of ids) if (this.inFan(id)) n++;
-      a.setCount(n);
+      a.setCount(n); a.coming = ids.length; // (cards on their way to him count: his fan hand comes up for them, sit.js)
       // (the down round) his cards lie face down in front of him: the left hand leaves the fan and rests on the table, by the stack
       const dn = !!(this.downs[a.seat] && this.downs[a.seat].length), L = a.arms[0];
       if (dn && L.mode === 'hold') { a.setMove(1, 'rest', DOWN_REST, 0.2); a.downRest = true; }
@@ -855,6 +859,7 @@ export class Flow {
       if (c.kind === 'down' ? c.seat !== this.v.you : c.kind === 'fan' ? c.seat !== this.v.you && !(this.shown && this.shown.has(c.id))
         : c.kind === 'deck' && !this.seenUp.has(c.id) && !(this.cut && this.cut.ids && this.cut.ids.includes(c.id))) cs.setFace(c.id, -1);
     }
+    { const d = this.snap && this.snap.phase === 'play' && this.snap.debt; this.shiver = d && d.kind === 'seven' && d.stack >= 2 && !this.snap.pause ? Math.min(4, d.stack - 1) : 0; }
     this.topSix = new Set(this.pile.slice(-6)); // (the cards that may lift for one still coming in under them)
     // (mpfix) his cards waiting for the engine's word lift a hair together while a card the engine counted before them still comes in
     { const want = this.pending.size && this.belowInAir(this.pile.length) ? 0.008 : 0; this.pendLw = (this.pendLw || 0) + (want - (this.pendLw || 0)) * Math.min(1, dt * 22); if (this.pendLw < 1e-5 && !want) this.pendLw = 0; }
@@ -911,6 +916,8 @@ export class Flow {
         const want = this.topSix.has(c.id) && this.belowInAir(this.pile.indexOf(c.id)) ? 0.008 : 0;
         if (want || c.lw) { c.lw = (c.lw || 0) + (want - (c.lw || 0)) * Math.min(1, dt * 22); if (c.lw < 1e-5 && !want) c.lw = 0; M.elements[13] += c.lw; }
       }
+      // (the game round) a stack of 7s that is still standing trembles, more with every 7
+      if (c.kind === 'pile' && this.shiver > 0 && !c.mv && !c.fl && this.topSix.has(c.id)) { const q = this.shiver, w = this.v.T * 34 + c.id * 2.1; M.elements[12] += Math.sin(w) * 0.0007 * q; M.elements[14] += Math.cos(w * 1.13) * 0.0007 * q; }
       if (c.kind === 'pile') this.fx.lift(c, M); // (a peek: the top cards' edge up)
       cs.layer[c.id] = 0;
     }
@@ -943,7 +950,7 @@ export class Flow {
     const rot = this.v.camYaw + (Math.random() - 0.5) * 0.5;
     const hand = this.hand, cs = this.cs, d = { x: +p.x.toFixed(3), z: +p.z.toFixed(3), rot: +rot.toFixed(3) };
     const r1 = Math.hypot(d.x, d.z), q = r1 > PILE_R ? PILE_R / r1 : 1, X = d.x * q, Z = d.z * q;
-    const targets = [], from = [];
+    const targets = [], from = []; this.lastDrop = { x: X, z: Z, rot: this.readRot(d.rot) }; // (card-fx.js: where a refused card lay)
     ids.forEach((id, k) => {
       const fp = new THREE.Vector3(), fq = new THREE.Quaternion(), fs = new THREE.Vector3();
       cs.M[id].decompose(fp, fq, fs);

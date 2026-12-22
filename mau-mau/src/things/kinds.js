@@ -31,6 +31,7 @@ export const BOWL_PROF = [[0, 0], [0.045, 0], [0.058, 0.012], [0.09, 0.056], [0.
 // a potato chip (gimmicks.js and the bowl's look draw it): about 40 x 32 mm, a wavy saddle 1.2 mm thick; held by its edge between the thumb and the
 // index and middle pads (HELD.chip: the part of it in the pinch)
 export const CHIP = { w: 0.04, d: 0.032, wave: 0.0045, t: 0.0012 };
+export const JOINT_PROF = [[0, 0], [0.0049, 0.0005], [0.0049, 0.03], [0.0038, 0.031], [0.0092, 0.141], [0.0105, 0.15], [0.003, 0.19], [0, 0.192]];
 export const KINDS = {
   bottle: { r: 0.042, h: 0.285, mass: 0.6, bounce: 0.3, friction: 0.5, tip: 1.0, grip: 0.1, use: 'glug', spin: 9,
     shape: { lathe: BOTTLE_PROF },
@@ -82,14 +83,28 @@ export const KINDS = {
   bowl: { r: 0.1, h: 0.079, mass: 0.45, bounce: 0.12, friction: 0.6, tip: 2.4, grip: 0.079, use: 'eat', spin: 3,
     parts: [[0, 0, 0.052, 0, 0.012], [0, 0, 0.068, 0.012, 0.032], [0, 0, 0.084, 0.032, 0.052], [0, 0, 0.1, 0.052, 0.079]],   // (four steps up its flared side: each within 13 mm of it, check.mjs chips)
     shape: { lathe: BOWL_PROF },
-    points: { grip: [0, 0.079, 0], top: [0, 0.079, 0], heap: [0, 0.07, 0] } },
+    points: { grip: [0, 0.079, 0], top: [0, 0.079, 0], heap: [0, 0.07, 0], mouth: [0, 0.13, 0] } },   // (mouth: what comes to his face when he looks into it)
+  // (the play round, 22 Dec; his 20 Dec "keys that can be equiped on point finger ... spinning keys around") the keys: a steel ring 40 mm across, three
+  // keys and a red fob, lying flat (its frame: the ring's middle at the origin, the keys fanned toward -z, the fob toward +z; `ring` its middle circle's
+  // radius and the wire's). Held, the ring hangs on his first finger (src/view/keys-hold.js); its use whirls them round it
+  keys: { r: 0.055, h: 0.0104, mass: 0.07, bounce: 0.12, friction: 0.6, tip: 0.3, grip: 0.0052, use: 'spin', spin: 7, flat: true,
+    ring: [0.0175, 0.0024],
+    parts: [[0, 0, 0.0195, 0.0014, 0.0062], [-0.0156, -0.0218, 0.0135, 0, 0.0052], [0.0005, -0.0268, 0.0135, 0.0034, 0.0086], [0.0164, -0.0212, 0.0135, 0, 0.0052], [-0.0337, -0.0472, 0.0125, 0, 0.0052], [0.001, -0.058, 0.0125, 0, 0.0086], [0.0349, -0.045, 0.0125, 0, 0.0052], [0.0046, 0.031, 0.0135, 0, 0.0094], [0.0082, 0.0544, 0.0135, 0, 0.0094]],
+    shape: { box: [[0, 0.0052, -0.01], [0.05, 0.0052, 0.07]] },
+    points: { grip: [0, 0.0036, 0], ring: [0, 0.0036, 0], fob: [0, 0.0045, 0.046] } },
   phone: { r: 0.05, h: 0.0104, mass: 0.19, bounce: 0.15, friction: 0.55, tip: 0.3, grip: 0.0052, use: 'phone', spin: 5, flat: true,
     box: [0.039, 0.0052, 0.077], boxAt: [0, 0.0052, 0],
     shape: { box: [[0, 0.0052, 0], [0.039, 0.0052, 0.077]] },
     keep: { box: [[0, 0.0216, 0], [0.032, 0.01, 0.068]] },
     points: { grip: [0, 0.0052, 0], screen: [0, 0.0116, 0], tap: [0.008, 0.0116, 0.02] } },
+  // (the joint round, 22 Dec) a joint: its frame is a stick's (HELD below: the mouth end at the origin, its axis up +y toward the lit end); it lies on its
+  // side (roll.js lieQ), a box in the physics so it doesn't roll off. The look gets shorter as it is smoked (thing-looks.js jointSet), this body doesn't
+  joint: { r: 0.0098, h: 0.17, mass: 0.012, bounce: 0.15, friction: 0.7, tip: 0.3, grip: 0.021, use: 'toke', spin: 9, flat: true,
+    box: [0.0098, 0.085, 0.0098], boxAt: [0, 0.085, 0],
+    shape: { lathe: JOINT_PROF },
+    points: { grip: [0, 0.021, 0], mouth: [0, 0, 0] } },
 };
-export const kindOf = (id) => (id === 'bowl' ? 'bowl' : /^phone[BC]?$/.test(id) ? 'phone' : id === 'radio' ? 'radio' : id === 'rakija' ? 'rakija' : /^bottle[AB]$/.test(id) ? 'bottle' : /^shot\d$/.test(id) ? 'glass' : id === 'spinner' ? 'spinner' : id === 'coin' || /^cc\d$/.test(id) ? 'coin' : id === 'lighter' || /^cl\d$/.test(id) ? 'lighter' : null);
+export const kindOf = (id) => (/^joint\d$/.test(id) ? 'joint' : id === 'bowl' ? 'bowl' : id === 'keys' ? 'keys' : /^phone[BC]?$/.test(id) ? 'phone' : id === 'radio' ? 'radio' : id === 'rakija' ? 'rakija' : /^bottle[AB]$/.test(id) ? 'bottle' : /^shot\d$/.test(id) ? 'glass' : id === 'spinner' ? 'spinner' : id === 'coin' || /^cc\d$/.test(id) ? 'coin' : id === 'lighter' || /^cl\d$/.test(id) ? 'lighter' : null);
 // (the glass fix, 20 Dec: the sweep-knock and its KNOCK thresholds went; a knock is his flick, things.js HOLD.FLICK, the wobble world.js KNOCK_WOBBLE)
 
 // The table's other things a hand holds (props, not things: they are not thrown or knocked, gimmicks.js lifts them), their outline for the grips.
@@ -97,8 +112,13 @@ export const kindOf = (id) => (id === 'bowl' ? 'bowl' : /^phone[BC]?$/.test(id) 
 // mouth end (his "pinched near the mouth end"). (The phone is a thing since the phone round: KINDS.phone.)
 export const HELD = {
   // the joint (table-set.js): a 4.9 mm filter 30 mm long at the mouth end, then the paper cone from 3.6 to 9.2 mm, the twist
-  joint: { shape: { lathe: [[0, 0], [0.0049, 0.0005], [0.0049, 0.03], [0.0038, 0.031], [0.0092, 0.141], [0.0105, 0.15], [0.003, 0.19], [0, 0.192]] },
-    points: { grip: [0, 0.021, 0], mouth: [0, 0, 0] } },
+  joint: { shape: { lathe: JOINT_PROF }, points: { grip: [0, 0.021, 0], mouth: [0, 0, 0] } },   // (a thing since the joint round: KINDS.joint)
+  // (the joint round) what two hands roll: the paper with the weed in it, a tube 160 mm long lying through its own middle (y); the closed grinder (the body
+  // 36.5 mm, the lid on it to 48.7), and the bud
+  tube: { shape: { lathe: [[0, -0.08], [0.0078, -0.08], [0.0078, 0.08], [0, 0.08]] }, points: { grip: [0, 0, 0] } },
+  thin: { shape: { lathe: [[0, -0.08], [0.0056, -0.08], [0.0056, 0.08], [0, 0.08]] }, points: { grip: [0, 0, 0] } },
+  grinder: { shape: { lathe: [[0, 0], [0.036, 0], [0.038, 0.002], [0.038, 0.0467], [0.036, 0.0487], [0, 0.0487]] }, points: { grip: [0, 0.014, 0], rim: [0, 0.0425, 0], top: [0, 0.0487, 0] } },
+  bud: { shape: { lathe: [[0, -0.02], [0.009, -0.015], [0.0115, 0], [0.009, 0.015], [0, 0.02]] }, points: { grip: [0, 0, 0] } },
   // the cigar: 12.8 mm round, a rounded cap at the mouth end
   cigar: { shape: { lathe: [[0, 0], [0.0072, 0.001], [0.0118, 0.006], [0.0128, 0.012], [0.0128, 0.16], [0, 0.161]] },
     points: { grip: [0, 0.03, 0], mouth: [0, 0, 0] } },

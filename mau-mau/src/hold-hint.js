@@ -11,27 +11,26 @@ function mouseSvg(lit, letGo, swing) {
   const s = document.createElementNS(NS, 'svg'); s.setAttribute('viewBox', '0 0 40 32'); s.setAttribute('width', '40'); s.setAttribute('height', '32');
   const add = (tag, a) => { const e = document.createElementNS(NS, tag); for (const k in a) e.setAttribute(k, a[k]); s.appendChild(e); return e; };
   const x0 = swing ? 18 : 10;
-  if (swing) add('path', { d: 'M3 26 Q4 8 16 5', fill: 'none', stroke: '#ffd36a', 'stroke-width': 2.6, 'stroke-linecap': 'round' }), add('path', { d: 'M11 3 L17 5 L13 10', fill: 'none', stroke: '#ffd36a', 'stroke-width': 2.6, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
+  if (swing) add('path', { d: 'M3 26 Q4 8 16 5', fill: 'none', stroke: '#cf2a1c', 'stroke-width': 2.6, 'stroke-linecap': 'round' }), add('path', { d: 'M11 3 L17 5 L13 10', fill: 'none', stroke: '#cf2a1c', 'stroke-width': 2.6, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
   const body = `M${x0} 12 a9 9 0 0 1 18 0 v8 a9 9 0 0 1 -18 0 z`;
-  add('path', { d: body, fill: '#1b2030', stroke: '#e8ecf5', 'stroke-width': 1.8 });
+  add('path', { d: body, fill: '#fffaf0', stroke: '#21130c', 'stroke-width': 2.2 });
   // the two buttons (the top half, split down the middle)
   const half = (side) => `M${x0 + 9} 3 ${side < 0 ? `a9 9 0 0 0 -9 9 v1 h9 z` : `a9 9 0 0 1 9 9 v1 h-9 z`}`;
-  add('path', { d: half(-1), fill: lit === 'L' ? (letGo ? 'none' : '#ffd36a') : 'none', stroke: lit === 'L' ? '#ffd36a' : 'none', 'stroke-width': lit === 'L' && letGo ? 1.6 : 0 });
-  add('path', { d: half(1), fill: lit === 'R' ? '#ffd36a' : 'none' });
-  add('line', { x1: x0 + 9, y1: 3, x2: x0 + 9, y2: 13, stroke: '#e8ecf5', 'stroke-width': 1.4 });
-  add('line', { x1: x0, y1: 13, x2: x0 + 18, y2: 13, stroke: '#e8ecf5', 'stroke-width': 1.4 });
-  if (letGo) add('path', { d: `M${x0 + 4.5} 10 v-9 m-3 3 l3 -3 l3 3`, fill: 'none', stroke: '#ffd36a', 'stroke-width': 1.8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }); // (the finger comes up: let go)
+  add('path', { d: half(-1), fill: lit === 'L' ? (letGo ? 'none' : '#cf2a1c') : 'none', stroke: lit === 'L' ? '#cf2a1c' : 'none', 'stroke-width': lit === 'L' && letGo ? 1.6 : 0 });
+  add('path', { d: half(1), fill: lit === 'R' ? '#cf2a1c' : 'none' });
+  add('line', { x1: x0 + 9, y1: 3, x2: x0 + 9, y2: 13, stroke: '#21130c', 'stroke-width': 1.6 });
+  add('line', { x1: x0, y1: 13, x2: x0 + 18, y2: 13, stroke: '#21130c', 'stroke-width': 1.6 });
+  if (letGo) add('path', { d: `M${x0 + 4.5} 10 v-9 m-3 3 l3 -3 l3 3`, fill: 'none', stroke: '#cf2a1c', 'stroke-width': 1.8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }); // (the finger comes up: let go)
   return s;
 }
 
 // (the phone round) a key's chip, for the phone's keys while it is up
-function keyEl(k) { const e = document.createElement('kbd'); e.textContent = k; e.style.cssText = 'display:inline-block;min-width:28px;text-align:center;padding:1px 4px;border:1.5px solid #e8ecf5;border-radius:4px;font:700 11px system-ui,sans-serif;color:#e8ecf5;box-sizing:border-box'; return e; }
+function keyEl(k) { const e = document.createElement('kbd'); e.textContent = k; return e; }
 export function createHoldHint(parent) {
-  const box = document.createElement('div'); box.id = 'holdHint'; box.className = 'off';
-  box.style.cssText = 'position:fixed;left:0;top:0;pointer-events:none;z-index:30;display:flex;flex-direction:column;gap:2px;padding:4px 8px 4px 4px;border-radius:8px;background:rgba(12,15,24,0.72);font:600 13px/1.1 system-ui,sans-serif;color:#e8ecf5;letter-spacing:0.02em;white-space:nowrap;transition:opacity .12s;';
+  const box = document.createElement('div'); box.id = 'holdHint'; box.className = 'off'; // (its look: index.html #holdHint, a slip of the label's paper)
   parent.appendChild(box);
   let key = '';
-  const row = (svg, text, on) => { const r = document.createElement('div'); r.className = 'hh-row' + (on ? ' on' : ''); r.style.cssText = `display:flex;align-items:center;gap:6px;${on ? 'color:#ffd36a;' : ''}`; const sp = document.createElement('span'); sp.textContent = text; r.append(svg, sp); return r; };
+  const row = (svg, text, on) => { const r = document.createElement('div'); r.className = 'hh-row' + (on ? ' on' : ''); const sp = document.createElement('span'); sp.textContent = text; r.append(svg, sp); return r; };
   // (the table-life round) the rows come from the mouse map (src/mouse-map.js, through view.thingHint): its button lit ('L' | 'R'), let go
   // (release, swing) or held, and a swing arrow; the words are tr()'d here (the Serbian: piješ, gutaš, uklj / isklj, vrtiš, pališ, baci novčić,
   // spusti, baci)

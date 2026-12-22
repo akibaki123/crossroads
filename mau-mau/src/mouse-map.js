@@ -15,13 +15,13 @@
 // click flips it to the three apps and back. Let go, it goes back where it was (`sayFor` gives a row its words for one kind). He never throws a
 // phone (his 18:18-18:19: `not` leaves a kind out of a row). While it is up the keys are the phone's (PHONE_KEYS).
 export const MOUSE = [
-  { act: 'take', on: 'any', button: 'left', how: 'hold', say: ['u ruci je dok držiš', 'it is in your hand while you hold'], sayFor: { phone: ['ispred lica ti je dok držiš (poruka)', 'it is up at your face while you hold (a message)'] } },
-  { act: 'put', on: 'any', button: 'left', how: 'release', say: ['spusti ga gde ti je ruka', 'set it down where your hand is'], sayFor: { phone: ['vrati se gde je bio', 'it goes back where it was'] } },
-  { act: 'throw', on: 'any', not: ['phone', 'bowl'], button: 'left', how: 'swing', say: ['baci ga kud zamahneš (na čoveka: na njega)', 'throw it the way you swing (at a person: at him)'] },
+  { act: 'take', on: 'any', not: ['tray'], button: 'left', how: 'hold', say: ['u ruci je dok držiš', 'it is in your hand while you hold'], sayFor: { joint: ['u ruci ti je dok držiš (i iz tuđe ruke ga uzmeš)', 'it is in your hand while you hold (out of somebody else\'s hand too)'], phone: ['ispred lica ti je dok držiš (poruka)', 'it is up at your face while you hold (a message)'] } },
+  { act: 'put', on: 'any', not: ['tray'], button: 'left', how: 'release', say: ['spusti ga gde ti je ruka', 'set it down where your hand is'], sayFor: { phone: ['vrati se gde je bio', 'it goes back where it was'] } },
+  { act: 'throw', on: 'any', not: ['phone', 'bowl', 'tray'], button: 'left', how: 'swing', say: ['baci ga kud zamahneš (na čoveka: na njega)', 'throw it the way you swing (at a person: at him)'] },
   { act: 'drink', on: ['glass', 'bottle'], button: 'right', how: 'hold', say: ['piješ dok držiš (i tuđu čašu)', 'you drink while you hold it (anyone\'s glass too)'] },
   { act: 'radio', on: ['radio'], button: 'right', how: 'click', say: ['uključi / isključi', 'on / off'] },
-  { act: 'spin', on: ['spinner'], button: 'right', how: 'hold', say: ['vrtiš ga u prstima; svaki pritisak dodaje brzinu', 'spin it in your fingers; every press adds speed'] },
-  { act: 'flick', on: ['lighter'], button: 'right', how: 'hold', say: ['plamen gori dok držiš', 'the flame burns while you hold'] },
+  { act: 'spin', on: ['spinner', 'keys'], button: 'right', how: 'hold', say: ['vrtiš ga u prstima; svaki pritisak dodaje brzinu; u punoj brzini još jedan: na prst, pa ga mišem drži da ne padne', 'spin it in your fingers; every press adds speed; at full speed one more: onto your fingertip, then keep it up with the mouse'], sayFor: { keys: ['vrtiš ih oko prsta; pusti ih dok se vrte i odlete', 'whirl them round your finger; let go while they whirl and they fly off'] } },
+  { act: 'flick', on: ['lighter'], button: 'right', how: 'hold', say: ['plamen gori dok držiš (nad prosutom rakijom: plane)', 'the flame burns while you hold (over spilled rakija: it goes up)'] },
   { act: 'toss', on: ['coin'], button: 'right', how: 'click', say: ['baci novčić: pismo ili glava', 'toss the coin: heads or tails'] },
   { act: 'phone', on: ['phone'], button: 'right', how: 'click', say: ['aplikacije (PORUKE, KAMERA, ZMIJA) / nazad na poruku', 'the apps (MESSAGES, CAMERA, SNAKE) / back to the message'] },
   { act: 'knock', on: ['glass', 'bottle', 'rakija'], button: 'right', how: 'click', hand: 'empty', say: ['kucneš je i padne', 'flick it over'] },
@@ -35,8 +35,16 @@ export const MOUSE = [
   // and the right hold on the bowl are read in src/view/things.js and src/view/chips.js; the hint, the help and KONTROLE read these rows)
   { act: 'eat', on: ['bowl'], button: 'left', how: 'click', hand: 'empty', say: ['pojedeš jedan čips (prazna činija: samo pogledaš u nju)', 'you eat a chip (an empty bowl: you only look into it)'] },
   { act: 'eat', on: ['bowl'], button: 'right', how: 'click', say: ['pojedeš jedan čips iz nje', 'you eat a chip from it'] },
-  { act: 'offer', on: ['bowl'], button: 'left', how: 'release', when: 'over-person', say: ['spustiš je pred njega (ponudiš ga)', 'set it down in front of him (offer him some)'] },
+  { act: 'offer', on: ['bowl', 'joint'], button: 'left', how: 'release', when: 'over-person', say: ['spustiš je pred njega (ponudiš ga)', 'set it down in front of him (offer him some)'], sayFor: { joint: ['spustiš ga pred njega (dodaš mu)', 'set it down in front of him (pass it)'] } },
+  // (the play round, 22 Dec) what he holds, kept over a person a moment, is held out to him: he takes it out of the hand (a chip out of the bowl)
+  { act: 'hand', on: 'any', not: ['phone', 'tray'], button: 'left', how: 'hold', when: 'over-person', say: ['pružaš mu je: on je uzme iz ruke', 'you hold it out to him: he takes it out of your hand'] },
   { act: 'chip', on: ['bowl'], button: 'right', how: 'swing', hand: 'empty', say: ['čips u prste; zamahni ka čoveku i pusti: gađaš ga', 'a chip in your fingers; swing at a person and let go: it hits him'] },
+  // (the joint round, 22 Dec; his 20 Dec 14:30, 14:41) the joint: its use is a drag; a click knocks the ash off; let go slowly over a person, in front of him.
+  // The weed tray: a click takes it, then the left button held is his hands at the step's work (src/view/roll.js; the numbers: src/things/roll.js FEEL)
+  { act: 'toke', on: ['joint'], button: 'right', how: 'hold', say: ['zapališ ga, pa vučeš dim dok držiš; pustiš li, izduvaš', 'light it, then draw while you hold; let go and you blow it out'] },
+  { act: 'tap', on: ['joint'], button: 'right', how: 'click', say: ['otreseš pepeo', 'knock the ash off'] },
+  { act: 'sit', on: ['tray'], button: 'left', how: 'click', say: ['privučeš poslužavnik, karte legnu na sto', 'pull the tray over, your cards go down'] },
+  { act: 'work', on: ['tray'], button: 'left', how: 'hold', say: ['praviš džoint: melji u krug, rizla, filter, sipaj, motaj gore-dole, lizni, zavrni', 'you make a joint: grind in circles, paper, filter, pour, roll up and down, lick, twist'] },
 ];
 // the coin: a fast swing and let go tosses it too (not thrown), wherever the swing sends it (his "how it lands and how it throws decide also")
 export const SWING_TOSS = ['coin'];
@@ -50,8 +58,6 @@ export const useButton = () => BUTTONS[(MOUSE.find((r) => r.act !== 'take' && r.
 // what the use button does with this kind in his hand: the row ({ act, how, ... }) or null
 export const useOf = (kind) => MOUSE.find((r) => r.button === useButton().name && r.hand !== 'empty' && !['take', 'put', 'throw'].includes(r.act) && forKind(r, kind)) || MOUSE.find((r) => r.hand !== 'empty' && !['take', 'put', 'throw'].includes(r.act) && forKind(r, kind)) || null;
 for (const [k, b] of Object.entries(BUTTONS)) b.name = k;
-// what the use button does on a thing standing on the table with his hand empty (the knock), or null
-export const emptyUseOf = (kind) => MOUSE.find((r) => r.hand === 'empty' && forKind(r, kind)) || null;
 export const rowOf = row;
 // every row for one kind, in the table's order
 export const rowsFor = (kind) => MOUSE.filter((r) => forKind(r, kind));
@@ -71,7 +77,7 @@ export function linesFor(kind) {
   return out;
 }
 // the names of the kinds, for KONTROLE's lines: [Serbian, English]
-export const KIND_SAY = { bowl: ['čips', 'bowl of chips'], phone: ['telefon', 'phone'], glass: ['čaša', 'glass'], bottle: ['flaša', 'bottle'], rakija: ['flaša rakije', 'rakija bottle'], radio: ['radio', 'radio'], spinner: ['spiner', 'spinner'], lighter: ['upaljač', 'lighter'], coin: ['novčić', 'coin'] };
+export const KIND_SAY = { joint: ['džoint', 'joint'], tray: ['poslužavnik', 'weed tray'], bowl: ['čips', 'bowl of chips'], phone: ['telefon', 'phone'], glass: ['čaša', 'glass'], bottle: ['flaša', 'bottle'], rakija: ['flaša rakije', 'rakija bottle'], radio: ['radio', 'radio'], spinner: ['spiner', 'spinner'], lighter: ['upaljač', 'lighter'], coin: ['novčić', 'coin'], keys: ['ključevi', 'keys'] };
 // KONTROLE's mouse lines (main.js), one per row of the map (or of some acts): [Serbian, English]
 export function controlLines(acts = null) {
   const out = [], names = (r, g) => (r.on === 'any' ? ['stvar na stolu', 'a thing on the table'][g] : r.on.map((k) => (KIND_SAY[k] || [k, k])[g]).join(g ? ' or ' : ' ili '));

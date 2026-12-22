@@ -10,6 +10,7 @@
 //    and runs the other way. An 8: SLEDEĆI hops over the blocked player (his tag gets a cross).
 //  - the next player's tag carries a small "SLEDEĆI" mark; a player drawing a penalty shows the +N on his tag.
 // buildTurn(view, scene) -> { update(dt), event(ev), dispose() }
+import { turnTex, oweTex, markTex } from './labels.js';
 import * as THREE from 'three';
 import { t as tr, onLang } from '../i18n.js';
 import { TABLE_Y, TABLE_R, CLOTH_TOP } from './rig.js';
@@ -20,38 +21,7 @@ const RUN = PI * 1.5; // how far round the table the yellow on the chevrons runs
 const wrap = (a) => ((a + PI) % TAU + TAU) % TAU - PI;
 
 // '#rrggbb' lightened (k > 0) or darkened (k < 0)
-function shadeHex(h, k) {
-  const v = parseInt(h.slice(1), 16), f = (c) => Math.max(0, Math.min(255, Math.round(k >= 0 ? c + (255 - c) * k : c * (1 + k))));
-  return `rgb(${f(v >> 16)},${f((v >> 8) & 255)},${f(v & 255)})`;
-}
 // a lit plastic pill: a vertical gradient, a gloss on the top half, a dark rim and a soft drop shadow
-function pill(x, w, bg, y0, y1, r) {
-  const g = x.createLinearGradient(0, y0, 0, y1); g.addColorStop(0, shadeHex(bg, 0.38)); g.addColorStop(0.5, bg); g.addColorStop(1, shadeHex(bg, -0.28));
-  x.beginPath(); x.roundRect ? x.roundRect(3, y0, w - 6, y1 - y0, r) : x.rect(3, y0, w - 6, y1 - y0);
-  x.save(); x.shadowColor = 'rgba(0,0,0,0.45)'; x.shadowBlur = 4; x.shadowOffsetY = 2; x.fillStyle = g; x.fill(); x.restore();
-  x.save(); x.clip(); x.fillStyle = 'rgba(255,255,255,0.22)'; x.fillRect(0, y0, w, (y1 - y0) * 0.45); x.restore();
-}
-function tagTex(text, bg, fg, sub) {
-  const c = document.createElement('canvas'), x = c.getContext('2d');
-  const font = '900 44px "Trebuchet MS", "Arial Black", system-ui, sans-serif';
-  x.font = font; const w = Math.min(640, Math.ceil((x.measureText(text).width || 100) + 48)); c.width = w; c.height = 64;
-  x.font = font; x.textAlign = 'center'; x.textBaseline = 'middle';
-  pill(x, w, bg, 5, 59, 27);
-  x.lineWidth = 5; x.strokeStyle = '#1a1206'; x.stroke();
-  x.fillStyle = fg === '#ffffff' ? 'rgba(0,0,0,0.35)' : 'rgba(255,255,255,0.35)'; x.fillText(text, w / 2, 36);
-  x.fillStyle = fg; x.fillText(text, w / 2, 34);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.userData.aspect = w / 64; return t;
-}
-function smallTex(text, bg, fg) {
-  const c = document.createElement('canvas'), x = c.getContext('2d');
-  const font = '900 34px "Trebuchet MS", system-ui, sans-serif';
-  x.font = font; const w = Math.ceil((x.measureText(text).width || 80) + 30); c.width = w; c.height = 48;
-  x.font = font; x.textAlign = 'center'; x.textBaseline = 'middle';
-  pill(x, w, bg, 3, 45, 14); x.lineWidth = 3; x.strokeStyle = '#1a1206'; x.stroke();
-  x.fillStyle = fg; x.fillText(text, w / 2, 26);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.userData.aspect = w / 48; return t;
-}
-
 export function buildTurn(view, scene) {
   const R0 = TABLE_R - 0.17, R1 = TABLE_R - 0.035;
   // ---- the chevron ring, printed on the cloth
@@ -97,10 +67,10 @@ export function buildTurn(view, scene) {
   const barBg = new THREE.Sprite(new THREE.SpriteMaterial({ color: 0x1a1206, depthTest: false, transparent: true })); barBg.renderOrder = 7;
   const bar = new THREE.Sprite(new THREE.SpriteMaterial({ color: 0xffd23a, depthTest: false, transparent: true })); bar.renderOrder = 8;
   scene.add(barBg, bar);
-  const next = new THREE.Sprite(new THREE.SpriteMaterial({ map: smallTex(tr('SLEDEĆI ▸'), '#ffd23a', '#1a1206'), depthTest: false, transparent: true })); next.renderOrder = 7; scene.add(next);
-  const cross = new THREE.Sprite(new THREE.SpriteMaterial({ map: smallTex(tr('✕ PRESKAČE'), '#c8141e', '#ffffff'), depthTest: false, transparent: true })); cross.renderOrder = 7; scene.add(cross);
+  const next = new THREE.Sprite(new THREE.SpriteMaterial({ map: markTex(tr('SLEDEĆI ▸')), depthTest: false, transparent: true, toneMapped: false, fog: false })); next.renderOrder = 7; scene.add(next);
+  const cross = new THREE.Sprite(new THREE.SpriteMaterial({ map: markTex(tr('✕ PRESKAČE'), true), depthTest: false, transparent: true, toneMapped: false, fog: false })); cross.renderOrder = 7; scene.add(cross);
 
-  const offLang = onLang(() => { next.material.map = smallTex(tr('SLEDEĆI ▸'), '#ffd23a', '#1a1206'); cross.material.map = smallTex(tr('✕ PRESKAČE'), '#c8141e', '#ffffff'); next.material.needsUpdate = cross.material.needsUpdate = true; });
+  const offLang = onLang(() => { next.material.map = markTex(tr('SLEDEĆI ▸')); cross.material.map = markTex(tr('✕ PRESKAČE'), true); next.material.needsUpdate = cross.material.needsUpdate = true; });
   const st = { a0: 0, len: 0, sign: 1, signGoal: 1, flash: 0, stop: 0, turn: -2, total: 45, tags: {} };
   const angleOf = (seat) => { const a = view.actors[seat]; return seat === view.you || !a ? view.camYaw : a.angle; };
   // the next player after seat in the play direction, skipping a blocked one
@@ -119,7 +89,7 @@ export function buildTurn(view, scene) {
     if (mode === 'plain') { if (p.tag.material.map !== T.orig) p.tag.material.map.dispose(); p.tag.material.map = T.orig; p.tag.scale.copy(T.s0); }
     else {
       const name = a ? a.name : '';
-      const tex = mode === 'turn' ? tagTex(name + text, '#ffd23a', '#1a1206') : tagTex(name + text, '#c8141e', '#ffffff');
+      const tex = mode === 'turn' ? turnTex(name + text) : oweTex(name + text);
       if (p.tag.material.map !== T.orig) p.tag.material.map.dispose();
       p.tag.material.map = tex; const h = T.s0.y * (mode === 'turn' ? 1.4 : 1.15); p.tag.scale.set(h * tex.userData.aspect, h, 1);
     }
@@ -135,7 +105,7 @@ export function buildTurn(view, scene) {
     U.uOn.value += ((s && s.seats && s.phase !== 'lobby' ? 1 : 0) - U.uOn.value) * Math.min(1, dt * 4);
     let nx = null;
     if (play) {
-      const t = s.turn; nx = nextOf(s, t);
+      const t = s.turn; nx = nextOf(s, t); st.nextK = nx.k;
       const a0 = angleOf(t), a1 = angleOf(nx.k), d = wrap(a1 - a0), n = s.seats.length;
       // which way round: from him to the next one (with 2 players: by the play direction)
       const sign = n === 2 ? (s.dir || 1) : Math.sign(d) || 1;
@@ -177,7 +147,13 @@ export function buildTurn(view, scene) {
     if (ev.type === 'reverse') { st.flash = 1; st.stop = 0.35; }
   }
   function dispose() { offLang(); spot.dispose(); for (const o of [ring, barBg, bar, next, cross]) scene.remove(o); }
-  // the snapshot's clock: remember when it arrived (the bar runs down between snapshots)
-  const apply0 = view.apply;
-  return { update, event, dispose, spot, applied() { st.nowAt = view.T; } };
+  // (the online round: a friend sat down in a bot's chair, or a bot took it back: only the name over the head changes)
+  function renamed(seat, tex) {
+    const p = view.persons[seat], T = st.tags[seat]; if (!p || !p.tag) return;
+    const asp = tex.userData.aspect, plain = !T || p.tag.material.map === T.orig, old = T ? T.orig : p.tag.material.map, h = T ? T.s0.y : p.tag.scale.y;
+    if (T) { T.orig = tex; T.s0.set(h * asp, h, 1); T.key = ''; }
+    if (plain) { p.tag.material.map = tex; p.tag.scale.set(h * asp, h, 1); p.tag.material.needsUpdate = true; }
+    old.dispose();
+  }
+  return { get nextSeat() { return st.nextK; }, update, event, dispose, spot, renamed, applied() { st.nowAt = view.T; } };
 }

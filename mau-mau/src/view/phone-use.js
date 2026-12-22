@@ -92,11 +92,6 @@ export const phoneMethods = {
   phDead(id) { const T = this.list[id]; if (!T || !this.gm) return; this.gm.deadPhone(T.e); this.v.onIntent({ type: 'prop', g: 'dead', id, target: -1, v: 0 }); this.log.push({ T: this.v.T, mine: 'dead', id }); },
   // a left click anywhere while it is up: down, and put down in front of him (nothing else: his hand is busy)
   phLeftClick() { if (!this.phoneUp()) return false; this.press = null; this.phLower(true); return true; },
-  // the cloth in front of him, a little to his right: where a phone he lowers is set down
-  phFront() {
-    const cam = this.v.camera.position, L = Math.hypot(cam.x, cam.z) || 1, ux = cam.x / L, uz = cam.z / L, r = this.TR - 0.17;
-    return new V(ux * r - uz * 0.13, CLOTH_Y, uz * r + ux * 0.13);
-  },
   // a key while it is up (main.js): true when the phone took it (every key does, while it is up)
   phKey(e) {
     const M = this.phMine(), ui = this.ui, v = this.v; if (!M || !M.up || !ui) return false;

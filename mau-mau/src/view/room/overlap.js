@@ -28,10 +28,10 @@ class Soup {
 }
 let _xf = new Float64Array(3 * 4096);
 // one triangle's row i from its nine numbers (false: a sliver with no area)
-function put(S, i, ax, ay, az, bx, by, bz, cx, cy, cz, side, flip) {
+function put(S, i, ax, ay, az, bx, by, bz, cx, cy, cz, side, flip, least = 1e-9) {
   const e1x = bx - ax, e1y = by - ay, e1z = bz - az, e2x = cx - ax, e2y = cy - ay, e2z = cz - az;
   let nx = e1y * e2z - e1z * e2y, ny = e1z * e2x - e1x * e2z, nz = e1x * e2y - e1y * e2x; const len = Math.sqrt(nx * nx + ny * ny + nz * nz);
-  if (len < 1e-9) return false;
+  if (len < least) return false;
   nx /= len; ny /= len; nz /= len;
   const lead = Math.abs(nx) > 1e-6 ? nx : Math.abs(ny) > 1e-6 ? ny : nz; let sgn = 1;
   if (lead < 0) { sgn = -1; nx = -nx; ny = -ny; nz = -nz; }
@@ -58,6 +58,7 @@ function meshRow(o, root, opts) {
 function gather(root, frame, opts = {}) {
   frame.updateMatrixWorld(true); root.updateMatrixWorld(true);
   const inv = new THREE.Matrix4().copy(frame.matrixWorld).invert(), S = new Soup();
+  const least = Math.max(1e-9, 2 * (opts.minArea ?? 1e-5));                   // (a triangle smaller than the smallest overlap that counts can't be half of one: half the triangles of a turned leg or a tassel)
   root.traverse((o) => {
     const M = meshRow(o, root, opts); if (!M) return;
     M.toRoot = new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld); M.frame = frame; const mi = S.meshes.push(M) - 1;
@@ -67,7 +68,7 @@ function gather(root, frame, opts = {}) {
     const X = _xf, flip = M.toRoot.determinant() < 0 ? -1 : 1, I = idx ? idx.array : null;
     for (let i = 0; i + 2 < cnt; i += 3) {
       const a = (I ? I[i] : i) * 3, b = (I ? I[i + 1] : i + 1) * 3, c = (I ? I[i + 2] : i + 2) * 3;
-      if (put(S, S.n, X[a], X[a + 1], X[a + 2], X[b], X[b + 1], X[b + 2], X[c], X[c + 1], X[c + 2], M.side, flip)) { const n = S.n++; S.glass[n] = M.glass; S.mesh[n] = mi; S.tri[n] = i / 3; }
+      if (put(S, S.n, X[a], X[a + 1], X[a + 2], X[b], X[b + 1], X[b + 2], X[c], X[c + 1], X[c + 2], M.side, flip, least)) { const n = S.n++; S.glass[n] = M.glass; S.mesh[n] = mi; S.tri[n] = i / 3; }
     }
   });
   return S;

@@ -40,6 +40,9 @@ function bottleGeo() { // a rakija shot glass (his 17 Dec call, in place of the 
 
 const GRUDGE_S = 60; // a grudge lasts about a minute
 const DWELL = 0.7;
+// somebody pointed at or signed to turns his face to whoever does it, up to this far off this screen's camera (radians; 1.6 is a plain profile). At 1.05 the
+// neighbour of a viewer at a table of 5 stopped 48 degrees short of the pointer on his other side, and if he already sat half turned to him he turned AWAY (22 Dec)
+export const TURN_OPEN = 1.6;
 const WT = [0, 0.85, 1.65, 2.65, 4.1]; // a watcher's laugh, by size (acts.js WATCH_T) // seconds a finger rests on someone before the full answer
 // the answer to a finger, by temper (first is the favourite); never the same twice running per person
 export const ANSWERS = {
@@ -140,7 +143,7 @@ export class Social {
     // (the hands round, 18 Dec, his "the heads turning toward that person he is doing to should be more obvious": the head stays turned
     // to the pointer for most of two seconds, not a flick; the eyes go to his face, not to where his hand was when the event came)
     const pt = pa && !pa.human ? pa.arms[1].out.G.clone() : null;
-    const noticed = { target: by, pt, dur: 1.9, open: 1.05, seed: Math.floor(r() * 1e6) };
+    const noticed = { target: by, pt, dur: 1.9, open: TURN_OPEN, openMin: TURN_OPEN, seed: Math.floor(r() * 1e6) };
     this.pointers[by].noticed = !!R.play(tg, 'noticed', noticed, 2.2);
     if (!this.pointers[by].noticed) this.pointers[by].late = noticed; // busy (a drag on the joint, a swig): he looks as soon as he is done, if the finger is still on him (update)
     this.note('noticed', { by, target: t });
@@ -160,7 +163,7 @@ export class Social {
     if (mode === last) mode = list[++k % list.length];
     this.answerN.set(p.target, k + 1); this.lastMode.set(p.target, mode);
     const pa = this.A(by);
-    this.R.play(tg, 'pointAnswer', { mode, target: by, seed: hash('ans', p.target, k) % 1e6, pt: pa && !pa.human ? pa.arms[1].out.G.clone() : null, openMin: 1.05 }, 2.3); // (below a taunt's answer: a key pressed at him wins)
+    this.R.play(tg, 'pointAnswer', { mode, target: by, seed: hash('ans', p.target, k) % 1e6, pt: pa && !pa.human ? pa.arms[1].out.G.clone() : null, openMin: TURN_OPEN }, 2.3); // (below a taunt's answer: a key pressed at him wins)
     this.note('answer', { by, target: p.target, mode, id: tg.id });
   }
 
@@ -276,7 +279,7 @@ export class Social {
     if (vic && nb.length && r() < 0.6) {
       const a = nb[0], sh = vic.k.sh[0].distanceTo(a.k.sh[1]) < vic.k.sh[1].distanceTo(a.k.sh[1]) ? vic.k.sh[0] : vic.k.sh[1];
       const reach = onRight(a) && a.k.sh[1].distanceTo(sh) < a.B.reach * 0.75 && MOVES.shoulderPat;
-      if (reach) { a.act = PROP_ACTS.pat.make(a, { target: v, spot: sh.clone(), seed: 3 }); a.act.pri = 1.4; } else R.play(a, 'patAir', { target: v, seed: 3 }, 1.4);
+      if (reach) { a.act = PROP_ACTS.pat.make(a, { target: v, spot: sh, seed: 3 }); a.act.pri = 1.4; } else R.play(a, 'patAir', { target: v, seed: 3 }, 1.4);
       this.note('pat', { seat: a.seat, target: v, real: !!reach });
     }
   }

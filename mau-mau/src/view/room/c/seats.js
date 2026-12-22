@@ -5,6 +5,7 @@
 // with duct tape; 2: a chrome-tube chair with a mustard plastic shell (the "kuhinjska"). stool: a cream-painted stool with a crocheted
 // pad tied on with two bows. armchair: the beige tufted one with wooden arms and lace on the arms and the back. garden: a white
 // monobloc with arms and a fan back, a cigarette burn, a crack.
+import { fanChair } from '../seats.js';
 import { PI, shade, mix, puffBox, ext } from './util.js';
 
 const SEAT = 0.45;
@@ -121,43 +122,8 @@ function armchair(THREE, kit) {
   m.box(0.17, 0.17, 0.003, { x: 0, y: 0.86, z: -0.208, rz: PI / 4, color: LACE, grad: 0 });   // and a doily on the back, a diamond
   return m.build();
 }
-function garden(THREE, kit) {
-  const m = new kit.Mesher(), W = 0xf0eee6, W2 = 0xdad8cc, SH = 0xbebcb0;
-  m.add(puffBox(THREE, 0.44, 0.032, 0.44, 0.012, 4, 5), { y: SEAT - 0.028, z: 0.0, color: W, color2: 0xffffff, grad: 0.15 });
-  for (let i = -3; i <= 3; i++) m.box(0.02, 0.004, 0.26, { x: i * 0.055, y: SEAT + 0.001, z: 0.04, color: SH, grad: 0 });
-  m.cyl(0.02, 0.02, 0.44, 10, { y: SEAT - 0.022, z: 0.22, rz: PI / 2, color: W, grad: 0.1 });
-  m.box(0.4, 0.045, 0.4, { y: SEAT - 0.06, color: W2, grad: 0.35 });
-  for (const sx of [-1, 1]) for (const [z, zf, x] of [[0.17, 1.1, 0.185], [-0.19, 1.04, 0.19]]) {
-    m.rod([sx * x, SEAT - 0.06, z], [sx * x * 1.12, 0.012, z * zf], 0.026, { color: W, grad: 0.4, seg: 7 });
-    m.cyl(0.03, 0.028, 0.016, 7, { x: sx * x * 1.12, y: 0.008, z: z * zf, color: 0x6a6a68, grad: 0 });
-  }
-  ring(m, 0.17, -0.21, 0.21, -0.2, 0.18, 0.013, W2);
-  // the fan back: nine slats radiating from a point under the seat's rear, rolled edges, a rolled top rail; leans back a touch
-  const px = 0, py = 0.38, pz = -0.2;
-  for (let k = 0; k < 9; k++) {
-    const a = (k - 4) * 0.12, c = Math.cos(a), s = Math.sin(a), r0 = 0.1, r1 = 0.52 + (Math.abs(k - 4) === 4 ? 0 : 0);
-    const z0 = pz - 0.017, lean = (r) => -0.05 * r;
-    const p0 = [px + s * r0, py + c * r0, z0 + lean(r0)], p1 = [px + s * r1, py + c * r1, z0 + lean(r1)];
-    m.rod(p0, p1, k === 0 || k === 8 ? 0.016 : 0.0125, { color: W, color2: 0xffffff, grad: 0.1, seg: 5 });
-  }
-  m.add(new THREE.CircleGeometry(0.3, 12, PI / 2 - 0.46, 0.92), { x: px, y: py + 0.0, z: pz - 0.012, color: W2, color2: W, grad: 0.1 });   // the solid part of the fan, down at the hub
-  m.box(0.34, 0.05, 0.03, { y: SEAT + 0.04, z: -0.215, color: W, grad: 0.2 });
-  const arc = []; for (let k = 0; k <= 12; k++) { const a = (k / 12 - 0.5) * 0.96, r = 0.52; arc.push([Math.sin(a) * r, py + Math.cos(a) * r, pz - 0.017 - 0.05 * r]); }
-  for (let i = 0; i < 12; i++) m.rod(arc[i], arc[i + 1], 0.019, { color: 0xf8f6ee, grad: 0, seg: 6 });
-  const arc2 = []; for (let k = 0; k <= 12; k++) { const a = (k / 12 - 0.5) * 0.96, r = 0.3; arc2.push([Math.sin(a) * r, py + Math.cos(a) * r, pz - 0.017 - 0.05 * r]); }
-  for (let i = 0; i < 12; i++) m.rod(arc2[i], arc2[i + 1], 0.012, { color: W2, grad: 0.1, seg: 5 });
-  for (const sx of [-1, 1]) m.rod([sx * 0.2, SEAT - 0.03, -0.2], [sx * 0.222, 0.62, -0.235], 0.022, { color: W, grad: 0.15, seg: 6 });
-  // arms: a board on each side from the back post to a front post, 0.055 wide: the chair is 0.585 across
-  for (const sx of [-1, 1]) {
-    const x = sx * 0.265;
-    m.box(0.055, 0.026, 0.42, { x, y: 0.645, z: 0.03, color: W, color2: 0xffffff, grad: 0.1 }); m.cyl(0.0275, 0.0275, 0.026, 8, { x, y: 0.645, z: 0.24, color: W, grad: 0.1 });
-    m.rod([x, SEAT - 0.02, 0.2], [x, 0.635, 0.2], 0.02, { color: W, grad: 0.2, seg: 6 }); m.rod([x, SEAT - 0.02, -0.175], [x, 0.635, -0.175], 0.02, { color: W, grad: 0.2, seg: 6 });
-    m.box(0.03, 0.17, 0.02, { x, y: 0.5, z: 0.02, color: W2, grad: 0.2 });
-  }
-  // marks: two cigarette burns on the seat and a hairline crack at the corner
-  m.cyl(0.007, 0.007, 0.002, 6, { x: 0.1, y: SEAT + 0.003, z: 0.12, color: 0x3a2a20, grad: 0 }); m.cyl(0.005, 0.005, 0.002, 6, { x: -0.13, y: SEAT + 0.003, z: 0.02, color: 0x3a2a20, grad: 0 }); m.box(0.002, 0.002, 0.07, { x: -0.19, y: SEAT + 0.002, z: -0.15, ry: 0.4, color: 0x8a8a80, grad: 0 });
-  return m.build();
-}
+// (the looks round, 22 Dec: his pick, modelled in room/seats.js)
+const garden = () => fanChair();
 
 export const kitchen = (THREE, kit, opts = {}) => [kitchen0, kitchen1, kitchen2][((opts.variant | 0) % 3 + 3) % 3](THREE, kit);
 export { stool, armchair, garden };

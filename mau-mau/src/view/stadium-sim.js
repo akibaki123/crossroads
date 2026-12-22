@@ -284,8 +284,8 @@ export function createSim({ seed = 99 } = {}) {
   function* strike(p, clip, x, z, send, crisp = true) {
     p.c = true; p.crisp = crisp ? 1 : 0; faceTo(p, x, z); p.tAt = -1; const c = CLIPS[clip];
     yield* until(() => Math.abs(wrap(yawTo(p, x, z) - p.yaw)) < 0.4, 0.5);
-    go(p, p.x + p.vx * 0.35, p.z + p.vz * 0.35, 3); let done = false; play(p, clip, () => { done = true; send(); }); ball.owner = p.i; ball.mode = 'lead'; ball.by = p.i;
-    yield* until(() => done, c.hit + 0.4); if (!done) { p.hitDone = true; send(); }
+    go(p, p.x + p.vx * 0.35, p.z + p.vz * 0.35, 3); let done = false; const hit = () => { emit('kick', { team: p.team, k: clip === 'pass' ? 0.6 : 1 }); send(); }; play(p, clip, () => { done = true; hit(); }); ball.owner = p.i; ball.mode = 'lead'; ball.by = p.i;
+    yield* until(() => done, c.hit + 0.4); if (!done) { p.hitDone = true; hit(); }
     p.kick = S.t;
   }
   // a pass; q runs onto it. Returns whoever ended up with it

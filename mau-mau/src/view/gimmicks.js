@@ -4,7 +4,7 @@
 //   swig    a shot of rakija: the glass up to his mouth, down in one, a grimace, a knock                       (1.5 s)
 //   seed    the bowl: a sunflower seed flicked at whoever he points at (a random one otherwise)       (1.0 s)
 //   spin    a chip or the gold coin: flicked, it spins on its edge and rattles flat, for everyone      (hand 1.25 s: it gets out of the way)
-//   toke    the blunt: lifted, a drag (the ember flares), blown out as a cloud over the table          (1.5 s)
+//   puff    the cigar: lifted, a drag (the ember flares), blown out as a cloud over the table          (1.5 s)
 // Rules: a click on his cards, the deck or the pile is never a gimmick; a prop click while a card is picked or on its way does
 // nothing; a card click cancels a gimmick on the spot (the hand is his again); each is under 1.5 s of his hand.
 // Online: the click is an intent { type: 'prop', g, target, v }; the engine relays it as the event `prop`, and every OTHER
@@ -36,13 +36,10 @@ const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const lerp = (a, b, t) => a + (b - a) * t;
 const MINI = RH.mini;
-export const GIMMICKS = ['swig', 'seed', 'spin', 'toke', 'puff', 'light', 'fidget', 'dead', 'radio', 'rtune', 'rvol', 'beer', 'glug'];   // (glug: a swig from the beer bottle in his hand, the things round)   // (beer: a bottle thrown, beer.js)
 // the radio's three (its five buttons: power; previous and next; volume down and up), all a quick press of his finger
 export const RADIO_G = new Set(['radio', 'rtune', 'rvol']);
-// (the shared round) which gimmick a prop does comes from its id (shared-layout.js gimmickOf: 'shot2' swig, 'cc1' spin, 'cl0' light ...)
-export const PROP_OF = new Proxy({}, { get: (t, k) => (typeof k === 'string' ? gimmickOf(k) : undefined) });
 // how long each takes of his hand (seconds), and how long before another may start (a card click ends it at once)
-export const DUR = { eat: 1.15, carry: 1e9, flick: 0.45, glug: 1.5, swig: 1.5, seed: 1.05, spin: 1.25, toke: 1.5, puff: 1.5, light: 1.1, fidget: 0.45, dead: 0.45, radio: 0.3, rtune: 0.3, rvol: 0.3, beerno: 0.62, beertap: 0.35 };
+export const DUR = { look: 1.75, eat: 1.15, carry: 1e9, flick: 0.45, glug: 1.5, swig: 1.5, seed: 1.05, spin: 1.25, puff: 1.5, light: 1.1, fidget: 0.45, dead: 0.45, radio: 0.3, rtune: 0.3, rvol: 0.3, beerno: 0.62, beertap: 0.35 };
 // what the phone says (the owner's tone: stupid, a little rude; the phone round: each lit phone's PORUKE opens with two of them, phone-use.js CANNED)
 export const MESSAGES = [ // (his 22:00: Lerdi and Mama reworded, Kum, Tiket, Baja, Cika and Picerija out, Ortak and Murija in)
   ['VULE (7)', 'gde si sine', '#2f9a45'], ['LERDI', 'kakva je dzeja? :)', '#2a56c8'], ['BANKA', 'stanje: 12 din', '#c0281e'], ['MAMA (8)', 'GDE SI UMIREM OD BRIGE', '#2f9a45'],
@@ -282,7 +279,7 @@ export class Gimmicks {
     if (g === 'spin') vv = e.name === 'chipBlue' ? 0 : e.name === 'chipRed' ? 1 : 2;
     const far = o.slid ? true : this.farFrom(e, me);
     // across the table: a blunt slides over to him first (and back after); everything else is done where it lies, with his arm reaching toward it
-    if ((g === 'toke' || g === 'puff') && far && !o.slid) {
+    if (g === 'puff' && far && !o.slid) {
       const a = v.camYaw, to = { x: Math.sin(a) * 0.5 + Math.cos(a) * 0.2, z: Math.cos(a) * 0.5 - Math.sin(a) * 0.2 };
       this.slideTo(e, to.x, to.z, 0.55);
       this.cur = { g: 'wait', gg: g, e, t: 0, dur: 0.6, fired: {}, nudge: new V(), shape: 'open', nudgeOnly: () => {} }; this.live = true; this.hoverName = null;
@@ -297,7 +294,7 @@ export class Gimmicks {
     if (!o.silent) v.onIntent({ type: 'prop', g, id: e.name, target, v: vv });
     return true;
   }
-  defaultProp(g) { const me = this.v.you, n = { swig: 'shot' + me, seed: 'bowl', eat: 'bowl', spin: 'cc' + me, toke: 'joint', puff: 'blunt', light: 'cl' + me, fidget: 'spinner', dead: 'phoneC', radio: 'radio' }[g]; return n === 'bowl' ? this.bowlE : this.gim && (this.gim[n] || this.gim[{ spin: 'chipBlue', light: 'lighter' }[g]]); }
+  defaultProp(g) { const me = this.v.you, n = { swig: 'shot' + me, seed: 'bowl', eat: 'bowl', spin: 'cc' + me, puff: 'blunt', light: 'cl' + me, fidget: 'spinner', dead: 'phoneC', radio: 'radio' }[g]; return n === 'bowl' ? this.bowlE : this.gim && (this.gim[n] || this.gim[{ spin: 'chipBlue', light: 'lighter' }[g]]); }
   randomOther(seed) {
     const list = this.v.actors.filter(Boolean).filter((a) => a.seat !== this.v.you);
     if (!list.length) return -1; const r = seed != null ? (Math.abs(Math.sin(seed * 12.9898)) % 1) : Math.random();
@@ -316,7 +313,7 @@ export class Gimmicks {
       if (!(this.cur && this.cur.e === e) && !e.spinning && !e.flying && !e.held) { e.group.position.y = e.home.y + 0.0035 * e.k; const hs = 1 + 0.03 * e.k, B = e.boost || 1; e.group.scale.set(B * hs, B * hs, hs); }   // (the radio: drawn bigger across the table, never deeper)
       const w = 0.2 * e.k; for (const m of e.mats || []) m.emissive.setRGB(w * 1.0, w * 0.62, w * 0.2);
     }
-    if (this.pend && !this.cur && this.v.T - this.pend.t0 > (this.pend.beer ? BEER_T.HOLD : 0.22)) { if (this.pend.beer) this.beerHoldBegin(); else this.holdBegin(); }
+    if (this.pend && !this.cur && this.v.heldFor(this.pend.t0) > (this.pend.beer ? BEER_T.HOLD : 0.22)) { if (this.pend.beer) this.beerHoldBegin(); else this.holdBegin(); }
     if (this.pend && this.cur && this.cur.g === 'seedhold' && this.v.T - this.pend.t0 > 8) this.release(); // (a mouse let go outside the page: throw it anyway)
     this.stepAim(dt);
     this.stepSlides(dt); this.stepSpins(dt); this.stepSeeds(dt); this.stepRemote(dt); this.stepBeer(dt); this.stepLit(dt); this.stepFidget(dt); this.stepRadio(dt);
@@ -411,7 +408,7 @@ export class Gimmicks {
     if (!ev) return;
     if (ev.g === 'beer') { try { if (ev.by === this.v.you) this.beerMine(ev); else this.beerRemote(ev); } catch (e) { if (typeof console !== 'undefined') console.warn('beer', e); } return; } // (beer.js: his own comes back too: the engine took it, now it flies)
     if (ev.g === 'glug' && ev.by !== this.v.you) { if (this.v.things) this.v.things.remoteGlug(ev); return; } // (a swig from the bottle in his hand: things.js)
-    if (ev.by === this.v.you) return;
+    if (ev.by === this.v.you) { if (ev.g === 'puff') this.myRing = ringOf(ev); return; }   // (the play round: whether this puff of his blows a ring is the table's dice, the same one the others see)
     try { this.remote(ev); } catch (e) { if (typeof console !== 'undefined') console.warn('gimmick', e); }
   }
 
@@ -429,7 +426,7 @@ export class Gimmicks {
     const E = ENDS[P.g]; if (E) E(this, P, cancelled);
     if (P.carried) this.carry(P, false);
     this.handSeed(null, false);
-    this.cur = null; this.live = false; this.shape = null; this.cool = this.v.T + (cancelled ? 0.2 : RADIO_G.has(P.g) ? 0 : P.g === 'fidget' || P.g === 'dead' || P.g === 'eat' ? 0.1 : 0.35);   // (the chips round: the next chip as soon as his hand is back)
+    this.cur = null; this.live = false; this.shape = null; this.cool = this.v.T + (cancelled ? 0.2 : RADIO_G.has(P.g) ? 0 : P.g === 'fidget' || P.g === 'dead' || P.g === 'eat' || P.g === 'look' ? 0.1 : 0.35);   // (the chips round: the next chip as soon as his hand is back)
   }
 
   // ---------------------------------------------------------------- things that live in the world on every screen
@@ -624,9 +621,11 @@ export const LIPS_SMALL = new V(0.165, -0.15, -0.30);
 // (the drinks round: the rakija bottle, taller than a beer, is drawn 15% further out along the same line of sight at his lips, so the chug covers no
 // more of his screen than the accepted beer's drink: the coordinator's second review, "fist and bottle cover about 13%")
 export const LIPS_CHUG = LIPS.clone().multiplyScalar(1.15);
-export const lipsFor = (thing) => (thing === 'glass' ? LIPS_SMALL : thing === 'rakija' ? LIPS_CHUG : LIPS);
+// (the joint round) the joint's end at his lips: a little below the middle of his view, so he looks down along it at the ember
+export const LIPS_JOINT = new V(0.035, -0.165, -0.27);
+export const lipsFor = (thing) => (thing === 'joint' ? LIPS_JOINT : thing === 'glass' ? LIPS_SMALL : thing === 'rakija' ? LIPS_CHUG : LIPS);
 // the grip a prop or a thing takes (grips.js GRIPS): from its kind, else from its gimmick
-export const gripOf = (e) => { const n = e && e.name; const k = n ? kindOf(n) : null; if (k) return k; return n === 'joint' ? 'joint' : n === 'blunt' ? 'cigar' : /^phone/.test(n || '') ? 'phone' : /^shot/.test(n || '') ? 'glass' : 'bottle'; };
+export const gripOf = (e) => { const n = e && e.name; const k = n ? kindOf(n) : null; if (k) return k; return n === 'blunt' ? 'cigar' : /^phone/.test(n || '') ? 'phone' : /^shot/.test(n || '') ? 'glass' : 'bottle'; };
 const LV = (x, y, z) => new V(x, y, z);
 
 // a smoked thing in his hand: the hold (above) plus the glow and the table's wisp hidden while it is in his fingers
@@ -638,13 +637,7 @@ const SETUPS = {
     shape: 'cup', at: LV(0.031, -0.069, 0.075), hold: 0, aD: LV(-0.25, -0.55, 0.8), zD: LV(-0.05, 0.72, 0.48), Gair: LV(0.03, -0.075, -0.3),   // (aD, zD: the carry's DRINK below)
     tilt: [0.18, 0.68, 1.04, 1.4], lift: [0.5, 1.12, 1.5], env: [0.2, 1.34, 1.5], bob: 0.012, up: 0.85,
   }, 'swig'),
-  // ------------------------------------------------------------------ toke: the blunt to his lips (the mouth end nearest), the end away from him, a drag
-  toke: smokeHolder({
-    // (holds round: the hold is the pinch of a joint's filter end: the thumb and the index pad 10 mm apart, the other fingers loosely curled; +axis = the lit end, which
-    // sticks out past the thumb side away from him, the filter end at the fingertips)
-    grip: 'joint', shape: 'smoke', at: LV(0.028, -0.054, 0.092), hold: -0.062, axis: (e) => LV(...((e && e.axis) || [1, 0, 0])), aD: LV(0.9, 0.35, -0.3), zD: LV(-0.4, 0.9, 0.2), Gair: LV(0.0, -0.055, -0.3), Gnear: LV(-0.005, -0.045, -0.235),
-    tilt: [0.1, 0.5, 1.15, 1.45], lift: [0.5, 1.15, 1.5], env: [0.2, 1.3, 1.5], near: [0.5, 0.66, 1.05, 1.2], up: 0.85,
-  }, 'toke'),
+  // (the joint round, 22 Dec: the joint is a thing, joint.js; this lift is the cigar's alone)
   // the cigar: the same lift, the pinch wider (a cigar is thicker) and held a little further up
   puff: smokeHolder({
     grip: 'cigar', shape: 'cigar', at: LV(0.034, -0.061, 0.094), hold: -0.055, axis: (e) => LV(...((e && e.axis) || [1, 0, 0])), aD: LV(0.9, 0.35, -0.3), zD: LV(-0.4, 0.9, 0.2), Gair: LV(0.0, -0.055, -0.3), Gnear: LV(-0.005, -0.045, -0.235),
@@ -760,14 +753,14 @@ const STEPS = {
     if (t > 0.6 && !F.g1) { F.g1 = 1; gm.sfx('gulp', { gain: 1, seat: gm.v.you }); }
     if (t > 0.78 && !F.g2) { F.g2 = 1; gm.sfx('gulp', { gain: 1, seat: gm.v.you }); }
     if (t > 0.95 && !F.g3) { F.g3 = 1; gm.sfx('gulp', { gain: 1, seat: gm.v.you }); }
-    if (t > 1.16 && !F.burp) { F.burp = 1; gm.sfx('gl_burp', { gain: 1 }); } // (the shot is down; the drunk-high round: what he drank is the engine's pool)
+    if (t > 1.16 && !F.burp) { F.burp = 1; gm.sfx('gl_burp', { gain: 1, seat: gm.v.you }); } // (the shot is down; the drunk-high round: what he drank is the engine's pool)
     if (t > 1.42 && !F.down) { F.down = 1; gm.sfx('glass_down', { gain: 1 }); }
   },
   toke(gm, P, dt) {
     const t = P.t, F = P.fired, k = ease(0.5, 0.64, t) * (1 - ease(1.08, 1.22, t));
     if (P.glow) { P.glow.visible = true; P.glow.material.opacity = 0.35 + 0.65 * k; P.glow.scale.setScalar(0.03 + 0.05 * k); }
     if (t > 0.52 && !F.in) { F.in = 1; gm.sfx('gl_inhale', { gain: 0.9, seat: gm.v.you }); }
-    if (t > 1.2 && !F.out) { F.out = 1; gm.blowMine(); if (P.g === 'toke' && gm.v.tipsy) gm.v.tipsy.hit(); } // (the joint's hit lands: his screen goes chill; the cigar is only smoke)
+    if (t > 1.2 && !F.out) { F.out = 1; gm.puffMine(); } // (the cigar is only smoke; the joint: joint.js)
   },
   seed(gm, P, dt) {
     const t = P.t, F = P.fired, v = gm.v;
@@ -788,7 +781,7 @@ const STEPS = {
   },
   wait() {},
 };
-STEPS.puff = STEPS.toke;
+STEPS.puff = STEPS.toke; delete STEPS.toke;
 STEPS.light = (gm, P, dt) => {
   const t = P.t, F = P.fired;
   if (t > 0.32 && !F.go) { F.go = 1; gm.lightUp(P.e, 2.6); }
@@ -818,14 +811,19 @@ const ENDS = {
   toke(gm, P, cancelled) { if (P.glow) P.glow.visible = false; const B = SPOTS.gim && SPOTS.gim.blunt; if (B) B.hideWisp = false; if (P.far && P.e.base) gm.slideTo(P.e, P.e.base.x, P.e.base.z, 0.6); },
   wait(gm, P, cancelled) { if (cancelled) gm.slideTo(P.e, P.e.base.x, P.e.base.z, 0.5); else gm.later(0, () => gm.start(P.gg, P.e, { slid: true, silent: true })); },
 };
+// (the play round) the empty bowl on the table: he picks it up by its rim, tips it to his eyes, shakes it once, and puts it back where it stood
+SETUPS.look = (gm, P, e) => {
+  holder({ grip: 'bowl', hold: 0, aD: LV(0, 0.5, 0.86), zD: LV(-0.6, 0.6, -0.5), Gair: LV(0.05, -0.1, -0.33), tilt: [0.18, 0.55, 1.15, 1.5], lift: [0.45, 1.15, 1.6], env: [0.16, 1.5, 1.75], bob: 0.006, up: 0.8 }, 'look')(gm, P, e);
+};
+STEPS.look = (gm, P, dt) => { const t = P.t, F = P.fired; if (t > 0.6 && !F.a) { F.a = 1; gm.crumbs(P.e); } if (t > 1.5 && !F.b) { F.b = 1; gm.sfx('bottle_down', { gain: 0.6 }); } };
 STEPS.eat = (gm, P, dt) => {
   const t = P.t, F = P.fired;
-  if (t > 0.2 && !F.pick) { F.pick = 1; gm.sfx('gl_tick', { gain: P.sad ? 0.45 : 0.35, pitch: P.sad ? 0.5 : 1.3 });
+  if (t > 0.2 && !F.pick) { F.pick = 1; gm.sfx(P.sad ? 'gl_tick' : 'rummage', { gain: P.sad ? 0.45 : 1, pitch: P.sad ? 0.5 : 1 });
     if (!P.sad && P.far && P.e && P.e.home) { const yh = gm.v.youHands, to = new V(); if (yh && yh.handW) to.copy(yh.handW); else to.set(0, TABLE_Y + 0.2, 0); gm.seed(new V(P.e.home.x, TABLE_Y + 0.1, P.e.home.z), to, 0.3, () => {}); } }
   if (P.sad) return;
   for (const [k, at] of [[1, 0.58], [2, 0.72], [3, 0.88]]) if (t > at && !F['c' + k]) { F['c' + k] = 1; gm.sfx('gl_crunch', { gain: 0.95 - 0.15 * k, pitch: 1 + 0.06 * k, seat: gm.v.you }); }
 };
-ENDS.puff = ENDS.toke;
+ENDS.puff = ENDS.toke; delete ENDS.toke;
 // ------------------------------------------------------------------ a thing in his hand (the things round, 20 Dec; things.js starts it): it rides his
 // fist wherever the mouse puts the hand (no lag, no smoothing: his 17 Dec 01:57 "when you move the mouse right hand is always the one getting moved"),
 // upright, lifted so its foot clears the cloth, its front to him. P.K is its kind (src/things/kinds.js); P.lift overrides how high it is carried.
@@ -842,16 +840,28 @@ SETUPS.carry = (gm, P, e) => {
   const G = new V(), A = new V(), zh = new V(), out = { pos: new V(), quat: new Q(), scale: 1 }, out2 = { pos: new V(), quat: new Q(), scale: 1 }, eye = new V(0, 0, 0), hint = new V(), mem1 = {}, mem2 = {};
   P.mini = new V(); P.dk = 0;
   const hang = Math.max(0, gpL[1] * GR.s - 0.08);   // (a thing held high on itself hangs further below the hand: the radio by its top is lifted this much more, so it clears the cloth)
+  const SW = P.sway = { x: 0, y: 0, vx: 0, vy: 0, px: null, py: 0, T: 0 }, HV = Math.min(1, (P.K && P.K.mass ? P.K.mass : 0.2) / 0.8);   // (the play round: its weight, below)
   P.nudgeOnly = (g, o, P2, ax) => {
+    if (g.v.things && g.v.things.fingerCarry && g.v.things.fingerCarry(g, o, P2, ax)) return;   // (the play round: the keys and a spinner on his fingertip, play.js)
     // the grip spot of the hand the cursor asks for, lifted so the thing's foot clears the cloth
     G.copy(o.W).addScaledVector(o.X, atH.x).addScaledVector(o.Y, atH.y).addScaledVector(o.Z, atH.z).addScaledVector(ax.up, (P2.lift ?? (gpL[1] * 0.7 + 0.02)) * MINI + hang);
     A.copy(ax.up).addScaledVector(ax.fw, 0.1).normalize(); zh.copy(o.Z).applyAxisAngle(A, globalThis.__gripRoll ?? CARRY_ROLL);
     // (his right button held) the arm brings its mouth to his lips and tips it (the hand stays where it holds)
-    { const SH0 = SHOW[GR.thing]; if (SH0) { A.copy(SH0.a); zh.copy(SH0.z); } }   // (the table-life review: the lighter and the spinner carried turned as shown, so his hand never hides them)
+    { const SH0 = SHOW[GR.thing]; if (SH0) { A.copy(SH0.a); zh.copy(SH0.z); } }
+    // (the play round: "more satisfying to fuck with") it has weight: his hand is where the mouse is at once, but the thing lags behind its own grip as he moves it and swings past
+    // when he stops, his fist turning with it (the grip never slips). A full bottle or the radio slow and deep, a glass quick and small; none of it while he drinks, pours or shows it
+    { const dt = Math.min(0.05, Math.max(0, g.T - SW.T)); SW.T = g.T; const x = G.dot(ax.rt), y = G.dot(ax.fw);
+      if (SW.px != null && dt > 1e-4) { const n = Math.max(1, Math.ceil(dt / 0.01)), h = dt / n, w = 15 - 6 * HV, z = 0.34, k = 3.6 + 3.2 * HV, dx = Math.max(-0.12, Math.min(0.12, x - SW.px)) * k, dy = Math.max(-0.12, Math.min(0.12, y - SW.py)) * k; SW.x -= dx; SW.y -= dy;
+        for (let i = 0; i < n; i++) { SW.vx += (-w * w * SW.x - 2 * z * w * SW.vx) * h; SW.vy += (-w * w * SW.y - 2 * z * w * SW.vy) * h; SW.x += SW.vx * h; SW.y += SW.vy * h; }
+        const L = Math.hypot(SW.x, SW.y), m = 0.4; if (L > m) { SW.x *= m / L; SW.y *= m / L; } }
+      SW.px = x; SW.py = y; const calm = 1 - Math.max(P2.dk || 0, P2.pk || 0, P2.sk || 0, P2.uk || 0); A.addScaledVector(ax.rt, -SW.x * calm).addScaledVector(ax.fw, -SW.y * calm).normalize(); }
+    // (the play round) a chip out of the bowl he holds: the bowl up under his chin, a flick of the wrist (play.js bowlUp); empty, it comes up tipped to his eyes
+    { const BU = P2.K && P2.K.use === 'eat' && g.v.things ? g.v.things.bowlUp(g.v.things.mine) : null; if (BU) { _d.copy(BU.sad ? BOWL_LOOK : BOWL_EAT).addScaledVector(ax.up, 0.035 * BU.flick); G.lerp(_d, BU.up); A.addScaledVector(_c.set(0, 0, 1), (BU.sad ? 0.95 + 0.12 * Math.sin(BU.t * 16) : 0.12 + 0.55 * Math.max(0, BU.flick)) * BU.up).normalize(); } }   // (the table-life review: the lighter and the spinner carried turned as shown, so his hand never hides them)
     const dk = ease(0, 1, P2.dk || 0);
-    if (dk > 0) { const D = GR.thing === 'glass' ? DRINK_SMALL : DRINK; A.lerp(D.a, dk).normalize(); zh.lerp(D.z, dk).normalize(); }
+    if (P2.tap > 0) G.addScaledVector(ax.up, -0.016 * Math.sin(Math.PI * P2.tap));   // (the joint: a knock, the ash off)
+    if (dk > 0) { const D = GR.thing === 'joint' ? TOKE : GR.thing === 'glass' ? DRINK_SMALL : DRINK; A.lerp(D.a, dk).normalize(); zh.lerp(D.z, dk).normalize(); }
     reachHand(g, gn, A, zh, G, gpL, fr, mem1);
-    const wrist = MAX_WRIST * 0.95 + (DRINK_WRIST - MAX_WRIST * 0.95) * dk;   // (drinking, his wrist bends back further: a drinker's wrist does)
+    const wrist = MAX_WRIST * 0.95 + (DRINK_WRIST - MAX_WRIST * 0.95) * (GR.name === 'bowl' ? 1 : dk);   // (drinking, his wrist bends back further: a drinker's wrist does)
     if (dk > 0) { reachHand(g, gn, A, zh, lipsFor(GR.thing), mouthL, fr2, mem2, wrist); fr.W.lerp(fr2.W, dk); fr.Z.lerp(fr2.Z, dk).normalize(); fr.Y.lerp(fr2.Y, dk).normalize(); hint.copy(fr.hint).lerp(fr2.hint, dk); } else hint.copy(fr.hint);
     // (the table-life review, 21 Dec) a spinner spun or a lighter lit: his hand comes low at the right of his screen, as for a drink, the thing turned
     // so he sees it (the lighter upright, its top and flame over his thumb; the spinner's face toward him), never over the middle or his cards
@@ -909,6 +919,7 @@ SETUPS.carry = (gm, P, e) => {
     thingInHand(gU, o.X, o.Y, o.Z, o.W, 1, out);
     P2.shape = GR.tapPose && pu > 0.5 ? (P2.msg ? GRIPS[gU].pose : P2.tap ? GRIPS[gU].tapPose : GRIPS[gU].restPose) : GR.pose;   // (fixes3: reading the message, his thumb holds its side edge; in the apps it hovers and taps)   // (the phone up: the thumb's tap at a key, else its rest off the text)
     if (round) faceEye(out.pos, out.quat, eye);   // (a round thing turns its label to him, pouring too: the grip is the same all round)
+    if (GR.thing === 'joint') { const em = P2.e.group.userData.ember; if (em) (P2.tipMini || (P2.tipMini = new V())).copy(em.position).multiplyScalar(out.scale).applyQuaternion(out.quat).add(out.pos); }   // (the joint round: where its burning end is)
     gm.setCarried(P2, out.pos, out.quat, out.scale); P2.mini.copy(out.pos); P2.up = _a.set(0, 1, 0).applyQuaternion(out.quat).clone();
     (P2.spoutMini || (P2.spoutMini = new V())).set(...mouthL).multiplyScalar(out.scale).applyQuaternion(out.quat).add(out.pos);   // (the drinks round: its mouth, where a stream leaves it)
   };
@@ -922,6 +933,7 @@ SETUPS.carry = (gm, P, e) => {
 // middle-third share)
 export const PHONE_UP = { a: LV(-0.55, 0.22, 0.8).normalize(), z: LV(-0.8, 0.05, -0.55).normalize(), at: LV(0.15, -0.06, -0.21) };
 const frP = { X: new V(), Y: new V(), Z: new V(), W: new V() }, memP = {};   // (the phone up's own reach, apart from the drinks' fr3)
+const BOWL_EAT = new V(0.05, -0.15, -0.34), BOWL_LOOK = new V(0.05, -0.1, -0.33);   // (the play round: where the bowl in his hand comes to, the small copy's camera space)
 const SAD_A = new V(), SAD_P = new V(0.07, -0.11, -0.28);   // (where an empty glass is held to be looked into, in the small copy: low, a little right, close)
 // (his pour: the bottle's axis, foot to mouth, and the back of his hand's way, each in his view's right / up / level ahead; how far his wrist may bend; how
 // much further out it is drawn)
@@ -933,7 +945,9 @@ const _pw = new V(), _pw2 = new V(), _wu = new V(), POUR_A = new V(), POUR_Z = n
 const DRINK = { a: LV(-0.3, -0.85, 0.42).normalize(), y: LV(0.85, 0, 0.5).normalize() };
 // (the table-life review) where a thing in use is shown (the small copy's camera space): its grip point low at the right, and per kind its axis (the
 // lighter's +z, the spinner's +y) and the fingers' way
-export const SHOW = { pt: LV(0.19, -0.19, -0.32),
+// (the joint round) the joint at his lips: the burning end away from him and up, a little to his right, his hand from below on the right; carried, its end up and to the left
+const TOKE = { a: LV(-0.02, 0.44, -0.9).normalize(), z: LV(-0.75, 0.62, -0.2).normalize() };
+export const SHOW = { joint: { a: LV(-0.15, 0.8, -0.58).normalize(), z: LV(-0.99, -0.08, 0.14).normalize() }, pt: LV(0.19, -0.19, -0.32),
   // (the third pass: its top leaning away from him, so he looks down its length past his thumb on the wheel: 67% of it in sight lit, against
   //  29% upright and leaning to him; of 22 turns tried in check.mjs grips)
   lighter: { a: LV(0.1, 0.9, -0.5).normalize(), z: LV(-0.6, -0.5, -0.6).normalize() },
@@ -1052,10 +1066,10 @@ Gimmicks.prototype.remote = function (ev) {
   const busy = a.task; // a hand with a card in it does nothing else
   if (busy) return;
   const grudging = (w) => !!(soc && soc.grudge && soc.grudge(w.seat)); // (fun-check D2: somebody who holds a grudge keeps his eyes on his man: no gimmick of his, and the others' glances at a prop skip him)
-  if (grudging(a)) return;
-  const put = (act, pri) => { const cur = a.act; if (cur && !cur.ended && (cur.pri || 0) > pri && cur.t < cur.dur - 0.4) return false; a.act = act; act.pri = pri; return true; };
+  if (grudging(a) && !human) return;   // (the online round, 22 Dec: a friend's own click is always shown: a grudge of his character hid it on everybody else's screen)
+  const put = (act, pri) => { const cur = a.act; if (cur && !cur.ended && (cur.pri || 0) > (human ? Math.max(pri, 3.5) : pri) && cur.t < cur.dur - 0.4) return false; a.act = act; act.pri = pri; return true; };
   const others = () => v.actors.filter((w) => w && !grudging(w) && w.seat !== ev.by && w.seat !== (ev.target ?? -1) && (!w.act || w.act.ended || (w.act.pri || 0) < 1));
-  const snicker = (n, after, cat, chance) => { const L = others(); for (let i = 0; i < n && L.length; i++) { const w = L.splice(Math.floor(r() * L.length), 1)[0]; this.later(after + 0.15 * i, () => { R.play(w, 'watch', { size: 1, target: ev.by, seed: Math.floor(r() * 1e6) }, 1.2); this.sfx('laugh_' + w.id, { gain: 0.5, pan: this.panOf(w.seat) }); if (cat) R.say(w, cat, 1, { name: R.nameOf(ev.by) }, r, chance); }); } };
+  const snicker = (n, after, cat, chance) => { const L = others(); for (let i = 0; i < n && L.length; i++) { const w = L.splice(Math.floor(r() * L.length), 1)[0]; this.later(after + 0.15 * i, () => { R.play(w, 'watch', { size: 1, target: ev.by, seed: Math.floor(r() * 1e6) }, 1.2); if (cat) R.say(w, cat, 1, { name: R.nameOf(ev.by) }, r, chance); }); } };
   if (g === 'swig') {
     const h = soc && soc.home && soc.home.get(a); if (!h || !MOVES.swig) return;
     if (!put(PROP_ACTS.swig.make(a, { bottle: h.p.clone().setY(TABLE_Y), grip: 'glass', gesture: human, seed }), 2.5)) return; if (v.things && v.things.sip) this.later(1.3, () => v.things.sip('shot' + ev.by));   // (a swig takes a step out of his glass)   // (the grips round: its foot, where it stands; the hand takes it in the glass's grip)
@@ -1084,8 +1098,8 @@ Gimmicks.prototype.remote = function (ev) {
     this.later(2.2, () => { if (r() < 0.5) R.say(a, 'gim_spin', 1, { name: R.nameOf(ev.by) }, r, 1); });
     snicker(1, 1.4, null, 0);
     this.later(0.45, () => { for (const w of v.actors) if (w && !grudging(w) && w.seat !== ev.by && (!w.act || w.act.ended || (w.act.pri || 0) < 1) && r() < 0.8) w.look('point', -1, 1.8, 0.5, at); });
-  } else if (g === 'toke' || g === 'puff') { // (toke: the white joint; puff: the cigar: the same act, the other prop in his fingers)
-    const e = this.entry(ev.id) || (this.gim && this.gim[g === 'puff' ? 'blunt' : 'joint']), far = e && e.group && this.farFrom(e, ev.by);
+  } else if (g === 'puff') { // (the cigar)
+    const e = this.entry(ev.id) || (this.gim && this.gim.blunt), far = e && e.group && this.farFrom(e, ev.by);
     // across the table the prop slides over the cloth to him first, and goes back after (the shared round); near, it is already by him. The prop itself is what he
     // picks up, takes to his lips and puts back (smokeStart / smokeCarry): there is never a second one, and it is not on the cloth while it is in his hand
     const go = () => {
@@ -1185,13 +1199,23 @@ Gimmicks.prototype.glowFor = function (e) {
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0xff7a1a, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false }));
   sp.renderOrder = 8; sp.scale.setScalar(0.03); const em = e.ember || [0, 0, 0]; sp.position.set(em[0], em[1], em[2]); sp.visible = false; e.group.add(sp); e.glow = sp; return sp;
 };
+// (the play round) his own cigar: a thin grey plume from under the lens, as everybody else sees it (it was the joint's white cloud), and now and then a ring that
+// opens as it drifts out over the table
+const ringOf = (ev) => { const r = dice(hash(ev.t || 0, ev.by, ev.v || 0, 4)); r(); return r() < 0.5; };
+Gimmicks.prototype.puffMine = function () {
+  if (!this.smokeR) return; const cam = this.v.camera; cam.updateMatrixWorld(); const d = new V(0, 0, -1).transformDirection(cam.matrixWorld), p = cam.position.clone().addScaledVector(d, 0.32); p.y -= 0.09; d.y *= 0.3; d.y += 0.12; d.normalize();
+  for (let k = 0; k < 7; k++) this.later(0.07 * k, () => { if (this.smokeR) this.smokeR.emit(p, d, 2, { ...EXH.puff, big: 0.3, alpha: 0.17, stagger: 0.04, jit: 0.02 }); });
+  if (this.myRing) this.later(0.6, () => { if (this.smokeR) this.smokeR.ring(p, d, 40, { speed: 0.42, grow: 0.13, r0: 0.03, small: 0.05, big: 0.1, life: 2.6, alpha: 0.3, tint: [0.82, 0.84, 0.9] }); }); this.sfx('gl_exhale', { gain: 0.7 });
+};
+// (the play round) the last crumbs out of a bowl tipped up
+Gimmicks.prototype.crumbs = function (e) { if (!this.smoke || !this.cur || !this.cur.carried) return; const p = this.fromMini(_a.copy(e.group.position), new V()); this.smoke.emit(p, _b.set(0, -1, 0), 8, { speed: 0.2, spread: 0.6, life: 0.6, small: 0.008, big: 0.01, alpha: 1, up: -5, drag: 0.2, fade: 0.7, tint: [0.95, 0.76, 0.35], stagger: 0.02, jit: 0.05 }); };
 // his own exhale: a cloud from just below the lens, drifting out over the table
-Gimmicks.prototype.blowMine = function () {
+Gimmicks.prototype.blowMine = function (quiet = false) {
   if (!this.smoke) return; const cam = this.v.camera; cam.updateMatrixWorld();
   _a.set(0, 0, -1).transformDirection(cam.matrixWorld); _a.y = 0; _a.normalize(); _b.copy(cam.position).addScaledVector(_a, 0.3); _b.y -= 0.1;
   _c.copy(_a); _c.y = 0.1;
   this.smoke.emit(_b, _c, 18, { speed: 0.6, spread: 0.4, life: 3.4, big: 0.4, small: 0.06, stagger: 0.5, alpha: 0.24 });
-  this.sfx('gl_exhale', { gain: 0.9 });
+  if (!quiet) this.sfx('gl_exhale', { gain: 0.9 });
 };
 
 // the phone's screen: a message (who, text, colour) or the resting one
@@ -1271,7 +1295,6 @@ Gimmicks.prototype.flash = function (p) {
 // ('radio' 0/1, 'rtune' the station, 'rvol' 1..6); a friend's press comes as the event `prop` with the whole state, and plays on every other
 // screen with his arm reaching to the radio and the button going in. Each screen streams the station itself (src/radio.js: not in step to the
 // second). A screen that missed something (a press the engine refused, a friend who came in later) is put right from the snapshot.
-const RADIO_FOR = { pow: 'radio', vdn: 'rvol', vup: 'rvol', prev: 'rtune', next: 'rtune' };
 const _ray = new THREE.Ray(), _inv = new THREE.Matrix4();
 Gimmicks.prototype.getRadio = function () {
   if (!this._radio) {
@@ -1283,6 +1306,9 @@ Gimmicks.prototype.getRadio = function () {
   }
   return this._radio;
 };
+// (the play round) it took a knock: its needle jumps and its sound drops out for a moment
+Gimmicks.prototype.radioJolt = function (k) { const rd = this.radioView(); rd.poke = this.T; rd.jolt = this.T; rd.joltK = k; const R = this._radio, au = this.v.audio; if (R && R.on && au && au.radioVolume) { au.radioVolume(0.05 * R.k); this.later(0.12 + 0.3 * k, () => { try { au.radioVolume(R.k); } catch { /* gone */ } }); }
+  if (this._radio && this._radio.on) this.sfx('gl_static', { gain: 0.5 * k, pan: rd.pan }); };
 Gimmicks.prototype.radioView = function () { return this.rd || (this.rd = { needle: 0, t: 0, key: null, pan: 0, volUntil: -9, poke: -9, busyUntil: -9, sounded: false, dip: {} }); };
 // the button entry for an id ('radioPow' ...), or for what a press does
 Gimmicks.prototype.radioBtn = function (id) { return (this.rbtns || []).find((b) => b.name === id) || null; };
@@ -1383,7 +1409,7 @@ Gimmicks.prototype.stepRadio = function (dt) {
   const sc = E.screen; if (!sc || !sc.canvas) return;
   const status = R ? R.status : 'off', mode = status === 'playing' ? 'on' : status;
   const n = R ? Math.max(1, R.count) : 12, goal0 = R && R.on ? (R.st % n + 0.5) / n : rd.needle;
-  const wob = mode === 'tune' ? 0.02 * Math.sin(rd.t * 41) : 0, goal = Math.max(0, Math.min(1, goal0 + wob)); rd.needle += (goal - rd.needle) * Math.min(1, dt * 9);
+  const jj = rd.jolt == null ? 0 : Math.max(0, 1 - (this.T - rd.jolt) / 0.7), wob = (mode === 'tune' ? 0.02 * Math.sin(rd.t * 41) : 0) + 0.3 * jj * (rd.joltK || 0) * Math.sin(rd.t * 47), goal = Math.max(0, Math.min(1, goal0 + wob)); rd.needle += (goal - rd.needle) * Math.min(1, dt * 9);
   const volShow = Math.max(0, Math.min(1, (rd.volUntil - this.T) / 0.25)), poke = Math.max(0, 1 - (this.T - rd.poke) / 0.6), vol = R ? R.vol : 3;
   const key = getLang() + mode + '|' + (R ? R.name : '') + '|' + Math.round(rd.needle * 300) + '|' + vol + '|' + Math.round(volShow * 8) + '|' + Math.round(poke * 8) + '|' + (mode === 'none' ? Math.floor(rd.t * 3) : 0);
   if (key === rd.key) return; rd.key = key;

@@ -200,7 +200,7 @@ export function newArmOut() {
   return { S: new V(), E: new V(), W: new V(), G: new V(), X: new V(), Y: new V(), Z: new V(), hand: new M4(), stretch: 1, bend: 0, miss: 0, n: new V(), roll: 0, viol: 0 };
 }
 
-const SWING = 8;                                                      // rad/s, twice a frame (the solve's two passes): half a turn in about 0.2 s
+const SWING = 8;                                                      // rad/s, twice a frame (the solve's two passes): the slowest; a longer way round goes faster, so every one takes about 0.2 s
 const NC = 28, NCOS = Array.from({ length: 28 }, (_, i) => Math.cos((i / 28) * 2 * PI)), NSIN = Array.from({ length: 28 }, (_, i) => Math.sin((i / 28) * 2 * PI)), _c1 = new V(), _c2 = new V(), _u = new V(), _n = new V(), _E = new V(), _W = new V(), _f = new V(), _d = new V(), _pole = new V(), _in = new V(), _pt = new V(), _best = new V(), _t = new V();
 
 // how deep a point is in one ellipsoid of the body, as ellDepth, on plain numbers (inv: the frame's inverse)
@@ -248,7 +248,7 @@ function elbowCost(B, cf, S, W, E, n, raise, prevN, has, a, over) {
   EC[0] = cost + bad * 10; EC[1] = bad; EC[2] = td;
 }
 
-// (22 Dec, the code round) the elbow goes ROUND the arm line to its best spot, never across it in one frame: turned about the line by at most SWING a second,
+// (22 Dec, the code round) the elbow goes ROUND the arm line to its best spot, never across it in one frame: turned about the line in about 0.2 s, however far it is,
 // by the better way when the best spot is on the other side (over the shoulder, across the belly or through the table's edge is worse), and twice as quick
 // while where it is now is no place for an elbow. A jump of half a metre in one frame was what he saw. (_best: in, the best direction; out, this frame's;
 // st.swing: on its way round, for the checks)
@@ -264,10 +264,11 @@ function elbowRound(B, cf, S, req, st, E, a, along, off, dt) {
     }
     if (Math.sign(phi) !== st.way) phi += st.way * 2 * PI;
   } else st.way = 0;
-  const sg = Math.sign(phi), all = Math.abs(phi), go = Math.min(all * (1 - Math.exp(-dt * 30)), SWING * dt);
+  const sg = Math.sign(phi), all = Math.abs(phi); st.rate = all > 0.2 ? Math.max(SWING, st.swing ? st.rate || 0 : 0, all / 0.36) : SWING;
+  const go = Math.min(all * (1 - Math.exp(-dt * 30)), st.rate * dt);
   elbowAt(sg * go, S, E, along, off); st.swing = all - go > 0.2;
   elbowCost(B, cf, S, _W, E, _best, req.raise, st.n, false, a, Infinity);
-  if (EC[1] > 0) elbowAt(sg * (all > 0.2 ? Math.min(all, 2.2 * SWING * dt) : all), S, E, along, off);
+  if (EC[1] > 0) elbowAt(sg * (all > 0.2 ? Math.min(all, Math.max(2.2 * SWING, st.rate) * dt) : all), S, E, along, off);
 }
 
 export function solveArm(B, side, k, cf, req, st, out, dt = 1 / 60) {
@@ -329,9 +330,10 @@ export function solveArm(B, side, k, cf, req, st, out, dt = 1 / 60) {
     _f.subVectors(out.W, out.E).normalize();
     if (iter === 0 && req.relax) { _d.lerp(_f, req.relax).normalize(); }
     const cb = Math.min(1, Math.max(-1, _f.dot(_d))), ang = Math.acos(cb);
-    if (ang > MAX_WRIST) {
+    const mw = req.wrist || MAX_WRIST;   // (req.wrist: a hand that has to keep a thing upright bends further, play-acts.js holdLevel)
+    if (ang > mw) {
       _t.crossVectors(_f, _d); if (_t.lengthSq() < 1e-8) _t.copy(_c1); _t.normalize();
-      _d.copy(_f).applyAxisAngle(_t, MAX_WRIST);
+      _d.copy(_f).applyAxisAngle(_t, mw);
     }
     if (iter >= 1) st.n.copy(_best);
   }

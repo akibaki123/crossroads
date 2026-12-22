@@ -1,10 +1,12 @@
 // The view: the stadium, the table, the twelve, the 160 cards and your own hand. createView as
 // CONTRACT.md says. The engine (or demo.js) feeds snapshots and events; the view animates them.
 
+import { HandTrack, mix, glide } from '../net/smooth.js';
+import { WhoView } from './who-view.js';
 import * as THREE from 'three';
 import { CAST, CAST_BY_ID } from './cast.js';
 import { Actor, hash } from './actor.js';
-import { Person } from './people.js';
+import { Person, nameTex } from './people.js';
 import { CardSet, faceIndex, flatMatrix, FAN_C, cardAtlas } from './cards.js';
 import { buildTable } from './table.js';
 import { HandUI } from './handui.js';
@@ -13,24 +15,32 @@ import { Reactions } from './reactions.js';
 import { Shown } from './shown.js';
 import { buildPlace } from './places.js'; // (the room round) the place around the table: the stadium or the room
 import { cleanPlace, seatKindOf, emptySeat, gapAngle } from '../places.js';
-import { seatGeo } from './seat-kinds.js';
+import { seatGeo, seatMat } from './seat-kinds.js';
 import { Bubbles } from './bubbles.js';
 import { YouHands } from './youhands.js';
 import { Tipsy } from './tipsy.js';
+import { createLife } from './small-life.js'; // (22 Dec: a sneeze, a creak, the cat, the clock: silent until he picks them)
 import { createEar } from '../table-ear.js'; // (22 Dec: the cards, a thing put back and the stream are heard when they are seen)
 import { DrunkView } from './drunk-view.js';
 import { Gimmicks } from './gimmicks.js';
+import { Roll } from './roll.js'; // (the joint round: the weed tray in use, his hands at it)
 import { Things } from './things.js'; // the things you take, carry, throw and knock over (the things round)
 import { takeButton } from '../mouse-map.js'; // (the table-life round: which button takes a thing)
+import { loadLetters } from './room/loader.js';
+// what a place needs to be there before it is built (the room: its builders' versions; without them it stands on placeholders first and is built again)
+export const preparePlace = (id) => (cleanPlace(id) === 'soba' ? loadLetters().catch(() => null) : Promise.resolve());
 export { loadGlbLooks } from './thing-looks.js'; // (?things=glb: the swap proof)
 import { buildLook } from './look.js';
 import { buildTurn } from './turn.js';
+import { buildCardFx } from './card-fx.js'; // (the game round, 22 Dec: what just happened, on the cloth, without a word)
 import { Readable } from './readable.js';
 import { lookOf, RED } from './bodies.js';
 import { FAB_OF } from './fabric.js';
 import { TABLE_Y, TABLE_R, DECK, CARD_T, CARD_W, CARD_H, seatAngle, viewAngle, CAM, setTableFor, arrange, makeBuild } from './rig.js';
 import { spring, clamp, lambert } from './gfx.js';
 import { SPOTS } from './table-set.js';
+import { held, letGo } from './sweep.js'; // (the code round: what the table before this one had on the graphics card is let go of)
+import { warm } from './warm.js'; // (the shaders of a game, compiled beside the menu)
 
 const PI = Math.PI;
 export { CAM };
@@ -77,23 +87,26 @@ export function createView(canvas, opts = {}) {
   view.setPlace = function (id) {
     id = cleanPlace(id);
     if (stadium && placeId === id) return stadium;
+    const old = held([scene, overlay]);
     if (stadium) { if (view._actsOffMatch) { view._actsOffMatch(); view._actsOffMatch = null; } if (stadium.dispose) stadium.dispose(); }
     stadium = buildPlace(id, scene, { look, view, picks: opts.roomPicks, onPicks: opts.onRoomPicks });
     placeId = id; view.stadium = view.place = stadium; view.placeId = id;
     // (the cloth round) a place that dresses the table (the room's Cloth piece): a flip in the lab redresses the table that stands
     if (stadium.onChange && stadium.clothMaker) stadium.onChange((what) => { if (what === 'cloth' && table && table.setCloth) table.setCloth(stadium.clothMaker()); });
     if (view.audio && view.audio.setPlace) view.audio.setPlace(id);
+    letGo(old, held([scene, overlay]));
     return stadium;
   };
   view.placeId = null;
   const youHands = new YouHands(view, overlay, scene); view.youHands = youHands;
-  const gimmicks = new Gimmicks(view); view.gimmicks = gimmicks; const things = new Things(view); view.things = things; gimmicks.onCarryEnd = (P, c) => things.onCarryEnd(P, c); view.ear = createEar(view); const tipsy = new Tipsy(canvas, opts.audio); view.tipsy = tipsy; const drunkView = new DrunkView(view); view.drunkView = drunkView;   // (the drunk-high round: his own screen; everyone's bodies and the table's answers)
-  tipsy.say = (cat) => { const R = view.reactions, L = view.actors.filter((a) => a && !a.human); if (!R || !L.length) return; const a = L[Math.floor(Math.random() * L.length)]; R.say(a, cat, 1, { name: R.nameOf(view.you), force: true }, Math.random, 1); }; youHands.gimmick = gimmicks; // the props on the table that his hand plays with
+  const gimmicks = new Gimmicks(view); view.gimmicks = gimmicks; const things = new Things(view); view.things = things; const roll = view.roll = new Roll(view); gimmicks.onCarryEnd = (P, c) => things.onCarryEnd(P, c); view.ear = createEar(view); view.life = createLife(view); const tipsy = new Tipsy(canvas, opts.audio); view.tipsy = tipsy; const drunkView = new DrunkView(view); view.drunkView = drunkView;   // (the drunk-high round: his own screen; everyone's bodies and the table's answers)
+  tipsy.names = () => { const S = view.snap && view.snap.seats || [], nm = (k) => S[k] && S[k].name || ''; return { me: nm(view.you) || 'TI', others: S.map((_, k) => k).filter((k) => k !== view.you).map(nm) }; }; tipsy.say = (cat) => { const R = view.reactions, L = view.actors.filter((a) => a && !a.human); if (!R || !L.length) return; const a = L[Math.floor(Math.random() * L.length)]; R.say(a, cat, 1, { name: R.nameOf(view.you), force: true }, Math.random, 1); }; youHands.gimmick = gimmicks; // the props on the table that his hand plays with
   view.hand = hand;
 
   // ------------------------------------------------------------------------------------------------
   view.setTable = function ({ seats, you, place }) {
     if (place != null && (cleanPlace(place) !== placeId)) view.setPlace(place);
+    const old = held([scene, overlay]);
     gimmicks.cancel();
     for (const p of view.persons) if (p) p.dispose(scene);
     if (table) table.dispose();
@@ -122,23 +135,24 @@ export function createView(canvas, opts = {}) {
       if (es) {
         const full = []; for (let q = 0; q < n; q++) full[q] = q === you ? seatAngle(you, n) : angles[q];
         const th = gapAngle(full, n), R = TABLE_R + 0.34;
-        emptyChair = new THREE.Mesh(seatGeo(es.kind), lambert({ side: THREE.DoubleSide, kind: 'wood' }));
+        emptyChair = new THREE.Mesh(seatGeo(es.kind), seatMat());
         emptyChair.matrixAutoUpdate = false; emptyChair.matrix.makeRotationY(th + PI + 0.28).setPosition(Math.sin(th) * R, 0, Math.cos(th) * R); emptyChair.matrixWorldNeedsUpdate = true; emptyChair.frustumCulled = false;
         emptyChair.userData.kind = es.kind; scene.add(emptyChair);
       } }
     { const me = seats.find((s) => s.seat === you), sp = CAST_BY_ID[me && me.cast] || CAST[0], L = lookOf(sp.id); youHands.setLook(L.redface ? RED : sp.skin, L.sleeveCol || sp.shirt, L.sleeve ?? 1, FAB_OF[L.collar] ?? 1, sp.id); }
-    if (view.turnFx) view.turnFx.dispose(); view.turnFx = buildTurn(view, scene);
+    if (view.turnFx) view.turnFx.dispose(); view.turnFx = buildTurn(view, scene); if (view.cardFx) view.cardFx.dispose(); view.cardFx = buildCardFx(view, scene);
     table = buildTable(scene, n, you, (seat) => (seat === you ? seatAngle(you, n) : angles[seat] ?? viewAngle(seat, n, you)), stadium && stadium.clothMaker ? stadium.clothMaker() : null);
     // the camera: your head
     const a = seatAngle(you, n); view.camYaw = a;
     // your head: 1.30 up, 1.55 back from the centre, looking down 22 degrees (the director's framing)
     view.eye = new THREE.Vector3(Math.sin(a) * CAM.back, CAM.up, Math.cos(a) * CAM.back);
+    for (const p of view.persons) if (p && p.tag) { const e = p.a.seatM.elements, k = Math.max(1, Math.min(1.7, Math.hypot(e[12] - view.eye.x, e[14] - view.eye.z) / 1.9)); p.tag.scale.multiplyScalar(k); } // (the looks round: a name across the table is as easy to read as one beside him)
     // where the props stand (table.js puts them at the two sides, 0.4 of a half turn from you, 0.5 out)
     W.props = [a - PI * 0.4, a + PI * 0.4].map((b) => ({ x: Math.sin(b) * 0.5, z: Math.cos(b) * 0.5, r: 0.1 }));
     view.look = new THREE.Vector3(Math.sin(a) * (CAM.back - (CAM.up - TABLE_Y) / Math.tan(CAM.down)), TABLE_Y, Math.cos(a) * (CAM.back - (CAM.up - TABLE_Y) / Math.tan(CAM.down)));
     stadium.orient(a);
     things.attach(); // (before the gimmicks: the bottles and the radio are its entries)
-    gimmicks.attach();
+    gimmicks.attach(); roll.attach();
     const oldFlow = flow;
     flow = new Flow(view, cs, hand);
     // (mpfix) his cards lying on the heap waiting for the engine's word stay there when the table is rebuilt (a friend joining or
@@ -148,10 +162,39 @@ export function createView(canvas, opts = {}) {
     shown = new Shown(view);
     view.flow = flow; view.reactions = reactions; view.pileFx = flow.fx; view.shown = shown;
     view.readable = new Readable(view, flow); // what the others do, readable from here (readable.js)
+    letGo(old, held([scene, overlay]));
     resize();
   };
+  // nobody at the table (the menu): the people, the table and everything on it go; the place stays. The next setTable() builds a table as the first one did
+  view.clearTable = function () {
+    const old = held([scene, overlay]);
+    gimmicks.cancel(); for (const p of view.persons) if (p) p.dispose(scene);
+    if (table) table.dispose(); table = null; if (view.turnFx) view.turnFx.dispose(); view.turnFx = null;
+    if (emptyChair) { scene.remove(emptyChair); emptyChair = null; }
+    view.bubbles.clear(); view.actors = []; view.persons = []; view.n = 0; view.you = 0; view.snap = null; view.eye = null; view.look = null;
+    flow = reactions = shown = null; view.flow = view.reactions = view.pileFx = view.shown = view.readable = null;
+    things.attach(); gimmicks.attach(); hand.set([], null); W.actors = view.actors; W.turn = -1;
+    letGo(old, held([scene, overlay]));
+  };
+  view.warm = (o) => warm(view, o);
 
-  view.apply = function (snap) { view.snap = snap; things.apply(snap); if (snap && snap.seats) { drunkView.apply(snap); const me = snap.seats[view.you]; tipsy.setMine(me && me.dk, snap.now, tipsy.t, !!snap.pause); } if (view.turnFx) view.turnFx.applied(); gimmicks.beerApply(snap); // (the beers: which bottles stand, his own last throw; the phones: one held that this screen never saw taken)
+  // (the online round, 22 Dec) the same people in the same chairs, only a name or who plays one of them changed (a friend sat down, dropped, came
+  // back): nothing is built again. False: it has to be (view.setTable)
+  view.setPeople = function ({ seats, you, place }) {
+    if (!flow || view.n !== seats.length || view.you !== you || (place != null && cleanPlace(place) !== placeId)) return false;
+    for (const s of seats) if (s.seat !== you && (!view.actors[s.seat] || view.actors[s.seat].spec.id !== s.cast)) return false;
+    for (const s of seats) {
+      const a = view.actors[s.seat], p = view.persons[s.seat]; if (!a) continue;
+      if (s.name && s.name !== a.name) { a.name = s.name; const tex = nameTex(a.name, a.spec.shirt); if (view.turnFx && view.turnFx.renamed) view.turnFx.renamed(s.seat, tex); else { p.tag.material.map = tex; p.tag.material.needsUpdate = true; } }
+      if (a.human && !s.human) { delete remote[s.seat]; if (a.remoteOn) { a.remoteOn = false; a.setMove(-1, 'rest', {}, 0.2); } }
+      a.human = !!s.human;
+    }
+    return true;
+  };
+  // how everyone is (net/session.js `who`): away, a bad line, gone with a bot in his chair: the note on his forehead and the word over his name (who-view.js)
+  view.setWho = (rows) => { if (!whoView) whoView = new WhoView(view, scene); whoView.set(rows); };
+  let whoView = null;
+  view.apply = function (snap) { view.snap = snap; roll.apply(snap); things.apply(snap); if (snap && snap.seats) { drunkView.apply(snap); const me = snap.seats[view.you]; tipsy.setMine(me && me.dk, snap.now, tipsy.t, !!snap.pause); } if (view.turnFx) view.turnFx.applied(); gimmicks.beerApply(snap); // (the beers: which bottles stand, his own last throw; the phones: one held that this screen never saw taken)
     if (snap && snap.seats) clouds(snap); if (flow) flow.apply(snap); if (reactions) reactions.apply(snap); if (view.readable) view.readable.apply(snap); };
   // the cloud over everyone who said it, on every screen (CONTRACT.md "The cloud"): said and on 1 card (saidLast), or said and his
   // play still to come (saying, 2 or more cards); only during play (at the round's end it would cover the winner's name on the big
@@ -177,12 +220,12 @@ export function createView(canvas, opts = {}) {
     if (ev.type === 'point' && ev.by === view.you) youHands.point(ev.target ?? -1);
     if (ev.type === 'drunk' && ev.seat === view.you) { tipsy.event(ev); if (ev.act === 'out' || ev.act === 'dead') { things.passOut(); hand.drag = null; hand.picked = []; down = null; if (gimmicks.cur) gimmicks.cancel(); } }   // (the drunk-high round: OUT or DEAD, his hand lets go of everything)
     drunkView.event(ev);
-    things.event(ev); // (first: a glass a bot is about to drink from is stood up where the bot's arm will go)
+    roll.event(ev); things.event(ev); // (first: a glass a bot is about to drink from is stood up where the bot's arm will go)
     if (ev.type === 'prop') gimmicks.event(ev);
     // your own card that came back (a bounce) ends the hold your drag started (sendHoldOut below); a play ends it by itself
     if (ev.seat === view.you && (ev.type === 'bounce' || ev.type === 'play')) { if (ev.type === 'bounce' && holdOut) onIntent({ type: 'unhold' }); holdOut = false; }
     if (view.readable) view.readable.event(ev);
-    if (flow) flow.event(ev); if (reactions) reactions.event(ev); if (shown) shown.event(ev); stadium.event(ev, view); look.event(ev); if (view.turnFx) view.turnFx.event(ev);
+    if (flow) flow.event(ev); if (reactions) reactions.event(ev); if (shown) shown.event(ev); stadium.event(ev, view); look.event(ev); if (view.turnFx) view.turnFx.event(ev); if (view.cardFx) view.cardFx.event(ev); hand.event(ev);
     // he said it: the snapshot that comes with this event puts the cloud up (clouds()); this makes it the announcement, big
     if (ev.type === 'lastcard') popNext.add(ev.seat);
   };
@@ -193,6 +236,13 @@ export function createView(canvas, opts = {}) {
   const _hitV = new THREE.Vector3();
   const shake = { x: 0, v: 0 }, breathe = { t: 0 }; let slamAt = 0;
   let last = performance.now();
+  // (the looks round 2, move) what stands on the table now, for the hands people rest on it (actor.js keepClear): x, z and how round, 5 times a second
+  const STAND = []; let standAt = -9;
+  function standing() {
+    if (view.T - standAt < 0.2 && view.T >= standAt) return; standAt = view.T; let n = 0; const L = things.list || {};
+    for (const id in L) { const T = L[id]; if (T.by >= 0 || !T.e || !T.e.group || (T.K.h < 0.03 && T.kind !== 'phone')) continue; const p = T.e.group.position; if (Math.hypot(p.x, p.z) > TABLE_R + 0.05) continue; const o = STAND[n] || (STAND[n] = { x: 0, z: 0, r: 0 }); o.x = p.x; o.z = p.z; o.r = T.kind === 'phone' ? 0.06 : (T.K.colR || T.K.r); n++; }
+    STAND.length = n; W.things = STAND;
+  }
   view.frame = function (dt) {
     if (!(dt >= 0)) dt = 1 / 60; dt = Math.min(dt, 0.1);
     view.T += dt; view.dt = dt;
@@ -214,24 +264,25 @@ export function createView(canvas, opts = {}) {
     }
     W.T = view.T; W.cam.copy(camera.position); W.actors = view.actors; W.you = view.you; W.turn = view.snap ? view.snap.turn : -1;
     stadium.ball(W.ball);
+    standing();
     if (flow) flow.pre(dt, W);
     if (reactions) reactions.update(dt, W);
-    remoteHands();
+    remoteHands(); if (whoView) whoView.update(dt);
     for (const a of view.actors) if (a) a.update(dt, W);
     // a hand that slaps or a fist that pounds the table is heard when it lands, from the side of the one doing it (21 Dec, his 23:13 "it just
     // fires off randomly": the sound used to pick its own people at its own moments, not the ones he saw)
     for (const a of view.actors) if (a && a.tableHit) {
-      const h = a.tableHit; a.tableHit = null; if (!view.audio || !view.audio.play) continue;
+      const h = a.tableHit; a.tableHit = null; if (stadium && stadium.hit) stadium.hit(h.k * (h.fist ? 1 : 0.7)); /* (the room feels it: room/life.js) */ if (!view.audio || !view.audio.play) continue;
       const m = a.seatM ? a.seatM.elements : a.mat.elements, side = _hitV.set(m[12], 0, m[14]).applyMatrix4(camera.matrixWorldInverse).x;
       try { view.audio.play(h.fist ? 'table_bang' : 'table_slap', { gain: 0.35 + 0.6 * h.k, hit: h.k, pan: Math.max(-0.7, Math.min(0.7, side / 1.6)), seat: a.seat }); } catch (e) { /* sound is optional */ }
     }
     for (const p of view.persons) if (p) p.update(dt);
     for (const k in cloudHold) { const a = view.actors[k]; if (!a || view.T > cloudHold[k] || a.count > 1) { if (a && !(view.snap && cloudOn(view.snap, view.snap.seats[k]))) view.bubbles.setLast(a, false); delete cloudHold[k]; } }
-    if (view.turnFx) view.turnFx.update(dt);
+    if (view.turnFx) view.turnFx.update(dt); if (view.cardFx) view.cardFx.update(dt);
     view.bubbles.cam = camera; view.bubbles.update(dt, view.persons); view.bubbles.updateMine(dt, mineAt());
     if (view.readable) view.readable.update(dt);
     if (flow) flow.update(dt, W);
-    things.update(dt); gimmicks.update(dt); if (!opts.headless) tipsy.update(dt); drunkView.update(dt); handLag();
+    things.update(dt); gimmicks.update(dt); roll.update(dt); if (!opts.headless) tipsy.update(dt); drunkView.update(dt); handLag();
     sendHoldOut(); runDownWait();
     youHands.update(dt);
     hand.update(dt, cs);
@@ -239,10 +290,11 @@ export function createView(canvas, opts = {}) {
     if (table) { table.update(dt, W.turn, view.snap ? view.snap.dir : 1, flow ? flow.threat() : false, view.snap); if (table.out.slam) { table.out.slam = 0; slamAt = view.T + 0.3; } }
     if (slamAt && view.T >= slamAt) { slamAt = 0; view.kick(1.2); }
     stadium.update(dt, view);
-    view.ear.update(dt);
-    if (!view.noRender) { view.render(); tipsy.post(hand.mouse); }
+    view.ear.update(dt); view.life.update(dt);
+    if (!view.noRender) view.render();
+    if (renderer && view.T > 3 && !tipsy.fx.built && !view.noRender) tipsy.fx.prime(renderer);   // (his drunk picture's shader, ready before the first sip)
   };
-  view.kick = (k) => { shake.v += k * 6; };
+  view.kick = (k) => { shake.v += k * 6; tipsy.flinch(k); };
   view.beerRefused = (m) => gimmicks.beerRefused(m); // (the page: the engine refused his throw; his hand puts the bottle back)
   // (the phone round) his phone: is it up in front of him; a key while it is (true: the phone's); lower it (Esc's first press); a left click lowers it
   // and puts it down (index.js onDown); main.js sets view.onPhoto (a photo for the frame's list, in SOBA)
@@ -252,8 +304,9 @@ export function createView(canvas, opts = {}) {
   // the things (CONTRACT.md "Things"; the glass fix): the right button pressed (down) or let go: while he holds something it drinks (held) or turns
   // the radio on/off; with his hand empty it flicks a standing glass or bottle over (false: not the things': a card turns, the pile is squared);
   // the hint by his hand; the host's world or a friend's stream of the moving things, a refusal from the host
-  view.thingRight = (cx, cy, isDown) => { if (!isDown) { things.rightUp(); return !!things.holding(); } if (things.holding()) return things.rightDown(); if (hand.drag || down) return false; toNdc({ clientX: cx, clientY: cy }); if (hand.pick(ndc) >= 0 || (flow && flow.deckHit(ndc))) return false; return things.flickAt(ndc.clone()); };   // (the drinks round: the right button does nothing to things while a card is dragged or pressed)
-  view.thingHint = () => things.hint();
+  view.rolling = () => roll.mine; view.rollLeave = () => roll.leave(); view.rollRefused = (m) => roll.refused(m);   // (the joint round: he is at the tray; Esc and C leave it)
+  view.thingRight = (cx, cy, isDown, pretend = false) => { if (roll.mine) return true; if (isDown) pressAt(pretend ? null : performance.now()); if (!isDown) { things.rightUp(); return !!things.holding(); } if (things.holding()) return things.rightDown(); if (hand.drag || down) return false; toNdc({ clientX: cx, clientY: cy }); if (hand.pick(ndc) >= 0 || (flow && flow.deckHit(ndc))) return false; return things.flickAt(ndc.clone()); };   // (the drinks round: the right button does nothing to things while a card is dragged or pressed)
+  view.thingHint = () => roll.hint() || things.hint();
   view.thingPoses = (m) => things.poses(m);
   view.thingRefused = (m) => things.refused(m);
   view.setThingsWorld = (W) => things.setWorld(W);
@@ -291,11 +344,12 @@ export function createView(canvas, opts = {}) {
     renderer.clear();
     renderer.render(scene, camera);
     renderer.clearDepth();
-    if (overlay.visible) renderer.render(overlay, camera);
+    if (overlay.visible && !tipsy.noHands()) renderer.render(overlay, camera);
+    tipsy.draw(renderer, hand.mouse);   // (drunk or high: one pass over the finished frame, tipsy-fx.js; sober nothing)
   };
 
   // KVALITET: 0 NIZAK, 1 SREDNJI, 2 VISOK (look.js setQuality; mats.js Q for what draws a lighter version of itself)
-  view.setQuality = (q) => { look.setQuality(q); resize(); };
+  view.setQuality = (q) => { view.quality = q; look.setQuality(q); resize(); };
   function resize() {
     const w = canvas.clientWidth || canvas.width, h = canvas.clientHeight || canvas.height;
     if (renderer) renderer.setSize(w, h, false);
@@ -311,6 +365,11 @@ export function createView(canvas, opts = {}) {
   const ndc = new THREE.Vector2(), ray = new THREE.Raycaster();
   const toNdc = (e) => { const r = canvas.getBoundingClientRect(); ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); return ndc; };
   let down = null, frameHover = false;
+  // how long the button that is down has been held, in seconds: by the mouse's own times where there is a real mouse (a frame at 3 a second moves the view's
+  // clock 0.3 s at once, so every quick click read as a hold: the 22 Dec fix), by the view's clock for the pretend mouse. up: until it was let go
+  view.pressTs = null; view.upTs = null;
+  const pressAt = (ts) => { view.pressTs = ts > 0 ? ts : null; view.upTs = null; };
+  view.heldFor = (t0) => (view.pressTs == null ? view.T - t0 : ((view.upTs ?? performance.now()) - view.pressTs) / 1000);
   // HOLDING (CONTRACT.md "Holding a card out of the fan"): a card carried out of your fan and kept over the table for HOLD_AFTER s
   // tells the table (intent 'hold', with how long it has been out), so that after 2 s everyone sees it. A quick play never sends one.
   const HOLD_AFTER = 0.8; let holdOut = false;
@@ -321,19 +380,20 @@ export function createView(canvas, opts = {}) {
   }
   // (the drunk-high round) the real mouse, as his drawn hand has it: up to 0.25 s behind and drifting (tipsy.hand()); a click lands where the
   // solid drawn hand is. Every real input passes here (the canvas's listeners, main.js's right button through view.drawnXY); OUT or DEAD: none.
-  const realQ = []; let lastReal = null, lastDrawn = null;
+  const _bent = { x: 0, y: 0 }, realQ = []; let lastReal = null, lastDrawn = null;
   function drawn(e) {
-    const H = tipsy.hand(); if (!(H.lag > 0) && !H.dx && !H.dy) return e;
+    const H = tipsy.hand(); if (!(H.lag > 0) && !H.dx && !H.dy && !tipsy.bent) { if (tipsy.any) tipsy.bendXY(e.clientX, e.clientY, canvas.getBoundingClientRect(), _bent); return e; }
     const now = performance.now(), want = now - H.lag * 1000, r = canvas.getBoundingClientRect();
     let x = e.clientX, y = e.clientY;
     if (H.lag > 0 && realQ.length) { let i = realQ.length - 1; while (i > 0 && realQ[i - 1][0] > want) i--; const q = realQ[Math.max(0, i - 1)], q2 = realQ[i]; if (q2[0] <= want) { x = q2[1]; y = q2[2]; } else if (q[0] >= want || q === q2) { x = q[1]; y = q[2]; } else { const k = (want - q[0]) / (q2[0] - q[0]); x = q[1] + (q2[1] - q[1]) * k; y = q[2] + (q2[2] - q[2]) * k; } }
-    return { clientX: x + H.dx * r.width, clientY: y + H.dy * r.height, button: e.button, buttons: e.buttons, pointerId: e.pointerId, timeStamp: e.timeStamp, type: e.type };
+    tipsy.bendXY(x + H.dx * r.width, y + H.dy * r.height, r, _bent);   // (the picture is bent: he points at what he sees there)
+    return { clientX: _bent.x, clientY: _bent.y, button: e.button, buttons: e.buttons, pointerId: e.pointerId, timeStamp: e.timeStamp, type: e.type };
   }
   function noteReal(e) { if (e.clientX == null) return; const now = performance.now(); realQ.push([now, e.clientX, e.clientY]); while (realQ.length > 2 && realQ[1][0] < now - 600) realQ.shift(); lastReal = e; }
   view.drawnXY = (e) => { const d = atHand(e); return { x: d.clientX, y: d.clientY }; };
   view.inputOff = () => tipsy.inputOff();
   // every frame: the drawn hand goes on to where the real one was (the lag), even with the mouse still
-  function handLag() { const H = tipsy.hand(); if (!lastReal || !hand.mouseIn || H.off || (!(H.lag > 0) && !H.dx && !H.dy && !handLag.was)) return; handLag.was = H.lag > 0 || !!H.dx || !!H.dy; const d = drawn(lastReal); onMoveIn({ clientX: d.clientX, clientY: d.clientY, timeStamp: performance.now() }); }
+  function handLag() { const H = tipsy.hand(); if (!lastReal || !hand.mouseIn || H.off || (!(H.lag > 0) && !H.dx && !H.dy && !tipsy.bent && !handLag.was)) return; handLag.was = H.lag > 0 || !!H.dx || !!H.dy || tipsy.bent; const d = drawn(lastReal); onMoveIn({ clientX: d.clientX, clientY: d.clientY, timeStamp: performance.now() }); }
   function onMove(e) { if (tipsy.inputOff()) return; noteReal(e); onMoveIn(drawn(e)); }
   function onMoveIn(e) {
     lastDrawn = e;
@@ -348,6 +408,7 @@ export function createView(canvas, opts = {}) {
     if (!hand.drag) hand.hover = hand.pick(ndc);
     if (flow) { flow.hoverDeck(ndc); hand.overDeck = hand.hover < 0 && !hand.drag && flow.deckHit(ndc); }
     hand.overSeat = hand.hover < 0 && !hand.drag ? view.seatAt(e.clientX, e.clientY) : -1;
+    roll.move(ndc); roll.hover(hand.hover < 0 && !hand.overDeck ? ndc : null);
     things.move(e.clientX, e.clientY, ndc, e.timeStamp); things.hover(hand.hover < 0 && !hand.overDeck ? ndc : { x: 9, y: 9 });
     gimmicks.hoverAt(hand.hover < 0 && !hand.overDeck ? ndc : { x: 9, y: 9 }); // a prop under the mouse lifts a hair (never over a card or the deck)
     if (stadium && stadium.hover) { const h = !!(hand.hover < 0 && !hand.overDeck && !hand.drag && stadium.hover(ndc, camera)); if (h !== frameHover) { frameHover = h; if (!view.selecting) canvas.style.cursor = h ? 'pointer' : ''; } } // (the room: the frame is clickable)
@@ -360,16 +421,21 @@ export function createView(canvas, opts = {}) {
   // a press or a let-go lands where the solid drawn hand is now (the last place it was drawn), not where the mouse is
   function atHand(e) { const d = drawn(e); if (d === e || !lastDrawn) return d; return { ...d, clientX: lastDrawn.clientX, clientY: lastDrawn.clientY }; }
   function onDownIn(e) {
+    if (e.button === 0) hand.leftDown = true;
+    pressAt(e.timeStamp);
     const TB = takeButton().button;   // (the table-life round: the things' take button from the mouse map, src/mouse-map.js; the cards are the left button's)
     if (e.button !== 0) { if (e.button === TB) { toNdc(e); if (hand.pick(ndc) < 0 && !(flow && flow.deckHit(ndc)) && things.down(ndc, e.clientX, e.clientY, e.timeStamp)) { try { canvas.setPointerCapture && e.pointerId != null && canvas.setPointerCapture(e.pointerId); } catch (err) { /* a pretend mouse */ } } } return; }
     toNdc(e);
     if (things.phLeftClick()) return;   // (the phone round: his phone up: a left click anywhere lowers it and puts it down in front of him; nothing else happens)
     const id = hand.pick(ndc);
     // (the down round) his cards lying face down: a click on them picks them up (before any prop: the stack lies nearer)
+    if (roll.mine && !(id >= 0) && !(flow && flow.deckHit(ndc))) { roll.down(ndc, !!(flow && flow.mineDown() && flow.downHit(ndc))); try { canvas.setPointerCapture && e.pointerId != null && canvas.setPointerCapture(e.pointerId); } catch (err) { /* a pretend mouse */ } return; }   // (the joint round: at the tray the left button is his hands'; a quick click on his cards, which lie under the work, picks them up: roll.js)
+    if (roll.mine && !(flow && flow.mineDown())) roll.leave();   // (a card or the deck with nothing laid down: he leaves the tray)
     if (id < 0 && flow && flow.mineDown() && flow.downHit(ndc)) { if (gimmicks.cur) gimmicks.cancel(); flow.setMyDown(false); return; }
     // a click on the deck while they are down picks them up and the draw goes on
     if (gimmicks.cur && (id >= 0 || (flow && flow.deckHit(ndc)))) gimmicks.cancel(); // a card or the deck: the hand is the game's again
     else if (id < 0 && !(flow && flow.deckHit(ndc)) && TB === 0 && things.down(ndc, e.clientX, e.clientY, e.timeStamp)) { try { canvas.setPointerCapture && e.pointerId != null && canvas.setPointerCapture(e.pointerId); } catch (err) { /* a pretend mouse */ } return; } // a thing on the table: taken (or, while he holds one, its use or a drag to set it down)
+    else if (id < 0 && !(flow && flow.deckHit(ndc)) && roll.down(ndc)) return;   // (the tray: he takes it)
     else if (id < 0 && !(flow && flow.deckHit(ndc)) && gimmicks.click(ndc)) { try { canvas.setPointerCapture && e.pointerId != null && canvas.setPointerCapture(e.pointerId); } catch (err) { /* a pretend mouse */ } return; } // a prop on the table: a gimmick (never over a card or the deck; a prop is nearer than the person behind it)
     else if (id < 0 && !(flow && flow.deckHit(ndc)) && stadium && stadium.click && view.seatAt(e.clientX, e.clientY) < 0 && stadium.click(ndc, camera)) return; // (the room round: a click on the picture frame on the wall flips its pictures; nobody stands in the way)
     if (id < 0 && flow && flow.mineDown() && flow.deckHit(ndc) && flow.cutAt(ndc) === null) flow.setMyDown(false);
@@ -380,11 +446,13 @@ export function createView(canvas, opts = {}) {
   }
   function onUp(e) { if (tipsy.inputOff()) return; onUpIn(atHand(e)); }
   function onUpIn(e) {
+    if (e.timeStamp > 0) view.upTs = e.timeStamp;
     const TB = takeButton().button;
     if (e.button != null && e.button !== 0 && e.button !== TB) return; // (the right button's own handler is the page's: throw, flip, tidy)
     if (e.button != null && e.button !== TB && things.press) return;   // (the take button holds a thing: only its let-go puts it down)
     if (e.button != null && e.button !== 0 && !things.press) return;
-    hand.pressing = false;
+    hand.pressing = false; if (e.button == null || e.button === 0) hand.leftDown = false;
+    if (roll.mine && roll.up()) return;
     if (things.press) { toNdc(e); let seat = e.clientX != null ? view.seatAt(e.clientX, e.clientY) : -1; toNdc(e); if (seat < 0) seat = hand.overSeat; things.up(ndc, e.timeStamp, seat); return; } // (the glass fix: let go, it drops, or flies the way he swung; onto a person: at him)
     if (gimmicks.pend) { toNdc(e); gimmicks.release(); return; } // (the bowl: a quick click or a held seed let go)
     if (!down) return;
@@ -406,14 +474,14 @@ export function createView(canvas, opts = {}) {
   view.simPointer = (type, x, y) => {
     const r = canvas.getBoundingClientRect();
     const e = { clientX: r.left + (x + 1) / 2 * r.width, clientY: r.top + (1 - y) / 2 * r.height, button: 0, pointerId: 1 };
-    if (type === 'move') onMove(e); else if (type === 'down') { onMove(e); onDown(e); } else if (type === 'rdown' || type === 'rup') { onMove(e); return view.thingRight(e.clientX, e.clientY, type === 'rdown'); } else { onMove(e); onUp(e); } // (rdown, rup: the right button, as the page's handler sends it to the things)
+    if (type === 'move') onMove(e); else if (type === 'down') { onMove(e); onDown(e); } else if (type === 'rdown' || type === 'rup') { onMove(e); return view.thingRight(e.clientX, e.clientY, type === 'rdown', true); } else { onMove(e); onUp(e); } // (rdown, rup: the right button, as the page's handler sends it to the things)
   };
   canvas.addEventListener('pointermove', onMove);
   canvas.addEventListener('pointerdown', onDown);
   canvas.addEventListener('pointerup', onUp);
   canvas.addEventListener('pointerleave', () => { hand.mouseIn = false; hand.hover = -1; });
   canvas.addEventListener('pointercancel', () => { if (down && down.peek && flow && flow.fx) flow.fx.mineUp(); down = null; hand.pressing = false; if (things.press) things.up(hand.mouse.clone(), performance.now()); });
-  const onBlur = () => { if (flow && flow.fx && flow.fx.peeking) { flow.fx.mineUp(); down = null; } if (things.press) { things.rightUp(); things.up(hand.mouse.clone(), performance.now()); } }; // (the release would never come: what he holds goes down where his hand is)
+  const onBlur = () => { hand.leftDown = false; if (roll.mine) roll.release(); if (flow && flow.fx && flow.fx.peeking) { flow.fx.mineUp(); down = null; } if (things.press) { things.rightUp(); things.up(hand.mouse.clone(), performance.now()); } }; // (the release would never come: what he holds goes down where his hand is)
   if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') window.addEventListener('blur', onBlur); // (headless checks have no window events)
   // the right button on the pile tidies it (main.js's right-button handler calls this; false when the click was on something else)
   view.pileRight = function (cx, cy) {
@@ -484,10 +552,12 @@ export function createView(canvas, opts = {}) {
   view.mySel = () => hand.picked.slice();
   view.setSel = (seat, ids, n) => { if (view.readable) view.readable.setSel(seat, ids, n); };
   const remote = {};
+  // (the online round, 22 Dec: a hand is played back at its sender's own pace, however unevenly the line brings it: net/smooth.js. view.sinceFrame,
+  // set by the page: how long after the last frame it is now, so a slow PC's frames don't count as the line's)
   view.setHand = function (seat, h) {
     if (seat === view.you || !h) return;
-    const r = remote[seat] || (remote[seat] = { buf: [], t: 0 });
-    r.buf.push({ t: view.T, h }); if (r.buf.length > 8) r.buf.shift();
+    const r = remote[seat] || (remote[seat] = { track: new HandTrack(), t: 0, g: {} });
+    r.track.push(h, view.T + (view.sinceFrame ? view.sinceFrame() : 0));
     r.t = view.T;
   };
   // A point on the table as the SENDER's screen draws it, onto this screen. Every screen seats the others on its own arc (rig.js
@@ -528,22 +598,29 @@ export function createView(canvas, opts = {}) {
     else { warpFrom(seat, +h.x || 0, +h.z || 0, _wp); out.set(_wp.x, TABLE_Y + 0.05, _wp.z); }
     return -1;
   }
-  // Another person's hand: the samples (about 12-20 a second) played back HAND_LAG s late, interpolated between the two around that
+  // Another person's hand: the samples (about 20 a second) played back a little late (smooth.js: as late as his line needs), on a curve through the ones around that
   // moment, so a hand waved to the music comes through at its own speed and size (not smoothed away, not stepped). Over the table a
   // quick hand lifts off the cloth with its speed (a mouse is flat: a wave must not just slide on the cloth).
-  const HAND_LAG = 0.1;
+  const _mx = new THREE.Vector3(), _gz = new THREE.Vector3();
+  // his eyes go where his hand is (his cards, the pile, whoever he points at, the crowd), unless something at the table has them
+  function eyesOf(a, r, h, to, at) {
+    if (view.T < (r.eyeAt || 0)) return; r.eyeAt = view.T + 0.3;
+    if (a.T < a.gaze.until - 1e-6 && a.gaze.until !== r.eyeUntil) return;
+    if (to >= 0) a.look(to === view.you ? 'you' : 'seat', to, 0.8, 0.75);
+    else if (h.where === 'fan') a.look('own', -1, 0.8, 0.55);
+    else { _gz.copy(at); if (h.where === 'free') { _gz.sub(a.k.hc).multiplyScalar(5).add(a.k.hc); _gz.y = Math.max(TABLE_Y, Math.min(3, _gz.y)); } a.look('point', -1, 0.8, 0.6, _gz); }
+    r.eyeUntil = a.gaze.until;
+  }
   function remoteHands() {
     for (const k in remote) {
       const a = view.actors[k], r = remote[k];
       if (!a || view.T - r.t > 1.5) { if (a && a.remoteOn) { a.remoteOn = false; a.setMove(-1, 'rest', {}, 0.2); } delete remote[k]; continue; }
-      const B = r.buf, tp = view.T - HAND_LAG;
-      let i = 0; while (i + 1 < B.length && B[i + 1].t <= tp) i++;
-      const s0 = B[i], s1 = B[Math.min(i + 1, B.length - 1)], u = s1.t > s0.t ? clamp((tp - s0.t) / (s1.t - s0.t), 0, 1) : 1;
-      if (i > 0) B.splice(0, i); // (the ones before are played)
-      if (a.task && !a.task.done) continue; // his own play or draw is being carried
-      if (a.pileMove) continue; // his hand is squaring or lifting the pile (the pile round): the picture drives it, not the stream
+      const m = r.track.at(view.T); if (!m) continue;
+      if (a.task && !a.task.done) { r.g.on = false; continue; } // his own play or draw is being carried
+      if (a.pileMove) { r.g.on = false; continue; } // his hand is squaring or lifting the pile (the pile round): the picture drives it, not the stream
+      const s0 = { h: m.a.h, t: m.a.s }, s1 = m.b ? { h: m.b.h, t: m.b.s } : s0, u = m.u;
       const to0 = placeOf(a, +k, s0.h, _p0), to1 = placeOf(a, +k, s1.h, _p1), h = u < 0.5 ? s0.h : s1.h, to = u < 0.5 ? to0 : to1;
-      const at = r.at || (r.at = new THREE.Vector3()); at.lerpVectors(_p0, _p1, u);
+      const at = r.at || (r.at = new THREE.Vector3()); mix(m, (q, o) => { placeOf(a, +k, q, _mx); o.x = _mx.x; o.y = _mx.y; o.z = _mx.z; }, at); glide(r.g, at, m.bump, view.dt || 1 / 60);
       // its speed over the table (m/s), for the lift
       const same = s0.h.where === s1.h.where && (s0.h.where === 'table' || s0.h.where === 'free'), v = s1.t > s0.t && same ? _p1.distanceTo(_p0) / (s1.t - s0.t) : 0;
       r.lift = (r.lift || 0) + (clamp((v - 0.4) * 0.1, 0, h.where === 'free' ? 0 : 0.26) - (r.lift || 0)) * (1 - Math.exp(-(view.dt || 1 / 60) * 10)); // (not in the air: a wave there is already up; lifted it crossed his face, filmed 18 Dec 04:28)
@@ -555,6 +632,7 @@ export function createView(canvas, opts = {}) {
         { const G = a.arms[1].out.G, d = h.where === 'fan' ? 0 : Math.hypot(at.x - G.x, at.z - G.z); a.remoteP.far = a.remoteP.far ? d > 0.07 : d > 0.11; /* his hand stopped short of it, leaning as far as he can: the finger */ }
         a.setMove(-1, 'handAt', a.remoteP, a.remoteOn ? 0 : 0.2);
       }
+      eyesOf(a, r, h, to, at);
       a.remoteOn = true; a.backTo = 0; a.nextFidget = view.T + 2; // his own hand: no idle fidgets over it
     }
   }
@@ -592,6 +670,7 @@ export function createView(canvas, opts = {}) {
   let downWait = false;
   view.toggleDown = function () {
     if (!flow || !view.snap) return null;
+    if (roll.mine) { roll.leave(); return 'up'; }   // (the joint round: C leaves the tray, his cards come up)
     if (hand.drag || hand.landing.length || hand.pressing) { downWait = true; return 'wait'; }
     const on = !flow.mineDown();
     return flow.setMyDown(on) ? (on ? 'down' : 'up') : null;
@@ -607,7 +686,7 @@ export function createView(canvas, opts = {}) {
   };
   view.dispose = function () {
     if (emptyChair) { scene.remove(emptyChair); emptyChair.material.dispose(); }
-    if (view.turnFx) view.turnFx.dispose(); view.bubbles.offLang();
+    if (view.turnFx) view.turnFx.dispose(); if (view.cardFx) view.cardFx.dispose(); view.bubbles.offLang();
     if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') window.removeEventListener('blur', onBlur);
     canvas.removeEventListener('pointermove', onMove); canvas.removeEventListener('pointerdown', onDown); canvas.removeEventListener('pointerup', onUp);
     for (const p of view.persons) if (p) p.dispose(scene);

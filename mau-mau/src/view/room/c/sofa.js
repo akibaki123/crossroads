@@ -1,79 +1,68 @@
 // C / sofa: the green floral divan, 2.0 x 0.9 x 0.9, origin on the floor under its middle, back to -z (the wall), faces +z.
-// A wooden frame on four tapered legs with flat wooden arms, two puffed seat cushions and two leaning back cushions in a
-// green floral weave, a striped bolster against the left arm, a red plush cushion on the right, a crocheted zigzag throw
-// slipped over the right seat and hanging down the front, lace doilies on the back and the arms, and a TV guide left on the seat.
-// Meshes: wood (vertex colour), floral fabric, throw = 3.
-import { PI, shade, tex, ext, puffBox, metricUV } from './util.js';
+// A wooden frame on four turned legs with flat wooden arms, two sagging seat cushions and two buttoned back cushions in a green floral weave with welted seams, a
+// bolster against the left arm, a red plush cushion with tassels on the right, a crocheted throw of granny squares slipped over the right seat and down the front,
+// lace on the back, a TV guide left on the seat, and grandma's knitting: the next tablecloth, half done, the ball of wool by it.
+// Meshes: wood and small things (vertex colour, grain), the floral fabric, the crochet and lace = 3.   (the looks round, 22 Dec: modelled again, same size and place)
+import { PI, TAU, shade, tex } from './util.js';
+import { FineMesher, puff, buttonsOf, loft, easedBox } from '../fine.js';
+import { turned, bar } from '../joints.js';
+import { kind } from '../../mats.js';
 
-const WD = 0x5a3a24, WD2 = 0x7a5232;
+const WD = 0x5a3018, WD2 = 0x8a5630;
 
 function floral(x, w, h) {
-  x.fillStyle = '#3a6844'; x.fillRect(0, 0, w, h);
-  let s = 4; const rn = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
-  // a faint weave
-  for (let i = 0; i < 900; i++) { x.fillStyle = rn() < 0.5 ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.06)'; x.fillRect(rn() * w, rn() * h, 3 + rn() * 6, 1.5); }
-  const leaf = (cx, cy, a, L, col) => { x.save(); x.translate(cx, cy); x.rotate(a); x.fillStyle = col; x.beginPath(); x.moveTo(0, 0); x.quadraticCurveTo(L * 0.35, -L * 0.28, L, 0); x.quadraticCurveTo(L * 0.35, L * 0.28, 0, 0); x.fill(); x.restore(); };
-  const flower = (cx, cy, R, petal, core) => { for (let k = 0; k < 6; k++) { x.save(); x.translate(cx, cy); x.rotate(k * PI / 3 + 0.2); x.fillStyle = petal; x.beginPath(); x.ellipse(R * 0.62, 0, R * 0.5, R * 0.3, 0, 0, 7); x.fill(); x.restore(); } x.fillStyle = core; x.beginPath(); x.arc(cx, cy, R * 0.28, 0, 7); x.fill(); };
-  // two motifs on a brick lattice: a big cream flower with leaves, a small pink bud sprig between
-  for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) {
-    const cx = (c + (r % 2) * 0.5 + 0.25) * w / 4, cy = (r + 0.3) * h / 4;
-    for (const dx of [-w, 0, w]) {
-      leaf(cx + dx, cy, -0.9, 34, '#4f8a58'); leaf(cx + dx, cy, 0.9, 34, '#4f8a58'); leaf(cx + dx, cy, PI - 0.5, 30, '#3f7a48'); leaf(cx + dx, cy, PI + 0.5, 30, '#3f7a48');
-      flower(cx + dx, cy, 22, '#d4d2a4', '#c8a040');
-      const bx = cx + dx + w / 8, by = cy + h / 8; leaf(bx, by, -2.2, 20, '#6aa06a'); leaf(bx, by, -0.9, 20, '#6aa06a'); flower(bx, by, 9, '#d89aa0', '#e8dcb8');
-    }
-  }
+  x.fillStyle = '#326040'; x.fillRect(0, 0, w, h); let s = 4; const rn = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
+  for (let i = 0; i < h; i += 4) { x.fillStyle = i % 8 ? 'rgba(255,255,255,0.035)' : 'rgba(0,0,0,0.07)'; x.fillRect(0, i, w, 2); x.fillRect(i, 0, 2, h); }
+  const leaf = (cx, cy, a, L, col) => { x.save(); x.translate(cx, cy); x.rotate(a); x.fillStyle = col; x.beginPath(); x.moveTo(0, 0); x.quadraticCurveTo(L * 0.4, -L * 0.3, L, 0); x.quadraticCurveTo(L * 0.4, L * 0.3, 0, 0); x.fill(); x.strokeStyle = 'rgba(20,50,28,0.5)'; x.lineWidth = L * 0.05; x.beginPath(); x.moveTo(0, 0); x.lineTo(L * 0.85, 0); x.stroke(); x.restore(); };
+  const flower = (cx, cy, R, a0, petal, dark, core) => { for (let k = 0; k < 6; k++) { x.save(); x.translate(cx, cy); x.rotate(k * PI / 3 + a0); x.fillStyle = dark; x.beginPath(); x.ellipse(R * 0.62, R * 0.05, R * 0.52, R * 0.33, 0, 0, TAU); x.fill(); x.fillStyle = petal; x.beginPath(); x.ellipse(R * 0.64, 0, R * 0.46, R * 0.27, 0, 0, TAU); x.fill(); x.fillStyle = dark; x.fillRect(R * 0.3, -R * 0.02, R * 0.4, R * 0.04); x.restore(); } x.fillStyle = core; x.beginPath(); x.arc(cx, cy, R * 0.27, 0, TAU); x.fill(); x.fillStyle = 'rgba(110,60,10,0.6)'; for (let k = 0; k < 7; k++) { x.beginPath(); x.arc(cx + Math.cos(k * 0.9) * R * 0.15, cy + Math.sin(k * 0.9) * R * 0.15, R * 0.035, 0, TAU); x.fill(); } };
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) { const cx = (c + (r % 2) * 0.5 + 0.25) * w / 4, cy = (r + 0.5) * h / 4, q = (r * 5 + c * 3) % 4;
+    for (const dx of [-w, 0, w]) for (const dy of [-h, 0, h]) { const X = cx + dx, Y = cy + dy, u = w / 512; for (const [a, L, cc] of [[-0.9, 66, '#4f8a58'], [0.9, 60, '#467e50'], [PI - 0.5, 60, '#3f7a48'], [PI + 0.5, 62, '#4f8a58']]) leaf(X, Y, a + q * 0.3, L * u, cc); flower(X, Y, 42 * u, 0.2 + q * 0.5, '#e4dcae', '#b9ad78', '#d09a34'); const bx = X + w / 8, by = Y + h / 8; leaf(bx, by, -2.2 + q, 36 * u, '#6aa06a'); leaf(bx, by, -0.9 + q, 36 * u, '#5c945e'); flower(bx, by, 19 * u, q, '#dc98a4', '#a8606e', '#ecdcb0'); } }
 }
-function zigzag(x, w, h) {
-  const cols = ['#d8742a', '#6a3a1c', '#f0e2bc', '#e0b040', '#a8402a']; const step = h / 10;
-  for (let r = 0; r < 10; r++) { x.fillStyle = cols[r % cols.length]; for (let i = 0; i < 8; i++) { const x0 = i * w / 8; x.beginPath(); x.moveTo(x0, r * step); x.lineTo(x0 + w / 16, r * step + step * 0.9); x.lineTo(x0 + w / 8, r * step); x.lineTo(x0 + w / 8, r * step + step); x.lineTo(x0, r * step + step); x.closePath(); x.fill(); } }
-  x.fillStyle = 'rgba(0,0,0,0.08)'; for (let i = 0; i < h; i += 3) x.fillRect(0, i, w, 1);
+// the crochet sheet, 1024 x 512 (see-through where there is no thread): granny squares on the left half, checked knitting top right, a lace triangle bottom right
+function crochet(x, w, h) {
+  x.clearRect(0, 0, w, h); const cols = ['#d8742a', '#7a2a22', '#f0e2bc', '#e0b040', '#3a7a6a', '#a8402a', '#6a3a5c'], q = h / 4;
+  for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) { const X = i * q, Y = j * q, n = 5; for (let k = 0; k < n; k++) { const e = k / n * q * 0.5, c = k === 0 ? '#2a1c1a' : cols[(i * 3 + j * 5 + k * 2) % cols.length]; x.fillStyle = c; x.fillRect(X + e, Y + e, q - 2 * e, q - 2 * e); const m = Math.max(2, Math.round((q - 2 * e) / 14)); for (let t = 0; t < m; t++) for (const s of [0, 1]) { const p = e + (t + 0.5) * (q - 2 * e) / m, o = s ? q - e - 5 : e + 5; x.fillStyle = 'rgba(255,255,255,0.20)'; x.beginPath(); x.arc(X + p, Y + o, 3, 0, TAU); x.arc(X + o, Y + p, 3, 0, TAU); x.fill(); x.fillStyle = 'rgba(0,0,0,0.3)'; x.beginPath(); x.arc(X + p + 3.6, Y + o, 1.7, 0, TAU); x.arc(X + o, Y + p + 3.6, 1.7, 0, TAU); x.fill(); } } }
+  const K = 512, c2 = 51.2; for (let j = 0; j < 5; j++) for (let i = 0; i < 10; i++) { x.fillStyle = (i + j) % 2 ? '#e6d3a4' : '#8a3a20'; x.fillRect(K + i * c2, j * c2, c2 + 1, c2 + 1); } x.strokeStyle = 'rgba(40,14,6,0.32)'; x.lineWidth = 1.6; for (let j = 0; j < 256; j += 8) for (let i = 0; i < 512; i += 12) { x.beginPath(); x.moveTo(K + i, j); x.lineTo(K + i + 6, j + 6); x.lineTo(K + i + 12, j); x.stroke(); }
+  x.strokeStyle = '#fbf4e2'; x.fillStyle = '#fbf4e2'; x.save(); x.beginPath(); x.rect(K, 256, 512, 256); x.clip(); const ox = K + 256, oy = 256; x.lineWidth = 5; for (let k = 1; k < 9; k++) { x.beginPath(); x.moveTo(ox - k * 29, oy); x.lineTo(ox, oy + k * 29); x.lineTo(ox + k * 29, oy); x.stroke(); } for (let k = -8; k <= 8; k++) { x.beginPath(); x.moveTo(ox, oy); x.lineTo(ox + k * 29, oy + (8 - Math.abs(k)) * 29); x.stroke(); }
+  for (const [a, b] of [[0, 90], [-80, 46], [80, 46], [0, 170]]) { for (let p = 0; p < 6; p++) { x.beginPath(); x.ellipse(ox + a + Math.cos(p * PI / 3) * 15, oy + b + Math.sin(p * PI / 3) * 15, 13, 7, p * PI / 3, 0, TAU); x.fill(); } } for (let k = 0; k <= 16; k++) { const t = k / 16 * 2 - 1; x.beginPath(); x.arc(ox + t * 236, oy + (1 - Math.abs(t)) * 236, 9, 0, TAU); x.fill(); } x.fillRect(K, 256, 512, 9); x.restore();
 }
 
 export function build(THREE, kit) {
   const g = new THREE.Group(); g.name = 'sofa_c';
-  const m = new kit.Mesher(), f = new kit.Mesher(), t = new kit.Mesher();
-  const F = (geo, o, dens = 2.6) => { metricUV(geo, dens, o.uo || 0, o.vo || 0); f.add(geo, { color: o.color || 0xffffff, grad: o.grad ?? 0.12, ...o }); };
-  // --- wood: tapered legs, the frame under the seat, flat arms with a front post, a back rail
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) m.rod([sx * 0.9, 0.24, sz * 0.36], [sx * 0.94, 0.012, sz * 0.38], 0.032, { color: WD, grad: 0.4, seg: 6 });
-  ext(m, -0.99, 0.15, -0.44, 0.99, 0.28, 0.4, { color: WD, color2: WD2, grad: 0.3 });
-  ext(m, -0.98, 0.28, -0.45, 0.98, 0.82, -0.4, { color: WD, color2: WD2, grad: 0.25 });                       // the back's board
-  for (const sx of [-1, 1]) {
-    const x = sx * 0.95;
-    ext(m, x - 0.05, 0.15, -0.45, x + 0.05, 0.6, 0.42, { color: WD, color2: WD2, grad: 0.25 });                   // the arm's wooden side
-    m.cyl(0.05, 0.05, 0.1, 10, { x, y: 0.6, z: 0.4, rz: PI / 2, color: WD2, grad: 0.1 });                         // rounded at the front
-    m.box(0.1, 0.03, 0.85, { x, y: 0.615, z: -0.015, color: WD2, color2: 0x8a6038, grad: 0.1 });
-    m.rod([x, 0.5, 0.4], [x, 0.15, 0.4], 0.03, { color: WD, grad: 0.3, seg: 6 });
+  const m = new FineMesher(), f = new kit.Mesher(), t = new kit.Mesher(), w = { color: WD, color2: WD2, mat: 'wood', grad: 0 };
+  const flat = (geo, d, ox = 0, oy = 0) => { const p = geo.attributes.position, uv = geo.attributes.uv; for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) * d + ox, p.getY(i) * d + oy); return geo; };
+  // ---- the frame
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) turned(m, [sx * 0.94, 0, sz * 0.385], [sx * 0.9, 0.2, sz * 0.36], [[0.0001, 0], [0.017, 0], [0.02, 0.05], [0.03, 0.6], [0.036, 0.75], [0.028, 0.82], [0.036, 0.9], [0.036, 1]], w);
+  m.box(1.9, 0.12, 0.05, { y: 0.225, z: 0.385, ease: 0.012, ...w }); m.box(1.9, 0.1, 0.04, { y: 0.225, z: -0.41, ...w }); m.box(1.9, 0.02, 0.8, { y: 0.19, z: 0, color: 0x2a1408, grad: 0, plain: true }); m.box(1.94, 0.54, 0.035, { y: 0.55, z: -0.425, ...w }); m.box(1.96, 0.04, 0.055, { y: 0.835, z: -0.42, ease: 0.015, ...w, color2: 0xa06a40 });
+  for (const s of [-1, 1]) { const x = s * 0.95; m.box(0.045, 0.34, 0.76, { x, y: 0.37, z: -0.03, ...w }); for (const z of [0.36, -0.42]) m.box(0.062, 0.46, 0.055, { x, y: 0.375, z, ease: 0.012, ...w });
+    bar(m, (q) => [x, 0.618 + 0.012 * Math.sin(q * PI) - (q < 0.1 ? (0.1 - q) * 0.25 : 0), 0.425 - q * 0.86], 0.05, 0.017, { color: WD2, color2: 0xb07a4a, mat: 'wood', grain: 'z' }, { n: 16, seg: 12, sq: 0.65, k: (q) => (q < 0.06 ? 0.86 : 1) }); }
+  m.box(0.05, 0.02, 0.003, { x: 0.88, y: 0.23, z: 0.412, color: 0xd8b04a, grad: 0 });
+  // ---- the upholstery: each cushion a body of its own, sat into over the years (his place, on the left, the deepest), its seam a welt
+  const F = (geo, o) => f.add(geo, { color: 0xffffff, grad: 0, ...o });
+  const welt = (W, H, o) => { const M4 = new THREE.Matrix4().compose(new THREE.Vector3(o.x, o.y, o.z), new THREE.Quaternion().setFromEuler(new THREE.Euler(o.rx || 0, 0, 0)), new THREE.Vector3(1, 1, 1)); m.add(loft((u, v) => { const a = u * TAU, c = Math.cos(a), s = Math.sin(a), k = 1 / Math.pow(Math.pow(Math.abs(c), 7) + Math.pow(Math.abs(s), 7), 1 / 7), b = v * TAU; return [c * k * W / 2 + c * Math.cos(b) * 0.006, s * k * H / 2 + s * Math.cos(b) * 0.006, Math.sin(b) * 0.006]; }, 32, 5, { closed: true }).applyMatrix4(M4), { color: 0x8fae78, grad: 0, plain: true }); };
+  for (const s of [-1, 1]) {
+    { const o = { x: s * 0.452, y: 0.365, z: 0.075, rx: -PI / 2 }, [a, b] = puff(0.9, 0.66, 0.19, { seg: 24, round: 0.62, sag: s < 0 ? 0.035 : 0.018 }); F(flat(a, 1.55, s * 0.3, 0.1), o); F(flat(b, 1.55), o); welt(0.885, 0.645, o); }
+    { const o = { x: s * 0.452, y: 0.64, z: -0.315, rx: -0.17 }, W = 0.9, H = 0.44, [a, b] = puff(W, H, 0.17, { nx: 3, ny: 1, pull: 0.03, seg: 30, round: 0.5 }); F(flat(a, 1.55, s * 0.2, 0.4), o); F(flat(b, 1.55), o); welt(W * 0.985, H * 0.97, o); for (const [bx, by] of buttonsOf(W, H, 3, 1)) m.sphere(0.013, { x: o.x + bx, y: o.y + by + 0.005, z: o.z + 0.058, sz: 0.5, color: 0xa8c08a, plain: true }, 9, 6); }
+    { const [a, b] = puff(0.105, 0.72, 0.06, { seg: 12, round: 0.7 }); F(flat(a, 1.55, 0.3), { x: s * 0.95, y: 0.645, z: -0.03, rx: -PI / 2 }); F(flat(b, 1.55), { x: s * 0.95, y: 0.645, z: -0.03, rx: -PI / 2 }); }
   }
-  m.box(1.96, 0.03, 0.05, { y: 0.84, z: -0.425, color: WD2, grad: 0.1 });                                         // the top rail
-  // brass caps on the legs? no: a made-up maker's plate under the right arm
-  m.box(0.05, 0.02, 0.003, { x: 0.95, y: 0.3, z: 0.44, color: 0xd8b04a, grad: 0 });
-  // --- the floral upholstery: seat cushions, back cushions, arm pads, the bolster
-  for (const sx of [-1, 1]) {
-    F(puffBox(THREE, 0.89, 0.17, 0.62, 0.025, 7, 4), { x: sx * 0.445, y: 0.345, z: 0.1, uo: sx * 0.2 });
-    F(puffBox(THREE, 0.89, 0.14, 0.46, 0.03, 7, 4), { x: sx * 0.445, y: 0.615, z: -0.3, rx: PI / 2 - 0.15, uo: sx * 0.2, vo: 0.3 });
-    F(puffBox(THREE, 0.1, 0.05, 0.84, 0.012, 2, 6), { x: sx * 0.95, y: 0.655, z: 0.0, uo: 0.1 * sx });
-  }
-  // the bolster: a roll lying against the left arm, gathered at both ends
-  F(new THREE.CylinderGeometry(0.085, 0.085, 0.5, 14, 1, true), { x: -0.8, y: 0.56, z: 0.06, rx: PI / 2 - 0.3, rz: 0.0, grad: 0.2 }, 3);
-  for (const e of [-1, 1]) { const o = { x: -0.8, y: 0.56 + e * -0.5 * 0.5 * Math.sin(0.3), z: 0.06 + e * 0.25 * Math.cos(0.3) }; void o; }
-  // --- wood/vertex parts that sit on the fabric: the bolster's gathered ends, buttons, a red plush cushion, doilies, the TV guide
-  const be = (e) => ({ x: -0.8, y: 0.56 - e * 0.25 * Math.sin(0.3), z: 0.06 + e * 0.25 * Math.cos(0.3) });
-  for (const e of [-1, 1]) { const p = be(e); m.cyl(0.085, 0.085, 0.012, 12, { ...p, rx: PI / 2 - 0.3, color: 0x254a30, grad: 0.1 }); m.sphere(0.02, { ...p, y: p.y + 0.0, z: p.z + e * 0.01, color: 0xd8b04a, grad: 0 }, 6, 4); }
-  m.add(puffBox(THREE, 0.4, 0.12, 0.4, 0.05, 5, 5), { x: 0.62, y: 0.58, z: -0.17, rx: PI / 2 - 0.25, rz: 0.5, ry: 0.0, color: 0xb02e2a, color2: 0xcc4a3a, grad: 0.15 });
-  m.sphere(0.018, { x: 0.62, y: 0.6, z: -0.08, color: 0xe8d8a0, grad: 0 }, 6, 4);
-  for (const k of [-1, 1]) { const x = 0.62 + k * 0.14 * Math.cos(0.5), y = 0.56 + k * 0.14 * Math.sin(0.5); m.rod([x, y, -0.06], [x + k * 0.012, y - 0.07 * 0.0 - 0.02, -0.04], 0.006, { color: 0xe8d8a0, seg: 3 }); }
-  for (const x of [-0.45, 0.45]) m.box(0.2, 0.2, 0.004, { x, y: 0.7, z: -0.17, rz: PI / 4, rx: -0.15, color: 0xf0e8d4, grad: 0 });
-  for (const sx of [-1, 1]) m.box(0.07, 0.003, 0.22, { x: sx * 0.95, y: 0.672, z: 0.15, color: 0xf6f0e2, grad: 0 });
-  m.box(0.2, 0.012, 0.28, { x: -0.38, y: 0.455, z: 0.2, ry: 0.35, color: 0xe8d8a0, grad: 0 }); m.box(0.16, 0.004, 0.06, { x: -0.38, y: 0.462, z: 0.17, ry: 0.35, color: 0xc43a2a, grad: 0 });   // the TV guide
-  // --- the crocheted throw: over the right seat and down the front
-  const tp = new THREE.PlaneGeometry(0.62, 0.7); tp.rotateX(-PI / 2); tp.translate(0.5, 0.4545 + 0.02, 0.1); metricUV(tp, 1.6);
-  const bumps = tp.attributes.position; for (let i = 0; i < bumps.count; i++) bumps.setY(i, bumps.getY(i) + Math.sin(bumps.getX(i) * 22) * 0.004);
-  tp.computeVertexNormals(); t.add(tp, { color: 0xffffff, grad: 0 });
-  const tf = new THREE.PlaneGeometry(0.62, 0.22); tf.translate(0.5, 0.33, 0.43); metricUV(tf, 1.6); t.add(tf, { color: 0xffffff, grad: 0 });
-  for (let i = 0; i < 10; i++) m.cyl(0.006, 0.006, 0.05, 4, { x: 0.22 + i * 0.062, y: 0.205, z: 0.432, color: 0xe8d8a0, grad: 0 });  // the fringe
-  const wood = new THREE.Mesh(m.build(), kit.lambert()); wood.name = 'wood'; g.add(wood);
-  const fab = new THREE.Mesh(f.build(), new THREE.MeshLambertMaterial({ map: tex(THREE, kit, 256, 256, floral, [1, 1]), vertexColors: true, side: THREE.DoubleSide })); fab.name = 'fabric'; g.add(fab);
-  const throwM = new THREE.Mesh(t.build(), new THREE.MeshLambertMaterial({ map: tex(THREE, kit, 128, 128, zigzag, [1, 1]), vertexColors: true, side: THREE.DoubleSide })); throwM.name = 'throw'; g.add(throwM);
-  return g;
+  m.box(1.85, 0.09, 0.70, { y: 0.29, z: 0.04, ease: 0.02, color: 0x24452e, color2: 0x3a6a48, grad: 0, plain: true, mat: 'cloth' });   // the deck the cushions lie on
+  // the bolster, its ends gathered on a button
+  { const a = 0.3, cy = 0.565, cz = 0.02, L = 0.52; F(loft((u, v) => { const an = u * TAU, z = (v - 0.5) * L, e = Math.abs(v - 0.5) * 2, r = e > 0.9 ? 0.09 * Math.sqrt(Math.max(0, 1 - Math.pow((e - 0.9) / 0.1, 2))) * (1 + 0.06 * Math.cos(an * 12)) : 0.09 + 0.004 * Math.sin(v * 9); return [Math.cos(an) * r, Math.sin(an) * r, z]; }, 28, 26, { closed: true }), { x: -0.8, y: cy, z: cz, rx: a }); for (const e of [-1, 1]) m.sphere(0.018, { x: -0.8, y: cy - e * L / 2 * Math.sin(a), z: cz + e * L / 2 * Math.cos(a), color: 0xd8b04a, plain: true }, 8, 6) }
+  // the red plush cushion with its four tassels
+  { const cy = 0.63, cz = -0.12, rz = 0.35, rx = -0.3, [a, b] = puff(0.4, 0.4, 0.17, { seg: 22, round: 0.18, nx: 1, ny: 1, pull: 0.022 }); for (const q of [a, b]) m.add(q, { x: 0.64, y: cy, z: cz, rx, rz, color: 0x9a1f22, color2: 0xd84a3c, grad: 0, mat: 'wool' }); m.sphere(0.015, { x: 0.64, y: cy + 0.02, z: cz + 0.064, color: 0xe8c468, plain: true }, 8, 6);
+    for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const X = u * 0.19, Y = v * 0.19, c = Math.cos(rz), s = Math.sin(rz), px = X * c - Y * s, py = X * s + Y * c, yy = cy + py * Math.cos(rx), zz = cz + py * Math.sin(rx); m.sphere(0.012, { x: 0.64 + px, y: yy, z: zz, color: 0xe8c468, plain: true }, 7, 5); m.cone(0.014, 0.055, 8, { x: 0.64 + px + u * 0.006, y: yy - 0.034, z: zz + 0.006, color: 0xb88a2a, color2: 0xf0d080, plain: true }); } }
+  // ---- crochet: the throw, slipped to one side, over the seat and down the front in one piece; the lace over the back; the knitting
+  const sheet = (geo, u0, v0, u1, v1, o = {}) => { const uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, (u0 + (u1 - u0) * uv.getX(i)) / 1024, 1 - (v0 + (v1 - v0) * (1 - uv.getY(i))) / 512); t.add(geo, { color: 0xffffff, grad: 0, ...o }); };
+  sheet(loft((u, v) => { const s = (1 - v) * 0.92, X = 0.2 + u * 0.6 + 0.05 * (1 - v), wob = 0.006 * Math.sin(u * 19 + s * 6), top = 0.462 + 0.004 * Math.sin(u * 7) - 0.016 * Math.exp(-Math.pow((X - 0.45) / 0.2, 2) - Math.pow((s - 0.3) / 0.16, 2)); if (s < 0.52) return [X, top + 0.006 + wob * 0.6, -0.172 + s]; const a = Math.min(PI / 2, (s - 0.52) / 0.075), over = Math.max(0, s - 0.52 - 0.075 * PI / 2); return [X, top + 0.006 - 0.075 * (1 - Math.cos(a)) - over + wob * 0.3, 0.348 + 0.075 * Math.sin(a) + 0.012 * Math.sin(u * 14 + 1) * Math.min(1, over * 6)]; }, 20, 22), 0, 0, 512, 512);
+  for (let i = 0; i < 24; i++) { const x = 0.255 + i * 0.0255; m.cone(0.007, 0.06, 4, { x, y: 0.142, z: 0.424 + 0.012 * Math.sin(i / 24 * 14 + 1), rx: PI, color: i % 2 ? 0xe8d8a0 : 0xc8a868, plain: true }); }
+  for (const x of [-0.45, 0.4]) sheet(loft((u, v) => { const s = 1 - v; return [x + (u - 0.5) * 0.46, 0.862 - (s < 0.18 ? 0.006 : 0.006 + (s - 0.18) * 0.29), s < 0.18 ? -0.4 + s * 0.6 : -0.292 + (s - 0.18) * 0.052 + 0.004 * Math.sin(u * 20)]; }, 14, 12), 512, 256, 1024, 512);
+  { const kx = -0.33, kz = 0.17, y0 = 0.452; sheet(loft((u, v) => [kx + (u - 0.5) * 0.34 + 0.02 * Math.sin(v * 5), y0 + 0.012 + 0.012 * Math.sin(u * 9 + v * 4) * Math.sin(v * 7 + 1), kz + (0.5 - v) * 0.27 + 0.03 * (u - 0.5)], 18, 14), 512, 0, 1024, 256);
+    for (const s of [-1, 1]) { const A = [kx - s * 0.2, y0 + 0.022 + (s > 0 ? 0.012 : 0), kz - 0.13], B = [kx + s * 0.18, y0 + 0.05, kz - 0.16 - s * 0.03]; m.rod(A, B, 0.0042, { color: 0xb8bcc8, mat: 'metal', seg: 8 }); m.sphere(0.0105, { x: A[0], y: A[1], z: A[2], color: 0x2a6ab0, plain: true }, 8, 6); }
+    const bx = kx - 0.02, by = y0 + 0.055, bz = kz + 0.235; m.sphere(0.05, { x: bx, y: by, z: bz - 0.03, color: 0x7a2e18, plain: true, mat: 'wool' }, 12, 9); for (let i = 0; i < 9; i++) m.torus(0.0505, 0.0032, { x: bx, y: by, z: bz - 0.03, rx: i * 0.9, ry: i * 1.7, color: i % 2 ? 0x9a4226 : 0x6a2412, plain: true, grad: 0, mat: 'wool' }, 4, 18); m.rod([bx + 0.03, by + 0.02, bz - 0.06], [kx + 0.06, y0 + 0.03, kz + 0.06], 0.0022, { color: 0x9a4226, plain: true, seg: 4 }); }
+  // the TV guide and the glasses' case on the seat
+  { const M4 = new THREE.Matrix4().compose(new THREE.Vector3(-0.68, 0.452, 0.24), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0.45, 0)), new THREE.Vector3(1, 1, 1)); m.add(easedBox(0.2, 0.01, 0.27, 0.003).applyMatrix4(M4), { color: 0xe8d8a0, grad: 0, plain: true }); m.add(new THREE.BoxGeometry(0.18, 0.003, 0.06).translate(0, 0.006, -0.09).applyMatrix4(M4), { color: 0xc43a2a, grad: 0, plain: true }); m.add(new THREE.BoxGeometry(0.12, 0.003, 0.1).translate(-0.02, 0.006, 0.03).applyMatrix4(M4), { color: 0x3a6a8a, grad: 0, plain: true }); }
+  const wood = new THREE.Mesh(m.build(), kit.lambert({ side: THREE.DoubleSide, kind: 'wood' })); wood.name = 'wood'; g.add(wood);
+  const fg = f.build(); if (fg.attributes.guv) fg.deleteAttribute('guv'); const ft = tex(THREE, kit, 512, 512, floral, [1, 1]); ft.anisotropy = 8; const fab = new THREE.Mesh(fg, kind(new THREE.MeshLambertMaterial({ map: ft, vertexColors: true, side: THREE.DoubleSide }), 'cloth')); fab.name = 'fabric'; g.add(fab);
+  const tg = t.build(); if (tg.attributes.guv) tg.deleteAttribute('guv'); const thr = new THREE.Mesh(tg, kind(new THREE.MeshLambertMaterial({ map: tex(THREE, kit, 1024, 512, crochet, null), vertexColors: true, side: THREE.DoubleSide, alphaTest: 0.45 }), 'wool')); thr.name = 'throw'; g.add(thr);
+  void shade; return g;
 }

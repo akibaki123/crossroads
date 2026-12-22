@@ -1,127 +1,86 @@
 // B / the two free things: free1 = the New Year tree (jelka), free2 = the snoring dog in his basket. Pure builds; each carries userData.proposal.
-import { PI, TAU, PAL, mix, R } from './util.js';
+import { PI, TAU, mix, R } from './util.js';
+import { FineMesher, easedBox, loft } from '../fine.js';
+import { blob } from '../blob.js';
 
 // ---------------------------------------------------------------------------------------------------------------------------- free1: the jelka
 // B / free1: a plastic New Year tree (the kind that comes in a box and is put up on the 20th), five fat tiers of bottle-brush green, silver and red tinsel,
 // glass baubles, a gold star, a ring of coloured bulbs that chase each other (update()), a white cotton-wool "snow" skirt and three presents with ribbons
 // under it. Origin: the footprint centre on the floor, faces +z. About 0.8 x 0.8 x 1.95.
 export function buildFree1(THREE, kit) {
-  const { Mesher, lambert, basic } = kit;
-  const g = new THREE.Group(); g.name = 'free1';
-  const m = new Mesher();
-  const GR = [0x1f6a34, 0x2a8044, 0x1a5a2c];
-  // the stand: a red cross-foot hidden by the skirt, the trunk
-  m.cyl(0.04, 0.05, 1.8, 8, { y: 0.9, color: 0x5a3a1a, grad: 0 });
-  // the tiers: two cones each (one turned a little) so the edge looks bristly
-  const NT = 5, base0 = 0.2, step = 0.29, th = 0.45, r0 = 0.37;
-  const envR = (y) => Math.max(0.02, r0 * (1 - (y - base0) / (NT * step - step + th - 0.02 + 0.02)) );
-  for (let i = 0; i < NT; i++) {
-    const rr = r0 * (1 - i * 0.18), y = base0 + i * step + th / 2;
-    m.cone(rr, th, 10, { y, ry: 0.15 * i, color: GR[i % 3], color2: 0x4aa860, grad: 0.4 });
-    m.cone(rr * 0.9, th * 0.9, 7, { y: y - 0.02, ry: 0.4 + 0.2 * i, color: mix(GR[(i + 1) % 3], 0x000000, 0.1), color2: 0x3a9858, grad: 0.4 });
-  }
-  const top = base0 + (NT - 1) * step + th;
-  // the star
-  for (let i = 0; i < 5; i++) { const a = i / 5 * TAU; m.cone(0.03, 0.12, 4, { x: Math.sin(a) * 0.05, y: top + 0.03 + Math.cos(a) * 0.05, z: 0, rz: -a, sz: 0.5, color: 0xf0c030, color2: 0xfff0a0, grad: 0 }); }
-  m.sphere(0.035, { y: top + 0.03, color: 0xfff0a0, grad: 0 }, 6, 4);
-  // the tinsel: a spiral of silver and red beads from the bottom to the top, each bead a little proud of the cone
-  const NB = 50;
-  for (let i = 0; i < NB; i++) { const t = i / (NB - 1), y = 0.3 + t * (top - 0.3 - 0.12), a = t * 3.2 * TAU, rr = envR(y) * 1.02 + 0.03; m.sphere(0.016, { x: Math.cos(a) * rr, y, z: Math.sin(a) * rr, color: i % 3 === 0 ? 0xd82030 : 0xe6e8f0, color2: i % 3 === 0 ? 0xff6a70 : 0xffffff, grad: 0 }, 4, 3); }
-  // the baubles: glass balls hung at the tier edges, in four colours
-  const R2 = R(9), bc = [[0xd82030, 0xff6a70], [0xe8b030, 0xfff0a0], [0x2a62c8, 0x7aaaf0], [0xe6e8f0, 0xffffff]];
-  for (let i = 0; i < 18; i++) { const y = 0.34 + (i / 18) * 1.3 + (R2() - 0.5) * 0.06, a = i * 2.4 + R2(), rr = envR(y) * 1.02 + 0.05, c = bc[i % 4]; m.sphere(0.038 - (y / 1.8) * 0.012, { x: Math.cos(a) * rr, y: y - 0.03, z: Math.sin(a) * rr, color: c[0], color2: c[1], grad: 0.2 }, 7, 5); }
-  // the skirt: a cotton-wool disc with a bumpy edge; the presents: three boxes with a ribbon cross and a bow
-  m.cyl(0.37, 0.4, 0.04, 14, { y: 0.02, color: 0xf6f6f8, color2: 0xffffff, grad: 0.1 });
-  for (let i = 0; i < 9; i++) { const a = i / 9 * TAU; m.sphere(0.06, { x: Math.cos(a) * 0.35, y: 0.04, z: Math.sin(a) * 0.35, sy: 0.55, color: 0xf6f6f8, color2: 0xffffff, grad: 0 }, 6, 4); }
-  const gift = (x, z, w, h, d, ry, c, rib) => {
-    m.box(w, h, d, { x, y: 0.04 + h / 2, z, ry, color: c, color2: mix(c, 0xffffff, 0.2), grad: 0.2 });
-    m.box(w + 0.006, h + 0.006, 0.022, { x, y: 0.04 + h / 2, z, ry, color: rib, grad: 0 }); m.box(0.022, h + 0.006, d + 0.006, { x, y: 0.04 + h / 2, z, ry, color: rib, grad: 0 });
-    for (const s of [-1, 1]) m.sphere(0.03, { x: x + s * 0.025 * Math.cos(ry), y: 0.04 + h + 0.012, z: z - s * 0.025 * Math.sin(ry), sx: 1.2, sy: 0.6, sz: 0.7, ry, rz: s * 0.4, color: rib, grad: 0 }, 6, 4);
-  };
-  gift(0.18, 0.27, 0.16, 0.12, 0.16, 0.3, 0xd82030, 0xf0c840);
-  gift(-0.12, 0.3, 0.12, 0.17, 0.12, -0.2, 0x2a62c8, 0xe8e8f0);
-  gift(0.3, 0.1, 0.1, 0.09, 0.14, 0.6, 0x2a9a5a, 0xd82030);
-  g.add(new THREE.Mesh(m.build(), lambert({ side: THREE.DoubleSide })));
-  // the bulbs: small unlit globes in a spiral, each with its own vertex range so update() can chase the colours
-  const bm = new Mesher(), NBL = 26, ranges = [], lc = [0xff2a2a, 0xffd030, 0x30c8ff, 0x50ff60];
-  for (let i = 0; i < NBL; i++) { const t = i / (NBL - 1), y = 0.4 + t * (top - 0.4 - 0.18), a = t * 4.1 * TAU + 1.2, rr = envR(y) * 1.02 + 0.045, s0 = bm.n; bm.sphere(0.022, { x: Math.cos(a) * rr, y, z: Math.sin(a) * rr, color: lc[i % 4], grad: 0 }, 5, 3); ranges.push([s0, bm.n, lc[i % 4]]); }
-  const bg = bm.build(), col = bg.attributes.color;
-  const bulbs = new THREE.Mesh(bg, basic({ fog: false })); bulbs.name = 'bulbs'; g.add(bulbs);
-  const base = ranges.map(([a, b, c]) => { const k = new THREE.Color(c); return [k.r, k.g, k.b]; });
-  let t = 0;
-  const light = () => { ranges.forEach(([a, b], i) => { const ph = Math.sin(t * 3.2 - i * 0.55), k = 0.25 + 0.75 * Math.max(0, ph), [r, gg, bb] = base[i]; for (let v = a; v < b; v++) col.setXYZ(v, r * k, gg * k, bb * k); }); col.needsUpdate = true; };
-  g.userData.update = (dt) => { t += dt; light(); };
+  const { lambert, basic } = kit, g = new THREE.Group(); g.name = 'free1';
+  const m = new FineMesher(), nd = new kit.Mesher(), r = R(9), base0 = 0.2, top = 1.78, r0 = 0.40, envR = (y) => Math.max(0.03, r0 * Math.pow(Math.max(0, 1 - (y - base0) / (top - base0 + 0.06)), 0.86));
+  m.cyl(0.018, 0.036, 1.4, 9, { y: 0.74, color: 0x5a3a1a, grad: 0 }); m.cone(0.11, 1.56, 12, { y: 1.05, color: 0x10381c, color2: 0x1c5a2c, grad: 0, plain: true });
+  // the branches: wire arms in rings, each a flat bottle brush that droops and turns up at its tip, two crossed sheets of needles to an arm
+  const arm = (y, a, L, w, tone) => { const c = Math.cos(a), s = Math.sin(a), droop = 0.34 + 0.1 * r(), P = (t, q, up) => { const d = 0.03 + L * t, h = y - L * droop * t + L * 0.24 * t * t * t; return [c * d - s * q, h + up, s * d + c * q]; };
+    for (const cross of [0, 1]) { const geo = loft((u, v) => { const q = (u - 0.5) * 2, k = w * (0.55 + 0.75 * Math.sin(Math.min(1, v * 1.12) * PI)) * (Math.round(v * 8) % 2 ? 1.14 : 0.62); return cross ? P(v, 0, q * k * 0.55 + 0.004) : P(v - Math.abs(q) * -0.07, q * k, -Math.abs(q) * k * 0.30); }, 2, 8); nd.add(geo, { color: mix(tone, 0x081c0e, 0.35), color2: mix(tone, 0x8ae08a, 0.12), grad: 0 }); } };
+  for (let i = 0; i < 14; i++) { const t = i / 13, y = 0.34 + t * 1.40, L = Math.max(0.085, envR(y - 0.05) * 0.98), n = Math.round(13 - t * 6); for (let k = 0; k < n; k++) arm(y + (r() - 0.5) * 0.03, (k + (i % 2) * 0.5 + (r() - 0.5) * 0.25) / n * TAU, L * (0.9 + r() * 0.16), 0.05 * (1 - t * 0.36), [0x1f7038, 0x278244, 0x1a6030][(r() * 3) | 0]); }
+  // the star: five points, a bevel down each, and it leans, as every star on every tree
+  { const S = new THREE.Shape(); for (let i = 0; i < 10; i++) { const a = i / 10 * TAU, q = i % 2 ? 0.034 : 0.085; S[i ? 'lineTo' : 'moveTo'](Math.sin(a) * q, Math.cos(a) * q); } m.add(new THREE.ExtrudeGeometry(S, { depth: 0.004, bevelEnabled: true, bevelSize: 0.012, bevelThickness: 0.014, bevelSegments: 1 }), { y: top + 0.075, z: -0.01, rz: 0.16, color: 0xe8a820, color2: 0xffe48a, grad: 0, mat: 'metal' }); m.cone(0.02, 0.09, 8, { y: top + 0.0, color: 0xe8a820, mat: 'metal', grad: 0 }); }
+  // tinsel: a garland of shreds, silver and red, slung from tier to tier
+  for (let i = 0; i < 170; i++) { const t = i / 169, a = t * 4.2 * TAU, y0 = 0.36 + t * 1.24, sag = 0.022 * Math.abs(Math.sin(a * 3)), y = y0 - sag, q = envR(y) * 0.98 + 0.012; nd.add(new THREE.OctahedronGeometry(0.0145 + 0.006 * r()), { x: Math.cos(a) * q, y, z: Math.sin(a) * q, rx: r() * 3, ry: r() * 3, sx: 1.7, color: i % 14 < 5 ? 0xd82030 : 0xdfe6f2, color2: i % 14 < 5 ? 0xff7078 : 0xffffff, grad: 0, mat: 'metal' }); }
+  // glass balls that hold the room in them, a mushroom, a little house, gingerbread
+  const bc = [0xc81a28, 0xe0a020, 0x2456c0, 0xc8ccd8, 0x9a2a8a];
+  for (let i = 0; i < 30; i++) { const y = 0.36 + (i / 30) * 1.2 + (r() - 0.5) * 0.05, a = i * 2.4 + r() * 0.6, q = envR(y) * 1.0 + 0.012, s = 0.036 - (y / 1.8) * 0.010, X = Math.cos(a) * q, Z = Math.sin(a) * q; m.sphere(s, { x: X, y: y - 0.045, z: Z, color: bc[i % 5], color2: mix(bc[i % 5], 0xffffff, 0.35), grad: 0, mat: 'chrome', plain: true }, 7, 5); m.cyl(s * 0.28, s * 0.3, s * 0.3, 8, { x: X, y: y - 0.045 + s * 1.05, z: Z, color: 0xd8b048, grad: 0 }); }
+  for (const [a, y, k] of [[0.5, 0.75, 0], [1.25, 1.05, 1], [2.0, 0.6, 2], [1.7, 1.32, 0], [0.95, 0.5, 1]]) { const q = envR(y) + 0.035, X = Math.cos(a) * q, Z = Math.sin(a) * q; if (k === 0) { m.cyl(0.011, 0.014, 0.035, 9, { x: X, y: y - 0.05, z: Z, color: 0xfaf0dc, plain: true, grad: 0 }); m.sphere(0.027, { x: X, y: y - 0.032, z: Z, sy: 0.75, color: 0xd02028, mat: 'ceramic', plain: true }, 11, 8); for (let i = 0; i < 5; i++) m.sphere(0.0055, { x: X + Math.cos(i * 1.3 + a) * 0.019, y: y - 0.022, z: Z + Math.sin(i * 1.3 + a) * 0.019, color: 0xffffff, plain: true }, 5, 4); } else if (k === 1) { m.box(0.045, 0.04, 0.02, { x: X, y: y - 0.05, z: Z, ry: -a + PI / 2, color: 0xe8d8b0, plain: true, grad: 0 }); m.cone(0.038, 0.032, 4, { x: X, y: y - 0.015, z: Z, ry: -a + PI / 4, color: 0xa83020, plain: true, grad: 0 }); } else { m.cyl(0.032, 0.032, 0.009, 14, { x: X, y: y - 0.05, z: Z, rx: PI / 2, ry: 0, color: 0xb0622a, plain: true, grad: 0, mat: 'cloth' }); m.torus(0.022, 0.003, { x: X, y: y - 0.05, z: Z + 0.006, color: 0xffffff, plain: true, grad: 0 }, 4, 12); } }
+  // cotton-wool snow round the foot, three presents, one already peeked into
+  m.add(loft((u, v) => { const a = -u * TAU, q = 0.41 * v * (1 + 0.05 * Math.sin(a * 7) + 0.03 * Math.sin(a * 12)), h = 0.052 * Math.sqrt(Math.max(0, 1 - Math.pow(v, 5))) + 0.007 * Math.sin(a * 9 + v * 11) * v; return [Math.cos(a) * q, Math.max(0.001, h), Math.sin(a) * q]; }, 40, 8, { closed: true }), { color: 0xe8ecf6, color2: 0xffffff, grad: 0, plain: true, mat: 'wool' });
+  const gift = (x, z, w, h, d, ry, c, rib, dots) => { const M4 = new THREE.Matrix4().compose(new THREE.Vector3(x, 0.035, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, ry, 0)), new THREE.Vector3(1, 1, 1)), P = (geo, o) => m.add(geo.applyMatrix4(M4), { grad: 0, plain: true, mat: 'satin', ...o }); P(easedBox(w, h, d, 0.006).translate(0, h / 2, 0), { color: c, color2: mix(c, 0xffffff, 0.12) }); P(easedBox(w + 0.005, h + 0.005, 0.022, 0.002).translate(0, h / 2, 0), { color: rib }); P(easedBox(0.022, h + 0.005, d + 0.005, 0.002).translate(0, h / 2, 0), { color: rib });
+    for (const s of [-1, 1]) for (const q of [0.4, -0.5]) P(new THREE.TorusGeometry(0.026, 0.008, 5, 14).scale(1, 0.55, 1.6).rotateZ(s * 0.45).rotateY(q).translate(s * 0.026, h + 0.018, 0), { color: rib }); P(new THREE.SphereGeometry(0.012, 8, 6).translate(0, h + 0.012, 0), { color: rib }); if (dots) for (let i = 0; i < 10; i++) P(new THREE.CircleGeometry(0.008, 8).translate((i % 5 - 2) * w * 0.2, h * (i < 5 ? 0.3 : 0.72), d / 2 + 0.0012), { color: 0xffffff }); };
+  gift(0.18, 0.27, 0.17, 0.12, 0.16, 0.3, 0xc81e2c, 0xe8c048, 1); gift(-0.14, 0.31, 0.13, 0.18, 0.12, -0.25, 0x2456b0, 0xe6e8f0, 0); gift(0.33, 0.08, 0.11, 0.09, 0.15, 0.7, 0x2a8a50, 0xc81e2c, 1);
+  { const mg = m.build(); if (mg.attributes.guv) mg.deleteAttribute('guv'); g.add(new THREE.Mesh(mg, lambert({ side: THREE.DoubleSide }))); const ng = nd.build(); if (ng.attributes.guv) ng.deleteAttribute('guv'); g.add(new THREE.Mesh(ng, lambert({ side: THREE.DoubleSide, kind: 'leaf' }))); }
+  // the bulbs: small unlit lamps on a wire, each with its own vertex range so update() can chase the colours; a won round and they lose their minds
+  const bm = new kit.Mesher(), NBL = 34, ranges = [], lc = [0xff2a2a, 0xffd030, 0x30c8ff, 0x50ff60];
+  for (let i = 0; i < NBL; i++) { const t = i / (NBL - 1), y = 0.4 + t * (top - 0.4 - 0.14), a = t * 4.1 * TAU + 1.2, rr = envR(y) * 1.0 + 0.026, s0 = bm.n; bm.sphere(0.0145, { x: Math.cos(a) * rr, y, z: Math.sin(a) * rr, sy: 1.5, color: lc[i % 4], grad: 0, plain: true }, 6, 5); ranges.push([s0, bm.n, lc[i % 4]]); }
+  const bg = bm.build(), col = bg.attributes.color; if (bg.attributes.guv) bg.deleteAttribute('guv'); const bulbs = new THREE.Mesh(bg, basic({ fog: false })); bulbs.name = 'bulbs'; g.add(bulbs);
+  const base = ranges.map(([, , c]) => { const k = new THREE.Color(c); return [k.r, k.g, k.b]; });
+  let t = 0, party = 0; const light = () => { ranges.forEach(([a, b], i) => { const ph = party > 0 ? Math.sin(t * 16 + i * 2.1) : Math.sin(t * 3.2 - i * 0.55), k = 0.3 + 1.3 * Math.max(0, ph), [r1, g1, b1] = base[i]; for (let v = a; v < b; v++) col.setXYZ(v, r1 * k, g1 * k, b1 * k); }); col.needsUpdate = true; };
+  g.userData.update = (dt) => { t += dt; party = Math.max(0, party - dt); light(); }; g.userData.react = (what) => { if (what === 'win') party = 6; };
   light();
   g.userData.proposal = { name: 'Jelka', wall: 'N', along: 0.35, why: 'a lit New Year tree gives the north wall a warm corner between the slippers and the computer, and it is exactly what a flat has on 20 December' };
   return g;
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------- free2: the dog
-// B / free2: a fat tan dog asleep in a round wicker basket on a red cushion, snoring: his chest rises and falls, three Zs float up and fade, a squeaky rubber
-// chicken lies where he dropped it and a bone sits beside the basket. Origin: the basket's footprint centre on the floor, faces +z (his nose points that way).
-// About 1.1 x 0.76 x 0.45 (with the Zs up to 0.9). No real dog's likeness.
+// B / free2: a fat tan dog asleep in a round wicker basket on a red cushion, snoring: his chest rises and falls, three Zs float up and fade; now and then he runs in
+// his sleep (paws, ear, tail). A fist on the table lifts his head and one ear, a goal on the TV sets his tail going. The squeaky rubber chicken lies where he
+// dropped it and a bone sits beside the basket. Origin: the basket's footprint centre on the floor, faces +z (his nose points that way).
+// About 1.1 x 0.76 x 0.45 (with the Zs up to 0.9). No real dog's likeness.   (the looks round, 22 Dec: his body and head are each one skin, blob.js)
 export function buildFree2(THREE, kit) {
-  const { Mesher, lambert, basic, canvasTex } = kit;
-  const g = new THREE.Group(); g.name = 'free2';
-  const m = new Mesher();
-  const WIC = 0xc8883a, WICH = 0xe8b068, TAN = 0xc8924e, TANH = 0xe8b878, CRM = 0xf2e2c0, EAR = 0x7a4a24;
-  // the basket: a wicker drum with woven bands, a thick rim, two carry handles, a red cushion
-  m.cyl(0.36, 0.32, 0.1, 18, { y: 0.05, color: WIC, color2: WICH, grad: 0.25 });
-  for (const y of [0.025, 0.07]) m.torus(0.34, 0.012, { y, rx: PI / 2, color: mix(WIC, 0x000000, 0.25), grad: 0 }, 4, 20);
-  m.torus(0.355, 0.026, { y: 0.105, rx: PI / 2, color: WICH, color2: 0xf4c888, grad: 0.1 }, 6, 22);
-  for (const s of [-1, 1]) m.torus(0.05, 0.012, { x: s * 0.36, y: 0.075, ry: PI / 2, color: WIC, grad: 0 }, 4, 8);
-  m.cyl(0.31, 0.31, 0.04, 18, { y: 0.115, color: 0xc82a30, color2: 0xe85a58, grad: 0.1 });
-  m.torus(0.31, 0.018, { y: 0.132, rx: PI / 2, color: 0xe85a58, grad: 0 }, 5, 20);
-  // the dog, curled: head on his front paws at the front, rump and tail round the back; all one tan
-  const dy = 0.2;
-  m.sphere(0.1, { x: 0.0, y: dy - 0.0, z: -0.17, sx: 1.25, sy: 1.0, sz: 1.2, color: TAN, color2: TANH, grad: 0.3 }, 10, 7);           // the rump
-  m.cyl(0.04, 0.045, 0.2, 8, { x: 0.11, y: dy + 0.015, z: -0.2, rz: 0.4, rx: 0.5, color: TAN, color2: TANH, grad: 0.2 });               // a back leg tucked up
-  m.sphere(0.04, { x: 0.15, y: dy - 0.06, z: -0.08, sx: 1.2, sy: 0.7, sz: 1.5, color: CRM, grad: 0 }, 7, 5);                              // the hind paw
-  // the tail: a curl round to the front on the cushion
-  for (let i = 0; i < 9; i++) { const a = PI * 0.5 + i * 0.28, rr = 0.2; m.sphere(0.028 - i * 0.0016, { x: -0.02 + Math.cos(a) * rr * 0.95 - 0.12, y: 0.15, z: -0.12 - Math.sin(a) * rr * 0.9 + 0.12, color: i > 6 ? CRM : TAN, color2: TANH, grad: 0 }, 6, 4); }
-  m.cyl(0.03, 0.035, 0.12, 8, { x: -0.13, y: dy - 0.035, z: 0.02, rz: 0.3, rx: -0.2, color: TAN, grad: 0.2 });                           // a front leg
-  m.sphere(0.042, { x: -0.07, y: dy - 0.075, z: 0.2, sx: 1.1, sy: 0.7, sz: 1.5, color: CRM, grad: 0 }, 7, 5);                            // the two front paws, crossed under his chin
-  m.sphere(0.042, { x: 0.07, y: dy - 0.075, z: 0.2, sx: 1.1, sy: 0.7, sz: 1.5, color: CRM, grad: 0 }, 7, 5);
-  // the head
-  const hy = dy - 0.025, hz = 0.21;
-  m.sphere(0.092, { x: 0.0, y: hy + 0.015, z: hz - 0.04, sx: 1.05, color: TAN, color2: TANH, grad: 0.25 }, 10, 7);
-  m.sphere(0.058, { x: 0.0, y: hy - 0.015, z: hz + 0.06, sx: 0.95, sy: 0.8, sz: 1.2, color: CRM, color2: 0xfff4dc, grad: 0.2 }, 9, 6);   // the muzzle
-  m.sphere(0.022, { x: 0.0, y: hy + 0.005, z: hz + 0.12, sy: 0.8, color: 0x1a1414, color2: 0x3a3030, grad: 0 }, 6, 4);                    // the nose
-  m.box(0.1, 0.0035, 0.004, { x: 0.0, y: hy - 0.04, z: hz + 0.11, color: 0x5a3a2a, grad: 0 });                                          // the mouth line
-  for (const s of [-1, 1]) {
-    m.torus(0.017, 0.004, { x: s * 0.04, y: hy + 0.04, z: hz + 0.04, rx: PI, color: 0x2a1a10, grad: 0 }, 3, 8, PI);                       // a shut eye, an upside-down smile
-    m.sphere(0.05, { x: s * 0.098, y: hy + 0.01, z: hz - 0.03, sx: 0.5, sy: 1.25, sz: 0.85, rz: -s * 0.35, color: EAR, color2: mix(EAR, 0xffffff, 0.15), grad: 0.1 }, 8, 6);   // floppy ears
-    m.sphere(0.014, { x: s * 0.05, y: hy + 0.075, z: hz + 0.03, sx: 1.4, sy: 0.5, color: 0x7a5a34, grad: 0 }, 5, 3);                       // the brow
-  }
-  // the squeaky rubber chicken on the floor, and the bone
-  const cx = 0.47, cz = 0.12;
-  m.sphere(0.07, { x: cx, y: 0.05, z: cz, sx: 1.3, sy: 0.85, sz: 0.9, ry: 0.5, color: 0xf6d62a, color2: 0xfff070, grad: 0.3 }, 9, 6);
-  m.sphere(0.04, { x: cx + 0.085, y: 0.08, z: cz - 0.05, color: 0xf6d62a, color2: 0xfff070, grad: 0.1 }, 7, 5);
-  m.cone(0.016, 0.035, 5, { x: cx + 0.125, y: 0.075, z: cz - 0.075, rz: -PI / 2, ry: 0.5, color: 0xf08a1a, grad: 0 });
-  m.cone(0.012, 0.03, 4, { x: cx + 0.085, y: 0.12, z: cz - 0.05, color: 0xd82a2a, grad: 0 });
-  m.sphere(0.006, { x: cx + 0.1, y: 0.095, z: cz - 0.02, color: 0x111111, grad: 0 }, 4, 3);
-  for (const s of [-1, 1]) m.rod([cx - 0.07, 0.03, cz + s * 0.02], [cx - 0.12, 0.02, cz + s * 0.04], 0.007, { color: 0xf08a1a, seg: 4, grad: 0 });
-  const bx = -0.5, bz = 0.22;
-  m.cyl(0.014, 0.014, 0.17, 6, { x: bx, y: 0.016, z: bz, rz: PI / 2, ry: 0.6, color: 0xf2ead0, grad: 0 });
-  for (const [sx, sz] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) m.sphere(0.017, { x: bx + sx * 0.085 * Math.cos(0.6) + sz * 0.012, y: 0.016, z: bz - sx * 0.085 * Math.sin(0.6) + sz * 0.012 * 0, color: 0xf2ead0, grad: 0 }, 6, 4);
-  const body = new THREE.Mesh(m.build(), lambert({ side: THREE.DoubleSide })); g.add(body);
-  // the chest: his barrel, its own mesh so it can breathe
-  const cm = new Mesher(); cm.sphere(0.12, { y: 0, z: 0, sx: 1.15, sy: 0.95, sz: 1.3, color: TAN, color2: TANH, grad: 0.3 }, 11, 7);
-  cm.sphere(0.08, { y: -0.02, z: 0.1, sx: 1.05, sy: 0.8, sz: 1.2, color: CRM, color2: 0xfff4dc, grad: 0.1 }, 8, 6);
-  const chest = new THREE.Mesh(cm.build(), lambert({ side: THREE.DoubleSide })); chest.position.set(0, dy + 0.012, -0.02); g.add(chest);
+  const { lambert, canvasTex } = kit, g = new THREE.Group(); g.name = 'free2';
+  const m = new FineMesher(), WIC = 0xb87a34, WICH = 0xe2ac62, TAN = 0xc8924e, TANH = 0xd8a868, CRM = 0xf6e8ca, EAR = 0x74421e, fur = lambert({ kind: 'wool' }), P = { plain: true, grad: 0 };
+  // the basket: canes in and out of the stakes, a plaited rim, dipped at the front where he climbs in, a buttoned cushion
+  const dip = (a) => 1 - 0.38 * Math.exp(-Math.pow(Math.atan2(Math.sin(a - PI / 2), Math.cos(a - PI / 2)) / 0.55, 2));
+  for (let j = 0; j < 6; j++) m.add(loft((u, v) => { const a = -u * TAU, b = v * TAU, q = 0.325 + j * 0.0075 + 0.006 * Math.sin(a * 16 + j * PI), h = 0.014 + j * 0.0195 * dip(a); return [Math.cos(a) * (q + Math.cos(b) * 0.0115), h + Math.sin(b) * 0.0115, Math.sin(a) * (q + Math.cos(b) * 0.0115)]; }, 48, 4, { closed: true }), { color: j % 2 ? WIC : 0xc88c44, color2: WICH, ...P });
+  for (const s of [0, 1]) m.add(loft((u, v) => { const a = -u * TAU, b = v * TAU, w = a * 14 + s * PI, q = 0.372 + 0.013 * Math.cos(w), h = 0.022 + 0.115 * dip(a) + 0.013 * Math.sin(w); return [Math.cos(a) * (q + Math.cos(b) * 0.0145), h + Math.sin(b) * 0.0145, Math.sin(a) * (q + Math.cos(b) * 0.0145)]; }, 72, 5, { closed: true }), { color: s ? 0xd09a50 : WICH, color2: 0xf6cc8c, ...P });
+  m.add(loft((u, v) => { const a = -u * TAU, q = 0.325 * Math.sin(v * PI / 2 * 1.0); return [Math.cos(a) * q, 0.075 + 0.05 * Math.pow(Math.cos(v * PI / 2), 0.35) - 0.028 * Math.exp(-v * v * 5) + 0.004 * Math.sin(a * 8) * v, Math.sin(a) * q]; }, 36, 9, { closed: true }), { color: 0x9a1c22, color2: 0xd84448, mat: 'cloth', ...P });
+  // the body: curled, the rump round to his chin. It breathes, so it is its own mesh
+  const dy = 0.19, body = new THREE.Mesh(blob([{ at: [0.02, dy, -0.13], r: [0.135, 0.105, 0.115], c: TAN }, { at: [-0.02, dy + 0.015, -0.02], r: [0.14, 0.105, 0.13], c: TANH }, { at: [-0.04, dy - 0.01, 0.09], r: [0.1, 0.08, 0.085], c: TAN }, { at: [0.12, dy - 0.02, -0.07], r: [0.075, 0.075, 0.095], c: TANH, k: 0.03 }, { a: [0.15, dy - 0.05, -0.04], b: [0.17, dy - 0.075, 0.09], ra: 0.036, rb: 0.028, c: TAN, k: 0.02 }, { at: [0.168, dy - 0.075, 0.115], r: [0.033, 0.026, 0.042], c: CRM, k: 0.012 }, { at: [-0.05, dy - 0.05, 0.1], r: [0.07, 0.04, 0.06], c: CRM }], { cell: 0.0155, k: 0.045, paint: (x, y, z, c) => { if (y > dy + 0.05) c.lerp(new THREE.Color(0xa8703a), Math.min(1, (y - dy - 0.05) * 9) * 0.55); } }), fur); g.add(body);
+  const pawG = [-1, 1].map((s) => { const p = new THREE.Mesh(blob([{ a: [s * 0.055, dy - 0.045, 0.1], b: [s * 0.05, dy - 0.066, 0.225], ra: 0.036, rb: 0.028, c: TAN }, { at: [s * 0.05, dy - 0.068, 0.25], r: [0.035, 0.027, 0.045], c: CRM }], { cell: 0.0125, k: 0.015 }), fur); g.add(p); return p; });
+  const tail = new THREE.Group(); tail.position.set(0.13, dy - 0.02, -0.2); g.add(tail); tail.add(new THREE.Mesh(blob([{ a: [0, 0, 0], b: [0.08, 0.0, 0.05], ra: 0.03, rb: 0.027, c: TAN }, { a: [0.08, 0, 0.05], b: [0.115, 0.0, 0.14], ra: 0.027, rb: 0.022, c: TAN }, { a: [0.115, 0, 0.14], b: [0.105, 0.012, 0.215], ra: 0.022, rb: 0.014, c: CRM }], { cell: 0.0125, k: 0.012 }), fur));
+  // the head: on his crossed paws; heavy jowls, a brow, ears of their own
+  const head = new THREE.Group(); head.position.set(0, dy + 0.0, 0.18); g.add(head); const H = new FineMesher();
+  head.add(new THREE.Mesh(blob([{ at: [0, 0.018, 0], r: [0.092, 0.078, 0.088], c: TAN }, { at: [0, -0.012, 0.085], r: [0.052, 0.042, 0.062], c: CRM, k: 0.03 }, { at: [0.028, -0.03, 0.085], r: [0.034, 0.03, 0.048], c: CRM, k: 0.012 }, { at: [-0.028, -0.03, 0.085], r: [0.034, 0.03, 0.048], c: CRM, k: 0.012 }, { at: [0.04, 0.066, 0.045], r: [0.03, 0.018, 0.022], c: TANH, k: 0.02 }, { at: [-0.04, 0.066, 0.045], r: [0.03, 0.018, 0.022], c: TANH, k: 0.02 }], { cell: 0.0125, k: 0.03, paint: (x, y, z, c) => { if (Math.abs(x) < 0.02 && y > 0.02) c.lerp(new THREE.Color(CRM), (1 - Math.abs(x) / 0.02) * 0.8); } }), fur));
+  H.sphere(0.023, { y: 0.01, z: 0.143, sx: 1.15, sy: 0.8, sz: 0.8, color: 0x15100f, color2: 0x4a3c3a, mat: 'ceramic', ...P }, 12, 9); H.rod([0, -0.006, 0.143], [0, -0.034, 0.133], 0.0022, { color: 0x5a3a2a, seg: 4, ...P }); for (const s of [-1, 1]) for (let i = 0; i < 4; i++) H.sphere(0.003, { x: s * (0.026 + (i % 2) * 0.012), y: -0.02 - (i >> 1) * 0.011, z: 0.128, color: 0x8a6a4a, ...P }, 4, 3);
+  head.add(new THREE.Mesh(H.build(), lambert({ kind: 'skin' })));
+  const ears = [-1, 1].map((s) => { const e = new THREE.Group(); e.position.set(s * 0.076, 0.062, -0.002); e.add(new THREE.Mesh(blob([{ a: [0, 0, 0], b: [s * 0.03, -0.035, 0.006], ra: 0.02, rb: 0.03, c: EAR }, { at: [s * 0.036, -0.075, 0.012], r: [0.018, 0.045, 0.036], c: EAR }], { cell: 0.0125, k: 0.02 }), fur)); head.add(e); return e; });
+  const eye = (s, open) => { const q = new FineMesher(); if (open) { q.sphere(0.019, { x: s * 0.042, y: 0.036, z: 0.07, sz: 0.6, color: 0xfaf4e6, ...P }, 12, 9); q.sphere(0.011, { x: s * 0.042, y: 0.034, z: 0.0795, sz: 0.5, color: 0x3a1c0c, ...P }, 10, 7); q.sphere(0.0036, { x: s * 0.042 + 0.004, y: 0.039, z: 0.085, color: 0xffffff, ...P }, 5, 4); } else q.torus(0.0185, 0.0036, { x: s * 0.042, y: 0.042, z: 0.0765, rz: PI, rx: -0.25, color: 0x2a1a10, ...P }, 5, 12, PI); const e = new THREE.Mesh(q.build(), kit.basic()); head.add(e); return e; }, shut = [eye(-1, 0), eye(1, 0)], open = [eye(-1, 1), eye(1, 1)];
+  // the squeaky chicken where he dropped it, and the bone
+  { const cx = 0.47, cz = 0.12, C = new THREE.Mesh(blob([{ at: [0, 0.052, 0], r: [0.085, 0.052, 0.055], c: 0xf2cc22 }, { a: [0.05, 0.06, 0], b: [0.105, 0.085, 0.01], ra: 0.026, rb: 0.022, c: 0xf2cc22 }, { at: [0.118, 0.09, 0.012], r: [0.034, 0.032, 0.032], c: 0xf8dc3a }, { a: [-0.05, 0.05, 0], b: [-0.105, 0.075, 0], ra: 0.024, rb: 0.012, c: 0xf2cc22 }, { at: [0.0, 0.06, 0.05], r: [0.045, 0.026, 0.012], c: 0xe0b418, k: 0.008 }], { cell: 0.0125, k: 0.02 }), lambert({ kind: 'rubber' })); C.position.set(cx, 0, cz); C.rotation.y = 0.5; g.add(C); const q = new FineMesher(); q.cone(0.012, 0.034, 7, { x: 0.158, y: 0.088, z: 0.014, rz: -PI / 2, color: 0xf08a1a, ...P }); for (let i = 0; i < 3; i++) q.sphere(0.011, { x: 0.1 + i * 0.014, y: 0.125 - Math.abs(i - 1) * 0.005, z: 0.012, color: 0xd82a2a, ...P }, 7, 5); for (const s of [-1, 1]) { q.sphere(0.005, { x: 0.137, y: 0.1, z: 0.012 + s * 0.026, color: 0x111111, ...P }, 5, 4); q.rod([-0.03, 0.03, s * 0.03], [-0.1, 0.012, s * 0.045], 0.0055, { color: 0xf08a1a, seg: 6, ...P }); } C.add(new THREE.Mesh(q.build(), lambert({ kind: 'rubber' }))); }
+  { const bx = -0.5, bz = 0.22, c = Math.cos(0.6), s = Math.sin(0.6), e = 0.08; m.rod([bx - e * c, 0.017, bz + e * s], [bx + e * c, 0.017, bz - e * s], 0.012, { color: 0xf2ead0, seg: 9, ...P }); for (const q of [-1, 1]) for (const w of [-1, 1]) m.sphere(0.0175, { x: bx + q * e * c + w * 0.012 * s, y: 0.0175, z: bz - q * e * s + w * 0.012 * c, color: 0xf2ead0, color2: 0xfffaea, ...P }, 8, 6); }
+  { const mg = m.build(); if (mg.attributes.guv) mg.deleteAttribute('guv'); g.add(new THREE.Mesh(mg, lambert({ side: THREE.DoubleSide }))); }
   // the Zs: three textured planes, rising and fading in turn, always facing +z (the room's open side)
-  const zt = canvasTex(64, 64, (x, w, h) => { x.clearRect(0, 0, w, h); x.font = 'bold 52px Arial Black, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.strokeStyle = '#2a2a6a'; x.lineWidth = 7; x.strokeText('Z', w / 2, h / 2 + 3); x.fillStyle = '#ffffff'; x.fillText('Z', w / 2, h / 2 + 3); });
-  const zs = [];
-  for (let i = 0; i < 3; i++) { const mat = new THREE.MeshBasicMaterial({ map: zt, transparent: true, opacity: 0, depthWrite: false, fog: false }); const z = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mat); z.renderOrder = 4; g.add(z); zs.push({ z, mat, ph: i / 3 }); }
-  let t = 0;
+  const zt = canvasTex(64, 64, (x, w, h) => { x.clearRect(0, 0, w, h); x.font = 'bold 52px Arial Black, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.strokeStyle = '#2a2a6a'; x.lineWidth = 7; x.strokeText('Z', w / 2, h / 2 + 3); x.fillStyle = '#ffffff'; x.fillText('Z', w / 2, h / 2 + 3); }), zs = [];
+  for (let i = 0; i < 3; i++) { const mat = new THREE.MeshBasicMaterial({ map: zt, transparent: true, opacity: 0, depthWrite: false, fog: false }), z = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mat); z.renderOrder = 4; g.add(z); zs.push({ z, mat, ph: i / 3 }); }
+  let t = 0, awake = 0, wag = 0, lift = 0;
+  g.userData.react = (what, k = 1) => { if (what === 'hit' && k > 0.45) awake = 2.6; if (what === 'goal' || what === 'win') { awake = Math.max(awake, 3.5); wag = 4; } };
   g.userData.update = (dt) => {
-    t += dt;
-    const b = 0.5 + 0.5 * Math.sin(t * 2.3), br = 1 + 0.045 * b;
-    chest.scale.set(1 + 0.02 * b, br, 1 + 0.02 * b);
-    for (const s of zs) {
-      s.ph = (s.ph + dt * 0.22) % 1; const k = s.ph, sc = 0.07 + k * 0.1;
-      s.z.position.set(0.02 + k * 0.16 + Math.sin(k * 7) * 0.02, 0.38 + k * 0.5, 0.3); s.z.scale.set(sc, sc, 1); s.z.rotation.z = -0.25 + k * 0.5; s.mat.opacity = Math.min(1, k * 6) * (1 - k * k) * 0.95;
-    }
+    t += dt; awake = Math.max(0, awake - dt); wag = Math.max(0, wag - dt); lift += ((awake > 0 ? 1 : 0) - lift) * (1 - Math.exp(-(awake > 0 ? 14 : 3) * dt));
+    const b = 0.5 + 0.5 * Math.sin(t * 2.3), dream = awake <= 0 && Math.sin(t * 0.31) > 0.8 ? 1 : 0, run = dream * Math.sin(t * 17); g.userData.breath = b; g.userData.asleep = lift < 0.1;   // (view/small-life.js hears him breathe)
+    body.scale.set(1 + 0.018 * b, 1 + 0.045 * b, 1 + 0.018 * b); head.position.set(0, dy + 0.004 * b + 0.045 * lift, 0.18); head.rotation.set(-0.16 * lift + dream * 0.02 * Math.sin(t * 9), 0.3 * lift * Math.sin(t * 1.7), 0.10 * lift);
+    pawG[0].rotation.x = run * 0.07; pawG[1].rotation.x = -run * 0.07; pawG[0].position.z = run * 0.008; pawG[1].position.z = -run * 0.008; ears[1].rotation.z = 0.85 * lift + dream * Math.max(0, Math.sin(t * 11)) * 0.3; ears[0].rotation.z = -0.25 * lift; tail.rotation.y = wag > 0 ? Math.sin(t * 24) * 0.45 : dream * Math.sin(t * 13) * 0.14;
+    const o1 = lift > 0.4, o0 = lift > 0.4 && wag > 0; open[1].visible = o1; shut[1].visible = !o1; open[0].visible = o0; shut[0].visible = !o0;
+    for (const s of zs) { s.ph = (s.ph + dt * 0.22) % 1; const k = s.ph, sc = 0.07 + k * 0.1; s.z.position.set(0.02 + k * 0.16 + Math.sin(k * 7) * 0.02, 0.38 + k * 0.5, 0.3); s.z.scale.set(sc, sc, 1); s.z.rotation.z = -0.25 + k * 0.5; s.mat.opacity = Math.min(1, k * 6) * (1 - k * k) * 0.95 * (1 - lift); }
   };
   g.userData.update(0);
   g.userData.proposal = { name: 'Dog asleep in his basket', wall: 'W', along: -2.2, why: 'the sofa wall has the sofa and the stove corner but nothing on the floor at its north end, and a sleeping dog is what every Balkan living room has in the evening' };

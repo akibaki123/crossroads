@@ -10,7 +10,6 @@ let lang = 'sr', settings = null, saveFn = null;
 const subs = new Set();
 export function initLang(s, save) { settings = s; saveFn = save; lang = s && s.rulesLang === 'en' ? 'en' : 'sr'; }
 export const getLang = () => lang;
-export const isEn = () => lang === 'en';
 export function setLang(l) {
   l = l === 'en' ? 'en' : 'sr';
   if (l === lang) return;

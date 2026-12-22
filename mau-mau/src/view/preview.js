@@ -1,5 +1,5 @@
 // The menu's character stage: one of the twelve, built with the game's own modules (Actor, Person, the acts,
-// the card set), sitting on a lit pitch-coloured podium and spinning slowly. It has its OWN small renderer
+// the card set), sitting on a giant matchbox and spinning slowly. It has its OWN small renderer
 // (its own canvas, its own context), so the table's view is not touched, and it frees all of it with
 // dispose() when the game starts. Whatever the face artist and the people artist change in people.js, faces.js,
 // bodies.js or cast.js shows up here by itself: nothing in this file draws a person.
@@ -8,6 +8,7 @@
 //   P.setCast('gaga');                       // swap the person on the podium (spin-in + his own celebration)
 //   P.react();                               // his celebration again (a click on him does the same)
 //   P.faces(onFace);                         // render every head once: onFace(id, dataURL) as each one is ready
+//   P.setPlace('soba');                      // the box he sits on and the light: the place he picked
 //   P.dispose();                             // renderer, context, geometry, everything
 //
 // The person is a seated actor with no table (hands rest on his knees, the left one holds a fan of cards), at a
@@ -24,6 +25,10 @@ import { MOVES } from './moves.js';
 import { CardSet, FAN_C } from './cards.js';
 import { SEAT_Y } from './rig.js';
 import { clamp, markShared, SHARED } from './gfx.js';
+import { INK, labelPath } from '../etiketa.js';
+import { FONT } from '../lettering.js';
+import { placeOf, cleanPlace } from '../places.js';
+import { t as tr } from '../i18n.js';
 
 const PI = Math.PI, TAU = PI * 2;
 const OX = 60; // where the actor is built (metres from the rig's table, which sits at 0, 0)
@@ -41,50 +46,73 @@ if (!MOVES.menuKnee) {
 }
 
 // ------------------------------------------------------------------------------------------------ the lights
+// (the looks round, 22 Dec) one rig, two moods: the stadium's floodlights (white-blue from high up on both sides, green coming up off the grass) and the
+// living room's lamp (one warm bulb over his left shoulder, the window's blue evening behind him). The twelve portraits take the stadium's.
+const MOOD = {
+  stadion: { hemi: [0xb4c4f0, 0x3f7a44, 1.0], key: [0xfff0d8, 2.5], rim: [0xb8d0ff, 2.0], side: [0xffd9b0, 0.55], fill: [0xffe8d4, 8], back: [0xfff0dc, 2.2], back2: [0xdfe8ff, 1.4] },
+  soba: { hemi: [0xd8a878, 0x5a2e1c, 0.8], key: [0xffd8a8, 2.5], rim: [0x7f9ae0, 1.5], side: [0xffb880, 0.7], fill: [0xffe0bc, 7], back: [0xffb066, 2.3], back2: [0xffc890, 0.9] },
+};
 function addLights(scene) {
-  scene.add(new THREE.HemisphereLight(0x9aa8e0, 0x4a6a48, 0.9));
-  const key = new THREE.DirectionalLight(0xffdcae, 2.6); key.position.set(3.5, 6, 5); scene.add(key);
-  const rim = new THREE.DirectionalLight(0xa8c4ff, 1.5); rim.position.set(-4, 4.5, -5); scene.add(rim);
-  const side = new THREE.DirectionalLight(0xffc89a, 0.6); side.position.set(-5, 2.5, 2); scene.add(side);
-  const fill = new THREE.PointLight(0xffe0c4, 9, 9, 1.0); fill.position.set(0.6, 1.6, 3.2); scene.add(fill);
-  // the turntable shows every side: a warm light from behind-right keeps dark hair (Gary's fringe) reading as hair, not as a black bar
-  const back = new THREE.DirectionalLight(0xffd8b0, 2.2); back.position.set(3.5, 3.5, -4.5); scene.add(back);
-  const back2 = new THREE.DirectionalLight(0xffe4c8, 1.2); back2.position.set(-3.5, 2.5, -3); scene.add(back2);
+  const L = { hemi: new THREE.HemisphereLight() }; scene.add(L.hemi);
+  for (const [k, x, y, z] of [['key', 3.5, 6, 5], ['rim', -4, 4.5, -5], ['side', -5, 2.5, 2], ['back', 3.5, 3.5, -4.5], ['back2', -3.5, 2.5, -3]]) { L[k] = new THREE.DirectionalLight(); L[k].position.set(x, y, z); scene.add(L[k]); } // (back, back2: the turntable shows every side: dark hair keeps reading as hair)
+  L.fill = new THREE.PointLight(0xffffff, 9, 9, 1.0); L.fill.position.set(0.6, 1.6, 3.2); scene.add(L.fill);
+  L.mood = (id) => { const M = MOOD[id] || MOOD.stadion; L.hemi.color.set(M.hemi[0]); L.hemi.groundColor.set(M.hemi[1]); L.hemi.intensity = M.hemi[2]; for (const k of ['key', 'rim', 'side', 'fill', 'back', 'back2']) { L[k].color.set(M[k][0]); L[k].intensity = M[k][1]; } };
+  L.mood('stadion'); return L;
 }
 
-// ------------------------------------------------------------------------------------------------ the podium
-let POD_TEX = null;
-function podiumTex() {
-  if (POD_TEX) return POD_TEX;
-  const c = document.createElement('canvas'); c.width = c.height = 1024; const x = c.getContext('2d');
-  // a mown pitch seen from above: stripes, the centre circle, the centre spot under the chair
-  for (let i = 0; i < 12; i++) { x.fillStyle = i % 2 ? '#2f8a3a' : '#3a9d45'; x.fillRect(0, i * (1024 / 12), 1024, 1024 / 12 + 1); }
-  x.strokeStyle = 'rgba(255,255,255,0.92)'; x.lineWidth = 14; x.beginPath(); x.arc(512, 512, 330, 0, TAU); x.stroke();
-  x.beginPath(); x.moveTo(0, 512); x.lineTo(1024, 512); x.stroke();
-  x.fillStyle = 'rgba(255,255,255,0.92)'; x.beginPath(); x.arc(512, 512, 22, 0, TAU); x.fill();
-  const g = x.createRadialGradient(512, 512, 120, 512, 512, 520); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,10,0,0.55)');
-  x.fillStyle = g; x.fillRect(0, 0, 1024, 1024);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
-  POD_TEX = markShared(t); return POD_TEX;
+// ------------------------------------------------------------------------------------------------ what he sits on: a giant matchbox
+// Its front is the label of the place he picked, its top is that place's floor (the centre circle, or the rug), its drawer stands a little open on
+// the right with the matches' heads in it, its left end is the striking strip. It stands still while he turns.
+const BOX = { w: 2.36, h: 0.46, d: 1.72 };
+function canvasTex(w, h, paint) { const c = document.createElement('canvas'); c.width = w; c.height = h; paint(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; }
+function frontTex(id) {
+  return canvasTex(1024, 200, (x, w, h) => {
+    const red = id !== 'soba', ink = red ? INK.red : INK.blue, ray = red ? '#b81f14' : '#1c3f80';
+    x.fillStyle = INK.paper; x.fillRect(0, 0, w, h);
+    x.save(); labelPath(x, 16, 12, w - 32, h - 24, 24); x.fillStyle = ink; x.fill(); x.clip(); x.fillStyle = ray; for (let i = 0; i < 40; i++) { const a = i / 40 * TAU; x.beginPath(); x.moveTo(w / 2, h / 2); x.arc(w / 2, h / 2, 700, a, a + TAU / 80); x.closePath(); x.fill(); } x.restore();
+    x.lineWidth = 6; x.strokeStyle = INK.ink; labelPath(x, 16, 12, w - 32, h - 24, 24); x.stroke(); x.lineWidth = 3.5; x.strokeStyle = '#ffdf9a'; labelPath(x, 27, 23, w - 54, h - 46, 24); x.stroke();
+    x.textAlign = 'center'; x.textBaseline = 'alphabetic'; x.lineJoin = 'round'; const text = tr(placeOf(id).label); let fs = 112; do { x.font = `900 ${fs}px ${FONT}`; fs -= 4; } while (fs > 60 && x.measureText(text).width > 520);
+    x.lineWidth = 20; x.strokeStyle = INK.ink; x.strokeText(text, w / 2 + 3, 145); x.strokeText(text, w / 2, 139); x.fillStyle = '#fff3d2'; x.fillText(text, w / 2, 139);
+    x.font = `900 84px ${FONT}`; for (const [ch, k] of [['♠', -0.41], ['♥', -0.33], ['♦', 0.33], ['♣', 0.41]]) { x.fillStyle = '#f5b52a'; x.fillText(ch, w / 2 + w * k, 130); }
+  });
+}
+function topTex(id) {
+  return canvasTex(1024, 746, (x, w, h) => {
+    x.fillStyle = INK.paper; x.fillRect(0, 0, w, h); x.save(); x.beginPath(); x.rect(26, 26, w - 52, h - 52); x.clip();
+    if (id === 'soba') { // the rug: a dark red ground, a blue border, stepped diamonds, as woven
+      x.fillStyle = '#8c1d1a'; x.fillRect(0, 0, w, h); x.lineWidth = 40; x.strokeStyle = '#1f3566'; x.strokeRect(62, 62, w - 124, h - 124); x.lineWidth = 8; x.strokeStyle = '#ecd9a8'; x.strokeRect(36, 36, w - 72, h - 72); x.strokeRect(90, 90, w - 180, h - 180);
+      const dia = (cx, cy, n, s, cols) => { for (let k = n; k > 0; k--) { x.fillStyle = cols[(n - k) % cols.length]; for (let j = -k; j <= k; j++) { const r = (k - Math.abs(j) + 0.5) * s; x.fillRect(cx - r, cy + (j - 0.5) * s, r * 2, s + 0.5); } } };
+      for (const cx of [270, 512, 754]) dia(cx, h / 2, 8, 17, ['#ecd9a8', '#1f3566', '#d58a2c', '#8c1d1a']); for (let i = 0; i < 16; i++) { dia(100 + i * 55, 62, 2, 7, ['#d58a2c', '#ecd9a8']); dia(100 + i * 55, h - 62, 2, 7, ['#d58a2c', '#ecd9a8']); }
+    } else {
+      for (let i = 0; i < 12; i++) { x.fillStyle = i % 2 ? '#2f8a3a' : '#3fa24a'; x.fillRect(0, i * (h / 12), w, h / 12 + 1); }
+      x.strokeStyle = 'rgba(255,255,255,0.94)'; x.lineWidth = 13; x.beginPath(); x.arc(w / 2, h / 2, 270, 0, TAU); x.stroke(); x.beginPath(); x.moveTo(0, h / 2); x.lineTo(w, h / 2); x.stroke(); x.fillStyle = '#fff'; x.beginPath(); x.arc(w / 2, h / 2, 20, 0, TAU); x.fill();
+    }
+    x.restore(); x.lineWidth = 6; x.strokeStyle = INK.ink; x.strokeRect(26, 26, w - 52, h - 52);
+    const g = x.createRadialGradient(w / 2, h / 2, 120, w / 2, h / 2, 330); g.addColorStop(0, 'rgba(10,4,0,0.5)'); g.addColorStop(1, 'rgba(10,4,0,0)'); x.fillStyle = g; x.fillRect(0, 0, w, h);
+  });
 }
 function softDisc(inner, outer, a0) {
   const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d');
   const g = x.createRadialGradient(128, 128, 128 * inner, 128, 128, 128 * outer);
-  g.addColorStop(0, `rgba(255,200,90,${a0})`); g.addColorStop(1, 'rgba(255,170,40,0)'); x.fillStyle = g; x.fillRect(0, 0, 256, 256);
+  g.addColorStop(0, `rgba(0,0,0,${a0})`); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.fillRect(0, 0, 256, 256);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 function buildPodium(scene) {
-  const g = new THREE.Group(); scene.add(g);
-  const R = 1.5;
-  const top = new THREE.CircleGeometry(R, 72); top.rotateX(-PI / 2);
-  const topM = new THREE.Mesh(top, new THREE.MeshLambertMaterial({ map: podiumTex() })); topM.position.y = -0.002; g.add(topM);
-  const wall = new THREE.Mesh(new THREE.CylinderGeometry(R, R + 0.05, 0.2, 72, 1, true), new THREE.MeshLambertMaterial({ color: 0x141a2c, side: THREE.DoubleSide })); wall.position.y = -0.1; g.add(wall);
-  const lip = new THREE.Mesh(new THREE.TorusGeometry(R + 0.005, 0.03, 8, 96), new THREE.MeshBasicMaterial({ color: 0xffb627 })); lip.rotation.x = PI / 2; lip.position.y = 0.0; g.add(lip);
-  const strip = new THREE.Mesh(new THREE.TorusGeometry(R + 0.045, 0.018, 8, 96), new THREE.MeshBasicMaterial({ color: 0xffe08a })); strip.rotation.x = PI / 2; strip.position.y = -0.18; g.add(strip);
-  // the glow it sits in: a soft amber ring on the floor, and a pool of light on top
-  const glow = new THREE.Mesh(new THREE.PlaneGeometry(6.2, 6.2), new THREE.MeshBasicMaterial({ map: softDisc(0.45, 1, 0.55), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
-  glow.rotation.x = -PI / 2; glow.position.y = -0.21; g.add(glow);
-  return g;
+  const g = new THREE.Group(); scene.add(g); const { w, h, d } = BOX, card = new THREE.MeshLambertMaterial({ color: 0xf1e2c0 }), dark = new THREE.MeshLambertMaterial({ color: 0x3a241a });
+  const front = new THREE.MeshLambertMaterial(), top = new THREE.MeshLambertMaterial();
+  const box = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), [card, dark, top, dark, front, card]); box.position.y = -h / 2 - 0.004; g.add(box);
+  // the drawer, a hand's width open, and the matches lying in it
+  const out = 0.34, t = 0.03, tray = new THREE.Group(); tray.position.set(w / 2, 0, 0); g.add(tray);
+  const wall = (sx, sy, sz, x, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), card); m.position.set(x, y, z); tray.add(m); };
+  wall(out, t, d - 0.1, out / 2, -h + 0.045, 0); wall(t, h - 0.08, d - 0.1, out, -h / 2 - 0.01, 0); wall(out, h - 0.08, t, out / 2, -h / 2 - 0.01, d / 2 - 0.065); wall(out, h - 0.08, t, out / 2, -h / 2 - 0.01, -d / 2 + 0.065);
+  const sticks = new THREE.InstancedMesh(new THREE.BoxGeometry(0.4, 0.06, 0.06), new THREE.MeshLambertMaterial({ color: 0xe8c890 }), 9), heads = new THREE.InstancedMesh(new THREE.SphereGeometry(0.066, 12, 8), new THREE.MeshLambertMaterial({ color: 0xcf2a1c }), 9), M = new THREE.Matrix4();
+  for (let i = 0; i < 9; i++) { const z = -0.66 + i * 0.165, y = -0.1 - (i % 3) * 0.035, x = 0.05 + ((i * 7) % 5) * 0.022; sticks.setMatrixAt(i, M.makeTranslation(x - 0.14, y, z)); heads.setMatrixAt(i, M.makeScale(1.35, 1, 1).setPosition(x + 0.06, y, z)); }
+  tray.add(sticks, heads);
+  // the shadow it stands in
+  const sh = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 3.4), new THREE.MeshBasicMaterial({ map: softDisc(0.3, 1, 0.75), transparent: true, depthWrite: false, fog: false })); sh.rotation.x = -PI / 2; sh.position.y = -h - 0.012; g.add(sh);
+  let on = null;
+  const setPlace = (id) => { const k = id + tr('SOBA'); if (on === k) return; on = k; for (const [m, tex] of [[front, frontTex(id)], [top, topTex(id)]]) { if (m.map) m.map.dispose(); m.map = tex; m.needsUpdate = true; } };
+  return { group: g, setPlace };
 }
 
 // dust motes drifting up through the beam
@@ -170,8 +198,9 @@ export function createPreview(canvas, opts = {}) {
   renderer.setPixelRatio(dpr());
 
   const scene = new THREE.Scene();
-  addLights(scene);
-  buildPodium(scene);
+  const lights = addLights(scene), podium = buildPodium(scene);
+  function setPlace(id) { id = cleanPlace(id); lights.mood(id); podium.setPlace(id); }
+  setPlace(opts.place);
   const motes = buildMotes(scene);
   const confetti = buildConfetti(scene);
   const spin = new THREE.Group(); scene.add(spin);               // turns about the chair
@@ -207,10 +236,10 @@ export function createPreview(canvas, opts = {}) {
     renderer.setPixelRatio(dpr()); renderer.setSize(w, h, false);
     camera.aspect = w / h;
     // the whole seated person (and his hat) in a tall frame; a narrow stage backs the camera off
-    const need = 2.15, fovV = 28 * PI / 180, dh = (need / 2) / Math.tan(fovV / 2), dw = (1.75 / 2) / (Math.tan(fovV / 2) * camera.aspect);
+    const need = 2.8, fovV = 28 * PI / 180, dh = (need / 2) / Math.tan(fovV / 2), dw = (3.0 / 2) / (Math.tan(fovV / 2) * camera.aspect);
     S.dist = Math.max(dh, dw);
     camera.fov = 28; camera.updateProjectionMatrix();
-    camera.position.set(0, 1.5, S.dist); camera.lookAt(0, 0.86, 0);
+    camera.position.set(0.12, 1.55, S.dist); camera.lookAt(0.12, 0.5, 0); // (the box's front and all of him, hat and raised hands included)
   }
 
   function gesture(a) {
@@ -302,7 +331,6 @@ export function createPreview(canvas, opts = {}) {
     seka: { mouth: 'line', lid: 0.42, lift: 0.0 }, deda: { mouth: 'smile', lid: 0.35, lift: 0.1 },
     zile: { mouth: 'grit', brow: 0.35, lift: 0.1, open: 0.4 }, sef: { mouth: 'smile', lift: 0.55, lid: 0.1 },
   };
-  const FRAME = { sef: { dy: 0.16, half: 0.42 }, mica: { dy: 0.05, half: 0.32 }, cica: { dy: 0.05, half: 0.32 }, baja: { dy: 0.0, half: 0.34 }, kum: { dy: 0.02, half: 0.34 }, zoki: { dy: 0.02, half: 0.32 } };
   function faces(onFace, size = 220) {
     const ids = Object.keys(CAST_BY_ID); let i = 0;
     const fs = new THREE.Scene(); addLights(fs);
@@ -323,8 +351,8 @@ export function createPreview(canvas, opts = {}) {
         pe.update(0);
         for (const o of pe.tubes) o.mesh.visible = false; // heads only: no arms, no hands, no chair, no fan
         for (const h of pe.hands) h.visible = false; pe.chair.visible = false; pe.shadow.visible = false;
-        const hc = a.k.hc, fr = FRAME[id] || { dy: 0.03, half: 0.3 };
-        const cy = hc.y + fr.dy, dist = fr.half / Math.tan(9 * PI / 180);
+        // framed on the face itself, whoever wears it and whatever the hat: the head's own middle and size (a tile shows the middle two thirds)
+        const hc = a.k.hc, R = a.B.headR3 ? a.B.headR3.y : a.B.headR, cy = hc.y - R * 0.02, dist = R * 1.95 / Math.tan(9 * PI / 180);
         fcam.position.set(0, cy + 0.02, dist); fcam.lookAt(0, cy, 0);
         renderer.setPixelRatio(1); renderer.setSize(size, size, false);
         useKit(renderer); renderer.render(fs, fcam);
@@ -350,5 +378,5 @@ export function createPreview(canvas, opts = {}) {
   setCast(opts.cast || 'zoki', { instant: true });
   fit();
   S.raf = requestAnimationFrame(frame);
-  return { renderer, canvas, scene, camera, setCast, react, faces, resize: fit, pause: (on) => { S.paused = !!on; S.last = 0; }, dispose, get id() { return S.id; }, _S: S };
+  return { renderer, canvas, scene, camera, setPlace, setCast, react, faces, resize: fit, pause: (on) => { S.paused = !!on; S.last = 0; }, dispose, get id() { return S.id; }, _S: S };
 }

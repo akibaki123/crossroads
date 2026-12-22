@@ -33,7 +33,7 @@ export function softTex() {
 
 // ------------------------------------------------------------------------------------------------
 // where things stand, for the people who use them (social.js: a seed from the bowl), set by buildTableSet
-export const SPOTS = { seedBowl: null, ember: null, gim: null, shots: {}, items: {} };
+export const SPOTS = { tray: null, seedBowl: null, ember: null, gim: null, shots: {}, items: {} };
 export function buildTableSet(root, n, you) {
   const own = []; // geometries and materials to free
   const keep = (o) => { own.push(o); return o; };
@@ -64,7 +64,7 @@ export function buildTableSet(root, n, you) {
   };
   // ---- the props that move (the gimmicks round, 17 Dec): a few props are built as their OWN small mesh, centred on their own origin
   // (oy: the height they stand on), unturned (their yaw goes on the group), so gimmicks.js can lift, tip, spin and carry them
-  const GIM = {};
+  const GIM = {}; SPOTS.tray = null;
   function solo(name, ox, oy, oz, yaw, build, hit) { const Q = new Parts(); build(Q); GIM[name] = { name, ox, oy, oz, yaw, parts: Q, hit: hit || { r: 0.05, h: 0.03 } }; }
 
   // ---- small helpers for the props
@@ -160,39 +160,36 @@ export function buildTableSet(root, n, you) {
   // ---- the weed set (the owner, 17 Dec: "like someone was rolling a blunt"): a printed tin tray (a leaf in shades: POLAKO, BRATE) with a drift of ground bud, one whole
   // bud, an open orange grinder, a pack of papers with one half out, a rolled joint: each by itself on a quiet dark bed, so each is told apart at a glance (rolling
   // will be built on it)
+  // (the joint round, 22 Dec) it moves now (src/view/roll.js: it slides in front of whoever rolls), so it is a group of its own: the tray, and each thing on it
+  // that a hand takes (the grinder's body and lid, the bud, the papers) its own mesh in its own frame, foot at the origin. SPOTS.tray
   function weed(u, v, yawV) {
-    const [x, z] = at(u, v), yaw = ya + yawV, f = frame(x, z, yaw), TW = 0.35, TD = 0.2, LH = 0.013, BY = 0.004;
-    f.in((Q) => {
+    const [x, z] = at(u, v), yaw = ya + yawV, TW = 0.35, TD = 0.2, LH = 0.013, BY = 0.004, T = SPOTS.tray = { ox: x, oy: Y0, oz: z, yaw, w: TW, d: TD, bed: BY, parts: {} };
+    const part = (name, px, pz, ry, build) => { const Q = new Parts(); build(Q); T.parts[name] = { Q, x: px, y: name === 'tray' ? 0 : BY, z: pz, ry }; };
+    part('tray', 0, 0, 0, (Q) => {
       const line = rrect(TW, TD, 0.02, 6);
       slab(Q, line, [[0.0004, 0.012], [0.0004, 0.009], [0.004, 0.0035], [LH - 0.0016, 0.0004], [LH - 0.0004, 0], [LH, 0.0012], [LH - 0.0008, 0.0026], [BY + 0.0008, 0.0088], [BY - 0.0008, 0.0104]], { mat: 'satin', color: 0xe0a01c, color2: 0xffd24a, grad: 0.1, open: true });
       plate(Q, 'tray', rrect(TW - 0.0236, TD - 0.0236, 0.0084, 5), { y: BY + 0.0002, mat: 'plastic' });
-      // the grinder, open: anodized purple, knurled, the body full of ground bud, the lid beside it teeth up
-      const gx = -0.128, gz = -0.048, lz = 0.05, gR = 0.038, knurl = (cz, y0, y1) => { for (let k = 0; k < 26; k++) { const a = k / 26 * TAU; Q.box(0.0026, y1 - y0, 0.0016, { x: gx + Math.sin(a) * (gR + 0.0002), y: BY + (y0 + y1) / 2, z: cz + Math.cos(a) * (gR + 0.0002), ry: a, mat: 'metal', color: 0xffc08a, grad: 0 }); } };
-      turn(Q, [[0.0001, 0.0003], [gR - 0.002, 0.0003], [gR, 0.002], [gR, 0.0165], [gR - 0.0012, 0.0178], [gR - 0.0012, 0.0192], [gR, 0.0205], [gR, 0.0345], [gR - 0.0018, 0.0365], [gR - 0.0048, 0.0365], [gR - 0.0062, 0.0345], [gR - 0.0062, 0.029], [0.0001, 0.029]], { x: gx, y: BY, z: gz, mat: 'metal', color: 0xd8480e, color2: 0xff8a3a, grad: 0.15 }, 30); knurl(gz, 0.0225, 0.0325);
-      turn(Q, [[0.0001, 0.0003], [gR - 0.002, 0.0003], [gR, 0.002], [gR, 0.0105], [gR - 0.0018, 0.0122], [gR - 0.0048, 0.0122], [gR - 0.006, 0.0105], [gR - 0.006, 0.0055], [0.0001, 0.0055]], { x: gx, y: BY, z: lz, mat: 'metal', color: 0xd8480e, color2: 0xff8a3a, grad: 0.15 }, 30); knurl(lz, 0.003, 0.0095);
-      mound(Q, gx, BY + 0.029, gz, gR - 0.0066, 0.004, 4);
-      for (const [cz, y, ph] of [[gz, 0.034, 0], [lz, 0.0055, 0.3]]) for (const [m, r] of [[5, 0.0125], [9, 0.0235]]) for (let k = 0; k < m; k++) { const a = k / m * TAU + ph + r * 40; Q.add(new THREE.ConeGeometry(0.0031, 0.0095, 4), { x: gx + Math.cos(a) * r, z: cz + Math.sin(a) * r, y: BY + y + 0.0036, ry: a, mat: 'chrome', color: 0xd8dee6, grad: 0 }); }
-      for (let k = 0; k < 3; k++) { const a = rnd() * TAU, r = rnd() * 0.026; crumb(Q, gx + Math.cos(a) * r, lz + Math.sin(a) * r, 0.0018 + rnd() * 0.0014, pick(GREENS), BY + 0.0055); }   // (caught in the lid)
       // the drift of ground bud
       const px = -0.03, pz = 0.034; mound(Q, px, BY + 0.0003, pz, 0.043, 0.021, 18); for (let k = 0; k < 8; k++) { const a = rnd() * TAU, r = 0.041 + rnd() * 0.01; crumb(Q, px + Math.cos(a) * r, pz + Math.sin(a) * r, 0.0022 + rnd() * 0.002, pick(GREENS), BY); }
-      bud(Q, -0.046, BY + 0.0145, -0.052, 0.056, 0.35, 0.04);   // (one whole bud, by itself between the grinder and the joint)
-      // the papers: the pack, its flap up, a paper half out
-      rboxAt(Q, 0.128, BY, 0.058, 0.35);
+      for (const [fx, fz, a] of [[0.055, 0.052, 0.4], [0.062, 0.071, 1.1], [0.045, 0.074, -0.3]]) filterTip(Q, fx, BY + 0.0052, fz, a);   // (three rolled card filters)
     });
-    // (his 20:14) the joint: a white paper cone, thin at the mouth end with a rolled card filter, the wide end twisted shut. Its own mesh (a click is a toke)
-    { const jp = f.P(0.07, -0.056), jy = yaw - 0.1;
-      const SH = -0.0155, rAt = (X) => 0.0043 + (X + 0.04) / 0.11 * 0.0062;          // a long slim cone, 0.17 long: x from -0.04 (mouth side) to 0.07 (wide end)
-      solo('joint', jp[0], Y0 + BY + 0.0085, jp[1], jy, (Q) => {
-        const Y = (r) => r + 0.0004 - 0.0085, sec = (xs, fn, o, n = 14) => { const b = Q.n; tube(Q, xs.map((X) => [X + SH, Y(fn(X)), 0]), xs.map(fn), { mat: 'paper', grad: 0, ...o }, n); return b; }, span = (a, b, k) => Array.from({ length: k + 1 }, (_, i) => a + (b - a) * i / k);
-        sec(span(-0.071, -0.041, 3), () => 0.0049, { color: 0xc8924a }); for (const [r, c] of [[0.0036, 0xf0d8a8], [0.0022, 0x6a4418]]) turn(Q, [[r, 0], [r - 0.0007, 0.0002]], { x: -0.0713 + SH, y: Y(0.0049), rz: PI / 2, mat: 'paper', color: c, grad: 0 }, 12);   // (the filter's rolled card, seen from its end)
-        const b = sec(span(-0.043, 0.071, 14), (X) => rAt(X) * (1 + 0.015 * Math.sin(X * 700)), { color: 0xfbf7ea }); tint(Q, b, (X, Yy, Z) => { const g = Math.max(0, Math.min(1, (X - SH - 0.02) / 0.05)); const m = Math.sin(X * 900 + Z * 700) * Math.sin(X * 510 - Z * 900 + Yy * 600); return m > 0.35 ? [1 - 0.28 * g, 1 - 0.1 * g, 1 - 0.36 * g] : 1; });   // (the green inside showing through toward the wide end)
-        tube(Q, span(-0.04, 0.07, 6).map((X) => [X + SH, Y(rAt(X)) + rAt(X) * 0.72, rAt(X) * 0.72 + 0.0002]), 0.0005, { mat: 'paper', color: 0xd8cfb4, grad: 0 }, 4);   // (the glued seam)
-        const tw = [[0.071, 0.0105], [0.077, 0.0098], [0.083, 0.0062], [0.088, 0.0034], [0.095, 0.0046], [0.102, 0.0036], [0.111, 0.0012]]; const t0 = Q.n; tube(Q, tw.map(([X, r], i) => [X + SH, Y(0.0105) + (i > 3 ? (i - 3) * 0.0008 : 0), 0]), tw.map((t) => t[1]), { mat: 'paper', color: 0xf4eedc, grad: 0 }, 9); tint(Q, t0, (X, Yy, Z) => 0.84 + 0.2 * Math.sin(Math.atan2(Yy, Z) * 3 + X * 260));   // (the twist, its folds)
-      }, { r: 0.075, h: 0.022 });
-      GIM.joint.axis = [1, 0, 0]; GIM.joint.len = 0.18; GIM.joint.ember = [0.108 + SH, rAt(0.07) - 0.0085 + 0.0004, 0]; // (its own long axis, local: filter end to the twisted end)
-    }
-    shadow(x, z, TW * 1.3, TD * 1.5, 0.5, 0.012, yaw);
+    // the grinder, open: anodized orange, knurled, the lid beside it teeth up
+    const gx = -0.128, gz = -0.048, lz = 0.05, gR = 0.038, knurl = (Q, y0, y1) => { for (let k = 0; k < 26; k++) { const a = k / 26 * TAU; Q.box(0.0026, y1 - y0, 0.0016, { x: Math.sin(a) * (gR + 0.0002), y: (y0 + y1) / 2, z: Math.cos(a) * (gR + 0.0002), ry: a, mat: 'metal', color: 0xffc08a, grad: 0 }); } };
+    const teeth = (Q, y, ph) => { for (const [m, r] of [[5, 0.0125], [9, 0.0235]]) for (let k = 0; k < m; k++) { const a = k / m * TAU + ph + r * 40; Q.add(new THREE.ConeGeometry(0.0031, 0.0095, 4), { x: Math.cos(a) * r, z: Math.sin(a) * r, y: y + 0.0036, ry: a, mat: 'chrome', color: 0xd8dee6, grad: 0 }); } };
+    part('body', gx, gz, 0, (Q) => {
+      turn(Q, [[0.0001, 0.0003], [gR - 0.002, 0.0003], [gR, 0.002], [gR, 0.0165], [gR - 0.0012, 0.0178], [gR - 0.0012, 0.0192], [gR, 0.0205], [gR, 0.0345], [gR - 0.0018, 0.0365], [gR - 0.0048, 0.0365], [gR - 0.0062, 0.0345], [gR - 0.0062, 0.029], [0.0001, 0.029]], { mat: 'metal', color: 0xd8480e, color2: 0xff8a3a, grad: 0.15 }, 30); knurl(Q, 0.0225, 0.0325); teeth(Q, 0.029, 0);
+    });
+    part('ground', gx, gz, 0, (Q) => mound(Q, 0, 0.029, 0, gR - 0.0066, 0.006, 7));   // (what is ground in it: shown once there is some)
+    part('lid', gx, lz, 0, (Q) => {
+      turn(Q, [[0.0001, 0.0003], [gR - 0.002, 0.0003], [gR, 0.002], [gR, 0.0105], [gR - 0.0018, 0.0122], [gR - 0.0048, 0.0122], [gR - 0.006, 0.0105], [gR - 0.006, 0.0055], [0.0001, 0.0055]], { mat: 'metal', color: 0xd8480e, color2: 0xff8a3a, grad: 0.15 }, 30); knurl(Q, 0.003, 0.0095); teeth(Q, 0.0055, 0.3);
+      for (let k = 0; k < 3; k++) { const a = rnd() * TAU, r = rnd() * 0.026; crumb(Q, Math.cos(a) * r, Math.sin(a) * r, 0.0018 + rnd() * 0.0014, pick(GREENS), 0.0055); }   // (caught in the lid)
+    });
+    part('bud', -0.046, -0.052, 0, (Q) => bud(Q, 0, 0.0145, 0, 0.056, 0.35, 0.04));   // (one whole bud, by itself between the grinder and the joint)
+    part('pack', 0.128, 0.058, 0.35, (Q) => rboxAt(Q, 0, 0, 0, 0));   // the papers: the pack, its flap up, a paper half out
+    part('filter', 0, 0, 0, (Q) => filterTip(Q, 0, 0, 0, 0));   // (the filter in his fingers: drawn by roll.js only)
   }
+  // a filter: a strip of card rolled up, 26 mm long, lying along x
+  function filterTip(Q, x, y, z, a) { const c = Math.cos(a) * 0.013, s = -Math.sin(a) * 0.013; tube(Q, [[x - c, y, z - s], [x + c, y, z + s]], 0.0046, { mat: 'paper', color: 0xc8924a, grad: 0 }, 12); }
   // a heap of ground bud: a rough dome mottled in greens with bits standing out of it
   function mound(Q, x, y, z, r, h, bits) {
     const g = turnGeo([1, 0.93, 0.8, 0.62, 0.42, 0.2, 0.0001].map((k) => [r * k, h * Math.pow(1 - k * k, 0.8)]), 20, 3), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const X = p.getX(i), Z = p.getZ(i), s = Math.sin(X * 420 + Z * 130) * Math.sin(Z * 380 - X * 90); if (p.getY(i) > 0.0002) p.setY(i, p.getY(i) + s * h * 0.12); }
@@ -211,21 +208,6 @@ export function buildTableSet(root, n, you) {
     const g = new THREE.PlaneGeometry(0.056, 0.03, 1, 5); g.rotateX(-PI / 2); const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const t = (p.getZ(i) + 0.015) / 0.03; p.setY(i, 0.006 * (1 - t) * (1 - t)); } g.computeVertexNormals(); Q.add(g, { ...P(-0.003, -0.031), y: y + 0.0062, mat: 'paper', color: 0xfbf8ee, grad: 0 });
   }
 
-  // ---- keys on a ring: three fat ones fanned out side by side, big round heads and big teeth (two thin blades in a V read as scissors), and a red fob: VULE 7
-  function keys(u, v) {
-    const [x, z] = at(u, v), f = frame(x, z, ya + 0.5);
-    f.in((Q) => {
-      Q.add(new THREE.TorusGeometry(0.0168, 0.0019, 7, 26), { y: 0.0044, rx: PI / 2 + 0.05, mat: 'metal', color: 0xe8edf2, grad: 0 });
-      [[-0.62, 0xffcf3a, 0.036], [0.02, 0xe4e9ef, 0.04], [0.66, 0xf0a04a, 0.034]].forEach(([a, col, L], k) => {
-        const y = 0.0026 + (k % 2) * 0.0034, d = [Math.sin(a), -Math.cos(a)], at0 = (l) => ({ x: d[0] * l, z: d[1] * l, ry: PI - a, y }), o = { mat: 'metal', color: col, grad: 0 };   // (l: out along the key from the ring's middle)
-        const T = [[0.0048, 0], [0.0048, L * 0.34], [0.0115, L * 0.4], [0.0115, L * 0.56], [0.0048, L * 0.6], [0.0048, L * 0.7], [0.0098, L * 0.74], [0.0098, L * 0.88], [0.0048, L * 0.93], [0.001, L], [-0.0048, L * 0.95], [-0.0048, 0]];
-        slab(Q, T, [[-0.0015, 0.0003], [-0.0011, 0], [0.0011, 0], [0.0015, 0.0003]], { ...at0(0.037), ...o });
-        Q.add(new THREE.TorusGeometry(0.0092, 0.0042, 7, 18), { ...at0(0.0268), rx: PI / 2, sz: 0.5, ...o });
-      });
-      rbox(Q, 0.027, 0.0078, 0.044, 0.003, { x: 0.001, z: 0.043, y: 0.0043, ry: 0.15, color: 0xc81e1e, color2: 0xf04a3a, grad: 0.2 }); sticker(Q, 'fob', 0.034, 0.0165, { x: 0.002, z: 0.0465, y: 0.0087, ry: 0.15 + PI / 2 }); Q.add(new THREE.TorusGeometry(0.0046, 0.0014, 5, 12), { x: -0.001, z: 0.02, y: 0.0045, rx: 0.4, mat: 'metal', color: 0xe8edf2, grad: 0 });
-    });
-    shadow(x, z, 0.19, 0.19, 0.36, 0.008);
-  }
   // ---- poker chips: clay with its edge blocks, the clover on top; a stack that somebody straightened badly, and two loose coins
   function pokerChip(Q, o, col, top) {
     turn(Q, [[0.0001, 0], [0.0288, 0], [0.03, 0.0011], [0.03, 0.0064], [0.0288, 0.0075], [0.0225, 0.0075], [0.0215, 0.0071], [0.0001, 0.0071]], { ...o, mat: 'plastic', color: col, grad: 0 }, 28);
@@ -294,7 +276,7 @@ export function buildTableSet(root, n, you) {
     const [wx, wz] = at(0, rho);
     PLACED[it.id] = { x: wx, z: wz, ang: p.ang, rho, seat: it.s, kind: it.kind, mode: it.mode };
     switch (it.kind) {
-      // (the bottles, glasses, coins, lighters, the bowl, the spinner, the phones and the radio are things, drawn by things.js; here only what stays by them)
+      // (the bottles, glasses, coins, lighters, the bowl, the spinner, the phones, the keys and the radio are things, drawn by things.js; here only what stays by them)
       case 'shot': SPOTS.shots[it.s] = [wx, wz]; rings.push([wx + rx * 0.012, wz + rz * 0.012, 0.0245, 0.9, it.s * 2.1]); { const q = at(0.034 * (it.s % 2 ? 1 : -1), rho - 0.016); rings.push([q[0], q[1], 0.0245, 0.5, it.s * 1.3 + 2]); } break;
       case 'cc': seatCoin(0, rho); break;
       case 'scen': scenery(it.pick, 0, rho, 0.35 * (it.s + 1)); break;
@@ -302,7 +284,6 @@ export function buildTableSet(root, n, you) {
       case 'ash': ashtray(0, rho, 1); crumbs(0, rho, 0.18, 2); break;
       case 'bowl': chipsBag(-0.06, rho); SPOTS.seedBowl = null; crumbs(0, rho, 0.3, 3); break;
       case 'chips': chips(0, rho); break;
-      case 'keys': keys(0, rho); break;
       case 'bottleA': case 'bottleB': { const p = homeXZ(it.kind) || at(0, rho), a = it.kind === 'bottleA'; mat(p, a); const q = [p[0] + rx * (a ? 0.052 : -0.05) - tx * 0.03, p[1] + rz * (a ? 0.052 : -0.05) - tz * 0.03]; rings.push([q[0], q[1], 0.037, 0.8, a ? 0.4 : 2.6]); break; }   // (its mat lies where the bottle stands at home, src/things/table.js homes)
       case 'chipBlue': case 'chipRed': looseChip(it.kind, 0, rho); break;
       default: break;
@@ -311,6 +292,13 @@ export function buildTableSet(root, n, you) {
   setAnchor(VYA);
   // ---------------------------------------------------------------- the meshes: one for what stays put, one for each prop that moves (its own material, so a hover can glow it)
   { const m = new THREE.Mesh(keep(B.build()), keep(tableMat())); m.name = 'props'; root.add(m); }
+  // (the joint round) the tray: a group at its home, one material (so a hover glows it all), a soft shadow that goes with it
+  if (SPOTS.tray && !SPOTS.tray.group) {
+    const T = SPOTS.tray, grp = T.group = new THREE.Group(), mat = T.mat = keep(tableMat()); grp.name = 'tray';
+    for (const [k, P] of Object.entries(T.parts)) { const m = new THREE.Mesh(keep(P.Q.build()), mat); P.Q = null; m.name = 'tray-' + k; m.position.set(P.x, P.y, P.z); m.rotation.y = P.ry; m.visible = k !== 'filter' && k !== 'ground'; P.mesh = m; grp.add(m); }
+    const sh = new THREE.Mesh(keep(new THREE.PlaneGeometry(T.w * 1.3, T.d * 1.5).rotateX(-PI / 2)), keep(new THREE.MeshBasicMaterial({ map: softTex(), color: 0x000000, transparent: true, opacity: 0.5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }))); sh.renderOrder = 1; sh.name = 'tray-shadow'; grp.add(sh);
+    grp.position.set(T.ox, T.oy, T.oz); grp.rotation.y = T.yaw; root.add(grp); T.home = { x: T.ox, y: T.oy, z: T.oz, yaw: T.yaw };
+  }
   for (const k of Object.keys(GIM)) {
     const e = GIM[k], grp = new THREE.Group(), mat = keep(tableMat()); grp.name = 'gim-' + k; e.mats = [mat]; grp.add(new THREE.Mesh(keep(e.parts.build()), mat));
     grp.position.set(e.ox, e.oy, e.oz); grp.rotation.y = e.yaw; root.add(grp);
@@ -377,5 +365,5 @@ export function buildTableSet(root, n, you) {
     sGeo.attributes.position.needsUpdate = true; sGeo.attributes.aCol.needsUpdate = true; sGeo.attributes.size.needsUpdate = true;
   }
   update(0);
-  return { dispose() { for (const o of own) if (o && o.dispose) o.dispose(); if (SPOTS.gim === GIM) SPOTS.gim = null; }, keyDir: [kx, kz], update, gim: GIM };
+  return { dispose() { for (const o of own) if (o && o.dispose) o.dispose(); if (SPOTS.gim === GIM) { SPOTS.gim = null; SPOTS.tray = null; } }, keyDir: [kx, kz], update, gim: GIM };
 }

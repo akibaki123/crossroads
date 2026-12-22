@@ -62,7 +62,7 @@ export function handParts(detail = 1) {
   const P = lists.map((l) => Uint16Array.from(l)); P.d = detail; return (PARTS[detail] = P);
 }
 // point i of the hand's skin as posed by its bones (hand frame, a right hand of scale k): the very sum the picture draws (hand-rig.js skinHand)
-function ptOf(B, i, k, detail, out) {
+export function ptOf(B, i, k, detail, out) {
   const b = handBase(detail); let x = 0, y = 0, z = 0;
   for (let q = b.at[i], q1 = b.at[i + 1]; q < q1; q++) { const e = B[b.ib[q]].elements, w = b.iw[q], a = b.ip[q * 3] * k, c = b.ip[q * 3 + 1] * k, d = b.ip[q * 3 + 2] * k; x += w * (e[0] * a + e[4] * c + e[8] * d + e[12]); y += w * (e[1] * a + e[5] * c + e[9] * d + e[13]); z += w * (e[2] * a + e[6] * c + e[10] * d + e[14]); }
   return out.set(x, y, z);
@@ -149,6 +149,15 @@ export const SPECS = {
   joint: { thing: 'joint', s: 1.0, hold: 'pinch' },
   cigar: { thing: 'cigar', s: 1.0, hold: 'pinch' },
   seed: { thing: 'seed', s: 1.0, hold: 'pinch' },
+  // (the joint round, 22 Dec) the two hands of a roll, the same grip for both (a left hand is the mirror): the paper's tube across the pads of the index and the
+  // middle finger, the thumb's pad on its near side, lying slantwise to the fingers, as one rolls; `rollThin` the same once it is tight. The grinder: held
+  // low by its body in a ring of thumb and fingers (`grindBody`, the other hand's; also the hand that tips it over the paper), its lid by the rim in
+  // the fingertips of the other, the palm up off it, so he sees it go round (`grindLid`). The bud between the pads
+  rollEnd: { thing: 'tube', s: 1.0, hold: 'pinch', free: 0.02, turn: 0.3, lay: { q: [0.5344, 0, 0.4631, 0.7071], t: [0.0234, -0.056, 0.092] } },
+  rollThin: { thing: 'thin', s: 1.0, hold: 'pinch', free: 0.02, turn: 0.3, lay: { q: [0.5344, 0, 0.4631, 0.7071], t: [0.0234, -0.056, 0.092] } },
+  grindBody: { thing: 'grinder', s: 1.0, hold: 'wrap', at: 'grip', tuck: [3], like: 'glass', free: 0.02 },
+  grindLid: { thing: 'grinder', s: 1.0, hold: 'pinch', at: 'rim', tuck: [3], free: 0.025, turn: 0.35, lay: { q: [-0.34, 0, 0, 0.94], t: [0.012, -0.088, 0.145] } },
+  bud: { thing: 'bud', s: 1.0, hold: 'pinch', like: 'seed' },
   chip: { thing: 'chip', s: 1.0, hold: 'pinch' },   // (the chips round: a chip by its edge, kinds.js HELD.chip)
   // (the looks round, 22 Dec: taken by its side, the fingers round the wall under the rim, the thumb over the rim: with the palm across its top the chips came through it)
   bowl: { thing: 'bowl', s: 0.8, hold: 'wrap', at: 'grip', over: true, lay: { q: [0.5, 0.5, -0.5, 0.5], t: [-0.008, -0.1, 0.075] } },
@@ -254,6 +263,7 @@ for (const [name, F] of Object.entries(GRIP_FIT)) {
   POSES['g:' + name] = Float32Array.from(F.pose);
   if (F.tap) { POSES['g:' + name + ':tap'] = Float32Array.from(F.tap); POSES['g:' + name + ':rest'] = Float32Array.from(F.rest || F.pose); GRIPS[name].tapPose = 'g:' + name + ':tap'; GRIPS[name].restPose = 'g:' + name + ':rest'; }
 }
+// (the play round, 22 Dec) the two holds on one finger, the keys and the spinner on a fingertip: src/view/finger.js puts them here (how they hang still)
 export const gripPose = (name) => 'g:' + name;
 // the point of the thing where the hand holds it (its grip spot; the radio: its top)
 export const gripAt = (name) => (SPECS[name] && SPECS[name].at) || 'grip';
@@ -308,15 +318,14 @@ export function meshPose(F, pos, quat, scale, outPos, outQuat) {
 // a point of a grip (the thing's own frame) in the hand's frame, at hand scale k
 export function gripPoint(name, p, k = 1, out = new V()) { const G = GRIPS[name]; return toHand(G, p, out).multiplyScalar(k); }
 
-// a prop's grip frame in its mesh's own frame: { q, p } (grips.js meshPose). A stick (the joint, the cigar): its mouth end and its axis toward the
-// lit end (table-set.js: the joint lies along its own x, its filter end at -86.5 mm, 5.2 mm up; the cigar along `axis` through its middle, `len`
+// a prop's grip frame in its mesh's own frame: { q, p } (grips.js meshPose). A stick (the cigar): its mouth end and its axis toward the
+// lit end (the cigar along `axis` through its middle, `len`
 // long, the cap at the -axis end). The things and the phone: their own frame.
 const PF = new WeakMap();
 export function propFrame(e, thing) {
   if (e && PF.has(e) && PF.get(e).thing === thing) return PF.get(e);
   const F = { thing, q: new Q(), p: new V() };
-  if (thing === 'joint') { F.q.setFromAxisAngle(new V(0, 0, 1), -Math.PI / 2); F.p.set(-0.0865, 0.0052, 0); }
-  else if (thing === 'cigar') { const a = new V(...((e && e.axis) || [1, 0, 0])).normalize(); F.q.setFromUnitVectors(new V(0, 1, 0), a); F.p.copy(a).multiplyScalar(-((e && e.len) || 0.16) / 2); }
+  if (thing === 'cigar') { const a = new V(...((e && e.axis) || [1, 0, 0])).normalize(); F.q.setFromUnitVectors(new V(0, 1, 0), a); F.p.copy(a).multiplyScalar(-((e && e.len) || 0.16) / 2); }
   if (e) PF.set(e, F); return F;
 }
 // the hand whose fingers' way (its Z) is `zw` exactly, turned about it so the thing's axis comes as near `axisW` as it can, with the thing's

@@ -61,7 +61,7 @@ export class PileFx {
   mineUp() {
     const pk = this.pk; if (!pk || !pk.me || !pk.on) return;
     const v = this.v, T = v.T;
-    if (T - pk.t0 < CLICK_T) { // a click: what is up stays up (one more than before), and drops LINGER s after the last click
+    if (v.heldFor(pk.t0) < CLICK_T) { // a click: what is up stays up (one more than before), and drops LINGER s after the last click
       pk.base = pk.n; pk.on = false; pk.lingering = true; pk.offAt = T + LINGER; pk.endT = T; return;
     }
     pk.lingering = false; this.endPeek(T);
@@ -146,7 +146,7 @@ export class PileFx {
     const held = pk.on || (pk.offAt != null && T < pk.offAt) || !!pk.lingering;
     const len = f.pile.length, most = pk.me ? MAXN : MAXN_HAND, cap = Math.min(most, len - 1);
     if (pk.lingering && !pk.on && T >= pk.offAt) { pk.lingering = false; v.onIntent({ type: 'peek', on: false }); } // the clicks' time is up: they drop (and the table is told)
-    let n = (pk.base || 0) + 1; if (pk.lingering && !pk.on) n = pk.base; else if (held) for (const s of STEPS) if (T - pk.t0 >= s) n++;
+    let n = (pk.base || 0) + 1; if (pk.lingering && !pk.on) n = pk.base; else if (held) { const age = pk.me && pk.on ? v.heldFor(pk.t0) : T - pk.t0; for (const s of STEPS) if (age >= s) n++; }
     if (pk.fixedN != null) n = pk.fixedN;   // another's peek with its count: exactly the cards he lifts (to five)
     n = held ? Math.min(n, pk.fixedN != null ? Math.min(MAXN, len - 1) : cap) : 0; pk.n = n;
     if (pk.me && held && n > 0 && n !== pk.sentN) { pk.sentN = n; v.onIntent({ type: 'peek', on: true, n }); }   // his count, to the table

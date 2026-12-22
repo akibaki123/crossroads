@@ -89,11 +89,13 @@ function roomOf(a, W) {
 }
 
 // ------------------------------------------------------------------------------------------------
+// acts that leave him sitting as he sits (up to this size): a look, a smirk; the hand under his chin stays there (sit.js)
+const SOFT = { Watch: 1, Eat: 1, Stall: 1, Stack: 1, Follow: 1, Noticed: 1, Glare: 1, NodAlong: 1, HitYou: 1, Gasp: 1 };
 class Act {
   constructor(a, o, dur) {
     this.a = a; this.o = o; this.size = o.size || 1; this.dur = dur; this.main = dur; this.t = -(o.delay || 0);
     this.rnd = rng((o.seed || 1) * 7 + a.seat * 131 + 17); this.P = {}; this.ended = false; this.did = {};
-    this.target = o.target ?? -1; this.openMin = o.openMin || 0; this.name = o.name || ''; this.sty = styleOf(a); this.gesture = !!o.gesture; // (gesture: a friend's own key: it may take his streamed right hand for its length)
+    this.soft = SOFT[this.constructor.name] >= (o.size || 1); this.target = o.target ?? -1; this.openMin = o.openMin || 0; this.name = o.name || ''; this.sty = styleOf(a); this.gesture = !!o.gesture; // (gesture: a friend's own key: it may take his streamed right hand for its length)
     this.ph0 = this.rnd(); // nobody laughs in step
     this.peak = null; // [t0, t1]: when the face plays to the seat (the check measures it there)
   }
@@ -103,7 +105,9 @@ class Act {
     const a = this.a;
     if (side < 0 && (a.task || (a.remoteOn && !this.gesture))) return false; // a hand busy with a card keeps it; a human's own hand (streamed in, view.setHand) is never the act's, except for his own key's gesture
     if (side > 0 && a.count > 24 && mode !== 'hold') return false; // buried in cards: that hand stays on them
-    const P = this.P_(key + side); if (params) Object.assign(P, params);
+    if (side < 0 && a.gripHold && !GRIP_MOVES.has(mode)) return false;   // (the play round: a hand with a bottle or the bowl in it scratches no chin and slams no table)
+    const P = this.P_(key + side); if (params) Object.assign(P, params); this.soft = false;
+    if (side > 0 && a.count === 0 && P.shape === 'hold') P.shape = 'fist'; // (no cards in that hand)
     a.setMove(side, mode, P, side < 0 && a.remoteOn ? 0 : antic);
     if (side < 0 && a.remoteOn) { // the streamed hand sets its own move every frame before this: the gesture keeps its own clock
       const g = this._gt || (this._gt = { k: '', t0: 0 }); if (g.k !== key) { g.k = key; g.t0 = this.t; } a.arms[1].t = this.t - g.t0;
@@ -148,9 +152,9 @@ class Act {
       const A = a.arms[1];
       if (a.pointAt >= 0) { a.pointP.at = this.at(a.pointAt); if (A.mode !== 'point' || A.P !== a.pointP) a.setMove(-1, 'point', a.pointP, 0.2); }
       else if (a.count > 24) { if (A.mode !== 'fanTwo') a.setMove(-1, 'fanTwo', HOME, 0.15); }
-      else if (A.mode !== 'rest') a.setMove(-1, 'rest', HOME, 0.2);
+      else if (A.mode !== 'rest' && !(a.drunk && a.drunk.out && A.mode === 'sprawl') && !(this.soft && a.sit && A.P === a.sit.P)) a.setMove(-1, 'rest', HOME, 0.2); // (soft: a look, a smirk: he stays as he sits)
     }
-    if (l && a.arms[0].mode !== 'hold') a.setMove(1, 'hold', HOLD, 0.15);
+    if (l && a.arms[0].mode !== 'hold' && !(a.drunk && a.drunk.out && a.arms[0].mode === 'fanDrop') && !(a.count === 0 && a.sit && a.arms[0].P === a.sit.LP)) a.setMove(1, 'hold', HOLD, 0.15); // (no cards in it: it lies on the table, sit.js)
   }
   wait() {}
   // stay in the picture: what a body may not lean back (no room behind it on screen) it leans into the
@@ -182,6 +186,15 @@ function laugh(act, t, i, add) {
   const a = act.a, S = act.sty, f = S.lf, kb = a.spec.bounce || 1;
   i *= act.amp || 1; // (two laughers who lock eyes go a size up for a second: fun-acts / social.js)
   if (i <= 0.02) return 0;
+  a.wind = Math.min(1, (a.wind || 0) + (a.dt || 0) * 0.42 * Math.max(0, i - 0.35)); // (a real laugh costs breath: actor.js)
+  // nobody laughs like a motor: a bout of HAs, then the breath has to come back (the shoulders go up, the chest opens, the mouth gapes), then the next
+  // bout, softer or harder than the last. Each his own length (the wheezers and the deadpan have a rhythm that is all breath already)
+  let gulp = 0;
+  if (i > 0.55 && !act.noBout && S.lw !== 'wheeze' && S.lw !== 'deadpan') {
+    const D = 1.25 + 0.75 * act.ph0, u = (t / D + act.ph0 * 0.6) % 1, n = Math.floor(t / D + act.ph0 * 0.6);
+    gulp = win(u, 0.76, 1, 0.1, 0.08); i *= (1 + 0.16 * Math.sin(n * 2.4 + act.ph0 * 9)) * (1 - 0.7 * gulp);
+    add.shrugL += 0.036 * gulp; add.shrugR += 0.036 * gulp; add.lean -= 0.07 * gulp; add.hPitch -= 0.1 * gulp; add.bounce += 0.01 * gulp;
+  }
   const s = Math.sin(TAU * (t * f + act.ph0)), up = Math.max(0, s);
   const B = (key, amp, ff = f, ph = 0) => { add[key] += amp * i * boost(a, key, ff) * Math.sin(TAU * (t * ff + act.ph0 + ph)); };
   let open = 0.55 + 0.45 * up, mouth = 'laugh', sq = i > 0.85 ? 1 : 0, lift = 0.35, low = 0.55;
@@ -214,6 +227,7 @@ function laugh(act, t, i, add) {
       B('shrugL', 0.014, f); B('shrugR', 0.014, f); B('bounce', 0.004, f);
       mouth = i > 0.95 ? 'smile' : 'chew'; open = 0.5 + 0.5 * Math.sin(t * 7.5); sq = 0; lift = 0.5; low = 0.2; break;
   }
+  if (gulp > 0.4) { mouth = 'laugh'; open = 1.1; lift = 0.7; sq = 0; }
   a.squeeze = sq * Math.min(1, i * 1.2); a.pop = 1;
   act.face(mouth, { open: mouth === 'laugh' ? open * Math.min(1.25, 0.45 + i * 0.7) : open, lift: lift * Math.min(1.2, i + 0.2), low: low * Math.min(1, i), brow: -0.15 });
   if (i > 0.9) a.fx.tears = Math.max(a.fx.tears, Math.min(1, i - 0.25));
@@ -551,14 +565,14 @@ const EATS = {
   // staring straight at you, dead inside, behind a wall of cards. Nothing moves but what gives it away
   stare(c, t, add) {
     // an edge seat has no room to rock back: there he goes down on the table instead (unless buried in cards)
-    if (c.a.count <= 24 && c.a.W && (c.room || (c.room = roomOf(c.a, c.a.W))).k < 0.5) { c.peak = [2.7, 3.6]; return EATS.table(c, t, add); }
+    if (c.a.count <= 24 && c.a.W && (c.room || (c.room = roomOf(c.a, c.a.W))).k < 0.8) { c.peak = [2.7, 3.6]; return EATS.table(c, t, add); }
     const a = c.a, T = c.main, e = env(t, 0.5, T, 0.6), f = c.from;
     const toHim = win(t, 0.25, 1.3, 0.2, 0.3); // first a slow look at whoever did it, then at you, and it stays there
     if (toHim > 0.5 && f >= 0) c.eyes(f); else { c.eyes(-2); a.nextBlink = Math.max(a.nextBlink, a.T + 0.8); }
     const jolt = win(t, 0, 0.55, 0.07, 0.3), sl = win(t, 0.5, T, 0.9, 0.6); // it hits him; then he slides down the chair and stays there
     c.aim(add, toHim > 0.5 ? f : -2, { k: env(t, 0.12, T, 0.6), kb: 0, open: 0.25, pitch: 0.06 - 0.2 * jolt });
     const rk = (c.room || (c.room = a.W ? roomOf(a, a.W) : { k: 1, inw: 1 })).k; // no room behind him on screen: he sags forward over his cards instead
-    add.lean += (-0.36 * sl) * rk + (0.5 * sl) * (1 - rk); add.tilt += 0.11 * sl * rk; add.z += 0.05 * sl * rk; add.shrugL += 0.03 * jolt + 0.02 * sl; add.shrugR += 0.03 * jolt + 0.02 * sl; // rocked back on the chair's back legs, and he stays there
+    add.lean += rk < 0.8 ? 0.5 * sl : -0.36 * sl; /* (one or the other: half of each was nothing) */ add.tilt += 0.11 * sl * rk; add.z += 0.05 * sl * rk; add.shrugL += 0.03 * jolt + 0.02 * sl; add.shrugR += 0.03 * jolt + 0.02 * sl; // rocked back on the chair's back legs, and he stays there
     if (t > 0.9 && t < T - 0.4) c.arm(-1, 'fanTwo', 'f2'); // both hands on the cards
     add.hRoll += 0.07 * win(t, 1.6, T, 0.8, 0.5); // the head tips over, very slowly
     const tw = win(t % 1.3, 0.9, 1.1, 0.04, 0.08) * (t > 1.4 ? 1 : 0); // an eyelid that will not behave
@@ -573,7 +587,8 @@ const EATS = {
     c.eyes(-2);
     c.aim(add, -2, { k: env(t, 0.15, T, 0.5), kb: 0, open: 0.25, pitch: 0.6 * down + 0.2 * up });
     add.hYaw += 0.3 * no * Math.sin(TAU * 3.2 * t) * boost(a, 'hYaw', 3.2, 2.5); // no, no, no
-    add.lean += 0.62 * down + 0.3 * up; add.shrugL -= 0.02; add.shrugR -= 0.02;
+    { const sd = c.ph0 < 0.5 ? 1 : -1; add.side += 0.1 * sd * down; add.hRoll += 0.2 * sd * down; add.twist += 0.1 * sd * down; } // (down on his cheek, not his nose)
+    add.lean += 0.63 * down + 0.3 * up; add.shrugL -= 0.02; add.shrugR -= 0.02;
     const sob = 0.011 * down * (1 + boost(a, 'shrugL', 1.6, 3) * Math.sin(TAU * 1.6 * t)); add.shrugL -= sob; add.shrugR -= sob; // the shoulders heave, sobbing into the cloth
     if (down > 0.7 && c.once('thud')) c.kick('bounce', -0.012);
     if (t > 0.3 && t < T - 0.7) c.arm(1, 'fanDown', 'fd', { lift: ease((t - (T - 1.2)) / 0.4) }); // the cards go down flat beside him first, and stay down till he is up again; then they come up off the cloth before they turn back to him (turned where they lay, their corners went through the table)
@@ -591,7 +606,7 @@ const EATS = {
   },
   // Deda: looks at the cards, at you, and shrugs. What can you do
   shrug(c, t, add) {
-    if (c.a.count <= 24 && c.a.W && (c.room || (c.room = roomOf(c.a, c.a.W))).k < 0.5) { c.peak = [2.7, 3.6]; return EATS.table(c, t, add); } // an edge seat: down on the table instead
+    if (c.a.count <= 24 && c.a.W && (c.room || (c.room = roomOf(c.a, c.a.W))).k < 0.8) { c.peak = [2.7, 3.6]; return EATS.table(c, t, add); } // an edge seat: down on the table instead
     const a = c.a, T = c.main, e = env(t, 0.3, T, 0.5), sh = win(t, 1.5, 3.2, 0.25, 0.4);
     if (t < 1.3) a.look('own', -1, 0.3, 0); else c.eyes(-2);
     c.aim(add, -2, { k: e, kb: 0, open: 0.3, pitch: 0.25 * win(t, 0.1, 1.3, 0.3, 0.3) - 0.12 * sh });
@@ -637,6 +652,7 @@ class Did extends Act {
     const bro = t < 0.3 + 0.9 * (0.5 + k) ? 0.5 + 0.5 * Math.sin(TAU * 2.6 * t - 1.2) : 0.25; // the brows: up, down, up, down
     if (s >= 3 && S.lw !== 'deadpan') laugh(this, t, (0.45 + 0.3 * (s - 3)) * e, add);
     else this.face(S.lw === 'deadpan' ? 'chew' : 'smirk', { lift: bro, open: S.lw === 'deadpan' ? 0.5 + 0.5 * Math.sin(t * 7.5) : 0.5, side: this.sideOf(v), lid: 0.25, low: 0.3 });
+    if (S.lw === 'deadpan' && s >= 2) { add.lean -= 0.05 * (s - 1) * e; add.tilt += 0.02 * (s - 1) * e; add.hRoll += 0.09 * (s - 1) * e * this.sideOf(v); a.nextBlink = Math.max(a.nextBlink, a.T + 0.4); } // (she gives nothing away: only further back, and the head tips over)
     if (s === 1) return; // small: only the face and the chin
     const on = t > 0.22 && t < T - 0.42; if (!on) return;
     if (up > 0.25) { // both arms up, in their own shape
@@ -690,7 +706,7 @@ class Stack extends Act {
 export const huntLevel = (n) => (n <= 3 ? 0.55 + 0.3 * n : n <= 6 ? 1.45 + 0.3 * (n - 3) : n <= 10 ? 2.35 + 0.22 * (n - 6) : n <= 15 ? 3.23 + 0.16 * (n - 10) : Math.min(5, 4.03 + 0.14 * (n - 15)));
 const HUNT_N = [0, 2, 5, 9, 16];
 class Hunt extends Act {
-  constructor(a, o) { super(a, o, 3); this.n = 0; this.bt = 0; this.lv = 0; this.nb = 0; this.ph1 = this.ph0 * TAU; this.ph00 = this.ph0; this.beat(o.n ?? HUNT_N[o.size || 1], 0); this.peak = [0.3, 1.0]; }
+  constructor(a, o) { super(a, o, 3); this.n = 0; this.noBout = true; /* (every card turned starts the laugh afresh) */ this.bt = 0; this.lv = 0; this.nb = 0; this.ph1 = this.ph0 * TAU; this.ph00 = this.ph0; this.beat(o.n ?? HUNT_N[o.size || 1], 0); this.peak = [0.3, 1.0]; }
   beat(n, delay = 0) { this.n = n; this.L = huntLevel(n); this.kt = Math.max(0, this.t) + delay; this.nb++; this.dur = Math.max(0, this.t) + 2.6; this.ended = false; this.fresh = true;
     this.ph0 = this.ph00 - this.sty.lf * this.kt; } // the laugh breaks out afresh on every card (his own rhythm, his own phase)
   run(t, add) {
@@ -704,7 +720,7 @@ class Hunt extends Act {
     // the body: in to see (small), turned and shaking (medium), thrown back (big), up out of the chair (huge and beyond)
     add.lean += 0.12 * L * (1 - s2) + 0.03 * s2 * (1 - s3) - (0.2 + 0.05 * (L - 2.4)) * s3 - 0.1 * s4 + 0.04 * q * L / 4;
     add.tilt += (0.05 + 0.03 * (L - 2.4)) * s3;
-    add.rise += (0.32 + 0.14 * s5) * s4 + 0.2 * q * L / 5;
+    add.rise += (0.32 + 0.14 * s5 + (a.spec.temper === 'heavy' ? 0.9 * Math.max(0, L - 4.35) : 0)) * s4 + (a.spec.temper === 'heavy' ? 0.05 * clamp(L - 1.8, 0, 1.6) : 0) /* (a big man comes up slowly, with every card) */ + 0.2 * q * L / 5;
     add.z -= 0.1 * s4 * (this.room || (this.room = roomOf(a, a.W))).k; // as they come up the chair goes back (where there is room behind them) // up out of the chair; and a surge up on every card, bigger each time
     // past the big laugh they start to rock from side to side, wider with every card
     const bq = Math.max(0, bt), sway = (0.05 * Math.max(0, L - 2.3) + 0.18 * s5) * (0.55 + 0.45 * (this.room || (this.room = roomOf(a, a.W))).k), sw = Math.sin(TAU * 1.25 * bq + this.ph1); // (every card sets the rock off again: the same start each time, his own phase)
@@ -713,9 +729,9 @@ class Hunt extends Act {
     add.hPitch -= 0.05 * q * L; // the head pops up on each card
     if (L < 1.5) { // a smirk, a snort on the card
       const u = bt * 4, on = u > 0 && u < 2 ? Math.sin(PI * (u % 1)) ** 2 : 0;
-      add.shrugL += 0.014 * L * burst(a, 'shrugL', 4, 2) * on; add.shrugR += 0.014 * L * burst(a, 'shrugR', 4, 2) * on;
+      add.bounce += 0.004 * L * on; add.hPitch += 0.03 * L * on; add.shrugL += 0.014 * L * L * burst(a, 'shrugL', 4, 2) * on; add.shrugR += 0.014 * L * L * burst(a, 'shrugR', 4, 2) * on;
       this.face('smirk', { side: this.sideOf(v), lift: 0.3 + 0.3 * q, asym: 0.4, low: 0.3 });
-    } else laugh(this, t, clamp(0.35 + 0.33 * (L - 1.5), 0, 1.45) * (0.8 + 0.2 * q), add);
+    } else laugh(this, t, clamp(0.44 + 0.288 * (L - 1.5), 0, 1.45) * (0.8 + 0.2 * q), add);
     a.pop = 1 + 0.035 * L * q;
     // the hands: counting along; then the table gets it on every card; then the arms go up
     const at = this.at(v), nb = this.nb, tm = a.spec.temper;
@@ -1044,9 +1060,12 @@ export const ACTS = {
   fret: { sizes: [1], make: (a, o) => new Fret(a, o) },
 };
 export const isAct = (act, name) => !!act && (act.tag === name || act.constructor === ({ stack: Stack, hunt: Hunt, point: Point, watch: Watch, eat: Eat, did: Did, cocky: Cocky, fret: Fret }[name]));
+export { Act };   // (view/small-life.js: a sneeze, a hiccup)
 // the fun round's acts (fun-acts.js), built on this file's base class
 const FUN = funActs({ Act, laugh, win, env, ease, clamp, TAU });
 for (const k in FUN.NEW) if (!ACTS[k]) ACTS[k] = FUN.NEW[k];
 export const PROP_ACTS = FUN.PROPS, FUN_ACTS = Object.keys(FUN.NEW);
 // the gimmicks' acts (gimmick-acts.js): what a friend's or a bot's click on a prop looks like on the other screens
 export const GIM_ACTS = gimmickActs({ Act, env, ease, clamp, TAU, laugh }).SPECIAL;
+const GRIP_MOVES = new Set(['swig', 'pour', 'toast', 'show', 'bowlToss', 'dangle', 'tipUp', 'reachTo', 'chipEat', 'phone']);
+export const ACT_KIT = { Act, env, ease, clamp };   // (the play round: play-acts.js builds on the same base)

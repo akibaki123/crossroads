@@ -22,6 +22,7 @@
 // allowance about a third longer ("everything is too quick dont have time to even process").
 import { ownerOf } from './view/shared-layout.js';
 import { bodyOf, homes } from './things/table.js';
+import { FEEL, STEPS as ROLL_STEPS, BINS, JOINTS, isJoint, freshWork, madeOf, hitsOf, PERFECT } from './things/roll.js';   // (the joint round: the tray, the joints)
 import { SOUSE, drainOver, flowOver, timeTo, poolAt } from './drunk.js';   // (the drunk-high round: the pool, OUT and DEAD)   // (the phone round: where a text goes, the lit phone nearest its receiver)
 
 export const TIMES = {
@@ -57,7 +58,7 @@ export const GESTURE_T = { bird: 3, slit: 2.4, ok: 1.8, wag: 1.8 }; // how long 
 // the table's props that can be clicked (17 Dec, the owner: "funny things to click, do around the table"): which gimmick his hand does.
 // Nothing about the game: an intent { type: 'prop', g, target, v } is relayed as the event `prop` so every screen shows his hand do it.
 // target = who a seed is flicked at (-1 nobody), v = a small number the gimmick uses (the phone's message, which chip).
-export const PROPS = ['swig', 'seed', 'spin', 'toke', 'puff', 'light', 'fidget', 'dead', 'radio', 'rtune', 'rvol', 'beer', 'glug'];   // (glug: a swig from a beer bottle held in the hand, the things round)   // (puff: the cigar; toke: the joint; light: the lighter; fidget: the spinner; radio, rtune, rvol: the radio's buttons, below; beer: a bottle thrown, below)
+export const PROPS = ['swig', 'seed', 'spin', 'puff', 'light', 'fidget', 'dead', 'radio', 'rtune', 'rvol', 'beer', 'glug'];   // (glug: a swig from a beer bottle held in the hand, the things round)   // (puff: the cigar; the joint is a thing since the joint round, JOINT below; light: the lighter; fidget: the spinner; radio, rtune, rvol: the radio's buttons, below; beer: a bottle thrown, below)
 // THE BEERS (his 18 Dec 02:41 "make bears one time prop you can throw similarly how we throw the seeds already. so they just hit splash on someone and
 // are gone for the whole round"; 02:52 "2 throws and if 1 person does it its gone. you cant throw at once. 5 second delay betwen you can throw second").
 // The table's two bottles (shared-layout.js bottleA JELEN, bottleB LAV) are the deal's two throws: anyone may throw either, one person may throw both,
@@ -91,7 +92,6 @@ export function beerWhy(g, seat, intent) {
 // game, every screen has them (anyone may pick it up and read it; never card faces). A bot texts without a phone in its hand (from its pocket).
 // The switched-off phone has no apps: up, it shows its battery alert only, and it takes no text.
 export const PHONE = { LIT: ['phone', 'phoneB'], IDS: ['phone', 'phoneB', 'phoneC'], APPS: ['home', 'poruke', 'kamera', 'zmija'], TEXT_GAP: 3, BOX: 5, UP_BURST: 6, UP_RATE: 4 };
-export const isPhone = (id) => PHONE.IDS.includes(id);
 const upTokens = (g, S) => Math.min(PHONE.UP_BURST, (S.upTok ?? PHONE.UP_BURST) + Math.max(0, g.now - (S.upAt ?? -Infinity)) * PHONE.UP_RATE);
 // where a phone is now on the even table: in a hand, by its holder; lying, where the physics last had it; else its home
 function phoneSpot(g, id) {
@@ -126,7 +126,7 @@ const radioTokens = (g, S) => Math.min(RADIO.BURST, S.radioTok + Math.max(0, g.n
 // it somewhere else"; 14:30 "left click you take a sip of it and right click you throw where you aimed"; CONTRACT.md "Things"). The engine keeps
 // who holds what and judges every take, put, throw and knock; where a thing lies is the host page's physics (src/things/world.js), which tells
 // the engine where things came to rest (thingRest) so a snapshot carries the table as it is. Ids: bottleA, bottleB, shot<seat>, radio.
-export const THING = { BURST: 4, RATE: 2.5, PAUSE_MAX: 60, ACTS: ['take', 'put', 'throw', 'knock', 'drink', 'spin', 'flick', 'toss', 'pour', 'raise', 'up', 'text', 'snap', 'eat'], MAX_SP: 6 };   // (eat: the chips, CHIPS below)
+export const THING = { BURST: 4, RATE: 2.5, PAUSE_MAX: 60, ACTS: ['take', 'put', 'throw', 'knock', 'drink', 'spin', 'flick', 'toss', 'pour', 'raise', 'up', 'text', 'snap', 'eat', 'offer', 'tip', 'burn', 'toke', 'tap', 'light'], MAX_SP: 6 };   // (eat: the chips, CHIPS below)
 // THE CHIPS (the chips round, 21 Dec; his 20 Dec 14:30 "we remove the seeds and add chips in a bowl. when people click they eat one. so the thing gets
 // emptied over time."; 21 Dec 18:23 "this shit dont look like chips and the bowl is not movable"). The bowl ('bowl') is a thing: taken, carried and
 // put down like the others, never thrown or flicked over (a bowl of chips flying is a mess). `left`: how many chips are in it, the same on every
@@ -145,14 +145,21 @@ export const CHIPS = { FULL: 30, GAP: 0.9 };   // (up, text, snap: the phones, P
 // actions like 'drink' (one start, one stop: only the start costs), the spinner spins in his fingers / the lighter's flame burns while it is down;
 // 'toss' { from, to } throws a coin up: the engine draws the side from its own coin stream (never the cards' dice: a toss changes no shuffle),
 // the event and the snapshot carry it (side 'glava' heads, 'pismo' tails) and every screen plays the same flip that ends on it (src/things/toss.js).
+// THE PLAY ROUND (22 Dec; CONTRACT.md "Playing with things"): three small acts beside the others, and the keys.
+//   'offer' { on, target }  what he holds, held out to another seat: that seat (only that one) may `take` it out of his hand (the event says `from`), or eat
+//                           from the bowl in it. It ends with `on: false`, when he raises it, and with anything that ends a hold. Not the phones.
+//   'tip'   { on }          the spinner, spinning in his hand, up on his fingertip (or back in his fingers); the table keeps when it went up, so the event that
+//                           ends it (tip off, a put, a throw, the fall) carries `secs`, how long he kept it there
+//   'burn'  { at }          the flame of the lighter he holds lit, over a wet patch of rakija: that patch burns off (a fire for the eye; the cloth is dry after)
+export const PLAY = { BURN_R: 0.09, BURN_MIN: 0.12, SOAK: 0.08 };   // (how near the flame must be to the patch, beyond its own radius; the least rakija that burns; the least in a thrown glass that wets the one it hits)
 export const SEAT_THINGS = 5;   // (shared-layout.js seatItems: the seat coins and lighters stand by every seat only below five players)
 export const thingIds = (n) => ['bottleA', 'bottleB', 'rakija', ...Array.from({ length: n }, (_, s) => 'shot' + s), 'radio', 'spinner', 'coin', 'lighter',
-  ...(n < SEAT_THINGS ? Array.from({ length: n }, (_, s) => ['cc' + s, 'cl' + s]).flat() : []), ...PHONE.IDS, 'bowl'];   // (the phone round: the three phones last, so every other thing keeps its place; the chips round: the bowl after them)
-export const thingKind = (id) => (id === 'bowl' ? 'bowl' : PHONE.IDS.includes(id) ? 'phone' : id === 'radio' ? 'radio' : id === 'rakija' ? 'rakija' : /^bottle[AB]$/.test(id) ? 'bottle' : /^shot\d$/.test(id) ? 'glass' : id === 'spinner' ? 'spinner' : id === 'coin' || /^cc\d$/.test(id) ? 'coin' : id === 'lighter' || /^cl\d$/.test(id) ? 'lighter' : null);
+  ...(n < SEAT_THINGS ? Array.from({ length: n }, (_, s) => ['cc' + s, 'cl' + s]).flat() : []), ...PHONE.IDS, 'bowl', ...JOINTS, 'keys'];   // (the phone round: the three phones last, so every other thing keeps its place; the chips round: the bowl after them)
+export const thingKind = (id) => (isJoint(id) ? 'joint' : id === 'bowl' ? 'bowl' : id === 'keys' ? 'keys' : PHONE.IDS.includes(id) ? 'phone' : id === 'radio' ? 'radio' : id === 'rakija' ? 'rakija' : /^bottle[AB]$/.test(id) ? 'bottle' : /^shot\d$/.test(id) ? 'glass' : id === 'spinner' ? 'spinner' : id === 'coin' || /^cc\d$/.test(id) ? 'coin' : id === 'lighter' || /^cl\d$/.test(id) ? 'lighter' : null);
 // what his right button does with each kind while he holds it (the same table as src/mouse-map.js USE; the engine judges it)
-export const THING_USE = { bottle: 'drink', glass: 'drink', rakija: 'drink', radio: null, spinner: 'spin', lighter: 'flick', coin: 'toss', phone: 'up', bowl: 'eat' };
+export const THING_USE = { bottle: 'drink', glass: 'drink', rakija: 'drink', radio: null, spinner: 'spin', lighter: 'flick', coin: 'toss', phone: 'up', bowl: 'eat', keys: 'spin', joint: 'toke' };
 export const COIN_SIDES = ['glava', 'pismo'];
-const freshThings = (n) => Object.fromEntries(thingIds(n).map((id) => [id, { by: -1, p: null, dr: false, ...(thingKind(id) === 'coin' ? { side: 'glava' } : {}), ...(thingKind(id) === 'phone' ? { up: null, typ: false, ...(PHONE.LIT.includes(id) ? { box: [] } : {}) } : {}), ...(id === 'rakija' ? { lv: DRINK.BOTTLE } : /^shot/.test(id) ? { lv: 0 } : {}), ...(id === 'bowl' ? { left: CHIPS.FULL } : {}) }]));   // (a phone: up = the app it shows while up in its holder's hand, or null; typ = he is typing or playing; box = a lit phone's inbox)   // (dr: its holder is drinking from it now, or spinning it, or has its flame lit; lv: how much rakija is in it, in glasses: DRINK)
+const freshThings = (n) => Object.fromEntries(thingIds(n).map((id) => [id, { by: -1, p: null, dr: false, ...(thingKind(id) === 'coin' ? { side: 'glava' } : {}), ...(thingKind(id) === 'phone' ? { up: null, typ: false, ...(PHONE.LIT.includes(id) ? { box: [] } : {}) } : {}), ...(id === 'rakija' ? { lv: DRINK.BOTTLE } : /^shot/.test(id) ? { lv: 0 } : {}), ...(id === 'bowl' ? { left: CHIPS.FULL } : {}), ...(isJoint(id) ? { j: id === 'joint0' ? newJoint(PERFECT) : null } : {}) }]));   // (a phone: up = the app it shows while up in its holder's hand, or null; typ = he is typing or playing; box = a lit phone's inbox)   // (dr: its holder is drinking from it now, or spinning it, or has its flame lit; lv: how much rakija is in it, in glasses: DRINK)
 // THE DRINK (the drinks round, 21 Dec; his 20 Dec 14:30 "the rakija glasses should not be instantly just full. maybe we have a bottle we pour the drink
 // from ... maybe person wants to chug from bottle", "i think spilling is cool for drinks too"; 14:47, to the list of ideas (lasting spills, pouring for
 // a friend, a živeli clink): "Bro, everything is a yes."). The engine keeps how much rakija is where, the same on every screen:
@@ -173,6 +180,87 @@ const freshThings = (n) => Object.fromEntries(thingIds(n).map((id) => [id, { by:
 // put back where it stood. S.dk: how drunk a person is, the pool C in glasses (src/drunk.js SOUSE: it drains; a chug is felt late; OUT at 8, DEAD
 // at 10 before the fuse ends; the drunk-high round, 21 Dec). drunkNow(g, S) is C now. S.zz: null, or { k: 'fuse' | 'out' | 'dead', at, end }.
 export const DRINK = { FULL: 0.85, BRIM: 1, POUR: 0.5, SIP: 0.45, CHUG: 0.6, LEAD: 0.3, TOP: 0.3, BOTTLE: 10, UNIT: 0.25, BOT_SIP: 0.3, SPILL_LIFE: 150, SPILLS: 24, MERGE: 0.05, UPD_GAP: 0.1, MAX_DUR: 6, LEAK: 0.8, CHEERS_T: 2.0, BACK: 0.7 };
+// THE JOINT (the joint round, 22 Dec; his 20 Dec 14:30, 14:41; src/things/roll.js has the numbers of the feel and the sums). Two things the table keeps:
+//   g.tray   the weed tray: { by: the seat at it or -1, w: the work on it (roll.js freshWork: the step, how it is ground, filled, rolled), on: his hands
+//            are at it this moment, at: when this step began, away: { seat: until } (a bot whose tray a person took) }. Intent { type: 'roll', act }:
+//              'sit'    he takes it (nobody at it, or a bot: a person's reach wins); his cards go face down if they may (layDown); his hand must be empty;
+//              'work'   { step, on, w } how far his hands have got (his own screen makes the movement, a few times a second); { done: true } ends the step.
+//                       After the last one the joint is made (roll.js madeOf) and it is in his hand;
+//              'leave'  the tray goes back with the work on it as it stands, his cards come up. Whatever picks his cards up ends it too (pickUp), and
+//                       OUT, DEAD, a seat that changes hands (letGo), a new deal (the work is cleared).
+//            Event 'roll' { seat, act: 'sit' | 'work' | 'leave' | 'made', tray, id? }. Snapshot `tray` (trayOf).
+//   things.joint<k>.j   a joint: null (there is none) or { left, max (hits), lit, at (last smoked), ash (hits since the ash fell), made, on (somebody draws:
+//            { since, lit }) }. Acts on 'thing', beside take, put, throw:
+//              'take' takes it out of another's hand too (the event's `from`);
+//              'toke' { on }   his right button: unlit, a flame for FEEL.smoke.LIGHT s, then it burns; lit, a drag: let go after DRAG s or more it is one hit (the stop's
+//                              `hit`, `left`, `ash`, `fell`); by itself after LONG;
+//              'light' { flame }   somebody's lighter burning at it: lit at once;     'tap'   the ash off;     'offer'   as any thing; a bot's ends after FEEL.pass.OFFER s in front of him.
+//            It goes out by itself after OUT s. The last hit: BURN s later it burns the fingers that hold it: event thing 'roach' and it is gone (g.roach: how
+//            many lie in the ashtray this deal).
+export const newJoint = (made) => { const n = hitsOf(made); return { left: n, max: n, lit: false, at: -1, ash: 0, made, on: null }; };
+export const freeJoint = (g) => JOINTS.find((id) => g.things[id] && !g.things[id].j) || null;
+const freshTray = () => ({ by: -1, w: freshWork(), on: false, at: 0, away: {} });
+export const trayOf = (g) => { const T = g.tray, w = T.w; return { by: T.by, on: T.on, step: w.step, u: w.u, g: w.g, load: w.load, f: w.f.map((x) => Math.round(x * 100) / 100), miss: w.miss, t: w.t, c: w.c, k: w.k }; };
+const jointOf = (j) => (j ? { left: j.left, max: j.max, lit: j.lit, ash: j.ash, made: j.made, on: j.on ? { since: j.on.since, lit: j.on.lit } : null} : null);
+export function rollWhy(g, seat, intent) {
+  const S = g.seats[seat], T = g.tray, w = T.w;
+  if (g.phase === 'lobby') return 'phase';
+  if (intent.act === 'leave') return T.by === seat ? '' : 'not';
+  if (intent.act === 'sit') {
+    if (T.by === seat) return 'mine';
+    if (T.by >= 0 && (g.seats[T.by].human || !S.human)) return 'held';
+    if (!S.human && g.now < (T.away[seat] || -Infinity)) return 'away';
+    if (Object.keys(g.things).some((k) => g.things[k].by === seat)) return 'full';
+    return freeJoint(g) ? '' : 'many';   // (three about already)
+  }
+  if (intent.act !== 'work') return 'bad';
+  if (T.by !== seat) return 'not';
+  if (intent.step !== w.step) return 'step';
+  return g.now < (T.upd ?? -9) + 0.08 - 1e-9 && !intent.done && intent.on === T.on ? 'busy' : '';
+}
+function applyRoll(g, seat, intent) {
+  const S = g.seats[seat], T = g.tray, num = (v, a, b, d) => (Number.isFinite(v) ? Math.round(Math.max(a, Math.min(b, v)) * 1000) / 1000 : d);
+  if (intent.act === 'leave') { if (S.down.length) pickUp(g, seat, 'up'); else endTray(g, seat); return; }
+  if (intent.act === 'sit') {
+    if (T.by >= 0) { T.away[T.by] = g.now + FEEL.pass.BOT_AWAY; endTray(g, T.by); }
+    T.by = seat; T.on = false; T.at = g.now;
+    if ((g.phase === 'deal' || g.phase === 'play') && S.hand.length && !S.down.length) layDown(g, seat);   // (a bot's too: it needs both hands; it leaves the tray before it plays, bots.js)
+    emit(g, 'roll', { seat, act: 'sit', tray: trayOf(g) }); return;
+  }
+  const w = T.w, i = intent.w || {}; T.upd = g.now; T.on = !!intent.on;
+  w.u = num(i.u, 0, 1, w.u); w.g = Math.max(w.g, num(i.g, 0, FEEL.grind.FINE, w.g)); w.load = num(i.load, 0, 2, w.load); w.miss = num(i.miss, 0, 3, w.miss); w.t = num(i.t, 0, 1, w.t); w.c = Math.max(w.c, num(i.c, 0, 1, w.c)); w.k = num(i.k, 0, 1, w.k);
+  if (Array.isArray(i.f) && i.f.length === BINS) w.f = i.f.map((x, k) => num(x, 0, 6, w.f[k]));
+  if (!intent.done) { emit(g, 'roll', { seat, act: 'work', tray: trayOf(g) }); return; }
+  w.step++; w.u = 0; T.at = g.now; T.on = false;
+  if (w.step < ROLL_STEPS.length) { if (w.step === 1) w.load = FEEL.fill.LOAD; emit(g, 'roll', { seat, act: 'work', next: true, tray: trayOf(g) }); return; }
+  // made: it is in his hand, the tray goes back empty (its buds are never used up)
+  const id = freeJoint(g), made = madeOf(w, seat); T.w = freshWork();
+  if (id) { const J = g.things[id]; J.j = newJoint(made); J.by = seat; J.p = null; J.dr = false; }
+  emit(g, 'roll', { seat, act: 'made', id, j: id ? jointOf(g.things[id].j) : null, tray: { ...trayOf(g), by: seat } }); endTray(g, seat); if (!S.human && S.down.length) pickUp(g, seat, 'up');   // (a person's cards wait till the new one leaves his hand: things.js)
+}
+// he is not at the tray any more (the work stays on it)
+function endTray(g, seat) { const T = g.tray; if (!T || T.by !== seat) return; T.by = -1; T.on = false; emit(g, 'roll', { seat, act: 'leave', tray: trayOf(g) }); }
+// a drag (or the flame) ends: is it a hit?
+function tokeEnd(g, id) {
+  const T = g.things[id], J = T.j, O = J && J.on; if (!O) return; J.on = null; T.dr = false;
+  const F = FEEL.smoke, hit = J.lit && g.now - Math.max(O.since, O.lit ?? O.since) >= F.DRAG - 1e-9; let fell = false;
+  if (hit) { J.left--; J.at = g.now; J.ash++; if (J.ash > F.ASH) { J.ash = 0; fell = true; } if (J.left <= 0) J.burn = g.now + F.BURN; }
+  emit(g, 'thing', { by: T.by, act: 'toke', id, on: false, hit, left: J.left, lit: J.lit, ash: J.ash, fell });
+}
+// where a joint is put down in front of a seat (the even table): a little to his left, off his cards' place
+export function frontOf(seat, n) { const [x, z] = bodyOf(seat, n), L = Math.hypot(x, z), a = Math.atan2(x, z) - 0.17, r = Math.min(0.52, L); return [Math.round(Math.sin(a) * r * 1e4) / 1e4, 0.742, Math.round(Math.cos(a) * r * 1e4) / 1e4]; }
+// (the deadline list) a flame that has burnt long enough, a drag too long, one nobody smokes, one held out, the roach
+function jointDue(g, L) {
+  const F = FEEL.smoke;
+  for (const id of JOINTS) {
+    const T = g.things[id], J = T && T.j; if (!J) continue;
+    if (J.burn) { L.push({ t: J.burn, run: () => { const by = T.by; T.j = null; T.by = -1; T.p = null; T.dr = false; g.roach = (g.roach || 0) + 1; emit(g, 'thing', { by, act: 'roach', id, roach: g.roach }); } }); continue; }
+    if (J.on && !J.lit) L.push({ t: J.on.since + F.LIGHT, run: () => { J.lit = true; J.at = g.now; if (J.on) J.on.lit = g.now; emit(g, 'thing', { by: T.by, act: 'lit', id }); } });
+    else if (J.on) L.push({ t: Math.max(J.on.since, J.on.lit ?? -Infinity) + F.LONG, run: () => tokeEnd(g, id) });
+    else if (J.lit) L.push({ t: J.at + F.OUT, run: () => { J.lit = false; emit(g, 'thing', { by: T.by, act: 'dead', id }); } });
+    if (T.offer && T.offer.until != null) L.push({ t: T.offer.until, run: () => { const to = T.offer.to, by = T.by; T.offer = null; if (by < 0) return; T.by = -1; emit(g, 'thing', { by, act: 'put', id, at: frontOf(to, g.n), to }); } });
+  }
+}
 const isGlass = (id) => /^shot\d$/.test(id || '');
 // ---- the drunk-high round (21 Dec): the pool. drunkNow: C now (glasses), what is still at his mouth not counted yet
 const freshDk = (now) => ({ c: 0, at: now, d: [] });
@@ -207,6 +295,7 @@ function passOut(g, S, k) {
 }
 // whatever he holds goes down where it last stood; his drink, his pour and his raised glass stop
 function letGo(g, S) {
+  if (g.tray) endTray(g, S.seat);   // (the joint round: the tray goes back)
   g.dkBusy = true;
   try {
     for (const id in g.things || {}) {
@@ -214,8 +303,9 @@ function letGo(g, S) {
       if (T.pour && T.pour.by === S.seat) { endPour(g); emit(g, 'thing', { by: S.seat, act: 'pour', id, on: false, ...drinkState(g) }); }
       if (T.by !== S.seat) continue;
       if (T.drink || T.dr) { const D = T.drink; endDrink(g, id); emit(g, 'thing', { by: S.seat, act: 'drink', id, on: false, got: D && D.got ? r4(D.got) : 0, ...drinkState(g) }); }
+      if (T.j) { tokeEnd(g, id); }
       T.raise = null; T.auto = null; if (T.up !== undefined) { T.up = null; T.typ = false; }
-      T.by = -1; emit(g, 'thing', { by: S.seat, act: 'put', id, at: T.p ? [T.p[0], 0.742, T.p[2]] : null, home: !T.p, ...drinkState(g) });
+      T.by = -1; T.offer = null; T.tip = null; emit(g, 'thing', { by: S.seat, act: 'put', id, at: T.p ? [T.p[0], 0.742, T.p[2]] : null, home: !T.p, ...drinkState(g) });
     }
   } finally { g.dkBusy = false; }
 }
@@ -277,14 +367,14 @@ export function dkFor(g, S, sh = 0) {
 }
 export { poolAt };
 // a wet patch on the cloth (the even table): a spill near another makes that one bigger
-export function addSpill(g, at, a) {
+export function addSpill(g, at, a, beer = false) {   // (beer: it does not burn, the play round)
   if (!(a > 1e-4) || !Array.isArray(at) || !Number.isFinite(at[0]) || !Number.isFinite(at[1])) return;
   const L = g.spills || (g.spills = []);
   for (let i = L.length - 1; i >= 0; i--) if (g.now - L[i].t > DRINK.SPILL_LIFE) L.splice(i, 1);
   const r3 = (x) => Math.round(x * 1000) / 1000;
   const near = L.find((q) => Math.hypot(q.x - at[0], q.z - at[1]) < DRINK.MERGE);
-  if (near) { near.a = r3(near.a + a); near.t = g.now; return; }
-  L.push({ x: r3(at[0]), z: r3(at[1]), a: r3(a), t: g.now }); if (L.length > DRINK.SPILLS) L.shift();
+  if (near) { near.a = r3(near.a + a); near.t = g.now; if (!beer) delete near.beer; return; }
+  L.push({ x: r3(at[0]), z: r3(at[1]), a: r3(a), t: g.now, ...(beer ? { beer: true } : {}) }); if (L.length > DRINK.SPILLS) L.shift();
 }
 // the rakija the bottle has let out since the pour was last counted (glasses)
 const pourFlow = (g, R, now = g.now) => { const P = R.pour; if (!P) return 0; const t0 = Math.max(P.from, P.since + DRINK.LEAD); return Math.max(0, Math.min(R.lv, (now - t0) * DRINK.POUR)); };
@@ -325,7 +415,7 @@ function autoEnd(g, id) {
     T.auto = { until: g.now + DRINK.BACK, back: true }; return;
   }
   T.auto = null; if (by < 0) return;
-  T.by = -1; emit(g, 'thing', { by, act: 'put', id, at: T.p ? [T.p[0], 0.742, T.p[2]] : null, home: !T.p, ...drinkState(g) });
+  T.by = -1; T.offer = null; emit(g, 'thing', { by, act: 'put', id, at: T.p ? [T.p[0], 0.742, T.p[2]] : null, home: !T.p, ...drinkState(g) });
 }
 const vec3 = (a, lo = -4, hi = 4) => Array.isArray(a) && a.length >= 3 && a.slice(0, 3).every(Number.isFinite) ? a.slice(0, 3).map((x) => Math.max(lo, Math.min(hi, x))) : null;
 const thingTokens = (g, S) => Math.min(THING.BURST, S.thingTok + Math.max(0, g.now - S.thingAt) * THING.RATE);
@@ -334,7 +424,9 @@ export function thingWhy(g, seat, intent) {
   if (!T || !THING.ACTS.includes(intent.act)) return 'id';
   if (g.phase === 'lobby') return 'phase';
   const kind = thingKind(intent.id);
-  if ((intent.act === 'drink' || intent.act === 'spin' || intent.act === 'flick' || intent.act === 'up') && intent.on === false && T.by === seat) return '';   // (letting go of the right button always goes through, whatever the rate: no arm is left up, no flame left burning)
+  if ((intent.act === 'drink' || intent.act === 'spin' || intent.act === 'flick' || intent.act === 'up' || intent.act === 'offer' || intent.act === 'tip') && intent.on === false && T.by === seat) return '';   // (letting go of the right button always goes through, whatever the rate: no arm is left up, no flame left burning)
+  if (kind === 'joint' && !T.j) return 'gone';
+  if (intent.act === 'toke' && intent.on === false) return T.by === seat ? '' : 'not';
   if ((intent.act === 'pour' || intent.act === 'raise') && intent.on === false) return T.by === seat ? '' : 'not';   // (the same for a pour and a raised glass)
   if (intent.act === 'pour' && intent.on === true && T.pour && T.pour.by === seat) return pourAim(g, intent) || (g.now - (T.pour.upd ?? -9) < DRINK.UPD_GAP - 1e-9 ? 'busy' : '');   // (his stream moved onto or off a glass: free, a few a second at most)
   if (intent.act === 'up' || intent.act === 'text') return phoneWhy(g, seat, intent, T, S);   // (the phones' own allowances: PHONE)
@@ -343,17 +435,24 @@ export function thingWhy(g, seat, intent) {
   const mine = Object.keys(g.things).find((k) => g.things[k].by === seat);
   if (intent.act === 'eat') {   // (the chips round) from the bowl on the table with his hand empty, or from the bowl in his hand
     if (kind !== 'bowl') return 'kind';
-    if (T.by >= 0 && T.by !== seat) return 'held';
-    if (T.by < 0 && mine) return 'full';
+    if (T.by >= 0 && T.by !== seat && !(T.offer && T.offer.to === seat)) return 'held';   // (held out to him: he eats from it in the other's hand)
+    if (T.by !== seat && mine) return 'full';
     return g.now < (S.eatAt ?? -Infinity) + CHIPS.GAP - 1e-9 ? 'gap' : '';
   }
-  if (kind === 'bowl' && (intent.act === 'throw' || intent.act === 'knock')) return 'kind';   // (never thrown, never flicked over)
+  if ((kind === 'bowl' && (intent.act === 'throw' || intent.act === 'knock')) || (kind === 'joint' && intent.act === 'knock')) return 'kind';   // (never thrown, never flicked over)
   // (the drinks round) a bot's timed act: it takes the thing where it stands, if nobody has it, it stands on the cloth and his hand is free
   const auto = !S.human && Number.isFinite(intent.dur) && intent.dur > 0 && (intent.act === 'pour' || intent.act === 'drink' || intent.act === 'raise');
   if (auto && T.by !== seat) { if (T.by >= 0) return 'held'; if (mine) return 'full'; if (T.p && (T.p[1] < 0.6 || Math.abs(T.p[3]) > 0.2 || Math.abs(T.p[5]) > 0.2)) return 'down'; }
   else if ((intent.act === 'pour' || intent.act === 'raise') && T.by !== seat) return 'not';
   switch (intent.act) {
-    case 'take': return T.by >= 0 ? (T.by === seat ? 'mine' : 'held') : mine ? 'full' : '';
+    case 'take': return T.by === seat ? 'mine' : T.by >= 0 && kind !== 'joint' && !(T.offer && T.offer.to === seat) ? 'held' : mine ? 'full' : g.tray && g.tray.by === seat ? 'tray' : '';   // (held out to him: out of the other's hand; a joint comes out of anybody's hand, held out or not: passing it)
+    case 'offer': return T.by !== seat ? 'not' : kind === 'phone' ? 'kind' : intent.on !== true ? 'bad' : Number.isInteger(intent.target) && intent.target >= 0 && intent.target < g.n && intent.target !== seat ? '' : 'target';
+    case 'tip': return T.by !== seat ? 'not' : kind !== 'spinner' ? 'kind' : intent.on === true ? '' : 'bad';
+    case 'burn': return T.by !== seat ? 'not' : kind !== 'lighter' ? 'kind' : !T.dr ? 'out' : !vec3(intent.at, -3, 3) ? 'bad' : wetAt(g, intent.at) < 0 ? 'dry' : '';
+    // (the joint round) smoked, lit at a flame, tapped: only the one in his own hand
+    case 'toke': return kind !== 'joint' ? 'kind' : T.by !== seat ? 'not' : T.j.burn ? 'gone' : T.j.on ? 'busy' : intent.on === true ? '' : 'bad';
+    case 'light': { const Fl = g.things[intent.flame]; return kind !== 'joint' ? 'kind' : T.by !== seat ? 'not' : T.j.lit ? 'lit' : Fl && thingKind(intent.flame) === 'lighter' && Fl.dr ? '' : 'flame'; }
+    case 'tap': return kind !== 'joint' ? 'kind' : T.by !== seat ? 'not' : T.j.lit ? '' : 'out';
     case 'put': return T.by !== seat ? 'not' : vec3(intent.at) ? '' : 'bad';
     case 'throw': {
       if (T.by !== seat) return 'not';
@@ -447,6 +546,9 @@ function applyThing(g, seat, intent) {
     else { const D = T.drink; endDrink(g, intent.id); ev.got = D && D.got ? r4(D.got) : 0; }
     ev.on = T.dr; emit(g, 'thing', { ...ev, ...drinkState(g) }); return;   // (only the start costs: the stop is free)
   }
+  if (intent.act === 'offer') { T.offer = intent.on ? { to: intent.target, until: T.j && !S.human ? g.now + FEEL.pass.OFFER : null } : null; ev.on = !!intent.on; if (intent.on) { cost(); ev.target = intent.target; } emit(g, 'thing', ev); return; }
+  if (intent.act === 'tip') { if (intent.on) { cost(); if (T.tip == null) T.tip = g.now; } else tipEnd(g, T, ev); ev.on = !!intent.on; emit(g, 'thing', ev); return; }
+  if (intent.act === 'burn') { cost(); const i = wetAt(g, intent.at), q = g.spills[i]; g.spills.splice(i, 1); emit(g, 'thing', { ...ev, at: [q.x, q.z], a: r4(q.a), ...drinkState(g) }); return; }
   if (intent.act === 'spin' || intent.act === 'flick') { if (intent.on) cost(); T.dr = !!intent.on; ev.on = T.dr; emit(g, 'thing', ev); return; } // (the table-life round; only the start costs: the stop is free)
   if (intent.act === 'pour') {
     const at = vec3(intent.at, -3, 3), aim = { into: intent.into != null ? intent.into : null, at: at ? [r4(at[0]), r4(at[2])] : null };
@@ -459,7 +561,7 @@ function applyThing(g, seat, intent) {
   }
   if (intent.act === 'raise') {
     if (!intent.on) { T.raise = null; ev.on = false; emit(g, 'thing', ev); return; }
-    cost(); T.raise = { to: intent.target, since: g.now }; ev.on = true; ev.target = intent.target; emit(g, 'thing', ev);
+    cost(); T.offer = null; T.raise = { to: intent.target, since: g.now }; ev.on = true; ev.target = intent.target; emit(g, 'thing', ev);
     // živeli: the one he raises it to has his raised toward him already
     const other = Object.keys(g.things).find((k) => { const U = g.things[k]; return k !== intent.id && U.by === intent.target && U.raise && U.raise.to === seat; });
     if (other) {
@@ -470,17 +572,25 @@ function applyThing(g, seat, intent) {
     }
     return;
   }
+  if (T.j && (intent.act === 'toke' || intent.act === 'tap' || intent.act === 'light')) {   // (the joint round: JOINT above)
+    const J = T.j;
+    if (intent.act === 'toke') { if (!intent.on) { tokeEnd(g, intent.id); return; } cost(); T.offer = null; J.on = { since: g.now, lit: J.lit ? g.now : null }; T.dr = true; emit(g, 'thing', { ...ev, on: true, lit: J.lit }); return; }
+    cost();
+    if (intent.act === 'tap') { ev.ash = J.ash; J.ash = 0; emit(g, 'thing', ev); return; }
+    J.lit = true; J.at = g.now; if (J.on) J.on.lit = g.now; emit(g, 'thing', { by: seat, act: 'lit', id: intent.id, flame: intent.flame }); return;
+  }
   cost();
+  if (T.j) { if (T.j.on) tokeEnd(g, intent.id); if (intent.act === 'take' && T.by >= 0) ev.from = T.by; }
   // taken, put, thrown or knocked: nobody drinks from it, pours from it or raises it now (what was drunk or poured so far is counted)
-  if (T.drink) endDrink(g, intent.id); T.dr = false; T.raise = null; T.auto = null;
+  if (T.drink) endDrink(g, intent.id); T.dr = false; T.raise = null; T.auto = null; T.offer = null; if (T.tip != null) tipEnd(g, T, ev);
   if (intent.id === 'rakija' && T.pour) endPour(g);
   if (T.up !== undefined && intent.act !== 'snap') { T.up = null; T.typ = false; }   // (a phone taken, put down, thrown or knocked is down: no app up)
   if (intent.act === 'snap') { emit(g, 'thing', ev); return; }   // (a photo: the flash every screen sees)
-  if (intent.act === 'take') T.by = seat;
+  if (intent.act === 'take') { if (T.by >= 0) ev.from = T.by; T.by = seat; }   // (from: out of that one's hand, held out to him)
   else if (intent.act === 'put') { T.by = -1; ev.at = vec3(intent.at); if (T.side) ev.side = T.side; }   // (a coin is set down the way it lay: the side up stays)
   else if (intent.act === 'toss') { // a coin up in the air: the side from the coin stream, where it lands (the even table), and the flip's own number
     T.by = -1; ev.from = intent.from == null ? null : vec3(intent.from); ev.to = vec3(intent.to, -9, 9);
-    ev.was = T.side || 'glava'; T.side = COIN_SIDES[coinRnd(g) < 0.5 ? 0 : 1]; ev.side = T.side; ev.k = Math.floor(coinRnd(g) * 1e6); T.p = null;   // (k: how it flips and spins, the same on every screen)
+    ev.was = T.side || 'glava'; T.side = COIN_SIDES[coinRnd(g) < 0.5 ? 0 : 1]; ev.side = T.side; ev.k = Math.floor(coinRnd(g) * 1e6); T.p = null; Object.assign(ev, coinCall(g, seat, ev.k));   // (k: how it flips and spins, the same on every screen)
   }
   else if (intent.act === 'knock') { ev.dir = [intent.dir[0], intent.dir[1]]; ev.sp = Math.max(0, Math.min(THING.MAX_SP, intent.sp)); }
   else { // throw
@@ -500,8 +610,21 @@ export function thingSpill(g, id, at, amount = null) {
   let a = 0;
   if (typeof T.lv === 'number') { a = Math.min(T.lv, amount == null ? T.lv : Math.max(0, amount)); if (!(a > 1e-4)) return null; T.lv = Math.max(0, T.lv - a); }
   else a = Math.max(0, amount == null ? 0.6 : amount);
-  addSpill(g, at, a);
+  addSpill(g, at, a, typeof T.lv !== 'number');
   return emit(g, 'thingspill', { id, at: [r4(at[0]), r4(at[1])], a: r4(a), ...drinkState(g) });
+}
+// (the play round) a toss is the table's business: `vs`, who calls it in the air (the one he points at, else one who points at him, else the number picks one), and his `call`;
+// the tosser has the other side. The number is the flip's own, so nothing else is drawn; no rule depends on it (every screen plays the same faces for it)
+function coinCall(g, seat, k) {
+  const p = g.seats[seat].pointing, at = g.seats.findIndex((S, s) => s !== seat && S.pointing === seat), vs = p >= 0 && p !== seat ? p : at >= 0 ? at : (seat + 1 + ((k >> 4) % (g.n - 1))) % g.n;
+  return { vs, call: COIN_SIDES[(k >> 1) & 1] };
+}
+// (the play round) the spinner off his fingertip: how long it stood there, into the event
+function tipEnd(g, T, ev) { if (T.tip != null) ev.secs = r4(Math.max(0, g.now - T.tip)); T.tip = null; }
+// the wet patch of rakija a flame at `at` (the even table) reaches, its place in g.spills, or -1 (drinks.js draws a patch about this wide)
+function wetAt(g, at) {
+  let best = -1, bd = 9; (g.spills || []).forEach((q, i) => { if (q.a < PLAY.BURN_MIN || q.beer || g.now - q.t > DRINK.SPILL_LIFE) return; const d = Math.hypot(q.x - at[0], q.z - at[2]) - 0.05 * Math.sqrt(q.a); if (d < PLAY.BURN_R && d < bd) { bd = d; best = i; } });
+  return best;
 }
 // the coin's own stream (mulberry32, its state in the game): seeded from the game's seed, apart from the cards' (g.rs), so a toss never moves a shuffle
 function coinRnd(g) { if (!Number.isInteger(g.cs)) g.cs = ((g.seed ^ 0x5bd1e995) >>> 0) || 1; g.cs = (g.cs + 0x6d2b79f5) >>> 0; let t = g.cs; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }
@@ -512,7 +635,12 @@ export function thingRest(g, list) {
   return b.length ? emit(g, 'thingrest', { b }) : null;
 }
 // the host's physics: a thrown thing hit a person (he flinches); no rule depends on it
-export function thingBump(g, id, seat, by) { return emit(g, 'thingbump', { id, seat, by }); }
+// (the play round) a glass or the bottle with rakija in it: that goes over him (`wet`: how much), not onto the cloth
+export function thingBump(g, id, seat, by) {
+  const T = g.things && g.things[id]; let wet = 0;
+  if (T && typeof T.lv === 'number' && T.lv >= PLAY.SOAK) { wet = Math.min(T.lv, 1); T.lv = Math.max(0, T.lv - wet); }
+  return emit(g, 'thingbump', { id, seat, by, ...(wet ? { wet: r4(wet), ...drinkState(g) } : {}) });
+}
 const PROP_ID = /^[A-Za-z0-9]{1,12}$/;
 const propIdOk = (id, seat, g0) => id === undefined || (typeof id === 'string' && PROP_ID.test(id) && (!BEER.IDS.includes(id) || g0 === 'glug') && (ownerOf(id) < 0 || ownerOf(id) === seat)); // (a bottle is only ever thrown: the beer's own intent)
 export const PROP_GAP = 0.7;    // seconds between one person's gimmicks (in a pause the clock stands still: a count instead)
@@ -594,15 +722,6 @@ const penaltyKind = (c) => (c.rank === '7' || c.rank === 'JK' ? 'seven' : c.rank
 export const grabFor = (left) => Math.max(1, Math.ceil(left / 8));
 const huntGrab = (drawn) => (drawn < 6 ? 1 : drawn < 12 ? 2 : 3);
 
-// an ace chain can be finished from this hand, starting after `ace`: a non-ace of that ace's
-// symbol (or of any other ace's symbol in the hand), a jack or a joker
-// (a joker closes a chain only if it would not be his last card: "you cant end the game with joker as last card")
-export function chainCompletes(hand, ace) {
-  const suits = new Set([ace.suit]);
-  for (const c of hand) if (c.rank === 'A') suits.add(c.suit);
-  for (const c of hand) if (c.rank !== 'A' && (c.rank === 'J' || suits.has(c.suit))) return true;
-  return hand.some((c) => c.rank === 'JK') && hand.length >= 2; // the joker closes with the chain's aces only, so anything else left keeps it from being the last card
-}
 const closerFitsAce = (c, ace) => c.rank !== 'A' && (c.rank === 'J' || c.rank === 'JK' || c.suit === ace.suit);
 
 // ---------------------------------------------------------------------------------------------
@@ -631,6 +750,7 @@ export function createGame(opts = {}) {
     now, log: [], out: null, debtSeq: 0, maxOwed: 0,
     radio: { on: 0, st: 0, vol: RADIO.VOL0 }, // the table's radio (see RADIO)
     beers: freshBeers(), // the deal's two bottles still standing (see BEER)
+    tray: freshTray(), roach: 0, // (the joint round: the weed tray and who is at it, the roaches in the ashtray)
     things: freshThings(n), // who holds each thing and where it last came to rest (see THING)
     spills: [], // the wet patches on the cloth (see DRINK)
     pause: null, held: [], // a pause ({ by, since }); accusations held through someone's putting a card down and his 2 s grace
@@ -701,6 +821,7 @@ function dueList(g) {
   const L = [];
   if (g.pause) return L; // every clock of the round stands still
   if (g.phase === 'cut' && g.cutDeadline != null) L.push({ t: soon(g, g.cutter, g.cutDeadline, g.cutDeadline - TIMES.CUT), run: () => doCut(g, 0.3 + 0.4 * rnd(g)) });   // (the drunk-high round: OUT or DEAD, the table cuts for him: soon)
+  if (g.things) jointDue(g, L);
   drunkDue(g, L);   // (the drunk-high round: the cough, the fuse, OUT, DEAD, waking, on time on every screen)
   if (g.phase === 'deal' && g.deal) L.push({ t: g.deal.at, run: () => dealOne(g) });
   if (g.phase === 'roundEnd' && g.nextAt != null) L.push({ t: g.nextAt, run: () => newRound(g) });
@@ -987,6 +1108,7 @@ function shiftClocks(g, dt) {
     sh(S.hold, 'since'); sh(S, 'graceUntil'); sh(S.reach, 'lands'); sh(S.carry, 'endAt'); sh(S, 'beerAt');
     sh(S.dk, 'at'); if (S.dk) for (const q of S.dk.d) q[1] += dt; sh(S.zz, 'at'); sh(S.zz, 'end'); sh(S, 'hang');   // (the drunk-high round: the pool stands still in a pause too)
   }
+  if (!pauseLimited(g)) for (const id of JOINTS) { const J = g.things && g.things[id] && g.things[id].j; if (J) { sh(J, 'at'); sh(J, 'burn'); sh(J.on, 'since'); sh(J.on, 'lit'); sh(g.things[id].offer, 'until'); } }   // (the joint round)
   if (!pauseLimited(g)) for (const id in g.things || {}) { const T = g.things[id]; sh(T.auto, 'until'); for (const o of [T.pour, T.drink]) if (o) { sh(o, 'since'); sh(o, 'from'); } } // (the drinks round: alone with bots a pause stops the pour and the drink with the picture)
 }
 // he is putting cards down that would leave him on exactly 1: a bot's card between its reach and its landing,
@@ -1075,6 +1197,7 @@ function validate(g, seat, intent) {
       return seat === P.by || !pauseLimited(g) || !g.seats[P.by].human || g.now >= P.since + TIMES.RESUME_OTHERS - 1e-9 ? { ok: true } : no('wait');
     }
     case 'cut': return g.phase === 'cut' && seat === g.cutter ? { ok: true } : no('turn');
+    case 'say': return cleanText(intent.text) && (intent.target === -1 || (Number.isInteger(intent.target) && intent.target >= 0 && intent.target < g.n && intent.target !== seat)) && !(g.now < S.sayUntil) ? { ok: true } : no('soon');   // (the online round: a plain line to one or to all, not an insult)
     case 'taunt': return TAUNTS.includes(intent.kind) && (intent.kind !== 'gesture' || GESTURES.includes(intent.g)) && (intent.target === -1 || (intent.target >= 0 && intent.target < g.n && intent.target !== seat)) && g.now >= S.tauntUntil ? { ok: true } : no('taunt');
     case 'prop': if (intent.g === 'beer') { const why = beerWhy(g, seat, intent); return why ? no(why) : { ok: true }; }
       if (intent.g === 'glug') { const T = g.things && g.things[intent.id]; if (!BEER.IDS.includes(intent.id) || !T || T.by !== seat) return no('not'); } // (a swig of beer: from the bottle in his own hand)
@@ -1082,6 +1205,7 @@ function validate(g, seat, intent) {
       if (RADIO_G.has(intent.g)) return radioOk(g, S, intent) ? { ok: true } : no('radio');
       if (intent.g === 'seed') { const T = g.things && g.things.bowl; if (T && T.by >= 0 && T.by !== seat) return no('held'); if (T && !(T.left > 0)) return no('empty'); }   // (the chips round: a chip thrown comes out of the bowl)
       return PROPS.includes(intent.g) && propIdOk(intent.id, seat, intent.g) && (intent.target === undefined || intent.target === -1 || (Number.isInteger(intent.target) && intent.target >= 0 && intent.target < g.n && intent.target !== seat)) && (g.pause ? S.propsPaused < PROP_PAUSE_MAX : g.now >= S.propUntil) ? { ok: true } : no('prop');
+    case 'roll': { const why = g.tray ? rollWhy(g, seat, intent) : 'bad'; return why ? no(why) : { ok: true }; }   // (the joint round)
     case 'thing': { const why = thingWhy(g, seat, intent); return why ? no(why) : { ok: true }; }
     case 'point': return intent.target === -1 || (Number.isInteger(intent.target) && intent.target >= 0 && intent.target < g.n && intent.target !== seat) ? { ok: true } : no('bad');
     // handling the pile: allowed any time (a pause included), never changes a rule. A tidy squares the landed cards (server-side:
@@ -1220,9 +1344,11 @@ function apply(g, seat, intent, r) {
   const S = g.seats[seat];
   switch (intent.type) {
     case 'cut': return doCut(g, Number(intent.at));
+    case 'say': { S.sayUntil = g.now + 1; emit(g, 'say', { seat, target: intent.target, text: cleanText(intent.text) }); break; }
     case 'taunt': { S.tauntUntil = g.now + TIMES.TAUNT; const line = intent.kind === 'insult' && isLine(intent.line) ? intent.line : null; // (a numbered line of the wheel: its own Serbian text, whatever `text` says; each screen shows it in its own language)
       const text = line != null ? INSULT_LINES[line][0] : intent.kind === 'insult' ? cleanText(intent.text) : ''; emit(g, 'taunt', { by: seat, target: intent.target, kind: intent.kind, text: text || null, ...(line != null ? { line } : {}), ...(intent.kind === 'clap' && intent.target >= 0 ? { ironic: clapIsIronic(g, intent.target) } : {}), ...(intent.kind === 'gesture' ? { g: intent.g, dur: GESTURE_T[intent.g] } : {}) }); return; }
     case 'thing': return applyThing(g, seat, intent);
+    case 'roll': return applyRoll(g, seat, intent);
     case 'point': S.pointing = intent.target; emit(g, 'point', { by: seat, target: intent.target }); return;
     case 'tidy': S.tidyUntil = g.now + PILE_HAND.TIDY_GAP; tidyPile(g); emit(g, 'tidy', { by: seat }); return;
     case 'peek': {
@@ -1318,6 +1444,7 @@ function pickUp(g, seat, why) {
   const S = g.seats[seat], n = S.down.length;
   S.down = [];
   emit(g, 'up', { seat, n, why });
+  if (g.tray) endTray(g, seat);   // (the joint round: his cards back in his hand, his hands are off the tray)
 }
 // a play, a hold, a turn of a card or his own draw while his cards lie down picks them up first: card play always wins
 const UP_FIRST = new Set(['play', 'hold', 'flip', 'draw']);
@@ -1438,6 +1565,7 @@ function placeSeats(g) {
 function newRound(g) {
   const all = [];
   for (const S of g.seats) { all.push(...S.hand); S.hand = []; S.debts = []; S.said = false; S.missed = false; S.saidLast = false; S.accusedAt = -1; S.hold = null; S.shown = []; S.down = []; S.graceUntil = -Infinity; S.reach = null; S.carry = null; S.pausesUsed = 0; S.beerAt = -Infinity; }
+  if (g.tray) { if (g.tray.by >= 0) endTray(g, g.tray.by); g.tray = freshTray(); g.roach = 0; }   // (the joint round: the tray home, half-made work cleared, the ashtray emptied; the joints about stay)
   g.held = []; g.beers = freshBeers(); // (the two beers stand again, nobody's gap runs)
   for (const id in g.things || {}) { const T = g.things[id]; if (T.p && T.p[1] < 0.5) T.p = null; } // (things: what lies on the grass goes home; a spent beer's place was cleared when it was thrown)
   // (the drinks round) every glass a little rakija more (a game's first deal starts them empty), a full bottle, the cloth dry again
@@ -1461,6 +1589,7 @@ export function newMatch(g, now) {
   g.now = Math.max(g.now, now);
   for (const S of g.seats) { S.wins = 0; S.points = 0; S.place = 1; S.streak = 0; S.dk = freshDk(g.now); S.zz = null; S.hang = -Infinity; }   // (the drunk-high round: a new game, everyone sober)
   for (const id in g.things || {}) if (isGlass(id)) { g.things[id].lv = 0; if (g.things[id].drink) g.things[id].drink.from = g.now; } // (the drinks round: a new game, the glasses empty)
+  for (const id of JOINTS) if (g.things[id]) { const T = g.things[id]; T.j = id === 'joint0' ? newJoint(PERFECT) : null; T.by = -1; T.p = null; T.dr = false; }   // (a new game: one rolled joint on the tray, unlit)
   g.round = 0; newRound(g);
   g.out = prev; return out;
 }
@@ -1520,8 +1649,10 @@ export function snapshotFor(g, seat = -1) {
     round: g.round, winner: g.winner, winHow: g.winHow, reveal: g.reveal ? g.reveal.map((r) => ({ seat: r.seat, hand: r.hand.slice(), points: r.points })) : null,
     landings: g.landings,
     radio: g.radio ? { ...g.radio } : null,
+    tray: g.tray ? trayOf(g) : null, roach: g.roach || 0,   // (the joint round)
     beers: { ...(g.beers || freshBeers()) },
-    things: Object.fromEntries(Object.entries(g.things || {}).map(([id, T]) => [id, { by: T.by, p: T.p ? T.p.slice() : null, dr: !!T.dr, ...(T.side ? { side: T.side } : {}), ...(T.up !== undefined ? { up: T.up, typ: !!T.typ } : {}), ...(T.box ? { box: T.box.map((m) => ({ ...m })) } : {}),
+    things: Object.fromEntries(Object.entries(g.things || {}).map(([id, T]) => [id, { by: T.by, p: T.p ? T.p.slice() : null, dr: !!T.dr, ...(T.offer ? { offer: T.offer.to } : {}), ...(T.tip != null ? { tip: Math.max(0, r4(g.now - T.tip)) } : {}), ...(T.side ? { side: T.side } : {}), ...(T.up !== undefined ? { up: T.up, typ: !!T.typ } : {}), ...(T.box ? { box: T.box.map((m) => ({ ...m })) } : {}),
+      ...(T.j !== undefined ? { j: jointOf(T.j) } : {}),   // (the joint round)
       ...(typeof T.left === 'number' ? { left: T.left } : {}),   // (the chips round: the chips in the bowl)
       ...(typeof T.lv === 'number' ? { lv: r4(T.lv) } : {}), // (the drinks round: how much rakija is in it, the pour from the bottle, the drink from it, a raised glass)
       ...(T.pour ? { pour: { by: T.pour.by, into: T.pour.into, at: T.pour.at, since: T.pour.since, from: T.pour.from } } : {}),

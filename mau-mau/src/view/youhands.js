@@ -254,6 +254,7 @@ export class YouHands {
     else if (v.pileFx && v.pileFx.peeking) shape = 'pinch'; // his fingertips on the top card's edge (the pile round)
     else if (hand.overDeck || hand.hover >= 0) shape = 'open';
     else if (far) shape = 'point'; // out of reach: the finger shows where the cursor is
+    if (v.roll && v.roll.mine && shape === 'open') shape = 'rest';   // (the joint round: at the tray his free hand is loose)
     const fl = this.fl && !hand.drag && !hand.pressing ? this.fl : null, ft = fl ? this.T - fl.t0 : 0; if (fl && ft > fl.dur) this.fl = null;
     if (fl && ft <= fl.dur) shape = fl.kind === 'sign' ? signShape(fl.g, ft) : fl.kind === 'laugh' ? 'open' : fl.kind === 'tidy' ? 'flat' : fl.kind === 'clap' ? (ft < 0.13 || (ft > 0.28 && ft < 0.41) ? 'fist' : 'open') : 'point';
     const gm = this.gimmick && this.gimmick.live ? this.gimmick : null; if (gm && gm.shape) shape = gm.shape; // (the gimmicks round: a prop gimmick has his hand: gimmicks.js)
@@ -298,7 +299,9 @@ export class YouHands {
     // ---- the left hand: holds the fan from below at its left end, the thumb in front on the first card
     const L = hand.leftGrip;
     const dTop = !(L && hand.cards.length > 0) && v.flow && v.flow.mineDown && v.flow.mineDown() ? v.flow.downTop(v.you, _dt) : null;
-    if (dTop && this.leftTo) this.leftFree(dt, cam);
+    if (this.leftHold) this.leftHeld(dt); else this.lhk = 0;
+    if (this.leftHold) { /* (the joint round: his left hand is on the paper, the grinder, the lighter: both-hands.js giveLeft) */ }
+    else if (this.leftTo) this.leftFree(dt, cam);
     else if (dTop) { // (the down round) his cards lie face down in front of him: his left hand rests flat on them (a guard against a snatch)
       if (this.leftShape !== 'flat') { this.leftShape = 'flat'; }
       this.handLL.toward('flat', dt, 14).apply();
@@ -460,6 +463,22 @@ YouHands.prototype.leftFree = function (dt, cam) {
   for (const k of ['S', 'E', 'W', 'F', 'Y', 'Z']) o[k].x *= -1; o.X.crossVectors(o.Y, o.Z).normalize();
   H.wrist(o.E, o.W, o.X, o.Y, o.Z).apply(); this.handL.matrix.makeBasis(o.X, o.Y, o.Z).setPosition(o.W); this.handL.matrixWorldNeedsUpdate = true;
   this.armL.set(o.S, o.E, o.W, o.X, o.Y); this.armL.shade(LIGHT.x, LIGHT.y, LIGHT.z); this.handL.visible = this.armL.mesh.visible = true; this.leftOut = o;
+};
+// (the joint round, 22 Dec) his left hand where somebody asks for it, whatever lies on the table: leftHold = { gp: the frame (S E W F X Y Z), shape | pose, rate }
+// (both-hands.js). It comes from wherever it was in 0.22 s, then it is exactly there
+const _lq = new THREE.Quaternion(), _lq2 = new THREE.Quaternion(), _lm2 = new THREE.Matrix4();
+YouHands.prototype.leftHeld = function (dt) {
+  const L = this.leftHold, H = this.handLL, g = L.gp; this.leftShape = 'free'; if (L.pose) H.towardPose(L.pose, dt, L.rate); else H.toward(L.shape, dt, L.rate);
+  const C = this.lhC || (this.lhC = { S: new V(), E: new V(), W: new V(), X: new V(), Y: new V(), Z: new V(), has: false });
+  if (!(this.lhk > 0)) { // from where it was drawn last (or from below, if it wasn't)
+    const F = this.lhF || (this.lhF = { S: new V(), E: new V(), W: new V(), q: new THREE.Quaternion() }), m = this.handL.matrix;
+    if (this.handL.visible) { F.W.setFromMatrixPosition(m); F.q.setFromRotationMatrix(m); } else { F.W.copy(g.W).add(_t.set(-0.1, -0.25, 0.1)); F.q.setFromRotationMatrix(_lm2.makeBasis(g.X, g.Y, g.Z)); } F.E.copy(F.W).add(_t.copy(g.E).sub(g.W)); F.S.copy(F.E).add(_t.copy(g.S).sub(g.E));
+  }
+  this.lhk = Math.min(1, (this.lhk || 0) + dt / 0.22); const k = sm(0, 1, this.lhk);
+  for (const n of ['S', 'E', 'W', 'X', 'Y', 'Z']) C[n].copy(g[n]);
+  if (k < 1) { const F = this.lhF; for (const n of ['S', 'E', 'W']) C[n].lerpVectors(F[n], g[n], k); _lq.copy(F.q).slerp(_lq2.setFromRotationMatrix(_lm2.makeBasis(g.X, g.Y, g.Z)), k); C.X.set(1, 0, 0).applyQuaternion(_lq); C.Y.set(0, 1, 0).applyQuaternion(_lq); C.Z.set(0, 0, 1).applyQuaternion(_lq); }
+  H.wrist(C.E, C.W, C.X, C.Y, C.Z).apply(); this.handL.matrix.makeBasis(C.X, C.Y, C.Z).setPosition(C.W); this.handL.matrixWorldNeedsUpdate = true;
+  this.armL.set(C.S, C.E, C.W, C.X, C.Y); this.armL.shade(LIGHT.x, LIGHT.y, LIGHT.z); this.handL.visible = this.armL.mesh.visible = true;
 };
 // (kept for the checks that import it)
 export { SHOULDER_PX, handBones, handPoint, newBones, poseOf };

@@ -7,9 +7,9 @@ import { PI } from './util.js';
 export function build(THREE, kit) {
   const look = {
     bg: 0x140c08, fog: [0x2a1a10, 10, 40],
-    hemi: [0xffe6c8, 0x7a4a30, 0.55], key: [0xffdcac, 4.3], rim: [0x9ab4e8, 0.6], side: [0xffbc84, 0.25],
+    hemi: [0xffe6c8, 0x8a5a3a, 0.68], key: [0xffdcac, 4.3], rim: [0x9ab4e8, 0.6], side: [0xffbc84, 0.25],
     fill: [0xffe2c8, 2.1], pool: [0xffcf98, 0.7, 1.7],
-    motes: true, vig: [72, 42, 34], exposure: 1.0,
+    motes: true, vig: [92, 58, 46], exposure: 1.0, far: 0.9,
   };
   const lights = new THREE.Group(); lights.name = 'mood_lights';
   const lamp = new THREE.PointLight(0xffc27a, 6, 4.5, 1.2); lamp.position.set(2.45, 1.45, 2.45); lamp.name = 'floorlamp'; lights.add(lamp);

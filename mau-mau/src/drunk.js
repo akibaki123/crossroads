@@ -31,7 +31,6 @@ export const SOUSE = {
   SKIP: 2,              // OUT or DEAD: the table plays his turn (draw one, pass), his pick, his grabs and his cut this long after they come to him
   DOSE_MERGE: 1,        // swallows this close together are one dose (fewer numbers in the snapshot)
 };
-export const DRUNK_STAGES = ['sober', 'touch', 'warm', 'loose', 'drunk', 'gone'];
 // the weed: hits and seconds
 export const WEED = {
   DRAIN: 75,            // a hit wears off every 75 s
@@ -42,7 +41,6 @@ export const WEED = {
   WILD_DRUNK: 2,        // and the drunk stage at Warm (2) or more
   WILD_OFF: 5,          // the wild layer goes off only after this long below
 };
-export const WEED_STAGES = ['none', 'touch', 'warm', 'floaty', 'melted'];
 
 // the pool after dt seconds with nothing coming in
 export function drainOver(c, dt) {

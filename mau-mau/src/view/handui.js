@@ -42,7 +42,7 @@ export class HandUI {
     this.v = view; this.cards = []; // [{ id, card, lift:{x,v}, x:{x,v}, y:{x,v}, rot:{x,v}, picked }]
     this.byId = new Map(); this.picked = []; this.hover = -1; this.drag = null; this.mouse = new THREE.Vector2(-9, -9); this.mouseIn = false;
     this.landing = []; // cards let go, on their way down to the cloth
-    this.cutHover = -1;
+    this.cutHover = -1; this.sag = { x: 0, v: 0 }; this.gold = 0; this.late = 0;
   }
   // the hand as the snapshot says (keeps springs of cards that stay)
   set(hand, flyIn) {
@@ -57,7 +57,7 @@ export class HandUI {
       e.card = c; next.push(e);
       if (flyIn && flyIn.has(c.id)) e.fly = { t: 0, from: flyIn.get(c.id).clone(), via: this.v.youHands ? this.v.youHands.handW.clone() : null };
     }
-    for (const [id] of this.byId) if (!keep.has(id)) this.byId.delete(id);
+    for (const [id, e] of this.byId) if (!keep.has(id)) { if (e.tint) { this.v.cs.setTint(id, 0); e.tint = 0; } this.byId.delete(id); }
     this.cards = next;
   }
   // camera-space slot of card i
@@ -104,6 +104,7 @@ export class HandUI {
   }
   update(dt, cs) {
     const n = this.cards.length, slot = {};
+    this.live(dt, n);
     for (let i = 0; i < n; i++) {
       const e = this.cards[i];
       if (this.drag && this.drag.ids.includes(e.id)) continue;
@@ -112,6 +113,7 @@ export class HandUI {
       const lift = pi >= 0 ? 0.045 : this.hover === e.id ? 0.022 : 0;
       if (e.fresh) { e.x.x = slot.x; e.y.x = slot.y - 0.25; e.rot.x = slot.rot; e.k.x = slot.k; e.fresh = false; }
       spring(e.x, slot.x, 260, 26, dt); spring(e.y, slot.y, 260, 26, dt); spring(e.rot, slot.rot, 260, 26, dt); spring(e.lift, lift, 380, 26, dt); spring(e.k, slot.k, 260, 26, dt);
+      const big = e.big || (e.big = { x: 0, v: 0 }); spring(big, slot.k < 0.95 && this.hover === e.id && !this.drag ? 1 : 0, 420, 32, dt);
       e.z = slot.z + (pi >= 0 ? 0.004 : 0);
       const tilt = -0.2 - slot.row * 0.04;
       // the card rises along its own up (so a lifted card in a tilted fan rises out of the fan, not sideways)
@@ -119,7 +121,9 @@ export class HandUI {
       const fl = stepFlip(e, e.card && e.card.shown ? 1 : 0, dt), up = e.lift.x + Math.sin(Math.PI * fl) * 0.018;
       this.camMatrix(cs.M[e.id], e.x.x + ux * up, e.y.x + uy * up, e.z, e.rot.x, tilt, e.k.x);
       if (fl > 0) cs.M[e.id].multiply(_rz.makeRotationZ(Math.PI * flipEase(fl)));
-      cs.layer[e.id] = 1; e.wm = cs.M[e.id];
+      cs.layer[e.id] = 1;
+      // (the game round, 22 Dec) from here on only the picture: where the mouse finds the card (e.wm) stays the slot's, so nothing he aims at moves
+      (e.wm || (e.wm = new THREE.Matrix4())).copy(cs.M[e.id]); this.dress(e, i, n, slot, big.x, ux, uy, up, fl, tilt, cs);
       // a card coming in from the deck (or back from the cloth): it flies from there into its slot
       if (e.fly) {
         e.fly.t += dt; const u = Math.min(1, e.fly.t / 0.42), k = u * u * (3 - 2 * u);
@@ -132,7 +136,7 @@ export class HandUI {
         // under 0.15 in 41 of 300 flight frames); faded in over the first sixth so it doesn't jump off the deck, and in his fan it already shows more
         if (this.v.camera) antiNeedle(cs.M[e.id], this.v.camera.position, 0.32 * Math.min(1, u / 0.16));
         cs.layer[e.id] = u < 0.5 ? 0 : 1;
-        if (u >= 1) e.fly = null;
+        if (u >= 1) { e.fly = null; this.sag.v -= 0.16; } // (it arrives: the fan gives a little under it)
       }
     }
     // the left hand grips the fan at its left end, from below (camera space)
@@ -184,8 +188,50 @@ export class HandUI {
         // held a bundle's lower cards up at the top for a frame as they landed)
         if (this.v.flow) { const f = this.v.flow, j = f.pile.indexOf(id); liftAbove(cs.M[id], (j > 0 ? f.pileH[j - 1] + LIE_T / 2 : j === 0 ? CLOTH_TOP : f.pileTop()) + 0.0005, 0, 0, 0.55); }
       });
-      if (u >= 1) { this.landing.splice(i, 1); L.done && L.done(); }
+      if (u >= 1) { this.landing.splice(i, 1); L.done && L.done(); if (this.v.flow) this.v.flow.jolt(0.9 + 0.25 * L.ids.length); this.v.kick(0.12 + 0.05 * L.ids.length); } // (his card has weight: the heap jumps, his eyes feel it)
     }
+  }
+  // ---- THE FAN ALIVE (the big improvement round, 22 Dec). All of it is drawn over the slots; where a card is for the mouse never changes.
+  //  - his turn: a wave runs along his cards once and they keep a thin gold edge till the turn has gone (red in its last seconds). The same on every
+  //    card: it says "you", never which card goes
+  //  - his card refused: it shakes its head as it comes back, red-edged; an 8 on him: the whole fan is pushed down and comes back up
+  //  - drawing: the fan sags under each card that lands in it
+  //  - a long hand (his "20-40 cards must stay a joke"): the small card under the mouse comes up at nearly full size, so it reads; from 18 cards the fan
+  //    trembles under its own weight, from 22 one of them now and then tries to get away and is pulled back in
+  event(ev) {
+    const you = this.v.you;
+    if (ev.type === 'bounce' && ev.seat === you) { for (const c of ev.cards || []) { const e = this.byId.get(c.id); if (e) e.no = 0; else (this.noSoon || (this.noSoon = new Set())).add(c.id); } }
+    else if (ev.type === 'block' && ev.seat === you) this.shut = 0;
+    else if (ev.type === 'debt' && (ev.targets || []).includes(you)) this.wake = 0;
+  }
+  live(dt, n) {
+    const s = this.v.snap, you = this.v.you, T = this.v.T; this.sag = this.sag || { x: 0, v: 0 }; this.gold = this.gold || 0; this.dt = dt;
+    const mo = s && s.seats && s.seats[you] && s.seats[you].owes, on = !!(s && s.phase === 'play' && (s.turn === you || (mo && mo.active)) && !(s.winner >= 0) && !s.pause);
+    if (on && !this.wasOn) { this.wake = 0; for (const a of this.v.actors) if (a && (!a.act || a.act.ended) && !a.task) a.look('you', you, 1.1 + 0.3 * (a.seat % 3), 0.7); } // (and the table looks at him)
+    this.wasOn = on; if (this.snapSeen !== s) { this.snapSeen = s; this.snapT = T; }
+    this.gold += ((on ? 1 : 0) - this.gold) * Math.min(1, dt * (on ? 9 : 14)); if (this.gold < 0.02 && !on) this.gold = 0;
+    const o = mo, dl = o && o.deadline != null ? o.deadline : s ? s.turnDeadline : null, left = on && dl != null ? dl - s.now - (T - this.snapT) : 99;
+    this.late = left < (o ? (o.drawn ? 1.5 : 4) : 6) ? 0.5 + 0.5 * Math.sin(T * 9) : 0;
+    if (this.wake != null && (this.wake += dt) > 1) this.wake = null;
+    if (this.shut != null && (this.shut += dt) > 1.1) this.shut = null;
+    spring(this.sag, 0, 230, 13, dt); this.sag.x = clamp(this.sag.x, -0.012, 0.012);
+    // the one that tries to get away
+    if (n >= 22 && !this.drag) { if (this.runT == null) this.runT = T + 4; if (T > this.runT) { if (!this.runner) { const e = this.cards[Math.floor((T * 7.31) % n)]; if (e.id !== this.hover && !e.fly) this.runner = { id: e.id, t: 0 }; } else if ((this.runner.t += dt) > 1.5) { this.runner = null; this.runT = T + 6 + (T * 3.7) % 5; } } } else { this.runner = null; this.runT = null; }
+  }
+  dress(e, i, n, slot, big, ux, uy, up, fl, tilt, cs) {
+    const T = this.v.T; let x = 0, y = this.sag.x * (0.4 + 0.6 * Math.sin(Math.PI * (i + 0.5) / n)), z = 0, r = 0, k = e.k.x;
+    if (this.wake != null) { const u = (this.wake - (0.3 * i) / Math.max(1, n - 1)) / 0.38; if (u > 0 && u < 1) y += Math.sin(Math.PI * u) * 0.016 * (0.5 + 0.5 * k); }
+    if (this.shut != null) { const u = this.shut, d = u < 0.12 ? u / 0.12 : u < 0.6 ? 1 : Math.max(0, 1 - (u - 0.6) / 0.35); y -= 0.034 * d; }
+    if (this.noSoon && this.noSoon.has(e.id)) { this.noSoon.delete(e.id); e.no = 0; }
+    if (e.no != null && !(e.fly && e.fly.t < 0.2)) { e.no += this.dt; const u = e.no / 0.6; if (u >= 1) e.no = null; else { r += Math.sin(u * 22) * 0.17 * (1 - u); x += Math.sin(u * 22) * 0.004 * (1 - u); y += 0.012 * Math.sin(Math.PI * u); } }
+    if (n >= 18) { const w = Math.min(1, (n - 16) / 18); r += Math.sin(T * 13 + i * 0.9) * 0.004 * w; y += Math.sin(T * 9.3 + i * 0.5) * 0.0009 * w; }
+    if (this.runner && this.runner.id === e.id) { const u = this.runner.t / 1.5, h = u < 0.65 ? Math.sin(Math.PI / 2 * u / 0.65) : Math.max(0, 1 - (u - 0.65) / 0.14); y += (0.036 + 0.004 * Math.sin(T * 24)) * h * (0.5 + 0.5 * k); }   // (straight up, wriggling: it covers no other card's corner)
+    x += ux * y; z -= y * Math.tan(-tilt);   // (the cards lean back: one that moves up its own way must go along its own lean and back, or it would come through the face of the card on its right)
+    if (big > 0.001) { const k1 = Math.min(1, k * 1.7), k2 = k + (k1 - k) * big; y += (k2 - k) * CARD_H * 0.52; z += 0.03 * big; k = k2; r -= e.rot.x * big; }
+    if (x || y || z || r || k !== e.k.x) { this.camMatrix(cs.M[e.id], e.x.x + ux * up + x, e.y.x + uy * up + y, e.z + z, e.rot.x + r, tilt, k); if (fl > 0) cs.M[e.id].multiply(_rz.makeRotationZ(Math.PI * flipEase(fl))); }
+    // its edge
+    const q = Math.round(this.gold * 12) / 12, t = e.no != null || (this.shut != null && this.shut < 0.6) ? -1 : q > 0 ? 2 + q + (q === 1 ? Math.round(this.late * 8) / 8 : 0) : 0;
+    if (e.tint !== t) { e.tint = t; cs.setTint(e.id, t); }
   }
   updateSeen(cs) {
     const d = this.drag, T = this.v.T, s = this.v.snap, me = s && s.seats ? s.seats[this.v.you] : null;
@@ -194,7 +240,7 @@ export class HandUI {
     const ids = d ? d.ids : [];
     for (const id of this.seenIds || []) if (!ids.includes(id) || !seen) cs.setTint(id, 0);
     this.seenIds = seen ? ids.slice() : [];
-    for (const id of this.seenIds) cs.setTint(id, -1);
+    for (const id of this.seenIds) { cs.setTint(id, -1); const e = this.byId.get(id); if (e) e.tint = -1; }
     if (!this.eye) {
       const c = document.createElement('canvas'); c.width = c.height = 96; const x = c.getContext('2d');
       x.fillStyle = '#c8141e'; x.beginPath(); x.arc(48, 48, 44, 0, Math.PI * 2); x.fill(); x.lineWidth = 5; x.strokeStyle = '#ffffff'; x.stroke();

@@ -1,122 +1,128 @@
-// B / wallunit: the dark walnut "elementi" wall unit, 3.2 wide, 0.5 deep, 2.34 high, in four bays: a glass vitrine of crystal and teacups,
+// B / wallunit: the dark walnut "elementi" wall unit, 3.2 wide, 0.5 deep, 2.34 high, in four bays: a glass vitrine with the good glasses and the coffee set,
 // the middle with the photo niche below and the TV niche up at the top (the set stands at 1.8 m: over the heads of the players, so the whole
-// picture is seen from every seat: room/sight.js), the right with the hi-fi and folded towels, and a tall wardrobe. Chunky doors with a
-// raised panel, big brass ring pulls, a couple of doors hanging a hair crooked. Origin: footprint centre on the floor, faces +z.
-// Markers: tvSpot (on the top niche's board), catSpot (on top, over the right bays). One wood mesh and one glass mesh.
-import { PI, TAU, PAL, mix } from './util.js';
+// picture is seen from every seat: room/sight.js), the right with the hi-fi and the books, and a tall wardrobe. Origin: footprint centre on the floor, faces +z.
+// Markers: tvSpot (on the top niche's board), catSpot (on top, over the right bays).
+// (the looks round, 22 Dec: the same plan, sizes and bays, now joinery: framed doors with raised fields and dark gaps, grain that runs with each board, brass
+// drops worn pale where hands go, books that are books, a mirrored vitrine, the suitcase and the hat box on top, a wardrobe that never quite shuts.
+// userData.react('hit', k): the glasses tremble when somebody slams the table.)
+import { PI, TAU, mix, R } from './util.js';
+import { FineMesher, easedBox, field, lathe, loft } from '../fine.js';
+import { M } from '../../mats.js';
+import { paintPrints, SPINES, SPINE_COL } from './unit-paint.js';
 
 export function buildWallunit(THREE, kit) {
-  const { Mesher, lambert } = kit;
-  const g = new THREE.Group(); g.name = 'wallunit';
-  const m = new Mesher(), gl = new Mesher();
-  const W = 0x4c2314, WHI = 0x6a3420, WLO = 0x30160c, BR = PAL.brass;
+  const { lambert, canvasTex } = kit, g = new THREE.Group(); g.name = 'wallunit';
+  const m = new FineMesher(), pr = new kit.Mesher(), rnd = R(14);
+  const W = 0x6a3218, WHI = 0x8a4826, WLO = 0x34170b, GAP = 0x140804, BR = 0xc99a3c, BRH = 0xffe29a;
   const X0 = -1.6, X1 = 1.6, ZB = -0.25, ZF = 0.2, TOP = 2.30, LOW = 0.8, UP = 1.95, TVB = 1.796;   // TVB: the top of the TV's board
-  // a flat doily: a disc and a ring of scallop discs, all single-sided circles lying face up (5 triangles each)
-  const doily = (x, y, z, r, n) => { m.add(new THREE.CircleGeometry(r, 12), { x, y, z, rx: -PI / 2, color: 0xfaf0d8, grad: 0 }); for (let i = 0; i < n; i++) { const a = i / n * TAU; m.add(new THREE.CircleGeometry(r * 0.27, 5), { x: x + Math.cos(a) * r, y, z: z + Math.sin(a) * r * 0.8, rx: -PI / 2, color: 0xfaf0d8, grad: 0 }); } };
-  const wood = (c = W, o = {}) => ({ color: c, color2: mix(c, 0xffffff, 0.1), grad: 0.3, ...o });
+  const wood = (c = W, o = {}) => ({ color: mix(c, 0x000000, 0.12), color2: mix(c, 0xffffff, 0.07), grad: 0.12, mat: 'wood', ...o });
+  const T = (geo, o) => m.add(geo, { grad: 0, plain: true, ...o });
 
   // ------------------------------------------------ carcass
-  m.box(3.2, 0.1, 0.4, { x: 0, y: 0.05, z: -0.04, ...wood(WLO) });                       // the plinth, set back
-  m.box(3.2, TOP, 0.04, { x: 0, y: TOP / 2, z: ZB + 0.02, ...wood(WLO, { grad: 0.1 }) });       // the back
-  m.box(3.2, 0.05, 0.46, { x: 0, y: TOP - 0.025, z: -0.02, ...wood(WHI, { grad: 0.15 }) });       // the top slab
-  m.box(3.2, 0.035, 0.49, { x: 0, y: TOP + 0.0175, z: -0.005, ...wood(WHI, { grad: 0.1 }) });  // its overhanging lip
-  for (const x of [X0, -0.8, 0.2, 1.0, X1]) m.box(0.04, TOP - 0.1, 0.45, { x: x + (x === X0 ? 0.02 : x === X1 ? -0.02 : 0), y: (TOP + 0.1) / 2 - 0.05 + 0.0, z: -0.025, ...wood(W) });
-  const shelf = (xa, xb, y, d = 0.43) => m.box(xb - xa, 0.035, d, { x: (xa + xb) / 2, y, z: -0.03, ...wood(WHI, { grad: 0.2 }) });
-  shelf(X0, X1, 0.12);                                                                       // the floor of the lower row
-  shelf(X0, 0.2, LOW); shelf(0.2, X1, LOW);                                                  // the lower row's roof
-  shelf(-0.8, 0.2, 1.5); shelf(0.2, 1.0, 1.35); shelf(0.2, 1.0, UP); shelf(-0.8, 0.2, TVB - 0.0175);   // the niches' shelves; the TV's board over the photo niche
-  shelf(X0, -0.8, UP);                                                                      // above the vitrine
-  m.box(0.76, 0.25, 0.01, { x: -1.2, y: 1.075, z: -0.215, color: 0xbfe0e8, grad: 0 });       // the vitrine's mirrored back (lit, pale)
-  m.box(0.76, 1.1, 0.012, { x: -1.2, y: 1.38, z: -0.226, color: 0xc4dde4, color2: 0xe6f2f4, grad: 0.1 });
+  m.box(3.14, 0.1, 0.4, { x: 0, y: 0.05, z: -0.05, ...wood(WLO) });                                              // the plinth, set back
+  m.box(3.2, TOP, 0.03, { x: 0, y: TOP / 2, z: ZB + 0.015, ...wood(WLO, { grain: 'y', grad: 0.3 }) });            // the back
+  m.box(3.2, 0.05, 0.46, { x: 0, y: TOP - 0.025, z: -0.02, ...wood(W) });
+  m.box(3.2, 0.035, 0.49, { x: 0, y: TOP + 0.0175, z: -0.005, ease: 0.012, ...wood(WHI) }); m.box(3.17, 0.016, 0.475, { x: 0, y: TOP - 0.004, z: -0.004, ...wood(WLO) });   // a cornice of two boards
+  for (const x of [X0 + 0.02, -0.8, 0.2, 1.0, X1 - 0.02]) m.box(0.04, TOP - 0.1, 0.45, { x, y: TOP / 2 + 0.05, z: -0.025, ...wood(W, { grain: 'y' }) });
+  const shelf = (xa, xb, y, d = 0.43, c = WHI) => m.box(xb - xa, 0.035, d, { x: (xa + xb) / 2, y, z: -0.03, ...wood(c) });
+  shelf(X0, X1, 0.12); shelf(X0, X1, LOW, 0.45);
+  shelf(-0.8, 0.2, 1.5); shelf(0.2, 1.0, 1.35); shelf(0.2, 1.0, 1.655, 0.36); shelf(0.2, 1.0, UP); shelf(-0.8, 0.2, TVB - 0.0175); shelf(X0, -0.8, UP);
+  // the niches' corners are dark: a soft shade on their backs (vertex colours, darker upward and to the sides)
+  for (const [xa, xb, ya, yb] of [[-0.78, 0.18, 0.8175, 1.4825], [-0.78, 0.18, 1.5175, 1.76], [-0.78, 0.18, TVB, 2.25], [0.22, 0.98, 0.8175, 1.3325], [0.22, 0.98, 1.3675, 1.64], [0.22, 0.98, 1.67, 1.9325]]) T(new THREE.PlaneGeometry(xb - xa, yb - ya), { x: (xa + xb) / 2, y: (ya + yb) / 2, z: ZB + 0.034, color: 0x6a3a20, color2: 0x1c0c06, plain: false, mat: 'wood', grain: 'y' });
 
-  // ------------------------------------------------ doors and pulls
-  const pull = (x, y) => { m.box(0.075, 0.028, 0.014, { x, y, z: ZF + 0.04, color: BR, color2: 0xf0c860, grad: 0 }); m.plane(0.05, 0.07, { x, y, z: ZF + 0.0375, color: 0x2a1208, grad: 0 }); };
+  // ------------------------------------------------ the brass: a rose and a drop, dark in its hollow, rubbed bright where it is taken
+  const pull = (P, x, y, z = 0) => { for (const s of [-1, 1]) P(lathe([[0, 0], [0.013, 0], [0.012, 0.004], [0.006, 0.007], [0.005, 0.013], [0, 0.014]], 10).rotateX(PI / 2).translate(x + s * 0.028, y + 0.012, z), { color: 0x9a7228, color2: BR, mat: 'metal' });
+    P(new THREE.TorusGeometry(0.03, 0.0052, 6, 14, PI * 0.96).rotateZ(PI * 1.02).scale(1, 0.72, 1).translate(x, y + 0.012, z + 0.014), { color: BRH, color2: 0xa87e30, mat: 'metal' }); };
+  const keyed = (P, x, y, z = 0) => { P(new THREE.CircleGeometry(0.013, 12).translate(x, y, z + 0.0015), { color: BR, mat: 'metal' }); P(new THREE.CylinderGeometry(0.003, 0.003, 0.03, 6).rotateX(PI / 2).translate(x, y, z + 0.016), { color: 0xa8a8b0, mat: 'metal' }); P(new THREE.TorusGeometry(0.009, 0.0025, 5, 12).rotateY(PI / 2).translate(x, y, z + 0.036), { color: 0xa8a8b0, mat: 'metal' }); P(new THREE.CylinderGeometry(0.0015, 0.0015, 0.03, 4).translate(x, y - 0.022, z + 0.038), { color: 0xa02028 }); P(new THREE.ConeGeometry(0.009, 0.04, 8).translate(x, y - 0.055, z + 0.038), { color: 0x8a1820, color2: 0xe04a4a }); };
+  // a door: two stiles, two rails, a raised field between, a dark gap round it. o.tilt: it hangs a hair crooked; o.ajar: [hinge side, angle]
   const door = (x, y, w, h, o = {}) => {
-    const z = ZF + 0.013, c = o.col || W, tilt = o.tilt || 0;
-    m.box(w - 0.006, h - 0.006, 0.026, { x, y, z, rz: tilt, ...wood(c, { color2: mix(c, 0xffffff, 0.14), grad: 0.35 }) });
-    const iw = w - 0.12, ih = h - 0.12;
-    if (iw > 0.1 && ih > 0.1) {
-      m.box(iw, ih, 0.012, { x, y, z: z + 0.016, rz: tilt, ...wood(mix(c, WHI, 0.35), { grad: 0.35 }) });
-      m.plane(iw - 0.07, ih - 0.07, { x, y, z: z + 0.0225, rz: tilt, ...wood(mix(c, 0x000000, 0.14), { grad: 0.3 }) });
-    }
-    if (o.pull !== false) pull(x + (o.pullX ?? (w / 2 - 0.07)) * (o.pullSide || 1), o.pullY ?? y);
+    const c = o.col || W, f = Math.min(0.062, w * 0.17, h * 0.24), t = 0.026, Q = new THREE.Matrix4(), E = new THREE.Euler(0, o.ajar ? o.ajar[0] * o.ajar[1] : 0, o.tilt || 0), hx = o.ajar ? o.ajar[0] * w / 2 : 0;
+    Q.makeTranslation(x + hx, y, ZF + 0.002).multiply(new THREE.Matrix4().makeRotationFromEuler(E)).multiply(new THREE.Matrix4().makeTranslation(-hx, 0, 0));
+    const P = (geo, q = {}) => m.add(geo.applyMatrix4(Q), { grad: 0, plain: !q.wood, mat: q.wood ? 'wood' : undefined, ...q }), wd = (cc, q = {}) => ({ ...wood(cc), wood: 1, ...q });
+    m.box(w + 0.004, h + 0.004, 0.004, { x, y, z: ZF - 0.002, color: GAP, grad: 0, plain: true });
+    const iw = w - 0.007, ih = h - 0.007, tone = mix(c, 0xffffff, rnd() * 0.05);
+    for (const s of [-1, 1]) { P(easedBox(f, ih, t, 0.004).translate(s * (iw / 2 - f / 2), 0, t / 2), wd(tone, { grain: 'y' })); P(easedBox(iw - 2 * f - 0.001, f, t - 0.001, 0.004).translate(0, s * (ih / 2 - f / 2), t / 2), wd(mix(tone, 0, 0.06), { grain: 'x' })); }
+    const fw = iw - 2 * f, fh = ih - 2 * f; P(new THREE.PlaneGeometry(fw, fh).translate(0, 0, 0.006), { color: mix(c, 0, 0.62) }); P(field(fw - 0.012, fh - 0.012, 0.014, Math.min(0.03, fw * 0.16, fh * 0.2)).translate(0, 0, 0.0065), wd(mix(tone, WHI, 0.3), { grain: w > h * 1.6 ? 'x' : 'y' }));
+    const px = o.pullX != null ? o.pullX : w / 2 - 0.035; if (o.pull !== false) pull(P, px * (o.pullSide || 1), (o.pullY ?? y) - y, t - (w > h * 1.6 ? 0.006 : 0)); if (o.key) keyed(P, px * (o.pullSide || 1), (o.pullY ?? y) - y - 0.075, t);
+    if (o.wear !== false) P(new THREE.CircleGeometry(0.05, 14).scale(0.75, 1.1, 1).translate(px * (o.pullSide || 1), (o.pullY ?? y) - y, w > h * 1.6 ? 0.0212 : t + 0.0006), { color: mix(tone, 0xd89a58, 0.13), mat: 'wood', plain: false });
   };
-  // lower row
-  door(-1.4, 0.46, 0.4, 0.66, { pullX: 0.12, pullSide: 1 }); door(-1.0, 0.46, 0.4, 0.66, { pullX: 0.12, pullSide: -1 });
-  door(-0.55, 0.46, 0.5, 0.66, { pullX: 0.14, pullSide: 1 }); door(-0.05, 0.46, 0.5, 0.66, { pullX: 0.14, pullSide: -1, tilt: 0.012 });
-  for (const [y, tilt] of [[0.69, 0], [0.5, 0]]) door(0.6, y, 0.76, 0.17, { pullX: 0, pullSide: 1, tilt });     // two drawers
-  door(0.4, 0.27, 0.36, 0.21, { pullX: 0.1 }); door(0.8, 0.27, 0.36, 0.21, { pullX: 0.1, pullSide: -1 });
-  // the tall wardrobe
-  door(1.3, 0.615, 0.56, 1.07, { pullX: 0.2, pullSide: -1, pullY: 0.9 }); door(1.3, 1.725, 0.56, 1.14, { pullX: 0.2, pullSide: -1, pullY: 1.5, tilt: -0.01 });
-  // the top row
-  door(-1.4, 2.12, 0.4, 0.34, { pullX: 0.12, pullY: 2.07 }); door(-1.0, 2.12, 0.4, 0.34, { pullX: 0.12, pullSide: -1, pullY: 2.07, tilt: 0.01 });   // (the middle is the open TV niche)
-  door(0.4, 2.12, 0.4, 0.34, { pullX: 0.12, pullY: 2.07, tilt: -0.008 }); door(0.8, 2.12, 0.4, 0.34, { pullX: 0.12, pullSide: -1, pullY: 2.07 });
-  // the vitrine's frame (the glass is a second mesh) and its lock
-  const fz = ZF + 0.012;
-  m.box(0.8, 0.04, 0.03, { x: -1.2, y: LOW + 0.02, z: fz, ...wood(W) }); m.box(0.8, 0.04, 0.03, { x: -1.2, y: UP - 0.02, z: fz, ...wood(W) });
-  m.box(0.04, 1.15, 0.03, { x: -1.6 + 0.04, y: 1.375, z: fz, ...wood(W) }); m.box(0.04, 1.15, 0.03, { x: -0.8 - 0.02, y: 1.375, z: fz, ...wood(W) });
-  m.box(0.03, 1.15, 0.03, { x: -1.2, y: 1.375, z: fz, ...wood(WHI) });                      // the door join
-  m.sphere(0.022, { x: -1.215, y: 1.3, z: fz + 0.03, color: BR, grad: 0 }, 8, 6); m.sphere(0.022, { x: -1.185, y: 1.3, z: fz + 0.03, color: BR, grad: 0 }, 8, 6);
-  gl.box(0.74, 1.09, 0.006, { x: -1.2, y: 1.375, z: fz + 0.01, color: 0xcfe8f2, grad: 0 });
-  for (const y of [1.05, 1.34, 1.63]) gl.box(0.72, 0.014, 0.4, { x: -1.2, y, z: -0.02, color: 0xd8eef6, grad: 0 });   // glass shelves
+  door(-1.4, 0.46, 0.39, 0.655, { pullSide: 1, pullX: 0.165 }); door(-1.0, 0.46, 0.39, 0.655, { pullSide: -1, pullX: 0.165, key: 1 });                                   // the lower row
+  door(-0.55, 0.46, 0.49, 0.655, { pullSide: 1, pullX: 0.215 }); door(-0.05, 0.46, 0.49, 0.655, { pullSide: -1, pullX: 0.215, tilt: 0.012 });
+  for (const y of [0.698, 0.522]) door(0.6, y, 0.755, 0.168, { pullX: 0 }); door(0.405, 0.285, 0.365, 0.29, { pullX: 0.145, pullY: 0.34 }); door(0.795, 0.285, 0.365, 0.29, { pullX: 0.145, pullSide: -1, pullY: 0.34, tilt: -0.012 });
+  door(1.3, 0.62, 0.555, 1.06, { pullSide: -1, pullX: 0.25, pullY: 0.92 }); door(1.3, 1.725, 0.555, 1.13, { pullSide: -1, pullX: 0.25, pullY: 1.48, ajar: [1, 0.085], key: 1 });   // the wardrobe
+  door(-1.4, 2.115, 0.39, 0.32, { pullX: 0.165, pullY: 2.07 }); door(-1.0, 2.115, 0.39, 0.32, { pullX: 0.165, pullSide: -1, pullY: 2.07, tilt: 0.01 }); door(0.4, 2.115, 0.39, 0.32, { pullX: 0.165, pullY: 2.07, tilt: -0.008 }); door(0.8, 2.115, 0.39, 0.32, { pullX: 0.165, pullSide: -1, pullY: 2.07 });
+  // ------------------------------------------------ the vitrine: a mirror at the back, two framed glass doors, glass shelves
+  T(new THREE.PlaneGeometry(0.75, 1.1), { x: -1.2, y: 1.375, z: -0.216, color: 0x8ea4aa, color2: 0xd4e2e2, mat: 'metal' });
+  const fz = ZF + 0.012, gl = new FineMesher(), GX = [[-1.395, 0.385], [-1.005, 0.385]];
+  for (const [cx, w] of GX) { for (const s of [-1, 1]) m.box(0.036, 1.12, 0.026, { x: cx + s * (w / 2 - 0.018), y: 1.375, z: fz, ease: 0.006, ...wood(W, { grain: 'y' }) }); for (const y of [LOW + 0.037, UP - 0.037]) m.box(w - 0.072, 0.04, 0.025, { x: cx, y, z: fz, ease: 0.006, ...wood(W) }); gl.add(new THREE.PlaneGeometry(w - 0.07, 1.05), { x: cx, y: 1.375, z: fz + 0.002, color: 0xdfeef0, grad: 0, plain: true }); }
+  { const P = (geo, q) => m.add(geo, { grad: 0, plain: true, ...q }); for (const s of [-1, 1]) pull(P, -1.2 + s * 0.028, 1.3, fz + 0.013); keyed(P, -1.172, 1.21, fz + 0.013); }
+  for (const y of [1.05, 1.34, 1.63]) { gl.box(0.74, 0.01, 0.37, { x: -1.2, y, z: -0.03, color: 0xd8eef0, grad: 0, plain: true }); T(new THREE.PlaneGeometry(0.74, 0.007), { x: -1.2, y, z: 0.1562, color: 0x9ad0c4 }); }
 
-  // ------------------------------------------------ in the vitrine: a teapot, cups on saucers, six crystal wine glasses, a dish of nothing
-  const C = 0xe8f4f8, PORC = 0xf6efe0;
-  const glass = (x, y, z, s = 1) => {
-    m.cyl(0.03 * s, 0.03 * s, 0.006, 6, { x, y: y + 0.003, z, color: C, grad: 0 }); m.cyl(0.006 * s, 0.006 * s, 0.06 * s, 4, { x, y: y + 0.03 * s, z, color: C, grad: 0 });
-    m.cyl(0.032 * s, 0.01 * s, 0.065 * s, 7, { x, y: y + 0.09 * s, z, color: C, color2: 0xffffff, grad: 0.15 });
+  // ------------------------------------------------ in it: the good glasses nobody may touch, the coffee set, the teapot, the dancer, the cut bowl
+  const goblet = (x, y, z, s = 1) => { gl.add(lathe([[0.027, 0], [0.026, 0.003], [0.005, 0.008], [0.004, 0.05], [0.016, 0.062], [0.03, 0.09], [0.031, 0.118], [0.028, 0.142]], 14).scale(s, s, s), { x, y, z, color: 0xeef8fa, plain: true, grad: 0 }); T(new THREE.TorusGeometry(0.0282 * s, 0.0016, 4, 16).rotateX(PI / 2), { x, y: y + 0.142 * s, z, color: 0xe8c060, mat: 'metal' }); };
+  for (let i = 0; i < 6; i++) goblet(-1.49 + i * 0.116, 1.636, 0.05 - (i % 2) * 0.09, 1.25); for (let i = 0; i < 4; i++) goblet(-1.46 + i * 0.075, 1.055, -0.13 + (i % 2) * 0.05, 0.9);
+  const PORC = 0xf8f0e0, cup = (x, y, z, a) => { T(lathe([[0, 0.002], [0.024, 0.002], [0.042, 0.01], [0.041, 0.012], [0.022, 0.006], [0, 0.006]], 16), { x, y, z, color: PORC, mat: 'ceramic' }); T(lathe([[0.014, 0.006], [0.018, 0.01], [0.028, 0.03], [0.031, 0.05], [0.029, 0.05], [0.02, 0.016], [0, 0.014]], 14), { x, y, z, color: PORC, mat: 'ceramic' }); T(new THREE.TorusGeometry(0.0305, 0.0022, 4, 16).rotateX(PI / 2), { x, y: y + 0.05, z, color: 0xd8a838, mat: 'metal' }); T(new THREE.CylinderGeometry(0.0298, 0.0282, 0.01, 14, 1, true), { x, y: y + 0.034, z, color: 0xa82030 }); T(new THREE.TorusGeometry(0.012, 0.0032, 5, 10, PI).rotateZ(-PI / 2), { x: x + Math.cos(a) * 0.03, y: y + 0.03, z: z - Math.sin(a) * 0.03, ry: a, color: PORC, mat: 'ceramic' }); };
+  for (let i = 0; i < 6; i++) cup(-1.5 + (i % 3) * 0.105, 1.345, i < 3 ? 0.06 : -0.05, 0.5 + i); 
+  { const px = -1.02, py = 1.345, pz = 0.0; T(lathe([[0.03, 0], [0.034, 0.005], [0.055, 0.03], [0.06, 0.07], [0.045, 0.12], [0.03, 0.15], [0.031, 0.165], [0.034, 0.17], [0.02, 0.18], [0.006, 0.19], [0.01, 0.2], [0, 0.208]], 18), { x: px, y: py, z: pz, color: PORC, mat: 'ceramic' }); T(new THREE.CylinderGeometry(0.0604, 0.0575, 0.022, 18, 1, true), { x: px, y: py + 0.062, z: pz, color: 0xa82030 }); T(new THREE.TorusGeometry(0.036, 0.006, 6, 14, PI * 1.1), { x: px - 0.045, y: py + 0.09, z: pz, rz: PI * 0.45, color: PORC, mat: 'ceramic' }); T(loft((u, v) => { const a = u * TAU, r = 0.012 - 0.005 * v; return [px + 0.045 + v * 0.05 + Math.cos(a) * r * 0.6, py + 0.06 + v * v * 0.09 + Math.sin(a) * r, pz + Math.cos(a) * r]; }, 8, 6, { closed: true }), { color: PORC, mat: 'ceramic' }); }   // the coffee pot
+  { const bx = -1.3, by = 1.055; gl.add(lathe([[0.05, 0], [0.045, 0.01], [0.02, 0.02], [0.04, 0.04], [0.105, 0.075], [0.125, 0.12], [0.122, 0.122], [0.1, 0.08], [0.03, 0.045], [0, 0.044]], 12), { x: bx, y: by, z: 0.05, color: 0xe4f6fa, plain: true, grad: 0 }); for (let i = 0; i < 9; i++) { const a = i * 2.4; m.sphere(0.019, { x: bx + Math.cos(a) * 0.017 * Math.sqrt(i), y: by + 0.082 + 0.012 * (i % 3), z: 0.05 + Math.sin(a) * 0.017 * Math.sqrt(i), sx: 1.3, color: [0xd83a3a, 0xf0c030, 0x3a8ac8, 0x3aa84a][i % 4], mat: 'satin', plain: true }, 6, 4); } }   // sweets from 1991
+  { const x = -0.95, y = 1.055, z = 0.03; T(lathe([[0.05, 0], [0.05, 0.012], [0.012, 0.016], [0.01, 0.03], [0.075, 0.05], [0.07, 0.058], [0.02, 0.1], [0.017, 0.12], [0.026, 0.145], [0.02, 0.16], [0.009, 0.168], [0.009, 0.176]], 18), { x, y, z, color: 0xf4c6d0, color2: 0xfff6f0, mat: 'ceramic' }); m.sphere(0.019, { x, y: y + 0.193, z, color: 0xf8dcc8, mat: 'ceramic', plain: true }, 10, 8); m.sphere(0.016, { x, y: y + 0.208, z: z - 0.004, color: 0x5a3018, mat: 'ceramic', plain: true }, 8, 6); for (const s of [-1, 1]) { const A = [x + s * 0.022, y + 0.15, z], B = [x + s * 0.052, y + 0.18, z + 0.01], C = [x + s * 0.018, y + 0.235, z]; m.rod(A, B, 0.0055, { color: 0xf8dcc8, mat: 'ceramic', plain: true, seg: 7 }); m.rod(B, C, 0.005, { color: 0xf8dcc8, mat: 'ceramic', plain: true, seg: 7 }); } }   // the porcelain dancer
+  for (let i = 0; i < 6; i++) { const x = -1.45 + i * 0.1; gl.add(lathe([[0.013, 0], [0.013, 0.008], [0.017, 0.05], [0.0165, 0.052]], 10), { x, y: 0.82, z: 0.08, color: 0xe4f6fa, plain: true, grad: 0 }); }                                                                 // rakija glasses along the floor of it
+  gl.add(lathe([[0.04, 0], [0.045, 0.01], [0.045, 0.12], [0.014, 0.16], [0.014, 0.19], [0.02, 0.195]], 14), { x: -1.1, y: 0.82, z: -0.06, color: 0xe4f6fa, plain: true, grad: 0 }); m.cyl(0.04, 0.04, 0.09, 12, { x: -1.1, y: 0.873, z: -0.06, color: 0xd8942a, mat: 'liquid', plain: true }); m.sphere(0.018, { x: -1.1, y: 1.027, z: -0.06, color: 0xe4f6fa, mat: 'ceramic', plain: true }, 8, 6);
+
+  // ------------------------------------------------ printed things: the books' spines, photos, a newspaper (unit-paint.js), one mesh
+  const print = (geo, u0, v0, u1, v1, o) => { const uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, (u0 + (u1 - u0) * uv.getX(i)) / 1024, 1 - (v1 + (v0 - v1) * uv.getY(i)) / 512); pr.add(geo, { color: 0xffffff, grad: 0, ...o }); };
+  const photo = (k, w, h, o) => print(new THREE.PlaneGeometry(w, h), k * 128, 256, k * 128 + 128, 416, o);
+  const book = (x, y, z, w, h, d, k, o = {}) => { // standing, spine to the room; o.lean, o.lie: flat with the spine to the room
+    const Q = new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, o.ry || 0, o.lie ? PI / 2 : o.lean || 0)), new THREE.Vector3(1, 1, 1)), col = new THREE.Color(SPINE_COL[k]);
+    m.add(easedBox(w, h, d, 0.004).translate(0, h / 2, -d / 2).applyMatrix4(Q), { color: col, grad: 0.1, plain: true }); m.add(new THREE.BoxGeometry(w - 0.008, 0.004, d - 0.01).translate(0, h - 0.0008, -d / 2 - 0.004).applyMatrix4(Q), { color: 0xe8dcc0, grad: 0, plain: true });
+    const s = new THREE.PlaneGeometry(w * 0.94, h * 0.985, 2, 1), p = s.attributes.position; for (let i = 0; i < p.count; i++) p.setZ(i, p.getX(i) === 0 ? 0.005 : 0.0015); s.computeVertexNormals(); s.translate(0, h / 2, 0).applyMatrix4(Q); print(s, k * 32 + 1, 0, k * 32 + 31, 256, {});
   };
-  for (let i = 0; i < 6; i++) glass(-1.46 + i * 0.12, 1.644, -0.02 + (i % 2) * 0.05, 1.2);
-  for (let i = 0; i < 4; i++) { const x = -1.46 + i * 0.1 + (i > 2 ? 0.1 : 0), z = 0.02; m.cyl(0.04, 0.03, 0.008, 8, { x, y: 1.35, z, color: PORC, grad: 0 }); m.cyl(0.032, 0.022, 0.05, 8, { x, y: 1.38, z, color: PORC, color2: 0xffffff, grad: 0.2 }); m.box(0.014, 0.03, 0.008, { x: x + 0.04, y: 1.385, z, color: PORC, grad: 0 }); m.plane(0.06, 0.012, { x, y: 1.4, z: z + 0.031, color: 0x2a5aa8, grad: 0 }); }
-  // the teapot: round body, a spout, a handle, a lid knob
-  m.sphere(0.075, { x: -1.0, y: 1.104, z: 0.0, sy: 0.85, color: PORC, color2: 0xffffff, grad: 0.25 }, 9, 6); m.cyl(0.035, 0.04, 0.012, 8, { x: -1.0, y: 1.175, z: 0, color: 0x2a5aa8, grad: 0 }); m.sphere(0.015, { x: -1.0, y: 1.19, z: 0, color: PORC, grad: 0 }, 6, 5);
-  m.rod([-0.93, 1.1, 0], [-0.88, 1.15, 0], 0.012, { color: PORC, seg: 5 }); m.box(0.012, 0.07, 0.014, { x: -1.08, y: 1.12, z: 0, color: PORC, grad: 0 });
-  m.cyl(0.16, 0.12, 0.003, 10, { x: -1.32, y: 1.06, z: 0, color: PORC, grad: 0 }); m.sphere(0.065, { x: -1.32, y: 1.1, z: 0, sy: 0.9, color: PORC, color2: 0xffffff, grad: 0.3 }, 10, 7); m.cyl(0.03, 0.03, 0.012, 8, { x: -1.32, y: 1.155, z: 0, color: 0xc42030, grad: 0 });
-  // the crystal dish of nothing, in the middle of the second shelf
-  m.cyl(0.12, 0.06, 0.07, 12, { x: -1.2, y: 1.2, z: 0.0, color: C, color2: 0xffffff, grad: 0.15 }); m.cyl(0.06, 0.06, 0.02, 10, { x: -1.2, y: 1.15, z: 0, color: C, grad: 0 }); m.cyl(0.104, 0.052, 0.004, 12, { x: -1.2, y: 1.226, z: 0, color: 0xa8c8d4, grad: 0 });
-  // ------------------------------------------------ TV niche: a doily on the shelf and the antenna's spot is the TV's own; the photo niche
-  doily(-0.3, TVB + 0.0025, 0.0, 0.19, 10);                                                  // on the TV's board
-  // the old TV's shelf: a crystal fruit bowl on a lace doily and a pair of old newspapers
-  doily(-0.45, LOW + 0.0225, 0.02, 0.15, 9);
-  m.cyl(0.011, 0.03, 0.05, 8, { x: -0.45, y: LOW + 0.0425, z: 0.02, color: C, grad: 0 }); m.cyl(0.13, 0.04, 0.075, 12, { x: -0.45, y: LOW + 0.105, z: 0.02, color: C, color2: 0xffffff, grad: 0.15 });
-  for (let i = 0; i < 5; i++) m.sphere(0.034, { x: -0.45 + (i - 2) * 0.045, y: LOW + 0.155, z: 0.02 + (i % 2 - 0.5) * 0.06, color: [0xe84a3a, 0xf0c030, 0x6aa83a, 0xe8802a, 0xe84a3a][i], grad: 0.1 }, 6, 4);
-  m.box(0.28, 0.02, 0.2, { x: -0.05, y: LOW + 0.0275, z: 0.04, ry: 0.15, color: 0xe8e2d0, grad: 0 }); m.box(0.27, 0.014, 0.19, { x: -0.04, y: LOW + 0.0445, z: 0.04, ry: -0.1, color: 0xd8d0b8, grad: 0 });
-  // photo: a stout frame, a cartoon family of three round heads on a green hill (made up, not a real person)
-  m.box(0.17, 0.21, 0.02, { x: -0.5, y: 1.62, z: 0.0, rx: -0.15, color: 0xc8962a, color2: 0xe8b840, grad: 0.2 });
-  m.box(0.14, 0.18, 0.012, { x: -0.5, y: 1.621, z: 0.012, rx: -0.15, color: 0x8ac4e8, color2: 0xcce8f4, grad: 0 });
-  m.sphere(0.06, { x: -0.5, y: 1.55, z: 0.0, sy: 0.55, sz: 0.2, rx: -0.15, color: 0x5aa83a, grad: 0 }, 8, 5);
-  for (const [dx, dy, s, c] of [[-0.035, 1.6, 0.017, 0xf0b89a], [0.0, 1.64, 0.015, 0xf0b89a], [0.035, 1.6, 0.017, 0xf0b89a]]) { m.sphere(s, { x: -0.5 + dx, y: dy, z: 0.02, color: c, grad: 0 }, 6, 5); m.box(s * 1.2, s * 1.3, 0.004, { x: -0.5 + dx, y: dy - s * 1.9, z: 0.02, color: [0xc42030, 0x2a5aa8, 0xe8c42a][Math.round((dx + 0.035) / 0.035)], grad: 0 }); }
-  // a green bottle with a cork, a vase of dried flowers
-  m.cyl(0.032, 0.036, 0.17, 10, { x: -0.18, y: 1.595, z: -0.05, color: 0x2a7a3a, color2: 0x4aa05a, grad: 0.25 }); m.cyl(0.013, 0.032, 0.05, 10, { x: -0.18, y: 1.7, z: -0.05, color: 0x2a7a3a, grad: 0.2 }); m.cyl(0.012, 0.012, 0.02, 6, { x: -0.18, y: 1.735, z: -0.05, color: 0xd8b070, grad: 0 });
-  m.cyl(0.04, 0.025, 0.11, 10, { x: -0.65, y: 1.57, z: 0.0, color: 0x2a5aa8, color2: 0x4a82c8, grad: 0.2 });
-  for (let i = 0; i < 3; i++) { const a = (i - 1) * 0.4; m.rod([-0.65, 1.62, 0], [-0.65 + Math.sin(a) * 0.17, 1.62 + Math.cos(a) * 0.17, 0.0], 0.004, { color: 0x8a6a2a, seg: 3 }); m.sphere(0.02, { x: -0.65 + Math.sin(a) * 0.17, y: 1.62 + Math.cos(a) * 0.17, z: 0.0, color: [0xe84a3a, 0xf0c030, 0xf06aa0][i % 3], grad: 0 }, 5, 4); }
+  const row = (x0, x1, y, list, zz) => { let x = x0; for (const [k, w, h, o] of list) { if (x + w > x1) break; const lean = (o && o.lean) || 0; book(x + w / 2 + (lean ? h * Math.sin(Math.abs(lean)) * 0.5 : 0) + 0.0005, y, zz - (((k * 37) % 5) * 0.006), w, h, 0.17 + ((k * 13) % 4) * 0.012, k, { lean, ry: (((k * 53) % 5) - 2) * 0.006 }); x += w + 0.0015 + (lean ? h * Math.sin(Math.abs(lean)) * 0.8 : 0); } return x; };
+  row(0.225, 0.98, 1.6725, [[0, 0.046, 0.235], [1, 0.046, 0.235], [2, 0.046, 0.235], [3, 0.046, 0.235], [4, 0.046, 0.235], [5, 0.046, 0.235], [15, 0.034, 0.205], [16, 0.034, 0.205], [17, 0.038, 0.205], [28, 0.022, 0.19], [21, 0.028, 0.215], [24, 0.03, 0.2, { lean: -0.2 }], [29, 0.036, 0.22], [27, 0.026, 0.2]], 0.13);
+  { const x = row(0.225, 0.98, 1.3675, [[6, 0.052, 0.25], [7, 0.034, 0.22], [8, 0.028, 0.205], [18, 0.026, 0.21], [10, 0.03, 0.225], [11, 0.024, 0.2], [25, 0.022, 0.195], [12, 0.026, 0.215], [9, 0.032, 0.21], [20, 0.028, 0.2, { lean: -0.24 }]], 0.13); let y = 1.3675; for (const [k, w, h] of [[13, 0.034, 0.235], [14, 0.034, 0.235], [23, 0.026, 0.22], [31, 0.03, 0.2], [19, 0.024, 0.19]]) { book(0.965 - (0.235 - h) * 0.4, y + w / 2, 0.125 - w * 0.2, w, h, 0.17, k, { lie: 1, ry: (k % 3 - 1) * 0.05 }); y += w; } void x;
+    m.sphere(0.034, { x: 0.86, y: y + 0.03, z: 0.05, color: 0x3a8a9a, color2: 0x8ad0d0, mat: 'ceramic', plain: true, sx: 1.5, sy: 0.9, sz: 0.7 }, 12, 8); m.cone(0.028, 0.04, 6, { x: 0.915, y: y + 0.034, z: 0.05, rz: PI / 2, sz: 0.3, color: 0xd87a3a, mat: 'ceramic', plain: true }); m.sphere(0.006, { x: 0.825, y: y + 0.04, z: 0.072, color: 0x101014, mat: 'ceramic', plain: true }, 6, 4); }   // the glass fish, exiled from the TV
+  // ------------------------------------------------ the photo niche: the family in a frame, two more leaning on it, the bottle with a rose, a vase of everlasting flowers
+  const framed = (k, x, y, z, w, h, ry, c) => { const E = new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.16, ry, 0, 'YXZ')), new THREE.Vector3(1, 1, 1)), F = 0.016, bx = (a, b, d, X, Y, Z, q) => m.add(easedBox(a, b, d, 0.004).translate(X, Y, Z).applyMatrix4(E), { color: c, color2: mix(c, 0xffffff, 0.3), grad: 0, ...q }); for (const s of [-1, 1]) { bx(F, h, 0.016, s * (w / 2 - F / 2), h / 2, 0.004); bx(w - 2 * F, F, 0.016, 0, h / 2 + s * (h / 2 - F / 2), 0.004); } bx(w - 0.01, h - 0.01, 0.006, 0, h / 2, -0.004, { color: 0x5a3a20 }); const p = new THREE.PlaneGeometry(w - 2 * F, h - 2 * F).translate(0, h / 2, 0.0005).applyMatrix4(E); print(p, k * 128, 256, k * 128 + 128, 416, {}); };
+  framed(0, -0.42, 1.5185, 0.02, 0.2, 0.235, 0.05, 0xc99a3c); framed(4, -0.2, 1.5185, 0.06, 0.12, 0.15, -0.25, 0x7a4a26); framed(2, -0.58, 1.5185, 0.07, 0.105, 0.135, 0.3, 0x2f2a28);
+  T(lathe([[0, 0], [0.032, 0], [0.034, 0.01], [0.034, 0.12], [0.014, 0.16], [0.012, 0.2], [0.015, 0.206], [0.012, 0.21]], 16), { x: -0.02, y: 1.5185, z: 0.0, color: 0x1f7a3a, mat: 'bottle' }); m.rod([-0.02, 1.7, 0], [-0.005, 1.755, 0.01], 0.003, { color: 0x3a6a2a, plain: true }); m.sphere(0.017, { x: -0.004, y: 1.757, z: 0.012, color: 0xc81e30, color2: 0xff6a70, plain: true }, 8, 6);
+  T(lathe([[0.02, 0], [0.03, 0.02], [0.034, 0.05], [0.022, 0.09], [0.024, 0.105]], 14), { x: 0.1, y: 1.5185, z: 0.02, color: 0x2a5aa8, color2: 0x6a9ad8, mat: 'ceramic' }); for (let i = 0; i < 9; i++) { const a = i * 2.4, q = 0.02 + 0.045 * Math.sqrt(i / 9), y = 1.735 - q * 0.6; m.rod([0.1, 1.61, 0.02], [0.1 + Math.cos(a) * q, y, 0.02 + Math.sin(a) * q], 0.0018, { color: 0xa8883a, plain: true, seg: 3 }); m.sphere(0.013, { x: 0.1 + Math.cos(a) * q, y, z: 0.02 + Math.sin(a) * q, color: [0xe07a3a, 0xf0c83a, 0xc8485a, 0xf4e6c0][i % 4], plain: true }, 6, 4); }
+  // ------------------------------------------------ the big niche: the fruit bowl on its doily, newspapers, the wedding, a brass mortar, the bills under it
+  const lace = (x, y, z, r, n) => { m.add(new THREE.CircleGeometry(r, 24), { x, y, z, rx: -PI / 2, color: 0xfaf0d8, grad: 0, plain: true }); for (let i = 0; i < n; i++) { const a = i / n * TAU; T(new THREE.RingGeometry(r * 0.09, r * 0.17, 8), { x: x + Math.cos(a) * r * 1.08, y, z: z + Math.sin(a) * r * 1.08, rx: -PI / 2, color: 0xfaf0d8 }); } T(new THREE.RingGeometry(r * 0.52, r * 0.6, 24), { x, y: y + 0.0014, z, rx: -PI / 2, color: 0xd8c08a }); };
+  lace(-0.3, TVB + 0.0025, 0.0, 0.19, 18); lace(-0.5, LOW + 0.0225, 0.04, 0.15, 14);
+  gl.add(lathe([[0.05, 0], [0.045, 0.008], [0.014, 0.018], [0.012, 0.05], [0.05, 0.066], [0.125, 0.1], [0.14, 0.135], [0.136, 0.136], [0.115, 0.104], [0.04, 0.074], [0, 0.07]], 18), { x: -0.5, y: LOW + 0.024, z: 0.04, color: 0xe4f6fa, plain: true, grad: 0 });
+  { const F = [[0xd8302a, 0xf08a4a], [0xe8b428, 0xf8e070], [0xe8742a, 0xf8a850], [0x6a9a2a, 0xb8d060]]; for (let i = 0; i < 9; i++) { const a = i * 2.4, q = i < 6 ? 0.068 : 0.03, y = LOW + (i < 6 ? 0.142 : 0.19); T(lathe([[0, -0.034], [0.02, -0.032], [0.036, -0.012], [0.038, 0.008], [0.026, 0.029], [0.008, 0.029], [0, 0.024]], 14), { x: -0.5 + Math.cos(a) * q, y, z: 0.04 + Math.sin(a) * q, rx: Math.sin(a) * 0.5, rz: a, color: F[i % 4][0], color2: F[i % 4][1], mat: 'satin' }); } }
+  for (let i = 0; i < 5; i++) m.box(0.27 - i * 0.004, 0.006, 0.2, { x: -0.06 + (i % 2) * 0.01, y: LOW + 0.0215 + i * 0.0062, z: 0.05, ry: 0.12 - i * 0.05, color: i % 2 ? 0xd8ceb2 : 0xece4cc, grad: 0, plain: true }); { const p = new THREE.PlaneGeometry(0.2, 0.268).rotateX(-PI / 2).rotateY(PI / 2 - 0.08).translate(-0.055, LOW + 0.0505, 0.05); print(p, 640, 256, 832, 512, {}); }
+  m.box(0.1, 0.012, 0.012, { x: -0.05, y: LOW + 0.057, z: 0.07, ry: 0.5, color: 0x2a2a30, plain: true, grad: 0 }); for (const s of [-1, 1]) T(new THREE.TorusGeometry(0.018, 0.0022, 5, 14), { x: -0.05 + s * 0.022, y: LOW + 0.066, z: 0.075, rx: -0.5, color: 0x3a2a20 });   // grandpa's glasses on the paper
+  framed(1, -0.22, LOW + 0.018, -0.12, 0.3, 0.37, 0.0, 0x8a5426);
+  T(lathe([[0, 0], [0.03, 0], [0.026, 0.008], [0.02, 0.014], [0.034, 0.05], [0.037, 0.075], [0.034, 0.075], [0.02, 0.02]], 16), { x: 0.13, y: LOW + 0.018, z: 0.05, color: 0xb8842c, color2: 0xf0c860, mat: 'metal' }); m.rod([0.13, LOW + 0.05, 0.05], [0.158, LOW + 0.13, 0.055], 0.006, { color: 0xc99a3c, seg: 8 }); m.sphere(0.01, { x: 0.159, y: LOW + 0.133, z: 0.055, color: 0xc99a3c }, 8, 6);
+  // photos and a postcard stuck in the vitrine's frame, a bill behind the pull
+  photo(3, 0.075, 0.094, { x: -1.235, y: 1.62, z: fz + 0.0155, rz: 0.12 }); print(new THREE.PlaneGeometry(0.1, 0.083), 928, 256, 1024, 336, { x: -1.525, y: 0.9, z: fz + 0.0155, rz: -0.1 }); print(new THREE.PlaneGeometry(0.075, 0.125), 832, 256, 928, 416, { x: -0.862, y: 1.72, z: fz + 0.0155, rz: 0.07 });
 
-  // ------------------------------------------------ the hi-fi: a boom box with two fat woofers, a cassette window, dials and an aerial
+  // ------------------------------------------------ the hi-fi: a boom box with two fat woofers behind their mesh, a cassette window, dials and an aerial
   const hx = 0.6, hy = 0.82;
-  m.box(0.64, 0.24, 0.2, { x: hx, y: hy + 0.12, z: 0.0, color: 0x2a2a2e, color2: 0x4a4a52, grad: 0.3 });
-  for (const sx of [-1, 1]) { m.cyl(0.085, 0.085, 0.01, 10, { x: hx + sx * 0.21, y: hy + 0.12, z: 0.103, rx: PI / 2, color: 0x9a9aa2, grad: 0 }); m.cyl(0.06, 0.05, 0.012, 10, { x: hx + sx * 0.21, y: hy + 0.12, z: 0.108, rx: PI / 2, color: 0x16161a, grad: 0 }); m.cyl(0.02, 0.02, 0.014, 8, { x: hx + sx * 0.21, y: hy + 0.12, z: 0.11, rx: PI / 2, color: 0xc8c8d0, grad: 0 }); }
-  m.box(0.2, 0.1, 0.008, { x: hx, y: hy + 0.15, z: 0.102, color: 0x1a2a2a, grad: 0 }); m.box(0.17, 0.05, 0.004, { x: hx, y: hy + 0.155, z: 0.108, color: 0x6a9a8a, grad: 0 });
-  for (let i = 0; i < 4; i++) m.cyl(0.014, 0.014, 0.012, 8, { x: hx - 0.085 + i * 0.057, y: hy + 0.065, z: 0.104, rx: PI / 2, color: i % 2 ? 0xd8d8e0 : 0xe84a3a, grad: 0 });
-  m.box(0.22, 0.012, 0.014, { x: hx, y: hy + 0.215, z: 0.104, color: 0xe8c030, grad: 0 });
-  m.rod([hx + 0.28, hy + 0.24, -0.06], [hx + 0.1, hy + 0.5, -0.09], 0.006, { color: 0xd8d8e0, seg: 4 });
-  m.torus(0.04, 0.012, { x: hx, y: hy + 0.255, z: 0.0, rx: PI / 2, color: 0x2a2a2e, grad: 0 }, 4, 10);                       // the carry handle
-  // a little stack of cassettes beside it
-  for (let i = 0; i < 3; i++) m.box(0.1, 0.015, 0.065, { x: 0.93, y: 0.82 + 0.0075 + i * 0.015, z: 0.12, ry: 0.2 * i, color: [0xe84a3a, 0x3a7ac8, 0xf0c030][i], grad: 0 });
+  m.box(0.64, 0.24, 0.19, { x: hx, y: hy + 0.12, z: 0.0, ease: 0.016, color: 0x26262c, color2: 0x50505a, grad: 0.2, mat: 'plastic' }); m.box(0.62, 0.05, 0.012, { x: hx, y: hy + 0.212, z: 0.095, color: 0xa8a8b0, color2: 0xd8d8e0, mat: 'metal', grad: 0 });
+  for (const s of [-1, 1]) { const o = { x: hx + s * 0.205, y: hy + 0.1, z: 0.095, rx: PI / 2 }; T(lathe([[0.088, 0], [0.088, 0.008], [0.08, 0.012], [0.074, 0.004], [0.05, -0.012], [0.03, -0.018], [0.028, -0.008], [0.016, 0.002], [0, 0.005]], 26), { ...o, z: 0.096, color: 0x18181c, mat: 'rubber' }); T(new THREE.TorusGeometry(0.084, 0.005, 6, 28), { x: o.x, y: o.y, z: 0.106, color: 0xb8b8c0, mat: 'metal' }); m.sphere(0.018, { x: o.x, y: o.y, z: 0.092, sz: 0.5, color: 0xc0c0c8 }, 10, 8); }
+  m.box(0.17, 0.095, 0.014, { x: hx, y: hy + 0.115, z: 0.096, color: 0x14181c, mat: 'plastic', grad: 0 }); m.box(0.13, 0.05, 0.006, { x: hx, y: hy + 0.122, z: 0.103, color: 0xd8c8a0, grad: 0, plain: true }); for (const s of [-1, 1]) m.cyl(0.013, 0.013, 0.004, 10, { x: hx + s * 0.032, y: hy + 0.118, z: 0.107, rx: PI / 2, color: 0xf4f0e4, plain: true }); m.box(0.13, 0.014, 0.0065, { x: hx, y: hy + 0.14, z: 0.1035, color: 0xe03a30, grad: 0, plain: true });
+  for (let i = 0; i < 6; i++) m.box(0.022, 0.018, 0.016, { x: hx - 0.0675 + i * 0.027, y: hy + 0.045, z: 0.1, color: i === 0 ? 0xd83028 : 0xc8c8d0, grad: 0.2, mat: 'plastic' }); for (const x of [-0.24, -0.16, 0.16, 0.24]) m.cyl(0.013, 0.014, 0.014, 12, { x: hx + x, y: hy + 0.212, z: 0.106, rx: PI / 2, color: 0x2a2a30, mat: 'plastic', plain: true }); m.box(0.2, 0.02, 0.004, { x: hx, y: hy + 0.212, z: 0.103, color: 0x7ad0a0, grad: 0, plain: true });
+  m.rod([hx + 0.28, hy + 0.24, -0.06], [hx + 0.1, hy + 0.5, -0.09], 0.004, { color: 0xd8d8e0, seg: 6 }); m.sphere(0.007, { x: hx + 0.1, y: hy + 0.5, z: -0.09, color: 0xd8d8e0 }, 6, 5); for (const s of [-1, 1]) m.rod([hx + s * 0.27, hy + 0.2, 0.02], [hx + s * 0.25, hy + 0.285, 0.02], 0.007, { color: 0x3a3a42, plain: true, seg: 7 }); m.rod([hx - 0.25, hy + 0.285, 0.02], [hx + 0.25, hy + 0.285, 0.02], 0.009, { color: 0x3a3a42, plain: true, seg: 8 });
+  for (let i = 0; i < 6; i++) m.box(0.1, 0.014, 0.064, { x: 0.94 - (i > 3 ? 0.012 : 0), y: 0.8255 + i * 0.0146, z: 0.12, ry: 0.12 * Math.sin(i * 2.1), color: [0xe84a3a, 0x3a7ac8, 0xf0c030, 0x2a2a30, 0xe8e0d0, 0x3a9a5a][i], grad: 0, plain: true });
 
-  // ------------------------------------------------ the folded towels: two stacks, six layers, every one a different colour and a slightly different fold
-  const TW = [0xe84a6a, 0xf6efe0, 0x3aa89a, 0xf0b030, 0x7a5aa8, 0xe8603a];
-  for (const [x0, n, w, off] of [[0.42, 5, 0.34, 0], [0.82, 4, 0.28, 2]]) for (let i = 0; i < n; i++) {
-    const c = TW[(i + off) % TW.length], y = 1.375 + 0.0175 + 0.045 + i * 0.09, ox = ((i * 37) % 7 - 3) * 0.006, ry = ((i * 53) % 5 - 2) * 0.02;
-    m.box(w, 0.075, 0.3, { x: x0 + ox, y, z: 0.03, ry, color: c, color2: mix(c, 0xffffff, 0.25), grad: 0.3 });
-    m.cyl(0.0375, 0.0375, w, 5, { x: x0 + ox, y, z: 0.18, rz: PI / 2, ry: 0, color: mix(c, 0xffffff, 0.1), grad: 0 });          // the rolled fold at the front
-    m.box(w - 0.04, 0.012, 0.012, { x: x0 + ox, y: y + 0.0, z: 0.22, color: mix(c, 0xffffff, 0.6), grad: 0 });                    // a stripe
-  }
-  // ------------------------------------------------ the top: a doily on each end (flat, nothing stands up: the cat lies on this top)
-  for (const dx of [-1.3, 1.0]) doily(dx, TOP + 0.0375, -0.005, 0.18, 10);
+  // ------------------------------------------------ on top: the cardboard suitcase with its belt, a hat box, a doily for the cat's end
+  { const x = -1.17, y = TOP + 0.035, z = -0.03, C = 0x9a6a3e; m.box(0.6, 0.152, 0.34, { x, y: y + 0.076, z, ease: 0.02, color: mix(C, 0, 0.3), color2: C, grad: 0.2, mat: 'leather' }); m.box(0.606, 0.008, 0.346, { x, y: y + 0.098, z, color: 0x3a2214, grad: 0, plain: true }); for (const s of [-1, 1]) { m.box(0.035, 0.158, 0.35, { x: x + s * 0.17, y: y + 0.079, z, color: 0x4a2814, grad: 0, mat: 'leather' }); m.box(0.045, 0.034, 0.012, { x: x + s * 0.17, y: y + 0.1, z: z + 0.178, color: 0xc99a3c, grad: 0 }); for (const q of [-1, 1]) m.box(0.05, 0.05, 0.05, { x: x + s * 0.28, y: y + (q > 0 ? 0.13 : 0.024), z: z + 0.15, ease: 0.016, color: 0x5a3018, grad: 0, mat: 'leather' }); } T(new THREE.TorusGeometry(0.045, 0.008, 6, 14, PI).rotateZ(PI), { x, y: y + 0.08, z: z + 0.178, rx: 0.3, color: 0x4a2814, mat: 'leather' }); print(new THREE.PlaneGeometry(0.08, 0.066), 928, 256, 1024, 336, { x: x - 0.07, y: y + 0.055, z: z + 0.1725, rz: 0.15 }); }
+  { const x = -0.68, y = TOP + 0.035, z = -0.02; m.cyl(0.125, 0.125, 0.13, 20, { x, y: y + 0.066, z, color: 0x2f6a6a, color2: 0x4a9a92, plain: true, grad: 0.15 }); m.cyl(0.131, 0.131, 0.045, 20, { x, y: y + 0.13, z, color: 0xe0d2a8, plain: true, grad: 0.1 }); m.box(0.02, 0.05, 0.264, { x, y: y + 0.131, z, color: 0xb02a30, grad: 0, plain: true }); }
+  lace(1.0, TOP + 0.0375, -0.005, 0.18, 16);
 
-  g.add(new THREE.Mesh(m.build(), lambert({ side: THREE.DoubleSide })));
-  const glass_ = new THREE.Mesh(gl.build(), lambert({ transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide })); glass_.renderOrder = 3; g.add(glass_);
+  const add = (geo, mat, name) => { const o = new THREE.Mesh(geo, mat); o.name = name; g.add(o); return o; };
+  { const mg = m.build(); mg.setAttribute('uv', mg.attributes.guv); mg.deleteAttribute('guv'); add(mg, kit.grain(lambert({ side: THREE.DoubleSide, kind: 'wood' })), 'unit_wood'); }
+  { const pg = pr.build(); if (pg.attributes.guv) pg.deleteAttribute('guv'); add(pg, lambert({ map: (() => { const t = canvasTex(1024, 512, paintPrints); t.anisotropy = 8; return t; })(), side: THREE.DoubleSide, kind: 'paper' }), 'unit_prints'); }
+  const gg = gl.build(); for (const a of ['guv', 'aMat']) if (gg.attributes[a]) gg.deleteAttribute(a);
+  const glass = add(gg, M.glass({ color: 0xffffff, vertexColors: true, opacity: 0.2 }), 'unit_glass'); glass.renderOrder = 3;
   const tv = new THREE.Object3D(); tv.name = 'tvSpot'; tv.position.set(-0.3, TVB + 0.004, 0.02); g.add(tv);
   const cat = new THREE.Object3D(); cat.name = 'catSpot'; cat.position.set(0.7, TOP + 0.035, 0.0); g.add(cat);
+  // a slam on the table: every glass in the vitrine shivers
+  let shiver = 0, t = 0;
+  g.userData.react = (what, k = 1) => { if (what === 'hit') shiver = Math.min(1, shiver + k); };
+  g.userData.update = (dt) => { if (shiver <= 0) return; t += dt; shiver = Math.max(0, shiver - dt * 1.6); glass.position.set(Math.sin(t * 91) * 0.0022 * shiver, Math.abs(Math.sin(t * 73)) * 0.0016 * shiver, 0); };
+  void SPINES; void X1;
   return g;
 }

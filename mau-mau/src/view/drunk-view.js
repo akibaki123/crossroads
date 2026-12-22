@@ -12,7 +12,6 @@ export class DrunkView {
     if (!snap || !snap.seats) return;
     this.recs = snap.seats.map((s) => s.dk || null); this.paused = !!snap.pause; if (Number.isFinite(snap.now)) { this.hostAt = snap.now; this.hostT = this.v.T; }
   }
-  levelOf(seat) { const r = this.recs[seat]; return r ? poolAt(r, this.hostNow()).show : 0; }
   update(dt) {
     const v = this.v; this.acc += dt;
     const now = this.hostNow(), lv = [], drunkSeats = [];
@@ -35,20 +34,18 @@ export class DrunkView {
       const w = others(ev.by); if (!w.length) return;
       const pick = w[Math.floor(rr() * w.length)]; this.log.push({ T: v.T, chug: ev.by, by: pick.seat });
       if (R) { try { R.play(pick, 'gasp', { delay: 0.3, seed: Math.floor(rr() * 1e6) }, 1.2); } catch (e) { /* busy */ } this.later(0.9, () => { try { R.say(pick, 'gim_chug', 1, { name: R.nameOf(ev.by), force: true }, rr, 1); } catch (e) { /* no line */ } }); }
-      if (A && A.play) try { A.play('gasp', { gain: 0.7, pan: pan(pick.seat) }); } catch (e) { /* none */ }
       return;
     }
     if (ev.type !== 'drunk') return;
     this.log.push({ T: v.T, act: ev.act, seat: ev.seat });
     if (ev.act === 'cough' && A && A.play) try { A.play('gl_cough', { gain: 1, pan: me ? 0 : pan(ev.seat), who: ((v.snap && v.snap.seats && v.snap.seats[ev.seat]) || {}).cast }); } catch (e) { /* none */ }
     if (ev.act === 'out') {   // face-down on the table, everyone laughing
-      if (A && A.play) { try { if (!me) A.play('pass_out', { gain: 0.8, pan: pan(ev.seat) }); } catch (e) { /* none */ } this.later(0.5, () => { try { A.play('laugh_group', { gain: 0.9 }); } catch (e) { /* none */ } }); }
+      if (A && A.play) { try { if (!me) A.play('pass_out', { gain: 0.8, pan: pan(ev.seat) }); } catch (e) { /* none */ } }
       if (R) for (const w of others(ev.seat)) { const d = 0.4 + rr() * 0.8; try { R.play(w, 'watch', { size: 2, target: ev.seat, delay: d, seed: Math.floor(rr() * 1e6), openMin: 0.9 }, 1.5); } catch (e) { /* busy */ } }
       const w = others(ev.seat); if (R && w.length) { const p = w[Math.floor(rr() * w.length)]; this.later(1.4, () => { try { R.say(p, 'gim_out', 1, { name: R.nameOf(ev.seat), force: true }, rr, 1); } catch (e) { /* none */ } }); }
     }
     if (ev.act === 'dead') {   // a gasp round the table, then the ambulance (his own screen has the flatline too: tipsy.js)
       if (R) for (const w of others(ev.seat)) try { R.play(w, 'gasp', { delay: 0.2 + rr() * 0.4, seed: Math.floor(rr() * 1e6) }, 1.6); } catch (e) { /* busy */ }
-      if (A && A.play) try { A.play('gasp', { gain: 0.9 }); A.play('table_ooh', { gain: 0.6 }); } catch (e) { /* none */ }
       if (!me && A && A.trip) this.later(2.5, () => { try { A.trip('siren', { dur: 9, pan: pan(ev.seat) }); } catch (e) { /* none */ } });
     }
     void a;

@@ -254,12 +254,14 @@ export const beerMethods = {
     const v = this.v; e.busy = true; e.flying = true; e.group.visible = true;
     const from = p0 ? p0.clone() : new V(e.home.x, e.home.y + 0.05, e.home.z), to = new V();
     const a = target >= 0 ? v.actors[target] : null;
-    if (a) { to.copy(a.k.hc); _a.copy(from).sub(to).setY(0).normalize(); to.addScaledVector(_a, (a.B && a.B.headR3 ? a.B.headR3.z : 0.1) * 0.9); } // (on his face, the side it comes from) else if (target === v.you) { to.copy(v.camera.position); _a.set(0, 0, -1).applyQuaternion(v.camera.quaternion); to.addScaledVector(_a, 0.3); to.y -= 0.06; }
+    if (a) { to.copy(a.k.hc); _a.copy(from).sub(to).setY(0).normalize(); to.addScaledVector(_a, (a.B && a.B.headR3 ? a.B.headR3.z : 0.1) * 0.9); } // (on his face, the side it comes from)
+    else if (target === v.you) { to.copy(v.camera.position); _a.set(0, 0, -1).applyQuaternion(v.camera.quaternion); to.addScaledVector(_a, 0.3); to.y -= 0.06; }
     else to.set(0, TABLE_Y + 0.05, 0);
     const d = from.distanceTo(to), dur = 0.32 + d * 0.22;
     (this.flights || (this.flights = [])).push({ e, from, to, t: 0, dur, target, by, arc: 0.12 + d * 0.12, s0: o.scale0 || 1, spin: (Math.random() < 0.5 ? -1 : 1) * (9 + Math.random() * 4), axis: new V(Math.random() - 0.5, 0, Math.random() - 0.5).normalize() });
     this.sfx('throw', { gain: 1.2, pan: this.panOf(by) });
   },
+  beerScreen() { const v = this.v; if (!this.bscreen && v.overlay) this.bscreen = new BeerScreen(v.overlay); if (this.bscreen) this.bscreen.hit(); },   // (the play round: a glass of rakija in his face runs down his screen the same way)
   beerHit(F) {
     const v = this.v, R = v.reactions, e = F.e;
     e.flying = false; e.busy = false; e.group.visible = false; this.restore(e); // (gone till the next deal: the snapshot brings it back)
@@ -269,8 +271,7 @@ export const beerMethods = {
     this.sfx('gl_splash', { gain: 1, pan: this.panOf(F.target) });
     const L0 = { T: v.T, g: 'beerhit', target: F.target, by: F.by }; this.log.push(L0);
     if (F.target === v.you) {
-      if (!this.bscreen && v.overlay) this.bscreen = new BeerScreen(v.overlay);
-      if (this.bscreen) this.bscreen.hit();
+      this.beerScreen();
       if (v.kick) v.kick(1.0);
       return;
     }
@@ -280,7 +281,7 @@ export const beerMethods = {
       a.wet = v.T; // (the drips off him: stepBeer)
       // a neighbour laughs at him
       const L = v.actors.filter((w) => w && w.seat !== F.target && w.seat !== F.by && (!w.act || w.act.ended || (w.act.pri || 0) < 1));
-      if (L.length) { const w = L[Math.floor(Math.random() * L.length)]; this.later(0.5, () => { R.play(w, 'watch', { size: 1, target: F.target }, 1.2); this.sfx('laugh_' + w.id, { gain: 0.5, pan: this.panOf(w.seat) }); }); }
+      if (L.length) { const w = L[Math.floor(Math.random() * L.length)]; this.later(0.5, () => { R.play(w, 'watch', { size: 1, target: F.target }, 1.2); }); }
     }
   },
   stepBeer(dt) {

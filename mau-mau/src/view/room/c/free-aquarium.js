@@ -90,11 +90,12 @@ export function build(THREE, kit) {
   // bubbles: five little spheres rising from the diver's hose to the surface
   const bGeo = new THREE.SphereGeometry(1, 6, 4); const bub = [];
   for (let i = 0; i < 5; i++) { const me = new THREE.Mesh(bGeo, new THREE.MeshBasicMaterial({ color: 0xe8fbff, transparent: true, opacity: 0.6, depthWrite: false, fog: false })); me.name = 'bubble' + i; me.renderOrder = 5; g.add(me); bub.push(me); }
-  let t = 0;
+  let t = 0, fright = 0, ft = 0;
+  g.userData.react = (what, k = 1) => { if (what === 'hit') fright = Math.max(fright, k); };
   const run = (dt) => {
-    t += dt;
+    t += dt; fright = Math.max(0, fright - dt * 0.55); ft += dt * fright * 9;   // (a fist on the table: they bolt)
     for (const f of fish) {
-      const ph = t * f.w + f.p, x = f.cx + f.ax * Math.sin(ph), y = f.cy + f.ay * Math.sin(ph * 2.1 + f.p), z = f.cz + f.az * Math.cos(ph);
+      const ph = (t + ft) * f.w + f.p, x = f.cx + f.ax * Math.sin(ph), y = f.cy + f.ay * Math.sin(ph * 2.1 + f.p), z = f.cz + f.az * Math.cos(ph);
       const vx = f.ax * Math.cos(ph) * f.w, vz = -f.az * Math.sin(ph) * f.w;
       f.me.position.set(x, y, z); f.me.rotation.y = Math.atan2(-vz, vx) * (vx >= 0 ? 1 : 1) + (vx < 0 ? PI * 0 : 0) + Math.sin(t * 9 + f.p) * 0.08; f.me.rotation.z = Math.sin(ph * 2.1 + f.p) * 0.1;
     }

@@ -22,7 +22,7 @@ export const ARC = { 1: [0], 2: [62, -62], 3: [86, 0, -86], 4: [92, 31, -31, -92
 export const TABLE_R_OF = { 2: 0.68, 3: 0.74, 4: 0.74, 5: 0.75, 6: 0.76 };
 
 // the gimmick each kind of prop does (engine.js PROPS)
-export const G_OF = { shot: 'swig', bowl: 'seed', chipBlue: 'spin', chipRed: 'spin', blunt: 'puff', joint: 'toke', phone: 'phone', phoneB: 'phone', phoneC: 'dead', radio: 'radio', radioPow: 'radio', radioVdn: 'rvol', radioVup: 'rvol', radioPrev: 'rtune', radioNext: 'rtune', bottleA: 'beer', bottleB: 'beer' };
+export const G_OF = { shot: 'swig', bowl: 'seed', chipBlue: 'spin', chipRed: 'spin', blunt: 'puff', phone: 'phone', phoneB: 'phone', phoneC: 'dead', radio: 'radio', radioPow: 'radio', radioVdn: 'rvol', radioVup: 'rvol', radioPrev: 'rtune', radioNext: 'rtune', bottleA: 'beer', bottleB: 'beer' };
 // (the table-life round, 21 Dec) the coins (coin, cc<seat>), the lighters (lighter, cl<seat>) and the spinner are things now (src/things/kinds.js):
 // taken in the hand and used with the right button (src/mouse-map.js), no longer clicked as gimmicks
 // (bottleA the amber JELEN, bottleB the green LAV: the deal's two beers to throw, engine.js BEER; not 'swig', which is the rakija shot glass)
@@ -57,7 +57,7 @@ const ZONE = (n) => (n >= 6 ? { l: 0.06, r: 0.23 } : n >= 5 ? { l: 0.08, r: 0.27
 
 // the groups that stand in the gaps. w = tangent width (m), big = takes the whole depth of the ring, rho = radius, yaw = turn from tangent
 const GROUPS = [
-  { id: 'weed', kind: 'weed', gims: ['lighter', 'joint'], w: 0.36, big: true, rho: 0.6, yaw: 0 },
+  { id: 'weed', kind: 'weed', gims: ['lighter'], w: 0.36, big: true, rho: 0.6, yaw: 0 },
   { id: 'ash', kind: 'ash', gims: ['blunt'], w: 0.3, big: true, rho: 0.63 },
   { id: 'bowl', kind: 'bowl', gims: ['bowl'], w: 0.33, big: true, rho: 0.62 },
   { id: 'chips', kind: 'chips', w: 0.13 },

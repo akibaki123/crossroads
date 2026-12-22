@@ -10,13 +10,16 @@
 //   disposePiece(piece)                    -> frees a built piece's geometry, materials and textures (a flip, or leaving the room)
 
 import * as THREE from 'three';
-import { kit } from './kit.js';
-import { PLACEHOLDER, LETTERS, slotOf, freeOf } from './slots.js';
+import { kit, fineKit, softKit } from './kit.js';
+import { finish } from './fine.js';
+import { PLACEHOLDER, LETTERS, DEFAULT_PICKS, slotOf, freeOf } from './slots.js';
 import { placeholders } from './placeholder.js';
 
 const MODS = {};                     // letter -> the exported `slots`, or null (not there)
 const FREES = {};                    // letter -> { free1, free2 } (the walls round: each builder's two free things, outside the picker)
 const PENDING = {};
+export const FAILED = [];              // what threw while it was built (a placeholder stood in): the check wants none
+const SOFT = new Set(['cat', 'slippers', 'socks', 'scarves', 'doily', 'calendar']);   // (no wood in these)
 
 export function loadLetter(letter) {
   if (!LETTERS.includes(letter)) return Promise.resolve(false);
@@ -32,8 +35,9 @@ export function buildSlot(letter, name, opts = {}) {
   const spec = slotOf(name); if (!spec) throw new Error('no slot ' + name);
   const fn = letter !== PLACEHOLDER && hasSlot(letter, name) ? MODS[letter][name] : placeholders[name];
   let piece;
-  try { piece = fn(THREE, kit, opts); }
-  catch (e) { console.warn('[room] ' + letter + '/' + name + ' failed to build, the placeholder stands in:', e); piece = placeholders[name](THREE, kit, opts); }
+  const his = letter !== PLACEHOLDER && letter === DEFAULT_PICKS[name] && fn !== placeholders[name];   // (his pick is built with the fine tools: fine.js)
+  try { piece = fn(THREE, his ? (SOFT.has(name) ? softKit : fineKit) : kit, opts); if (his || (piece && piece.isBufferGeometry)) finish(piece); }
+  catch (e) { FAILED.push(letter + '/' + name + ': ' + e.message); console.warn('[room] ' + letter + '/' + name + ' failed to build, the placeholder stands in:', e); piece = placeholders[name](THREE, kit, opts); if (piece && piece.isBufferGeometry) finish(piece); }
   return piece;
 }
 
@@ -41,8 +45,8 @@ export function buildSlot(letter, name, opts = {}) {
 export const hasFree = (key) => { const f = freeOf(key); return !!(f && FREES[f.letter] && FREES[f.letter][f.which]); };
 export function buildFree(key, opts = {}) {
   const f = freeOf(key); if (!hasFree(key)) return null;
-  try { const g = FREES[f.letter][f.which](THREE, kit, opts); return g && g.isObject3D ? g : null; }
-  catch (e) { console.warn('[room] ' + key + ' failed to build:', e); return null; }
+  try { const g = FREES[f.letter][f.which](THREE, fineKit, opts); return g && g.isObject3D ? finish(g) : null; }
+  catch (e) { FAILED.push(key + ': ' + e.message); console.warn('[room] ' + key + ' failed to build:', e); return null; }
 }
 
 // frees what a piece made (geometry, materials, textures). Seats' geometries are cached per slot by the caller (it frees them itself).

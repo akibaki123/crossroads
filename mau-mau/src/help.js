@@ -40,6 +40,7 @@ export const THINGS = {
   ] },
   person: { title: ['LJUDI', 'PEOPLE'], lines: [
     L('miš miruje na njemu', 'rest the mouse on him', 'pokazuješ na njega (Esc skida)', 'you point at him (Esc stops)'),
+    L('drži stvar nad njim', 'hold a thing over him', 'pružaš mu je, uzme ti je iz ruke', 'you hold it out, he takes it from your hand'),
   ] },
   // the things (the things round, 20 Dec; the glass fix, 20 Dec: held while the left button is down, drunk with the right held, flicked over with the right)
   swig: { title: ['RAKIJA (svaka čaša)', 'RAKIJA (every glass)'], lines: [
@@ -56,7 +57,8 @@ export const THINGS = {
   // (the table-life round, 21 Dec: the lighters, the spinner and the coins are things: their lines are the mouse map's)
   // (kept short, two lines each: taking, putting down and throwing are the same as every thing's, said on the glass's and the beer's tags)
   light: { title: ['UPALJAČ (svaki)', 'LIGHTER (every one)'], lines: mapLines('lighter', {}, ['put', 'throw']) },
-  fidget: { title: ['FIDGET SPINNER', 'FIDGET SPINNER'], lines: mapLines('spinner', { spin: ['vrtiš ga u prstima (svaki pritisak brže); spušten se i dalje vrti', 'spin it in your fingers (every press faster); set down it keeps spinning'] }, ['put', 'throw']) },
+  keys: { title: ['KLJUČEVI', 'KEYS'], lines: mapLines('keys', { spin: ['vrtiš ih oko prsta; pusti ih dok se vrte: odlete', 'whirl them round your finger; let go while they whirl: they fly off'] }, ['put', 'throw']) },
+  fidget: { title: ['FIDGET SPINNER', 'FIDGET SPINNER'], lines: mapLines('spinner', { spin: ['vrtiš ga u prstima (svaki pritisak brže); u punoj brzini još jedan: na vrh prsta, drži ga mišem', 'spin it in your fingers (every press faster); at full speed one more: on your fingertip, keep it up with the mouse'] }, ['put', 'throw']) },
   coin: { title: ['NOVČIĆ: PISMO ILI GLAVA', 'COIN: HEADS OR TAILS'], lines: mapLines('coin', { toss: ['baci ga, pismo ili glava (i zamah pa pusti)', 'toss it, heads or tails (a swing and let go too)'] }, ['put', 'throw']) },
   // (the phone round, 21 Dec: the phones are things: taken like every thing, the right click brings one up; while it is up the keys are its)
   phone: { title: ['TELEFON (bilo čiji)', 'PHONE (anyone\'s)'], lines: [
@@ -84,7 +86,7 @@ export const THINGS = {
 };
 // which prop (its gimmick) is which tag
 const KIND_OF_G = { swig: 'swig', seed: 'chips', spin: 'spin', toke: 'smoke', puff: 'smoke', light: 'light', fidget: 'fidget', phone: 'phone', dead: 'dead', beer: 'beer' };
-const KIND_OF_THING = { bowl: 'chips', coin: 'coin', lighter: 'light', spinner: 'fidget', phone: 'phone' };
+const KIND_OF_THING = { bowl: 'chips', coin: 'coin', lighter: 'light', spinner: 'fidget', phone: 'phone', keys: 'keys' };
 export const thingOfProp = (name) => (/^radio/.test(name || '') ? 'radio' : name === 'rakija' ? 'rakija' : name === 'phoneC' ? 'dead' : KIND_OF_THING[kindOf(name || '')] || KIND_OF_G[gimmickOf(name)] || null);
 export const HELP_THINGS = Object.keys(THINGS);
 
@@ -190,6 +192,9 @@ export function createHelp({ layer, lines, getView, getHandBox, keys, settings, 
       if (pv) { const dx = Math.max(pv.x - a.x, 0, a.x - (pv.x + w)), dy = Math.max(pv.y - a.y, 0, a.y - (pv.y + hh)), still = pv.ax != null && Math.hypot(a.x - pv.ax, a.y - pv.ay) < 3; if ((Math.hypot(dx, dy) <= 170 || still) && pv.x >= 4 && pv.y >= 4 && pv.x + w <= W - 4 && pv.y + hh <= H - 4) start = pv; }   // (the drinks round: a tag whose thing has not moved stays where it stood, however far it was pushed: with one more tag a crowded corner re-placed a far one from scratch and back, frame after frame, measured)
       items.push({ kind: t.kind, t, ax: a.x, ay: a.y, w, h: hh, dir, gap, start });
     }
+    // the notes of the top row (MENI, sound, PAUZA) hang as a staircase, the rightmost button's highest: every line drops straight down, none crosses
+    { let y = 0; const row = items.filter((it) => it.t.kind === 'note' && it.dir[1] > 0.5 && ['hud-menu', 'hud-sound', 'hud-pause'].includes(it.t.id)).sort((p, q) => q.ax - p.ax);
+      for (const it of row) { const b = it.t.lns[0].box; y = Math.max(y, b.y + b.h + 8); if (!it.start) it.start = { x: Math.max(4, b.x), y }; y += it.h + 6; } }
     // (the phone round: measured, with six at the table the pushing apart could cycle with nothing moving: the deck's tag flipping between two
     // places every frame, the chips' and the seeds' creeping 8 px a frame. While no anchor, size or obstacle has moved a pixel, the last places stay)
     const sig = items.map((it) => `${it.t.id}:${Math.round(it.ax)},${Math.round(it.ay)},${Math.round(it.w)},${Math.round(it.h)}`).join('|') + '#' + obstacles.map((o) => `${Math.round(o.x)},${Math.round(o.y)},${Math.round(o.w)},${Math.round(o.h)}`).join('|');
@@ -210,10 +215,11 @@ export function createHelp({ layer, lines, getView, getHandBox, keys, settings, 
     items.forEach((it, i) => {
       const t = it.t, p = pos[i], r = { x: p.x, y: p.y, w: it.w, h: it.h };
       t.el.style.transform = `translate(${p.x}px, ${p.y}px) scale(${t.k})`; t.el.style.display = '';
-      t.rect = r; segs.push(...t.lns.map((q) => { const n = nearestOnRect(r, q.x, q.y); return { id: t.id, hud: t.kind === 'note', x1: n.x, y1: n.y, x2: q.x, y2: q.y }; }));
+      const end = (q, n) => (q.box ? nearestOnRect({ x: q.box.x, y: q.box.y, w: q.box.w, h: q.box.h }, n.x, n.y) : q); // (a line ends at the button's edge, never through its word)
+      t.rect = r; segs.push(...t.lns.map((q) => { const n = nearestOnRect(r, q.x, q.y), e = end(q, n); return { id: t.id, hud: t.kind === 'note', x1: n.x, y1: n.y, x2: e.x, y2: e.y }; }));
       for (const q of t.lns) {
         const n = nearestOnRect(r, q.x, q.y), ln = document.createElementNS(svgNS, 'line');
-        ln.setAttribute('x1', n.x); ln.setAttribute('y1', n.y); ln.setAttribute('x2', q.x); ln.setAttribute('y2', q.y); svg.appendChild(ln);
+        ln.setAttribute('x1', n.x); ln.setAttribute('y1', n.y); { const e = end(q, n); ln.setAttribute('x2', e.x); ln.setAttribute('y2', e.y); } svg.appendChild(ln);
         if (!q.box) { const c = document.createElementNS(svgNS, 'circle'); c.setAttribute('cx', q.x); c.setAttribute('cy', q.y); c.setAttribute('r', 3); svg.appendChild(c); }
       }
     });

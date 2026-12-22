@@ -35,10 +35,10 @@ export const SPIN_FACE = { UP: 0.75, MAX: 1.05, EASE: 0.35 };
 const _h = new V(), _hl = new V(), _d = new V(), _q0 = new THREE.Quaternion(), _q1 = new THREE.Quaternion(), _qi = new THREE.Quaternion();
 const _a = new V(), _b = new V(), _bx = new THREE.Box3();
 
+const SHOVE = () => (Math.random() < 0.5 ? -1 : 1) * 0.028 * (0.6 + 0.8 * Math.random());   // (m/s: play.js TIP)
 export const useMethods = {
   // per thing: its use's state (the spin, the flame, a toss playing)
   usesInit(T) { T.use = { w: 0, phi: 0, on: false, kickAt: 0, acc: 0, lit: false, litAt: 0 }; T.tossP = null; },
-  useKind(M) { return M && M.e && M.e.K && M.e.K.use; },
   // ---------------------------------------------------------------------------------------------- his use button, while he holds one of these
   // true when it was this module's (a spinner, a lighter, a coin in his hand)
   useDown(M, ndc) {
@@ -47,6 +47,8 @@ export const useMethods = {
     if (M.state === 'throwing') return true;
     if (u === 'toss') { this.tossNow(ndc, 'button'); return true; }
     if (u === 'spin') {
+      if (this.tipReady(M)) return this.tipStart(M);   // (the play round: at full speed one more press puts it up on his fingertip)
+      if (M.tip) { M.tip.vx += SHOVE() ; M.tip.vy += SHOVE(); }   // (and up there a press speeds it up, and shoves it a little)
       if (row.how === 'click') { v.onIntent({ type: 'thing', act: 'spin', id: M.id, on: true }); v.onIntent({ type: 'thing', act: 'spin', id: M.id, on: false }); this.spinKick(T, true); this.log.push({ T: v.T, mine: 'spin', id: M.id, click: true }); return true; }
       if (M.spinOn) return true; M.spinOn = true; v.onIntent({ type: 'thing', act: 'spin', id: M.id, on: true }); this.spinOn(T, true, true); this.log.push({ T: v.T, mine: 'spin', id: M.id }); return true;
     }
@@ -78,15 +80,16 @@ export const useMethods = {
     if (T.kind === 'coin') this.coinShow(T);   // (a friend who came later sees a coin held up too)
     if (!T.use || T.by === this.v.you) return;
     const on = !!st.dr && T.by >= 0;
-    if (T.kind === 'spinner' && on !== T.use.on) this.spinOn(T, on, false);
+    if ((T.kind === 'spinner' || T.kind === 'keys') && on !== T.use.on) this.spinOn(T, on, false);
     if (T.kind === 'lighter' && on !== T.use.lit) this.flame(T, on, false);
   },
   // ---------------------------------------------------------------------------------------------- the spinner
   spinKick(T, loud) { const U = T.use; U.w = Math.min(SPIN.MAX, U.w + (U.w < 6 ? SPIN.KICK0 : SPIN.KICK)); U.kickAt = this.v.T; if (loud) this.sfx('gl_flick', { gain: 0.5, pitch: 1.3, pan: this.panOf(T.by) }); },
-  spinOn(T, on, mine) { const U = T.use; if (!U) return; if (on && !U.on) this.spinKick(T, true); U.on = on; if (!mine) this.showHold(T, on); this.log.push({ T: this.v.T, ev: on ? 'spin' : 'spinStop', id: T.id, mine }); },
+  spinOn(T, on, mine) { const U = T.use; if (!U) return; if (T.kind === 'keys') { U.on = on; this.log.push({ T: this.v.T, ev: on ? 'spin' : 'spinStop', id: T.id, mine }); return; }   // (the play round: the keys whirl on their own swing, play.js)
+    if (on && !U.on) this.spinKick(T, true); U.on = on; if (!mine) this.showHold(T, on); this.log.push({ T: this.v.T, ev: on ? 'spin' : 'spinStop', id: T.id, mine }); },
   // somebody else's hand with it comes up in front of him while it spins or burns (fun-acts.js ShowHold), and down when it stops
   showHold(T, on) {
-    const v = this.v, by = T.by; if (!on) { const act = T.showAct; T.showAct = null; if (act && act.stop) act.stop(); return; }
+    const v = this.v, by = T.by; if (on && T.tip) return; if (!on) { const act = T.showAct; T.showAct = null; if (act && act.stop) act.stop(); return; }
     const a = by >= 0 && by !== v.you ? v.actors[by] : null; if (!a || T.showAct || !PROP_ACTS.showHold) return;
     const p = this.footOf(T.id, new V()) || new V(); const act = PROP_ACTS.showHold.make(a, { bottle: p, grip: T.kind, gesture: !!a.human, seed: (v.T * 1000) | 0 });
     a.act = act; act.pri = 2.5; T.showAct = act;
@@ -210,12 +213,12 @@ export const useMethods = {
     return S.P.pose(t);
   },
   // GLAVA or PISMO over the coin a moment (a sprite: each screen's own language); headless: only logged
-  coinPop(T, side) {
+  coinPop(T, side, say = null, col = null) {   // (say, col: any other word, the play round: how long a spinner stood on a fingertip)
     const v = this.v; T.pop = { t0: v.T, side }; if (typeof document === 'undefined' || !v.scene) return;
     let c; try { c = document.createElement('canvas'); c.width = 256; c.height = 96; } catch { return; } const x = c.getContext && c.getContext('2d'); if (!x || !x.fillText) return;
-    const word = tr(side === 'pismo' ? 'PISMO' : 'GLAVA');
+    const word = say || tr(side === 'pismo' ? 'PISMO' : 'GLAVA');
     x.font = 'bold 54px system-ui, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
-    x.lineWidth = 10; x.strokeStyle = 'rgba(20,14,4,0.9)'; x.strokeText(word, 128, 50); x.fillStyle = side === 'pismo' ? '#fff2c0' : '#ffd24a'; x.fillText(word, 128, 50);
+    x.lineWidth = 10; x.strokeStyle = 'rgba(20,14,4,0.9)'; x.strokeText(word, 128, 50); x.fillStyle = col || (side === 'pismo' ? '#fff2c0' : '#ffd24a'); x.fillText(word, 128, 50);
     const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
     const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false })); sp.renderOrder = 20;
     if (T.popSp) { T.popSp.removeFromParent(); T.popSp.material.map.dispose(); T.popSp.material.dispose(); }
@@ -271,9 +274,10 @@ export const useMethods = {
         f.visible = k > 0.02;
         // (in his own hand, close to his eye, the flame near life size: bigger it hid the lighter's top)
         if (f.visible) { const fl = 1 + 0.14 * Math.sin(v.T * 37) + 0.1 * Math.sin(v.T * 23 + 1), s = (this.mine && this.mine.id === id ? FLAME.OWN : FLAME.SCALE) * k; f.scale.set(s * (1 + 0.06 * Math.sin(v.T * 29)), s * fl, s); }
-      } else if (T.kind === 'coin' && T.popSp) {
+      }
+      if (T.popSp) {
         const P = T.pop, age = v.T - P.t0, sp = T.popSp;
-        if (age > POP.SECS || !T.drawn.ok || T.by >= 0) { sp.removeFromParent(); sp.material.map.dispose(); sp.material.dispose(); T.popSp = null; continue; }
+        if (age > POP.SECS || !T.drawn.ok || (T.by >= 0 && T.kind === 'coin')) { sp.removeFromParent(); sp.material.map.dispose(); sp.material.dispose(); T.popSp = null; continue; }
         // (the coin round) just above the coin: along the camera's up, its bottom edge POP.GAP px over the coin's top edge (the coin's half height as this eye sees it: a flat disc at a slant)
         const g = T.e.group.position, cam = v.camera, d = Math.max(0.6, cam.position.distanceTo(g)), s = 0.075 * d;   // (about the same size on screen from any seat: a word a few cards high)
         const H = (v.renderer && v.renderer.domElement && (v.renderer.domElement.clientHeight || v.renderer.domElement.height)) || 540, px = 2 * d * Math.tan(cam.fov * Math.PI / 360) / H;

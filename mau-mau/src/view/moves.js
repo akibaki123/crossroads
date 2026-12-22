@@ -24,19 +24,19 @@ export const MOVES = {
   // ---------------------------------------------------------------- at rest
   rest(A, s, t, P, o) { // hand flat on the table, a little in from the edge
     const e = A.edge, tap = P.tap ? 0.006 * Math.max(0, Math.sin(t * 9)) : 0;
-    A.at('seat', s * 0.12, th(A) + tap, e + 0.15, o.grip); A.keepOff(o.grip);
+    A.at('seat', s * 0.12, th(A) + tap, e + 0.15, o.grip); A.keepClear(o.grip);
     A.dv('seat', -s * 0.32, -0.05, 1, o.dir); A.dv('seat', 0, -1, 0, o.palm); A.dv('seat', s * 0.85, -0.35, -0.4, o.pole);
     o.shape = 'open';
   },
   drum(A, s, t, P, o) { // fingers drumming on the table (stalling: get on with it)
     const e = A.edge, b = (Math.floor(t * 11) % 4) / 3;
-    A.at('seat', s * 0.15, th(A) + 0.012 * Math.abs(Math.sin(t * 34)) * (0.5 + b * 0.5), e + 0.16, o.grip);
+    A.at('seat', s * 0.15, th(A) + 0.012 * Math.abs(Math.sin(t * 34)) * (0.5 + b * 0.5), e + 0.16, o.grip); A.keepClear(o.grip);
     A.dv('seat', -s * 0.25, -0.12, 1, o.dir); A.dv('seat', 0, -1, 0, o.palm); A.dv('seat', s * 0.85, -0.35, -0.4, o.pole);
     o.shape = 'open'; o.k = 2.2;
   },
   grip(A, s, t, P, o) { // holding the table edge (bracing, laughing hard)
     const e = A.edge;
-    A.at('seat', s * 0.2, th(A) + 0.004, e + 0.075, o.grip);
+    A.at('seat', s * 0.2, th(A) + 0.004, e + 0.075, o.grip); A.keepClear(o.grip);
     A.dv('seat', -s * 0.2, -0.45, 1, o.dir); A.dv('seat', 0, -1, 0.2, o.palm); A.dv('seat', s * 0.9, -0.3, -0.3, o.pole);
     o.shape = 'fist';
   },
@@ -47,7 +47,7 @@ export const MOVES = {
   },
   knee(A, s, t, P, o) { // the hand resting on his thigh (the room round: a stool has no back to hang an arm over)
     const B = A.B, tr = Math.min(0.1, Math.max(0.058, B.bellyR.x * 0.36)), lx = Math.max(tr + 0.012, B.bellyR.x * 0.5);
-    A.at('seat', s * (lx + 0.01), 0.45 + tr * 1.95 + 0.03, 0.13, o.grip);
+    A.at('seat', s * (lx + 0.01), 0.45 + tr * 1.95 + 0.03, 0.13, o.grip); { const u = ease((t - 0.2) / 0.35); if (u < 1) o.grip.y = o.grip.y * u + Math.max(o.grip.y, TABLE_Y + 0.06) * (1 - u); }   // (back over the rim first, then down)
     A.dv('seat', -s * 0.05, -0.12, 1, o.dir); A.dv('seat', 0, -1, 0, o.palm); A.dv('seat', s * 0.9, -0.3, -0.3, o.pole);
     o.shape = 'open';
   },
@@ -89,7 +89,7 @@ export const MOVES = {
   },
   tap(A, s, t, P, o) { // index tapping the table: "come on"
     const e = A.edge;
-    A.at('seat', s * 0.12, th(A) + 0.02 + 0.05 * Math.max(0, Math.sin(t * 9)), e + 0.2, o.grip);
+    A.at('seat', s * 0.12, th(A) + 0.02 + 0.05 * Math.max(0, Math.sin(t * 9)), e + 0.2, o.grip); A.keepClear(o.grip);
     A.dv('seat', -s * 0.2, -0.75, 1, o.dir); A.dv('seat', 0, -1, 0.3, o.palm); A.dv('seat', s * 0.85, -0.3, -0.3, o.pole);
     o.shape = 'point'; o.k = 2;
   },
@@ -97,14 +97,14 @@ export const MOVES = {
   slap(A, s, t, P, o) { // one slap (or a run of them: P.n), flat hand
     const e = A.edge, per = P.per || 0.42, ph = (t % per) / per, n = P.n || 1;
     const up = t > per * n ? 0.02 : ph < 0.55 ? ease(ph / 0.55) : 1 - ease((ph - 0.55) / 0.1);
-    A.at('seat', s * (0.17 + 0.02 * Math.sin(t * 3)), th(A) + 0.17 * up, e + 0.2, o.grip);
+    A.at('seat', s * (0.17 + 0.02 * Math.sin(t * 3)), th(A) + 0.17 * up, e + 0.2, o.grip); A.keepClear(o.grip);
     A.dv('seat', -s * 0.3, -0.25 + 0.2 * up, 1, o.dir); A.dv('seat', 0, -1, 0, o.palm); A.dv('seat', s * 0.9, -0.3, -0.3, o.pole);
     o.shape = 'open'; o.k = 3.2;
   },
   pound(A, s, t, P, o) { // fist pounding the table, laughing
     const e = A.edge, f = P.f || 3.2, ph = (t * f) % 1;
     const up = ph < 0.6 ? ease(ph / 0.6) : 1 - ease((ph - 0.6) / 0.12);
-    A.at('seat', s * 0.2, th(A) + 0.005 + 0.15 * up, e + 0.15, o.grip);
+    A.at('seat', s * 0.2, th(A) + 0.005 + 0.15 * up, e + 0.15, o.grip); A.keepClear(o.grip);
     A.dv('seat', -s * 0.2, -0.3 + 0.4 * up, 1, o.dir); A.dv('seat', -s, 0, 0, o.palm); A.dv('seat', s * 0.9, -0.3, -0.3, o.pole);
     o.shape = 'fist'; o.k = 3.4;
   },
@@ -123,25 +123,25 @@ export const MOVES = {
   },
   headhand(A, s, t, P, o) { // hand on top of the head (disbelief, Sef)
     const B = A.B, h = B.headR3;
-    A.at('head', s * h.x * 0.25, B.headC.y + h.y * 1.0 + 0.035, B.headC.z + 0.01, o.grip);
+    A.at('head', s * h.x * 0.25, B.headC.y + h.y * 1.0 + 0.022, B.headC.z + 0.01, o.grip);
     A.dv('head', -s, 0.25, 0.25, o.dir); A.dv('head', 0, -1, 0, o.palm); A.dv('seat', s, 0.2, 0.1, o.pole);
     o.raise = true; o.shape = 'open';
   },
   wipe(A, s, t, P, o) { // knuckles wiping a laughing eye
     const B = A.B, h = B.headR3, rub = 0.015 * Math.sin(t * 14);
-    A.at('head', s * h.x * 0.42 + rub, B.headC.y + h.y * 0.12, B.headC.z + h.z * 0.9 + 0.04, o.grip);
+    A.at('head', s * h.x * 0.42 + rub, B.headC.y - h.y * 0.05, B.headC.z + h.z * 0.9 + 0.04, o.grip);
     A.dv('head', -s * 0.35, 1, 0, o.dir); A.dv('head', 0, 0, -1, o.palm); A.dv('seat', s * 0.6, -0.8, 0, o.pole);
     o.shape = 'fist';
   },
   cover(A, s, t, P, o) { // hand over the mouth, giggling
     const B = A.B, h = B.headR3;
-    A.at('head', -s * 0.01, B.headC.y - h.y * 0.4, B.headC.z + h.z * 0.95 + 0.035, o.grip);
+    A.at('head', s * 0.03, B.headC.y - h.y * 0.78, B.headC.z + h.z * 0.93 + 0.035, o.grip);
     A.dv('head', -s * 0.85, 0.5, 0, o.dir); A.dv('head', 0, 0, -1, o.palm); A.dv('seat', s * 0.5, -0.85, 0.1, o.pole);
     o.shape = 'open'; o.k = 1.8; // (the hand keeps up with the head: a laugh that folds forward ran the face into a lagging hand)
   },
   kiss(A, s, t, P, o) { // chef's kiss: fingertips at the lips, then flung open
     const B = A.B, h = B.headR3, out = ease((t - 0.45) / 0.22);
-    A.at('head', -s * 0.01 + s * 0.12 * out, B.headC.y - h.y * 0.38 + 0.1 * out, B.headC.z + h.z + 0.03 + 0.2 * out, o.grip);
+    A.at('head', -s * 0.01 + s * 0.12 * out, B.headC.y - h.y * (0.86 - 0.48 * out) + 0.1 * out, B.headC.z + h.z + 0.03 + 0.2 * out, o.grip);
     A.dv('head', -s * 0.4 + s * 0.6 * out, 0.85, 0.2 + 0.6 * out, o.dir); A.dv('head', 0, 0, -1, o.palm); A.dv('seat', s * 0.6, -0.8, 0, o.pole);
     o.shape = out > 0.4 ? 'open' : 'pinch'; o.k = 1.6; o.raise = out > 0.2;
   },
@@ -233,6 +233,89 @@ MOVES.handFree = function handFree(A, s, t, P, o) {
   A.dv('seat', s * 0.85, -0.35, -0.4, o.pole);
   o.shape = P.shape === 'pinch' ? 'pinch' : P.shape === 'point' ? 'point' : 'open'; o.k = 1.4 + 6.6 * Math.min(1, t / 0.22) ** 2; o.raise = o.grip.y > S.y - 0.08; // (quick, to keep a wave's speed; eased in over 0.22 s when it takes the hand back from a prop act or a card: a blend, never a snap)
 };
+// ---------------------------------------------------------------- sitting (sit.js, the looks round 2): where a hand is while nothing happens
+Object.assign(MOVES, {
+  // the forearm lying across in front of him on the cloth, the hand flat (people with their elbows in the game)
+  forearm(A, s, t, P, o) {
+    const e = A.edge, B = A.B;
+    A.at('seat', s * (0.05 + B.shW * 0.12), th(A), e + 0.13 + (s > 0 ? 0.035 : 0), o.grip); A.keepClear(o.grip);
+    A.dv('seat', -s * 0.9, -0.03, 0.55, o.dir); A.dv('seat', 0, -1, 0, o.palm); A.dv('seat', s * 0.95, -0.25, -0.2, o.pole);
+    o.shape = 'open';
+  },
+  // the chin on the back of the fingers, the elbow down on the table's edge. P.slip 0..1: the elbow slides off it (drunk) and the head drops after it
+  chin(A, s, t, P, o) {
+    if (A.spec.temper === 'heavy') return MOVES.forearm(A, s, t, P, o); // (Tiny's arm does not fold past that chest)
+    const B = A.B, h = B.headR3, sl = P.slip || 0;
+    A.at('head', s * h.x * 0.16, B.headC.y - h.y * 0.98 - 0.029 - 0.12 * sl, B.headC.z + h.z * 0.6 + 0.02 + 0.08 * sl + 0.05 * (1 - ease(t / 0.7)), o.grip);
+    A.dv('head', -s * 0.35, 1, 0.12, o.dir); A.dv('head', 0, 0.25, -1, o.palm); A.dv('seat', s * 0.75, -0.65, 0.35, o.pole);
+    o.shape = 'fist'; o.k = 1 + 2 * ease((t - 0.45) / 0.5); o.relax = 0.2; o.lean = 0.06; o.touch = true; // (it is meant to end at his face: the head does not push it off, actor.js avoid)
+  },
+  // the cheek on the fist, the head's weight on it
+  cheek(A, s, t, P, o) {
+    if (A.spec.temper === 'heavy') return MOVES.forearm(A, s, t, P, o);
+    const B = A.B, h = B.headR3, sl = P.slip || 0;
+    A.at('head', s * (h.x * 0.74 + 0.047 + 0.08 * (1 - ease(t / 0.7))), B.headC.y - h.y * 0.52 - 0.12 * sl, B.headC.z + h.z * 0.5 + 0.035 + 0.05 * sl, o.grip);
+    A.dv('head', s * 0.2, 1, -0.05, o.dir); A.dv('head', -s, 0.1, -0.35, o.palm); A.dv('seat', s * 0.85, -0.6, 0.3, o.pole);
+    o.shape = 'fist'; o.k = 1 + 2 * ease((t - 0.45) / 0.5); o.relax = 0.2; o.lean = 0.05; o.touch = true;
+  },
+  // the fingers over the cards of his own fan (thinking on his turn, sorting them): P.u 0..1 from his left, P.pull 0..1 a card drawn up out of it,
+  // P.over 0..1 the hand waits off the fan while he looks up
+  fanPick(A, s, t, P, o) {
+    const F = A.fan, X = _pt.setFromMatrixColumn(F, 0), n = A.slots.length, u = (P.u ?? 0.5) * Math.max(0, n - 1), i = Math.floor(u), f = u - i;
+    const a = A.slots[Math.min(i, n - 1)], b = A.slots[Math.min(i + 1, n - 1)], ang = a ? a.ang + (b.ang - a.ang) * f : 0, ov = P.over || 0, r = 0.205 + 0.018 * (P.pull || 0);
+    o.grip.setFromMatrixPosition(F).addScaledVector(X, -Math.sin(ang) * r).addScaledVector(_pa.setFromMatrixColumn(F, 1), Math.cos(ang) * r).addScaledVector(_pa.setFromMatrixColumn(F, 2), 0.022);
+    if (ov > 0) { _pa.setFromMatrixPosition(F).addScaledVector(X, 0.13); _pa.y -= 0.02; A.dv('seat', 0, 0, 1, o.dir); _pa.addScaledVector(o.dir, 0.03); o.grip.lerp(_pa, ov); } // (waiting: down beside the fan, off his face)
+    o.dir.setFromMatrixColumn(F, 1).multiplyScalar(-0.35).addScaledVector(X, -0.75).addScaledVector(_pa.setFromMatrixColumn(F, 2), -0.45).normalize();
+    o.palm.setFromMatrixColumn(F, 2).negate(); o.shape = ov > 0.5 ? 'open' : 'pinch';
+    { const S = A.k.sh[s > 0 ? 0 : 1], lim = A.B.reach * 0.74 + A.B.grip, d = S.distanceTo(o.grip); if (d > lim) o.grip.lerp(S, 1 - lim / d); }
+    A.dv('seat', s * 0.8, -0.6, -0.1, o.pole); o.k = 1.9;
+  },
+  scratch(A, s, t, P, o) { // the side of the head, over the ear
+    const B = A.B, h = B.headR3, r = 0.012 * Math.sin(t * 19);
+    A.at('head', s * (h.x * 0.84 + 0.055 + 0.08 * (1 - ease(t / 0.5))), B.headC.y + h.y * 0.42 + r, B.headC.z + h.z * 0.2, o.grip);
+    A.dv('head', -s * 0.25, 0.95, -0.2, o.dir); A.dv('head', -s, 0, 0, o.palm); A.dv('seat', s * 0.9, -0.35, 0.1, o.pole);
+    o.raise = true; o.shape = 'open'; o.k = 2; o.touch = true;
+  },
+  nose(A, s, t, P, o) { // a knuckle rubbed under the nose (the knuckles are above the grip: aimed at the nose itself the new fist sat on his eye)
+    const B = A.B, h = B.headR3, yw = P.yawn ? 1 : 0, r = (1 - yw) * 0.012 * Math.sin(t * 15); // (P.yawn: in front of the mouth, still)
+    A.at('head', s * (0.012 + 0.03 * yw) + r, B.headC.y - h.y * (0.66 + 0.04 * yw), B.headC.z + h.z * (1 - 0.1 * yw) + 0.056 + 0.025 * yw + 0.07 * (1 - ease(t / 0.5)), o.grip);
+    A.dv('head', -s * 0.75, 0.65, 0, o.dir); A.dv('head', 0, 0, -1, o.palm); A.dv('seat', s * 0.6, -0.8, 0.05, o.pole);
+    o.raise = true; o.shape = 'fist'; o.k = 2; o.touch = true;
+  },
+  stache(A, s, t, P, o) { // finger and thumb along the moustache, twirled at its end
+    const B = A.B, h = B.headR3, u = 0.5 - 0.5 * Math.cos(t * 3.2);
+    A.at('head', s * (0.008 + h.x * 0.5 * u), B.headC.y - h.y * (0.86 - 0.1 * u) + 0.006 * Math.sin(t * 14) * u, B.headC.z + h.z * (1 - 0.1 * u * u) + 0.052 + 0.07 * (1 - ease(t / 0.5)), o.grip);
+    A.dv('head', -s * 0.6, 0.75, -0.1, o.dir); A.dv('head', 0, 0, -1, o.palm); A.dv('seat', s * 0.7, -0.7, 0.05, o.pole);
+    o.raise = true; o.shape = 'pinch'; o.k = 2; o.touch = true;
+  },
+  specs(A, s, t, P, o) { // one finger pushes the glasses up his nose
+    const B = A.B, h = B.headR3, up = ease((t - 0.5) / 0.25), L = 0.095 * (B.handScale || 1);
+    A.dv('head', -s * 0.5, 0.8, -0.3, o.dir);
+    A.at('head', 0, B.headC.y + h.y * (-0.04 + 0.07 * up), B.headC.z + h.z + 0.045 + 0.08 * (1 - ease(t / 0.45)), o.grip); o.grip.addScaledVector(o.dir, -L);
+    A.dv('head', -s * 0.2, -0.3, -1, o.palm); A.dv('seat', s * 0.7, -0.7, 0.05, o.pole);
+    o.raise = true; o.shape = 'point'; o.k = 2; o.touch = true;
+  },
+  collar(A, s, t, P, o) { // a finger round the collar
+    const B = A.B;
+    A.at('chest', -s * 0.02 + s * 0.05 * Math.sin(t * 4), B.chestC.y + B.chestR.y * 0.72, B.chestC.z + B.chestR.z + 0.045, o.grip);
+    A.dv('chest', -s * 0.7, 0.6, -0.1, o.dir); A.dv('chest', 0, 0, -1, o.palm); A.dv('seat', s * 0.8, -0.6, 0, o.pole);
+    o.shape = 'pinch';
+  },
+  // (passed out) the cards still in his fist, face down on the cloth wherever that arm fell, always on the table
+  fanDrop(A, s, t, P, o) {
+    const e = A.edge, up = 0.03 + Math.min(40, A.count || 0) * 0.0018 + Math.max(0.026, A.B.armR1 + 0.007);
+    A.at('seat', s * 0.3, TABLE_Y + up, e + 0.24, o.grip); { const r = Math.hypot(o.grip.x, o.grip.z), m = TABLE_R - 0.12; if (r > m) { o.grip.x *= m / r; o.grip.z *= m / r; } } A.keepClear(o.grip, 0.1);
+    A.dv('seat', s * 0.3, 0.02, 1, o.dir); A.dv('seat', 0, -1, 0, o.palm); A.dv('seat', s * 0.9, -0.3, -0.35, o.pole);
+    o.shape = 'hold'; o.k = 0.6;
+  },
+  // face down on the table: the arm lies where it fell, out over the cloth (passed out)
+  sprawl(A, s, t, P, o) {
+    const e = A.edge;
+    A.at('seat', s * (0.27 + 0.06 * (P.wide ?? 1)), th(A), e + 0.24, o.grip); { const r = Math.hypot(o.grip.x, o.grip.z), m = TABLE_R - 0.07; if (r > m) { o.grip.x *= m / r; o.grip.z *= m / r; } } A.keepClear(o.grip);
+    A.dv('seat', s * 0.15, -0.04, 1, o.dir); A.dv('seat', 0, -1, 0, o.palm); A.dv('seat', s * 0.95, -0.25, -0.3, o.pole);
+    o.shape = 'open'; o.k = 0.5;
+  },
+});
 import { PILE_MOVES } from './pilemoves.js';
 Object.assign(MOVES, PILE_MOVES); // handling the pile: tidy, peek (the pile round)
 export const MOVE_NAMES = Object.keys(MOVES);

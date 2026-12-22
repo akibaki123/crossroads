@@ -18,7 +18,8 @@ import { loadLetters, buildSlot, hasSlot, availableFor, disposePiece, hasFree, b
 import { setSeatGeo } from './seat-kinds.js';
 import { uncleTex, seasideTex } from './room/frame-art.js';
 import { createDerby } from './room-tv.js';
-import { kindsOf } from './mats.js';
+import { grounds, life } from './room/life.js';
+import { kindsOf, Q } from './mats.js';
 
 const PI = Math.PI;
 const SEAT_SLOTS = { kitchen: ['kitchen0', 'kitchen1', 'kitchen2'], stool: ['stool'], armchair: ['armchair'], garden: ['garden'] };
@@ -78,6 +79,7 @@ export function buildRoom(scene, opts = {}) {
     h.add(piece); return h;
   };
 
+  S.root = root; S.ground = grounds(S);
   // ---------------------------------------------------------------------------------------------------------- the slots
   function letterFor(slot) {
     const w = S.want[slot];
@@ -105,12 +107,12 @@ export function buildRoom(scene, opts = {}) {
   // overlap.js's separateCoplanar once, against itself and against what it stands on or hangs from (the shell; the TV and the cat: the unit), so the later surface sits
   // 1.2 mm over the earlier one. What it found is in the piece's info (`sep`), and `check.mjs places` finds the faults again on what the room really shows.
   const fixObj = (obj, against, name) => {   // (the walls round: the same pass on what is not a slot's own piece: frame 2, the doilies, the socks, the free things)
-    if (globalThis.__MM_NOSEP || !obj || !obj.isObject3D) return null;
+    if (globalThis.__MM_NOSEP || S.quick || !obj || !obj.isObject3D) return null;
     try { root.updateMatrixWorld(true); const ag = against.map((k) => (typeof k === 'string' ? S.cur[k] && S.cur[k].obj : k)).filter((o) => o && o.isObject3D); return separateCoplanar(root, obj, ag); }
     catch (e) { console.warn('[room] coplanar pass failed for ' + name, e); return null; }
   };
   const fix = (slot, against) => {
-    if (globalThis.__MM_NOSEP) return;   // (tests only: the room as the builders drew it, to see the flicker the pass removes)
+    if (globalThis.__MM_NOSEP || S.quick) return;   // (quick: the placeholders of the first second; tests only: the room as the builders drew it, to see the flicker the pass removes)
     const c = S.cur[slot]; if (!c || !c.obj || !c.obj.isObject3D) return;
     try { root.updateMatrixWorld(true); const ag = against.map((k) => S.cur[k] && S.cur[k].obj).filter((o) => o && o.isObject3D); c.info.sep = separateCoplanar(root, c.obj, ag); }
     catch (e) { console.warn('[room] coplanar pass failed for ' + slot, e); }
@@ -144,13 +146,13 @@ export function buildRoom(scene, opts = {}) {
   }
   function mountShell(letter) {
     const g = buildSlot(letter, 'shell'); const h = new THREE.Group(); h.add(g); root.add(h); record('shell', letter, g, h);
-    fix('shell', []);
+    fix('shell', []); if (S.bulk) return;      // (the room's first building: every piece is still to come and is put against this shell as it is mounted)
     for (const k of ['wallunit', 'sofa', 'frame', 'clock']) fix(k, ['shell']);   // a new shell: every piece against it again
     for (const k of ['ceil', 'fl']) { const c = S.cur.lamps; if (c && c[k]) { try { root.updateMatrixWorld(true); separateCoplanar(root, c[k], [g]); } catch (e) { /* the lamp stands as built */ } } }
     for (const k of ['tv', 'cat']) fix(k, ['wallunit', 'shell']);
   }
   function mountUnit(letter) {
-    const g = buildSlot(letter, 'wallunit'); const h = onWall(g, 'wallunit'); root.add(h); record('wallunit', letter, g, h); fix('wallunit', ['shell']);
+    const g = buildSlot(letter, 'wallunit'); const h = onWall(g, 'wallunit'); root.add(h); record('wallunit', letter, g, h); fix('wallunit', ['shell']); if (S.bulk) return;
     mountTv(S.cur.tv ? S.cur.tv.letter : letterFor('tv'));      // the TV and the cat stand on this unit's spots: put them again
     mountCat(S.cur.cat ? S.cur.cat.letter : letterFor('cat'));
   }
@@ -162,7 +164,7 @@ export function buildRoom(scene, opts = {}) {
     if (u) { root.updateMatrixWorld(true); const at = new THREE.Vector3().setFromMatrixPosition(g.matrixWorld); at.y += 0.04; const up = roomAbove(u.obj, at, [-0.25, 0, 0.25], [-0.1, 0.05, 0.15]); S.tvFit = { avail: up, scale: fitUnder(g, at.y - 0.04, up + 0.04, 0.01) }; }   // the set fits the niche's height
     const sc = g.getObjectByName('screen'), tvScreen = sc && sc.userData && sc.userData.w ? makeScreen(sc) : null;
     S.tvScreen = tvScreen;
-    if (tvScreen) { if (!S.derby) { S.derby = createDerby(); S.derby.onMatch((ev) => { if (ev.type === 'goal') { S.goals = ev.score.slice(); setCat('eye', 3.5); } for (const f of S.listeners) { try { f(ev); } catch (e) { /* a listener's fault is not the room's */ } } }); } S.derby.draw(tvScreen.ctx, tvScreen.canvas.width, tvScreen.canvas.height, true); tvScreen.tex.needsUpdate = true; }
+    if (tvScreen) { if (!S.derby) { S.derby = createDerby(); S.derby.onMatch((ev) => { if (ev.type === 'goal') { S.goals = ev.score.slice(); setCat('eye', 3.5); if (S.life) S.life.tell('goal', 1); } for (const f of S.listeners) { try { f(ev); } catch (e) { /* a listener's fault is not the room's */ } } }); } S.derby.draw(tvScreen.ctx, tvScreen.canvas.width, tvScreen.canvas.height, true); tvScreen.tex.needsUpdate = true; }
     // the screen's glow on the room: a cool light a little in front of the picture (it flashes on a goal)
     { const L = new THREE.PointLight(0x9fc4ff, 3.4, 3.6, 1.4); L.position.set(sc ? sc.position.x : 0, sc ? sc.position.y : 0.25, (sc ? sc.position.z : 0.25) + 0.35); g.add(L); S.tvLight = L; }
     record('tv', letter, g, null, tvScreen ? [tvScreen.mesh] : null); fix('tv', ['wallunit', 'shell']);
@@ -226,7 +228,7 @@ export function buildRoom(scene, opts = {}) {
       if (!obj) return; let best = null;
       for (const [x, z] of pts) { const q = topAt(obj, x, z); if (q && (!best || q.y > best.y + 0.005)) best = q; }
       if (!best) return;
-      const g = buildSlot(letter, 'doily'), h = new THREE.Group(); h.position.copy(best); h.rotation.y = yaw; g.position.y += 0.001; h.add(g); root.add(h); holders.push(h); made.push(g); fixObj(g, [obj], 'doily');
+      const g = buildSlot(letter, 'doily'), h = new THREE.Group(); h.position.copy(best); h.rotation.y = yaw; g.position.y += 0.001; h.add(g); root.add(h); holders.push(h); made.push(g); fixObj(g, [obj, 'shell'], 'doily');
     };
     const tv = S.cur.tv && S.cur.tv.obj; if (tv) { const b = roomBox(tv); const cx = (b.min.x + b.max.x) / 2, cz = (b.min.z + b.max.z) / 2; put(tv, [[cx, cz], [cx - 0.05, cz], [cx + 0.05, cz], [cx, cz - 0.05]], WALLS.S.yaw); }
     const so = S.cur.sofa && S.cur.sofa.obj; if (so) { const b = roomBox(so), cz = (b.min.z + b.max.z) / 2, pts = []; for (let x = b.min.x + 0.03; x < b.min.x + 0.4; x += 0.03) pts.push([x, cz]); put(so, pts, WALLS.W.yaw); }
@@ -324,7 +326,7 @@ export function buildRoom(scene, opts = {}) {
   function setFree(key, on) {
     if (!freeOf(key)) return false; const f = S.free[key] || (S.free[key] = { on: true });
     S.freeWant[key] = on ? 'on' : 'off'; f.on = !!on;
-    if (f.holder) { f.holder.visible = f.on; if (f.on) placeFree(key); }
+    if (f.holder) { f.holder.visible = f.on; if (f.on) placeFree(key); if (S.ready) S.ground.build(); }
     for (const fn of S.changed) fn('free', key);
     if (opts.onPicks) opts.onPicks({ ...S.want, ...S.freeWant });
     return true;
@@ -436,7 +438,7 @@ export function buildRoom(scene, opts = {}) {
   function after(...slots) {
     if (slots.some((k) => ['tv', 'wallunit', 'sofa'].includes(k)) && S.cur.doily) mount('doily', S.cur.doily.letter);
     if (slots.includes('shell') && S.cur.socks) mount('socks', S.cur.socks.letter);
-    if (S.ready) placeFrees();
+    if (S.ready) { placeFrees(); S.ground.build(); }
   }
   const LATE = ['tv', 'cat', 'doily', 'socks'];    // (these stand on other pieces: put after them)
   function mountAll() {
@@ -512,22 +514,29 @@ export function buildRoom(scene, opts = {}) {
   // asleep on the wall unit; a goal on the TV or a row at the table opens an eye, a won round stretches it, and now and then it stretches anyway
   function setCat(m, secs) {
     const c = S.cur.cat && S.cur.cat.obj; if (!c || !c.userData || !c.userData.setMood) return;
-    if (m !== 'sleep' && S.catMood === 'stretch' && S.catT > 0.5 && m === 'eye') return;   // a stretch is not cut short by a look
+    if ((S.catMood === 'stretch' || S.catMood === 'walk' || S.catMood === 'startle') && S.catT > 0.5 && (m === 'eye' || (m === 'startle' && S.catMood !== 'stretch'))) return;   // a stretch is not cut short by a look
     try { c.userData.setMood(m); } catch { /* a version's fault is not the room's */ }
     S.catMood = m; S.catT = m === 'sleep' ? 0 : secs || 3; S.catIdle = 35 + Math.random() * 55;
   }
   function roomEvent(ev) {
     switch (ev.type) {
-      case 'win': setCat('stretch', 5); break;
+      case 'win': setCat('stretch', 5); S.ground.party = 6; S.life.tell('win', 1); break;
       case 'accuse': case 'lastcard': case 'bounce': case 'taunt': case 'acesteal': setCat('eye', 2.5); break;
       case 'play': if (ev.stack >= 3 || (ev.kind === 'seven' && ev.stack >= 2)) setCat('eye', 3); break;
       default: break;
     }
   }
+  // KVALITET crossing into NIZAK or out of it: the pieces with a lighter version of themselves are built again, one every few frames so the game never stops
+  let wasLow = Q.low; const redo = [];
+  const offQ = Q.onChange((q) => { if (q.low === wasLow) return; wasLow = q.low; redo.length = 0; redo.push('kitchen', 'stool', 'armchair', 'garden', 'shell', 'wallunit', 'sofa', 'frame', 'clock', 'door', 'pc', 'stove', 'phone', 'plates', 'antlers', 'scarves', 'slippers', ...FREE.map((f) => f.key), 'end'); });
+  let redoT = 0;
+  function redoStep(dt) { if (!redo.length || !S.ready) return; redoT -= dt; if (redoT > 0) return; redoT = 0.12; const k = redo.shift(); if (k === 'end') { after('shell', 'wallunit', 'sofa'); root.updateMatrixWorld(true); dropSoups(); } else if (freeOf(k)) mountFree(k); else if (S.cur[k]) mount(k, S.cur[k].letter); }
+  S.offQ = offQ; S.redo = redo;
+  S.life = life(S, { setCat, grounds: S.ground });
   function catTick(dt) {
     if (!S.cur.cat) return;
     if (S.catT > 0) { S.catT -= dt; if (S.catT <= 0) { S.catT = 0; setCat('sleep'); } }
-    else { S.catIdle -= dt; if (S.catIdle <= 0) setCat('stretch', 3); }
+    else { S.catIdle -= dt; if (S.catIdle <= 0) { const c = S.cur.cat.obj.userData; if (c.walkTime && Math.random() < 0.6) setCat('walk', c.walkTime); else setCat('stretch', 3); } }
   }
 
   // ---------------------------------------------------------------------------------------------------------- per frame
@@ -543,8 +552,9 @@ export function buildRoom(scene, opts = {}) {
     if (look && S.ceilMarker) { S.ceilMarker.getWorldPosition(_pw); const pool = look.parts.pool; pool.position.set(_pw.x, _pw.y, _pw.z); }
     if (S.derby) { S.derby.update(dt); if (S.tvScreen && S.derby.draw(S.tvScreen.ctx, S.tvScreen.canvas.width, S.tvScreen.canvas.height)) S.tvScreen.tex.needsUpdate = true; if (S.tvLight) S.tvLight.intensity = 3.4 + 0.5 * Math.sin(S.T * 9.3) * Math.sin(S.T * 3.1) + S.derby.flash * 3.5; }
     if (S.moodLights && S.moodLights.userData && S.moodLights.userData.update) S.moodLights.userData.update(dt);   // C's TV light flicker lives here
-    catTick(dt);
+    catTick(dt); redoStep(dt); S.life.update(dt, view); S.ground.update(dt);
     for (const c of Object.values(S.cur)) { const o = c.obj; if (o && o.isObject3D && o.userData && o.userData.update) o.userData.update(dt); }
+    for (const k in S.free) { const f = S.free[k], o = f.on && f.obj; if (o && o.userData.update) o.userData.update(dt); }   // (until 22 Dec nobody called these: the tree's bulbs, the dog's breath and the fish stood still)
     if (S.cur.lamps) for (const k of ['ceil', 'fl']) { const o = S.cur.lamps[k]; if (o && o.userData && o.userData.update) o.userData.update(dt); }
     if (t0) S.cost = performance.now() - t0;
   }
@@ -556,6 +566,8 @@ export function buildRoom(scene, opts = {}) {
     ball(out) { const t = S.cur.tv && S.cur.tv.obj; if (t) { t.updateWorldMatrix(true, false); return out.setFromMatrixPosition(t.matrixWorld).add(_v.set(0, 0.25, 0)); } return out.set(0, 1, -3); },
     update, event(ev, view) { if (ev) roomEvent(ev); },
     onMatch(fn) { S.listeners.push(fn); return () => { const i = S.listeners.indexOf(fn); if (i >= 0) S.listeners.splice(i, 1); }; },
+    // (the looks round) a hand on the table and a huge laugh, felt by the room: room/life.js
+    hit: (k, side) => S.life.hit(k, side), laugh: (size) => S.life.laugh(size),
     matchScore: () => (S.derby ? S.derby.match.S.score.slice() : S.goals.slice()),
     cost: () => S.cost || 0,
     // the lab
@@ -575,7 +587,7 @@ export function buildRoom(scene, opts = {}) {
     setPicture(src, w = 'S') { if (w !== 'N') w = 'S'; S.pics[w] = src || null; applyPicture(w); },
     picture: (w = 'S') => S.pics[w === 'N' ? 'N' : 'S'],
     frameHit: overFrame,
-    click(ndc, camera) { const w = overFrame(ndc, camera); if (!w) return false; if (S.onPicture) S.onPicture(w); return true; },
+    click(ndc, camera) { const w = overFrame(ndc, camera); if (!w) return false; S.life.straighten(w); if (S.onPicture) S.onPicture(w); return true; },
     hover: (ndc, camera) => !!overFrame(ndc, camera),
     // the free things (the walls round): each builder's two, on or off in the lab
     frees: () => FREE.map((f) => { const x = S.free[f.key] || {}; return { key: f.key, has: hasFree(f.key), on: S.freeWant[f.key] !== 'off', name: x.name || f.key, info: x.info || null, where: x.where || null, spot: x.spot || null }; }),
@@ -586,7 +598,7 @@ export function buildRoom(scene, opts = {}) {
     dispose() {
       for (const s of SLOT_NAMES) { if (SEAT_SLOTS[s]) { for (const id of SEAT_SLOTS[s]) { setSeatGeo(id, null); if (S.seatGeo[id]) S.seatGeo[id].dispose(); } } else if (S.cur[s]) unmount(s); }
       if (S.moodLights) root.remove(S.moodLights);
-      if (S.derby) S.derby.dispose();
+      S.offQ(); S.ground.dispose(); if (S.derby) S.derby.dispose();
       if (S.tvScreen) { S.tvScreen.tex.dispose(); S.tvScreen.mesh.geometry.dispose(); S.tvScreen.mesh.material.dispose(); }
       for (const w of ['S', 'N']) { const m = S.picMesh[w]; if (m) { if (m.material.map && !isDefault(m.material.map)) m.material.map.dispose(); m.geometry.dispose(); m.material.dispose(); S.picMesh[w] = null; } }
       if (S.uncle) { S.uncle.dispose(); S.uncle = null; } if (S.seaside) { S.seaside.dispose(); S.seaside = null; }
@@ -596,15 +608,16 @@ export function buildRoom(scene, opts = {}) {
     },
   };
   // everything stands at once on the placeholders (the room works before any version lands); then the letters' folders load and what is there replaces them
-  mountAll(); mountTv(letterFor('tv')); mountCat(letterFor('cat')); mount('doily', letterFor('doily')); mount('socks', letterFor('socks')); root.updateMatrixWorld(true);
+  // (a second room in one page finds the folders loaded: what it builds first is what stays)
+  const early = LETTERS.some((l) => hasSlot(l, 'shell')); S.quick = !early; mountAll(); mountTv(letterFor('tv')); mountCat(letterFor('cat')); mount('doily', letterFor('doily')); mount('socks', letterFor('socks')); root.updateMatrixWorld(true); S.quick = false;
   face.ready = loadLetters(LETTERS).then((got) => {
-    S.letters = got;
-    for (const s of SLOTS) { if (LATE.includes(s.name)) continue; const want = letterFor(s.name); if (want !== (S.cur[s.name] ? S.cur[s.name].letter : null)) mount(s.name, want); }
-    for (const nm of LATE) { const want = letterFor(nm); if (nm === 'doily' || nm === 'socks' || want !== (S.cur[nm] ? S.cur[nm].letter : null)) mount(nm, want); }   // (the doilies and the socks again: what they lie on may have changed)
+    S.letters = got; S.bulk = !early;
+    for (const s of SLOTS) { if (LATE.includes(s.name)) continue; const want = letterFor(s.name); if (!early || want !== (S.cur[s.name] ? S.cur[s.name].letter : null)) mount(s.name, want); }
+    for (const nm of LATE) { const want = letterFor(nm); if (!early || nm === 'doily' || nm === 'socks' || want !== (S.cur[nm] ? S.cur[nm].letter : null)) mount(nm, want); } S.bulk = false;   // (the doilies and the socks again: what they lie on may have changed)
     root.updateMatrixWorld(true);
     for (const f of FREE) mountFree(f.key, true);
     placeFrees();
-    root.updateMatrixWorld(true); S.ready = true; dropSoups();
+    root.updateMatrixWorld(true); S.ready = true; dropSoups(); S.ground.build();
     for (const fn of S.changed) fn('ready');
     return got;
   });

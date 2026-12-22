@@ -186,7 +186,7 @@ function mat(kind, u, st = null) {
       }
       #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => kitKey('mm-cloth-' + kind + (st ? '-' + st.key : ''));
+  m.customProgramCacheKey = () => kitKey('mm-cloth-' + kind + (st ? '-' + st.key : '') + '-' + u.elb.length + '.' + u.cr.length);   // (how many elbows and creases: they are in the shader's code)
   return m;
 }
 
