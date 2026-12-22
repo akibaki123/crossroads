@@ -1,6 +1,6 @@
 // MUVA: a fly walks round in the bowl; keep the stream on it till it goes down the hole. Everybody has a bladder that fills while he walks about (and from
 // nothing it plays 12 seconds). The rule is pure and the same on every screen; the aim itself goes as motion (door.stream), only what counts comes here.
-export const FLY = { HOLD: 0.55, FULL: 12, R: 0.13, W: 0.155, H: 0.24 };   // s on the fly to sink it; s of stream; how near counts; half the bowl's width and height
+export const FLY = { HOLD: 0.55, FULL: 12, R: 0.13, W: 0.155, H: 0.24, GLASS: 2.6, MOST: 34 };   // s on the fly to sink it; s of stream; how near counts; half the bowl's width and height; s of stream a glass of drink adds; the longest there is
 export const fly = {
   start: () => ({ bowl: [{ n: 0, t0: 0, seed: 11 }, { n: 0, t0: 0, seed: 29 }], best: null, last: [], flush: 0, dry: 0 }),
   // m: { k: 'hit', i } the fly of bowl i went down · { k: 'end', i, score, name } he is empty · { k: 'tap' } the chain, the dryer

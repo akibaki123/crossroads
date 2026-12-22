@@ -145,9 +145,10 @@ export function seen(H, x, z, yaw, half, open, start) {
 export function hops(H, id) { const o = new Map([[id, 0]]), q = [id]; while (q.length) { const r = H.rooms.get(q.shift()); for (const n in r.doors) { const t = r.doors[n].to; if (t && !o.has(t)) { o.set(t, o.get(r.id) + 1); q.push(t); } } } return o; }
 
 // what he can use: the nearest thing in reach that he faces. Returns the use, or null
-export function facing(H, x, z, y, yaw, pitch, reach = 1.9) {
+export function facing(H, x, z, y, yaw, pitch, reach = 1.9, ok = null) {
   const cp = Math.cos(pitch), fx = Math.sin(yaw) * cp, fy = Math.sin(pitch), fz = Math.cos(yaw) * cp; let best = null, bs = 1e9;
   for (const u of H.uses) {
+    if (u.when && !(ok && ok(u))) continue;   // (only while its room says so: a shelf of an open fridge)
     const dx = u.ax - x, dy = u.ay - y, dz = u.az - z, d = Math.hypot(dx, dz); if (d > (u.reach || reach)) continue;
     const along = dx * fx + dy * fy + dz * fz; if (along < 0.05) continue;
     const off = Math.hypot(dx - fx * along, dy - fy * along, dz - fz * along), k = off / u.size; if (k > 1) continue;

@@ -10,6 +10,7 @@ import { BONES } from '../../../mau-mau/src/view/heads.js';
 import { seatOf } from '../../../mau-mau/src/view/seat-kinds.js';
 import { SEAT_Y } from '../../../mau-mau/src/view/rig.js';
 import { Body } from './gait.js';
+import { Held, bottleGoal } from './bottle.js';
 
 const M4 = THREE.Matrix4, PI = Math.PI, GEO = new Map(), at = (x, y, z) => new M4().makeTranslation(x, y, z);
 const [TH, SH, FT] = [BONES, BONES + 2, BONES + 4], ALL = BONES + 6, HIP0 = SEAT_Y + 0.08;     // bones: thigh shin foot, left then right, after Mau Mau's
@@ -56,13 +57,13 @@ export class Walker extends Person {
     for (const h of this.hands) h.userData.lay = null;
     this.shadow.material.opacity = 0.7; this.shadow.renderOrder = 1; this.shadow2 = new THREE.Mesh(this.shadow.geometry, new THREE.MeshBasicMaterial({ map: blobTex(), transparent: true, depthWrite: false, opacity: 0.55 })); this.shadow2.rotation.x = -PI / 2; root.add(this.shadow2); this.shadow.rotation.order = this.shadow2.rotation.order = 'YXZ';
     this.me = !!o.me; body.mine = this.me; if (this.me) { this.headG.visible = false; this.tag.visible = false; }
-    this.fan = null; root.traverse((q) => { q.frustumCulled = false; });
+    this.fan = null; this.held = new Held(root); body.holdGoal = bottleGoal; root.traverse((q) => { q.frustumCulled = false; });
   }
   get b() { return this.body2; }
   sign(g) { this.body2.sign(g); }
   // o { x y z yaw pitch }: where he is; floor(x, z); does: what he is at (gait.js)
   move(dt, o, floor, does) {
-    const b = this.body2, a = this.actor; b.step(dt, o, floor, does); a.T = b.T; a.handBig = b.handBig; a.count = does && does.cards ? does.cards : 0;
+    const b = this.body2, a = this.actor; b.step(dt, o, floor, does); a.T = b.T; a.handBig = b.handBig; a.count = does && does.cards ? does.cards : 0; a.drunk = b.drunk > 0.3 || b.lie > 0 ? { lv: b.drunk, out: b.lie > 0.4, k: b.lie } : 0; a.drunkRed = 0.9 * Math.max(0, Math.min(1, (b.drunk - 1.2)));
     this.gripW = [0, 0]; super.update(dt);
     if (this.bones2) {
       const B2 = this.bones2; for (let i = 0; i < BONES; i++) B2[i].matrixWorld.copy(this.bw[i]);
@@ -70,12 +71,14 @@ export class Walker extends Person {
       if (this.me) { for (const i of [3, 4, 5, 6, 7]) B2[i].matrixWorld.copy(this.bw[2]).multiply(_t.makeTranslation(0, b.B.neckBase.y - 0.05, b.B.neckBase.z)).multiply(_s.makeScale(0, 0, 0)); }
       for (const q of B2) q.matrixWorldNeedsUpdate = false;
     }
-    const lit = 1 - b.sit * 0.6; this.shadow.position.set((b.legs[0].x + b.legs[1].x) / 2, o.y + 0.012, (b.legs[0].z + b.legs[1].z) / 2); this.shadow.rotation.set(-PI / 2, b.yaw, 0); this.shadow.scale.set(0.72, 0.66, 1); this.shadow.material.opacity = 0.62 * lit;
+    if (this.me) this.body.visible = b.kneel < 0.2;   // (bent over the bowl his own shoulders are in his eyes: only his hands are seen)
+    this.held.draw(this, b.hold && b.sit < 0.3 && b.lie < 0.2 ? b.hold : null, dt);
+    const lit = 1 - b.sit * 0.6; this.shadow.position.set((b.legs[0].x + b.legs[1].x) / 2, o.y + 0.012, (b.legs[0].z + b.legs[1].z) / 2); this.shadow.rotation.set(-PI / 2, b.yaw, 0); this.shadow.scale.set(0.72 + 0.2 * b.lie, 0.66 + 1.1 * b.lie, 1); this.shadow.material.opacity = 0.62 * lit;
     const l = b.legs[b.legs[0].up ? 1 : 0]; this.shadow2.position.set(l.x + Math.sin(l.yaw) * 0.05, l.y + 0.014, l.z + Math.cos(l.yaw) * 0.05); this.shadow2.rotation.set(-PI / 2, l.yaw, 0); this.shadow2.scale.set(0.2, 0.4, 1); this.shadow2.material.opacity = 0.6 * lit;
     return this;
   }
   update(dt) { if (this.bones2) this.move(dt, { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 }, () => 0, null); else super.update(dt); }
   show(v) { this.root.visible = v; }
-  dispose() { this.scene0.remove(this.root); for (const h of this.hands) h.traverse((q) => { if (q.geometry && !q.geometry.userData.shared) q.geometry.dispose?.(); }); for (const t of this.tubes) t.mesh.geometry.dispose(); this.tag.material.map.dispose?.(); this.tag.material.dispose(); this.shadow2.material.dispose(); }
+  dispose() { this.held.dispose(); this.scene0.remove(this.root); for (const h of this.hands) h.traverse((q) => { if (q.geometry && !q.geometry.userData.shared) q.geometry.dispose?.(); }); for (const t of this.tubes) t.mesh.geometry.dispose(); this.tag.material.map.dispose?.(); this.tag.material.dispose(); this.shadow2.material.dispose(); }
 }
 const _t = new M4(), _s = new M4();

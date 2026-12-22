@@ -1,5 +1,6 @@
 // The sound of the place, made here (no files): steps on what is underfoot, doors, the fridge, the machines calling, a slow tune out of the counter's radio, the
 // toilets. Everything has a spot in the house and comes from there. Quiet on purpose; all of it goes through one knob (volume).
+const DRINKS_N = { beer: 5, rakija: 6 };   // (drunk.js: sips in a bottle)
 export function createSound() {
   let A = null, out = null, amb = null, noise = null, vol = 0.8, L = { x: 0, y: 1.5, z: 0, yaw: 0 }, tune = null, duck = 1, stream = null, buzz = null; const loops = [];
   const start = () => {
@@ -13,6 +14,10 @@ export function createSound() {
   const hiss = (to, t0, dur, g, f, q = 0.8, type = 'bandpass', f2) => { const s = A.createBufferSource(), F = A.createBiquadFilter(), e = A.createGain(); s.buffer = noise; F.type = type; F.frequency.setValueAtTime(f, t0); if (f2) F.frequency.exponentialRampToValueAtTime(f2, t0 + dur); F.Q.value = q; e.gain.setValueAtTime(0.0001, t0); e.gain.exponentialRampToValueAtTime(g, t0 + Math.min(0.02, dur * 0.2)); e.gain.exponentialRampToValueAtTime(0.0001, t0 + dur); s.connect(F); F.connect(e); e.connect(to); s.start(t0, Math.random()); s.stop(t0 + dur + 0.02); };
   const loop = (x, z, make, near) => { const g = A.createGain(), p = A.createStereoPanner(); g.gain.value = 0; g.connect(p); p.connect(amb); const q = { x, z, g, p, near, k: 1 }; make(g); loops.push(q); return q; };
   const R = Math.random;
+  // Mau Mau's recordings (the ones he picked: mau-mau/src/sound), each brought to the loudness asked for (its loudest 50 ms, dBFS) the first time it is wanted
+  const TAKES = { swallow_big: 3, swallow_small: 4, sip: 3, bottle_down: 3, hiccup_m: 5, hiccup_f: 4, throat_m: 7, throat_f: 7, after_deda: 3, after_gaga: 2, after_kum: 1, after_sef: 3, lighter_on: 3 }, BUF = new Map(), WOMEN = new Set(['mica', 'cica', 'seka']), THROAT = new Set(['baja', 'kum', 'sef', 'zoki', 'gaga', 'deda']);
+  const load = (f) => { let q = BUF.get(f); if (!q) { q = fetch(new URL('../../../mau-mau/src/sound/' + f + '.mp3', import.meta.url)).then((r) => r.arrayBuffer()).then((b) => A.decodeAudioData(b)).then((buf) => { const d = buf.getChannelData(0), W = Math.round(buf.sampleRate * 0.05); let s = 0, m = 1e-9; for (let i = 0; i < d.length; i++) { s += d[i] * d[i]; if (i >= W) s -= d[i - W] ** 2; if (s > m) m = s; } return { buf, rms: Math.sqrt(m / W) }; }).catch(() => null); BUF.set(f, q); } return q; };
+  const take = (to, name, dB, o = {}) => { const n = TAKES[name]; if (!n || !A) return; const t = A.currentTime; load(`${name}_${1 + ((R() * n) | 0)}`).then((q) => { if (!q || A.currentTime - t > 0.4) return; const s = A.createBufferSource(), g = A.createGain(); s.buffer = q.buf; s.playbackRate.value = o.rate || 0.97 + R() * 0.06; g.gain.value = Math.min(6, 10 ** (dB / 20) / q.rms); let x = s; if (o.lp) { const F = A.createBiquadFilter(); F.type = 'lowpass'; F.frequency.value = o.lp; x.connect(F); x = F; } x.connect(g); g.connect(to); s.start(A.currentTime + (o.at || 0)); }); };
   // the radio's tune: soft keys, a bass, brushes; four chords that never quite end
   const CH = [[50, 57, 60, 65, 69], [55, 53, 59, 62, 69], [48, 55, 59, 64, 67], [45, 55, 60, 64, 67], [53, 57, 60, 64, 72], [52, 56, 59, 62, 68]], hz = (m) => 440 * 2 ** ((m - 69) / 12); let bar = 0, next = 0;
   const music = () => { if (!tune || A.currentTime < next - 0.4) return; const t = Math.max(A.currentTime + 0.05, next), c = CH[[0, 1, 2, 3, 0, 1, 4, 5][bar % 8]], B = 60 / 76; const key = (m, at, l, g) => { blip(tune.g, hz(m), at, l, 'sine', g); blip(tune.g, hz(m) * 2.003, at, l * 0.45, 'sine', g * 0.22); };
@@ -42,6 +47,18 @@ export function createSound() {
     call(x, z, n) { if (!A) return; const g = place(x, z, 1.1), T = A.currentTime, S = [0, 3, 5, 7, 10, 12, 15]; for (let i = 0; i < 5; i++) blip(g, hz(64 + (n * 5) % 12 + S[(i * (n + 2)) % 7]), T + i * 0.09, 0.13, i % 2 ? 'square' : 'triangle', 0.045); },
     big(x, z) { if (!A) return; const g = place(x, z, 2.5), T = A.currentTime; for (let i = 0; i < 8; i++) blip(g, hz(72 + [0, 4, 7, 12][i % 4] + (i > 3 ? 12 : 0)), T + i * 0.06, 0.16, 'square', 0.045); },
     lost(x, z) { if (!A) return; const g = place(x, z, 2), T = A.currentTime; blip(g, 330, T, 0.5, 'triangle', 0.05, 110); },
+    warm() { if (A) for (const n of ['swallow_big_1', 'swallow_small_1', 'sip_1', 'bottle_down_1', 'lighter_on_1']) load(n); },
+    fridge(x, z) { if (!A) return; const g = place(x, z, 1.6), T = A.currentTime; blip(g, 95, T, 0.09, 'sine', 0.14, 60); hiss(g, T, 0.12, 0.05, 500, 0.8); for (let i = 0; i < 5; i++) blip(g, 1900 + R() * 1500, T + 0.12 + R() * 0.3, 0.07, 'sine', 0.012); this.warm(); },
+    fridgeShut(x, z) { if (!A) return; const g = place(x, z, 1.6), T = A.currentTime; blip(g, 80, T, 0.14, 'sine', 0.16, 48); hiss(g, T, 0.07, 0.06, 380, 0.8); for (let i = 0; i < 4; i++) blip(g, 1800 + R() * 1500, T + 0.02 + R() * 0.12, 0.08, 'sine', 0.012); },
+    uncap(x, z) { if (!A) return; const g = place(x, z, 1.4), T = A.currentTime + 0.3; blip(g, 700, T, 0.03, 'triangle', 0.09, 300); hiss(g, T + 0.01, 0.35, 0.05, 5200, 0.6, 'bandpass', 7500); for (let i = 0; i < 3; i++) blip(g, 3100 + R() * 900, T + 0.25 + i * 0.07, 0.05, 'sine', 0.012); },
+    paper(x, z) { if (!A) return; const g = place(x, z, 1.2), T = A.currentTime; for (let i = 0; i < 5; i++) hiss(g, T + i * 0.07 + R() * 0.04, 0.05, 0.03, 3600 + R() * 2200, 1.2); this.warm(); },
+    lighter(x, z) { if (!A) return; take(place(x, z, 1.4), 'lighter_on', -31); },
+    gulp(x, z, who, w, left) { if (!A) return; const g = place(x, z, 1.2), n = DRINKS_N[w] || 5; if (left === n - 1) take(g, 'sip', -27); take(g, THROAT.has(who) ? 'swallow_big' : 'swallow_small', -26, { at: left === n - 1 ? 0.18 : 0 }); if (left === 0 && w === 'rakija') take(g, TAKES['after_' + who] ? 'after_' + who : WOMEN.has(who) ? 'throat_f' : 'throat_m', -29, { at: 0.9 }); },
+    setDown(x, z) { if (!A) return; take(place(x, z, 1.4), 'bottle_down', -26); },
+    hic(x, z, who) { if (!A) return; take(place(x, z, 1.2), WOMEN.has(who) ? 'hiccup_f' : 'hiccup_m', -30); },
+    fall(x, z) { if (!A) return; const g = place(x, z, 2), T = A.currentTime; blip(g, 90, T, 0.22, 'sine', 0.28, 42); hiss(g, T, 0.16, 0.12, 300, 0.7); blip(g, 120, T + 0.16, 0.12, 'sine', 0.12, 60); },
+    // muffled, a throat and water: short
+    heave(x, z, k = 1) { if (!A) return; const g = place(x, z, 1.8), T = A.currentTime; take(g, 'throat_m', -28 + 3 * k, { rate: 0.72, lp: 900 }); hiss(g, T + 0.34, 0.4, 0.1 * k, 700, 0.8, 'bandpass', 380); for (let i = 0; i < 4; i++) blip(g, 420 + R() * 300, T + 0.42 + i * 0.07, 0.07, 'sine', 0.035 * k, 200); },
     fly(x, z) { if (!A) return; const g = place(x, z, 2), T = A.currentTime; blip(g, 260, T, 0.28, 'sawtooth', 0.05, 90); for (const [i, f] of [660, 880, 1320].entries()) blip(g, f, T + 0.1 + i * 0.07, 0.2, 'triangle', 0.05); },
     flush(x, z) { if (!A) return; const g = place(x, z, 1.8), T = A.currentTime; blip(g, 500, T, 0.05, 'square', 0.03); hiss(g, T + 0.05, 2.6, 0.2, 900, 0.6, 'bandpass', 260); hiss(g, T + 1.6, 1.8, 0.06, 2400, 0.8); },
     dry(x, z) { if (!A) return; const g = place(x, z, 1.8), T = A.currentTime; hiss(g, T, 3.2, 0.09, 1300, 0.6); blip(g, 118, T, 3.2, 'sawtooth', 0.022, 112); },
