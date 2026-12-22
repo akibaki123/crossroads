@@ -50,7 +50,7 @@ export const GAME_CSS = `
   #results .again { margin: 8px 0 0; color: #9fe08a; font-weight: 700; font-size: 14px; text-align: center; min-height: 18px; }
   #results { max-height: 96vh; overflow: auto; box-sizing: border-box; }
   @media (max-height: 820px) { #results { top: 50% !important; } #results .pick small, #results .any { display: none; } #results .pick .game { min-height: 0; padding: 7px 10px; text-align: center; } #results .said, #results .tally, #results .again { margin-top: 4px; } }
-  @media (max-height: 700px) { #results .how { display: none; } #results .nm { transform: translateY(8px); } #results .r { padding-top: 2px; padding-bottom: 2px; } #results h2 { margin-bottom: 4px; } }
+  @media (max-height: 700px) { #results .how { display: none; } #results .r { padding-top: 2px; padding-bottom: 2px; } #results h2 { margin-bottom: 4px; } }
 `;
 
 // Online play needs WebRTC and the PeerJS server; a Claude page blocks both.
