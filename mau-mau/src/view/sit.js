@@ -36,6 +36,7 @@ const LIKES = {
   pedant: { up: 3, chin: 4, in: 1 }, loud: { in: 3, back: 3, hold: 1, askew: 1 }, deadpan: { slouch: 4, cheek: 4, chin: 1 },
   doze: { slouch: 3, cheek: 4, in: 1 }, metal: { slouch: 4, askew: 2, askewR: 1, in: 1 }, drama: { chin: 2, back: 2, askew: 2, askewR: 1, cheek: 1 },
 };
+const WIDE = new Set(['gaga', 'kum', 'baja', 'zile']), OUT = new Set(['stretch', 'drum', 'cap']);
 const PACE_OF = { twitch: 0.5, heavy: 1.5, doze: 1.6, neat: 1.3, fuse: 0.8 };
 // [name, chance] by temper; `any` for everyone. The rakija glass, the phone and the like are the gimmicks' business
 const FIDGETS = {
@@ -44,7 +45,7 @@ const FIDGETS = {
   twitch: [['drum', 5], ['cap', 2]], pedant: [['glasses', 4], ['count', 1]], loud: [['stretch', 2], ['drum', 1]], deadpan: [['phone', 2], ['yawn', 1]],
   doze: [['yawn', 4], ['stache', 2], ['cap', 1]], metal: [['neck', 3], ['drum', 2]], drama: [['stache', 3], ['collar', 1], ['stretch', 1]],
 };
-const LEN = { sort: 3.4, tapfan: 1.7, scratch: 2.0, sigh: 2.2, shoulders: 1.9, nose: 1.4, stache: 2.4, knuckles: 1.8, glasses: 1.3, neck: 2.8, stretch: 3.4, yawn: 2.8, collar: 1.6, drum: 3.2, cap: 1.7, count: 1.8, phone: 2.8 };
+const LEN = { sort: 3.4, tapfan: 1.7, scratch: 2.0, sigh: 2.2, shoulders: 1.9, nose: 1.4, stache: 2.4, knuckles: 1.8, glasses: 1.3, neck: 2.8, stretch: 3.4, yawn: 2.8, collar: 1.6, wriggle: 2.6, drum: 3.2, cap: 1.7, count: 1.8, phone: 2.8 };
 export const FIDGET_NAMES = Object.keys(LEN);
 const NEVER = 1e8, CRAMPED = new Set(['rest', 'forearm', 'grip', 'fanPick', 'drum', 'chin', 'cheek']);
 
@@ -53,7 +54,7 @@ export class Sit {
     this.a = a; this.name = 'up'; this.cur = { lean: 0, side: 0, twist: 0, x: 0, z: 0, bounce: 0, tilt: 0, hPitch: 0, hYaw: 0, hRoll: 0, shrug: 0 };
     if (a.edgeOut) this.cur.side = -0.055 * a.edgeOut;
     this.from = { ...this.cur }; this.to = { ...this.cur }; this.u = 1; this.moveT = 9; this.moveD = 1; this.k = 1; this.amp = 0;
-    this.P = {}; this.LP = {}; this.free = 0; this.wait = 0.5; this.fid = null; this.think = null; this.turnT = 0; this.lift = null; this.jx = 0; this.lt = 0; this.elb = 0;
+    this.P = {}; this.LP = {}; this.free = 0; this.wait = 0.5; this.fid = null; this.think = null; this.turnT = 0; this.lift = null; this.jx = 0; this.lt = 0; this.elb = 0; this.full = false; this.sqAt = 0;
   }
   // may the free hand be taken by the idle life now?
   handFree() {
@@ -62,6 +63,7 @@ export class Sit {
   }
   hand(mode, o = null, antic = 0.25) {
     const a = this.a, A = a.arms[1]; if (A.tight > 0.35 && A.mode !== 'knee') { this.lap = a.T + 7; A.tight = 0; } if (this.lap > a.T && CRAMPED.has(mode)) mode = 'knee';   // (round 3: no room for that arm there: his lap for a while)
+    if (mode === 'knee' && this.lap > a.T && this.onBelly) mode = 'belly';   // (his lap or his belly)
     if (o) Object.assign(this.P, o);
     if (A.mode === mode && A.P === this.P) return;
     if (A.mode === 'chairback' && mode !== 'rest') { mode = 'rest'; this.free = 0; this.wait = 0.9; this.fid = null; } // (from behind the chair the arm comes round to the table first: straight to his face or his cards it folded shut past its own shoulder)
@@ -69,6 +71,12 @@ export class Sit {
   }
   pick(list) { let s = 0; for (const [, w] of list) s += w; let r = this.a.rnd() * s; for (const [n, w] of list) if ((r -= w) < 0) return n; return list[0][0]; }
 
+  // somebody close on both sides of him?
+  between(L) {
+    const a = this.a, m = a.seatInv.elements; let l = false, r = false;
+    for (const b of L) { if (!b || b === a) continue; const x = (b.k.sh[0].x + b.k.sh[1].x - a.k.sh[0].x - a.k.sh[1].x) / 2, z = (b.k.sh[0].z + b.k.sh[1].z - a.k.sh[0].z - a.k.sh[1].z) / 2; if (x * x + z * z > 0.74) continue; if (x * m[0] + z * m[8] > 0) l = true; else r = true; }
+    return l && r;
+  }
   // a new way of sitting (name: that one; else by who he is and how the game goes for him)
   shift(name = null) {
     const a = this.a, tm = a.spec.temper, L = LIKES[tm] || LIKES.fuse, st = a.stand, dz = a.drunk ? a.drunk.lv || 0 : 0;
@@ -88,7 +96,7 @@ export class Sit {
   fidget(name = this.next || null) {
     this.next = null;
     const a = this.a, tm = a.spec.temper;
-    if (!name) { const list = FIDGETS.any.concat(FIDGETS[tm] || []).filter(([n]) => n !== this.last); name = this.pick(list); }
+    if (!name) { let list = FIDGETS.any.concat(FIDGETS[tm] || []).filter(([n]) => n !== this.last); if (this.full) { list = list.filter(([n]) => !OUT.has(n)); if (this.last !== 'wriggle') list.push(['wriggle', 5]); } name = this.pick(list); }
     this.last = name; this.fid = { n: name, t: 0, T: LEN[name] * (0.9 + 0.25 * a.rnd()), r: a.rnd(), s: a.rnd() < 0.5 ? 1 : -1 };
     a.nextFidget = a.T + this.fid.T + (3 + 6 * a.rnd()) * (PACE_OF[tm] || 1);
   }
@@ -97,6 +105,7 @@ export class Sit {
   // every frame, before the springs: adds the way he sits to the targets tg
   update(dt, W, tg) {
     const a = this.a, T = a.T, C = this.cur, busy = !!(a.act && !a.act.ended), A1 = a.arms[1];
+    if (T >= this.sqAt && W && W.actors) { this.sqAt = T + 0.5; this.full = WIDE.has(a.id) && this.between(W.actors); }   // (a big one squeezed in between two)
     // in a reaction the way he sat gives way to it, and comes back after
     this.k += ((busy || a.pointAt >= 0 || (A1.mode !== 'rest' && A1.mode !== 'task' && A1.P !== this.P) ? 0.3 : a.task ? 0.6 : 1) - this.k) * (1 - Math.exp(-dt * 5));
     if (a.nextShift >= NEVER) { for (const c in C) C[c] *= Math.exp(-dt * 6); this.u = 1; this.moveT = 9; this.name = 'up'; this.elb = 0; } // (the clocks stopped, as the checks and the menu do: he sits plainly)
@@ -142,7 +151,7 @@ export class Sit {
     if (a.count > 24) { this.hand('fanTwo', { sort: false }, 0.15); return; }
     if (this.free > this.wait) {
       let h = POSTURES[this.name].hand; if (h === 'chairback' && !a.sk.back) h = 'knee';
-      if (a.way && a.way.N[1].stuck && a.way.N[1].mode === h) this.lap = T + 9;   // (round 3: no room for that arm among what stands in front of him: his hand goes to his lap for a while)
+      if (a.way && a.way.N[1].stuck && a.way.N[1].mode === h) { this.lap = T + 9; this.onBelly = a.rnd() < 0.4; }   // (round 3: no room for that arm among what stands in front of him: his hand goes to his lap for a while)
       this.hand(h, { tap: false, sort: false, slip: this.slip || 0 }, 0.2);
     }
   }
@@ -198,6 +207,10 @@ export class Sit {
       case 'count': if (on) this.hand('fanPick', { u: clamp(t / T, 0, 1), pull: 0.3, over: 0 }, 0.1); this.eye('own', -1, 0.3, 0.6); face('open', { open: 0.15 + 0.2 * Math.abs(Math.sin(t * 8)) }); break;
       case 'phone': if (on) this.hand('phone', {}); this.eye('point', -1, 0.3, 0.6, a.arms[1].out.G); tg.hPitch += 0.08 * e; break;
       case 'shoulders': { const p = t * 5; tg.shrugL += 0.028 * e * Math.max(0, Math.sin(p)); tg.shrugR += 0.028 * e * Math.max(0, Math.sin(p - 0.9)); tg.twist += 0.07 * Math.sin(p * 0.5) * e; tg.hRoll += 0.07 * Math.sin(p * 0.5 + 1) * e; break; }
+      case 'wriggle': { // squeezed in, he works himself some room: hips, one shoulder, the other; whoever sits beside him feels it; it changes nothing, and he lets the air out
+        const p = t * 6.5, w = win(t, 0.1, 1.7, 0.2, 0.3), o = win(t, 1.6, T, 0.2, 0.5); tg.twist += 0.13 * Math.sin(p) * w; tg.x += 0.012 * Math.sin(p) * w; tg.shrugL += 0.035 * w * Math.max(0, Math.sin(p)) - 0.02 * o; tg.shrugR += 0.035 * w * Math.max(0, -Math.sin(p)) - 0.02 * o; tg.bounce += 0.012 * Math.abs(Math.sin(p)) * w; tg.hPitch += 0.08 * o;
+        const h = Math.floor(p / Math.PI); if (w > 0.5 && h !== F.h) { F.h = h; for (const b of (a.W && a.W.actors) || []) { if (!b || b === a) continue; const dx = b.k.hc.x - a.k.hc.x, dz = b.k.hc.z - a.k.hc.z; if (dx * dx + dz * dz > 0.74) continue; const m = b.seatInv.elements; b.sp.side.v += (dx * m[0] + dz * m[8] > 0 ? -1 : 1) * 0.22 * (h % 2 ? 1 : 0.6); b.sp.hRoll.v += 0.3 * (h % 2 ? 1 : -1); } }
+        if (w > 0.2) face('pressed', { brow: 0.4, lid: 0.25 }); else if (o > 0.1) face('o', { open: 0.25, lid: 0.3 }); break; }
       case 'neck': { const p = (t / T) * 2 * Math.PI * F.s; tg.hRoll += 0.3 * Math.sin(p) * e; tg.hPitch += 0.2 * (0.5 - 0.5 * Math.cos(p)) * e; tg.shrugL -= 0.012 * e; tg.shrugR -= 0.012 * e; face('pressed', { lid: 0.75 }); break; }
       case 'sigh': { const i = win(t, 0, 1.0, 0.7, 0.3), o = win(t, 0.9, T, 0.3, 0.7); tg.shrugL += 0.028 * i - 0.016 * o; tg.shrugR += 0.028 * i - 0.016 * o; tg.lean += -0.05 * i + 0.05 * o; tg.hPitch += -0.06 * i + 0.1 * o; if (o > 0.1) face('o', { open: 0.25, lid: 0.25 }); break; }
       case 'yawn': { const y = win(t, 0.3, 2.1, 0.6, 0.5); tg.hPitch -= 0.2 * y; tg.lean -= 0.07 * y; tg.shrugL += 0.03 * y; tg.shrugR += 0.03 * y; if (on) this.hand('nose', { yawn: true }); if (y > 0.15) { face('laugh', { open: 0.95 * y, lift: 0.7, lid: 0.2 }); a.squeeze = Math.max(a.squeeze, y > 0.6 ? 1 : 0); } break; }

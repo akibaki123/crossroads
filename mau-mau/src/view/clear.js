@@ -64,7 +64,8 @@ export class Way {
     IN_WAY.on = O; solveArm(B, A.side, a.k, a.cf, q, s, u, 0); IN_WAY.on = null; let d = Math.max(0, u.viol > 0 ? 0.006 : 0), sum = 0;
     const at = (p, r) => { const e = wayDepth(O, p.x, p.y, p.z, r + 0.008); sum += e; if (e > d) d = e; };
     for (let i = 0; i < 3; i++) at(_p.lerpVectors(u.S, u.E, 0.6 + 0.2 * i), B.armR); for (let i = 1; i <= 5; i++) at(_p.lerpVectors(u.E, u.W, i / 5), B.armR * 0.8 + (B.armR1 - B.armR * 0.8) * i / 5);
-    for (let i = 0; i < 3; i++) at(_p.copy(u.W).addScaledVector(u.Z, 0.05 + 0.055 * i), 0.03);
+    if (j === 1 || a.count === 0) { const H = shapePts(A.shape || 'open', B.handScale || 1), sx = A.side > 0 ? -1 : 1; for (const i of HAND_AT) { const h = H[i]; at(_p.copy(u.W).addScaledVector(u.X, sx * h.x).addScaledVector(u.Y, h.y).addScaledVector(u.Z, h.z), h.r); } }   // (the thumb too: the middle of the hand lay clear and the thumb stood in the glass)
+    else for (let i = 0; i < 3; i++) at(_p.copy(u.W).addScaledVector(u.Z, 0.05 + 0.055 * i), 0.03);
     if (A.mode === 'hold' && a.count > 0) { const n = a.slots.length, w = Math.abs(n ? a.slots[0].ang : 0) + 0.36, up = 0.205; for (const k of [-1, -0.5, 0, 0.5, 1]) for (const r of [0.05, 0.13, up]) { const an = k * w; _p.set(0, 0, 0).addScaledVector(u.Z, Math.cos(an) * r).addScaledVector(u.X, Math.sin(an) * r); if (a.needle && a.needle.on) _p.applyQuaternion(a.needle.q); at(_p.add(u.G).addScaledVector(u.Z, 0.028), k ? 0.02 : 0.004); }
       const e = ellDepth(a.k.head, B.headC, B.headR3, _p.copy(u.G).addScaledVector(u.Z, 0.23), 0.03, a.cf.headI); if (e > d) d = e; }
     if (j === 1 && A.mode !== 'hold') { const L = a.arms[0].out; for (const r of [0.03, 0.08]) { const e = 0.095 - _p.copy(u.W).addScaledVector(u.Z, r).distanceTo(L.G); if (e > d) d = e; } }   // (not under his own fist)
@@ -72,6 +73,7 @@ export class Way {
       const g = q.grip, e = Math.max(ellDepth(a.k.head, B.headC, B.headR3, g, 0.075 + (A.side > 0 && a.count > 0 ? 0.13 : 0), a.cf.headI), ellDepth(a.k.chest, B.chestC, B.chestR, g, 0.07, a.cf.chestI), ellDepth(a.k.pelvis, B.bellyC, B.bellyR, g, 0.06, a.cf.pelvisI)); if (e > d) d = e; }
     for (let i = 1; i <= 4; i++) { _p.lerpVectors(u.E, u.W, i / 4); const e = trunkIn(a, _p.x, _p.y, _p.z, B.armR * 0.55, false); sum += e; if (e > d) d = e; }
     if (u.miss > 0.05) d += 0.01;
+    if (j === 1 && !o.raise) { _p.subVectors(u.E, u.S).normalize(); a.dv('seat', A.side, 0, 0, _x); d += 0.05 * Math.max(0, _p.y + 0.4) * Math.max(0, _p.dot(_x) - 0.5) * 4; }   // (nor with the elbow stuck straight out like a wing)
     return d * 60 + sum * 6;
   }
   // moves o.grip (the move's target, this frame) to a clear spot near it
@@ -82,8 +84,10 @@ export class Way {
       N.at -= dt; N.cool = (N.cool || 0) - dt; if (A.tight > 0.4 && N.i < 0 && N.cool < 0) { N.cool = 3; A.tight = 0; N.bad = 9; N.i = 0; N.best = 1e9; }
       if (N.i < 0 && N.at <= 0) { N.at = 0.4; N.bad = this.score(A, o, N.to, j); N.nbad = N.bad > OK * 60 ? (N.nbad || 0) + 1 : 0; N.home = (N.home || 0) + (N.to.lengthSq() > 1e-5 ? 1 : 0); if (N.nbad > 1 || N.home > 12) { N.home = 0; N.nbad = 0; N.i = 0; N.best = 1e9; } }
       if (N.i >= 0) {
-        for (let k = 0; k < PER && N.i < L.length; k++, N.i++) { const c = L[N.i], s = this.score(A, o, _o.set(c[0] * A.side, c[1], c[2]), j) + 2.2 * Math.hypot(c[0], c[1] * 1.1, c[2]) + (_o.distanceToSquared(N.to) < 1e-6 ? -0.12 : 0); if (s < N.best) { N.best = s; N.bx.copy(_o); } if (c[0] === 0 && c[1] === 0 && c[2] === 0 && s <= OK * 30) { N.i = L.length; break; } }
-        if (N.i >= L.length) { N.i = -1; if (N.first || N.best < N.bad - 0.4 || N.bad < OK * 60) N.to.copy(N.bx); N.first = false; N.at = 0.35; N.stuck = N.best > 1.5; }
+        for (let k = 0, m = N.first && kind === 1 ? L.length : PER; k < m && N.i < L.length; k++, N.i++)   // (a resting hand's spot is known before the arm sets off: all of them at once, one frame of that arm)
+        { const c = L[N.i], s = this.score(A, o, _o.set(c[0] * A.side, c[1], c[2]), j) + 2.2 * Math.hypot(c[0], c[1] * 1.1, c[2]) + (_o.distanceToSquared(N.to) < 1e-6 ? -0.12 : 0); if (s < N.best) { N.best = s; N.bx.copy(_o); } if (c[0] === 0 && c[1] === 0 && c[2] === 0 && s <= OK * 30) { N.i = L.length; break; } }
+        if (N.i >= L.length) { N.i = -1; if (N.first || N.best < N.bad - 0.4 || N.bad < OK * 60) N.to.copy(N.bx); N.first = false; N.at = 0.35; N.stuck = N.best > (kind === 1 ? 0.9 : 1.5); }
+        if (kind === 1 && A.fix && A.fix.w.y > 0.07) { if ((N.up = (N.up || 0) + dt) > 0.25) N.stuck = true; } else N.up = 0;   // (held up in the air over something tall: no place to rest either)
       }
     }
     const e = 1 - Math.exp(-dt * 5); N.off.lerp(N.to, e); if (N.off.lengthSq() < 1e-7) return;
@@ -111,7 +115,7 @@ export class Way {
       for (let q = 0; q < O.ns; q++) { const c = q * 7, G = O.seg, ux = G[c + 3] - G[c], uy = G[c + 4] - G[c + 1], uz = G[c + 5] - G[c + 2]; let t = ((x - G[c]) * ux + (y - G[c + 1]) * uy + (z - G[c + 2]) * uz) / (ux * ux + uy * uy + uz * uz || 1); t = t < 0 ? 0 : t > 1 ? 1 : t; const dx = x - G[c] - ux * t, dy = y - G[c + 1] - uy * t, dz = z - G[c + 2] - uz * t, l = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-3, e = (G[c + 6] + (part === 3 ? 0 : r) - l) * 0.7; if (e > dd) put(e, dx / l * e, dy / l * e, dz / l * e); }
       for (let q = 0; q < O.nw; q++) { const b = O.who[q]; if (part === 2 && AT_HIM.has(A.mode)) continue; const e = trunkIn(b, x, y, z, r); if (e > dd) { const hd = y > b.k.hc.y - b.B.headR3.y * 1.05; _x.set(x, y, z).sub(hd ? b.k.hc : _o.setFromMatrixPosition(b.k.chest)); _x.y *= 0.25; _x.normalize(); put(e, _x.x * e, _x.y * e, _x.z * e); } }
       // himself: his trunk (not for the hand that lies on it), and the arm off his own face
-      if (part === 1 || part === 3 || (part === 2 && (!touch || A.mode === 'knee') && !ON_ME.has(A.mode))) { const e = trunkIn(a, x, y, z, part === 3 ? 0.022 : r * (part === 1 ? 0.75 : 0.85), part === 3 || (part === 1 && !touch)); if (e > dd) { if (part === 3) a.dv('chest', A.side * 0.5, 0, 0.85, _x); else { _o.setFromMatrixPosition(a.k.pelvis); _x.setFromMatrixPosition(a.k.chest).sub(_o).normalize(); const h = (x - _o.x) * _x.x + (y - _o.y) * _x.y + (z - _o.z) * _x.z; _x.multiplyScalar(-h).add(_c.set(x, y, z)).sub(_o); _x.y *= 0.3; _x.normalize(); }   /* (out from the line of his back: at his side it goes to the side, not into the table) */ put(e, _x.x * e, _x.y * e, _x.z * e); } }
+      if (part === 1 || part === 3 || (part === 2 && (!touch || A.mode === 'knee') && !ON_ME.has(A.mode))) { const e = trunkIn(a, x, y, z, part === 3 ? 0.032 : part === 1 ? r * 0.85 : r * 1.18 + 0.01, part === 3 || (part === 1 && !touch)); if (e > dd) { if (part === 3) a.dv('chest', A.side * 0.5, 0, 0.85, _x); else { _o.setFromMatrixPosition(a.k.pelvis); _x.setFromMatrixPosition(a.k.chest).sub(_o).normalize(); const h = (x - _o.x) * _x.x + (y - _o.y) * _x.y + (z - _o.z) * _x.z; _x.multiplyScalar(-h).add(_c.set(x, y, z)).sub(_o); _x.y *= 0.3; _x.normalize(); }   /* (out from the line of his back: at his side it goes to the side, not into the table) */ put(e, _x.x * e, _x.y * e, _x.z * e); } }
       // (his own face as it is drawn: a wrist lifted over a bottle came down through his nose)
       if (face && (part === 1 || part === 2)) { _x.set(x, y, z).applyMatrix4(a.cf.headI); if (_x.y > -B.neck * 0.6) { const f = this.skin || (this.skin = skinOf(B)), e = r - f(_x.x, _x.y, _x.z); if (e > dd) { normalAt(f, _x.x, _x.y, _x.z, _o, 0.004); _o.transformDirection(a.k.head); put(e, _o.x * e, _o.y * e, _o.z * e); } } }
       if (part === 0) { const e = depthHead(a, x, y, z, r * 0.6); if (e > dd) { _x.set(x, y, z).sub(a.k.hc); _x.y = Math.min(0, _x.y); _x.normalize(); put(e, _x.x * e, _x.y * e, _x.z * e); } }

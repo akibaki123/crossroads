@@ -479,10 +479,12 @@ export function createAudio(opts) {
       if (t.order.length > 1 && t.order[0] === t.last) t.order.push(t.order.shift());
       t.k = 0;
     }
-    const f = t.order[t.k++];
+    const f = t.order[t.k++]; taken.t = t; taken.last = t.last;
     t.last = f;
     return f;
   }
+  const taken = { t: null, last: null };
+  function putBack() { if (taken.t) { taken.t.k--; taken.t.last = taken.last; taken.t = null; } }   // (22 Dec: a take asked for while the one before still rang was used up unheard, so the same one could be heard twice running)
   function room(name, t, dur, poly) {
     const r = (ringing[name] = (ringing[name] || []).filter((e) => e > t));
     if (r.length >= poly) return false;
@@ -518,7 +520,7 @@ export function createAudio(opts) {
       const throat = me ? me.rate : !own1 && name.startsWith('laugh_') ? THROAT[opt.who] || 1 : 1, th = tone(name, opt);
       const rate = throat * (Number.isFinite(opt.rate) && opt.rate > 0 ? clamp(opt.rate, 0.25, 4) : clamp((1 + (askPitch - 1) * sp.pk) * (1 + rnd(-sp.pw, sp.pw) * (me ? 0.6 : 1)) * (own1 ? 1 : th.rate), 0.5, 2));   // (rate: the drunk-high round's laughter at half speed)
       const whole = (buf.duration - off) / rate, dur = me && name === 'drag' ? whole * me.len : ours && sp.win ? Math.min(whole, sp.win) : whole;
-      if (!room(name, t, dur, sp.poly)) return;
+      if (!room(name, t, dur, sp.poly)) { putBack(); return; }
       gain *= level(name, sp) * (1 + rnd(-sp.gw, sp.gw)) * even(name, file) * th.gain * (me ? me.vol : 1) * (sp.small || (o && o.small) ? SMALL_K : 1);
       if (loudOf[file] != null) gain = Math.min(gain, Math.pow(10, (CEIL - loudOf[file]) / 20) / (ours && sp.to != null ? BUS[sp.bus] || 1 : 1));
       const s = ctx.createBufferSource();

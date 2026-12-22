@@ -50,8 +50,9 @@ export const MOVES = {
   },
   knee(A, s, t, P, o) { // the hand in his lap, off the table: on the thigh beside his belly (the room round: a stool has no back to hang an arm over), on the armchair's arm
     // (round 3: it was aimed at a spot between a belly and the rim where there is no room, and hung over the table's edge for good)
-    const B = A.B, arm = A.sk && A.sk.id === 'armchair', u = ease((t - 0.25) / 0.45);
-    A.at('seat', s * (arm ? 0.26 : Math.max(0.2, B.bellyR.x * 1.12 + 0.065) + 0.07 * (1 - u)), arm ? 0.69 : 0.57, arm ? 0.08 : 0.07, o.grip); o.grip.y = o.grip.y * u + Math.max(o.grip.y, TABLE_Y + 0.08) * (1 - u);   // (back over the rim first, then down)
+    const B = A.B, arm = A.sk && A.sk.id === 'armchair', X = arm ? 0.26 : Math.max(0.2, B.bellyR.x * 1.12 + 0.065); let u = ease((t - 0.25) / 0.45);
+    { const g = A.arms[s > 0 ? 0 : 1].g, m = A.seatInv.elements, x = s * (g[0].x * m[0] + g[1].x * m[4] + g[2].x * m[8] + m[12]), y = g[1].x; if (y > TABLE_Y - 0.02) u = Math.min(u, ease((x - X + 0.09) / 0.07), ease((Math.hypot(g[0].x, g[2].x) - TABLE_R) / 0.07)); }   // (not down before it is out beside his belly: a big one's forearm went through it)
+    A.at('seat', s * (X + (arm ? 0 : 0.07 * (1 - u))), arm ? 0.69 : 0.57, arm ? 0.08 : 0.07, o.grip); o.grip.y = o.grip.y * u + Math.max(o.grip.y, TABLE_Y + 0.17) * (1 - u);   // (back over the rim first, and over a glass that stands there, then down)
     { const r = Math.hypot(o.grip.x, o.grip.z), m = TABLE_R + 0.1; if (r < m) { o.grip.x *= m / r; o.grip.z *= m / r; } }
     A.dv('seat', -s * 0.1, -0.3, 1, o.dir); A.dv('seat', -s * 0.35, -1, 0, o.palm); A.dv('seat', s * 0.9, -0.2, -0.5, o.pole);
     o.shape = 'open'; o.touch = true;

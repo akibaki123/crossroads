@@ -227,6 +227,22 @@ All CC0 1.0, each read on its own page on 22 Dec 2026. These files replace the o
 | cough_zile_1 | 197728 | Coughs and Throat Clearing.wav | ProductionNow | 0.36-1.11 | https://freesound.org/s/197728/ |
 | cough_zile_2 | 197728 | Coughs and Throat Clearing.wav | ProductionNow | 24.95-25.83 | https://freesound.org/s/197728/ |
 | cough_zile_3 | 197728 | Coughs and Throat Clearing.wav | ProductionNow | 26.01-26.86 | https://freesound.org/s/197728/ |
+| laugh_kum_1 | 198263 (Claude, not his pick) | Laughter 14 | unfa | 0.25-1.66 | https://freesound.org/s/198263/ |
+| laugh_kum_2 | 198263 (Claude, not his pick) | Laughter 14 | unfa | 0.25-0.85 | https://freesound.org/s/198263/ |
+| laugh_sef_1 | 650912 (Claude, not his pick) | Laughing 005.wav | frenkfurth | 0.34-2.05 | https://freesound.org/s/650912/ |
+| laugh_sef_2 | 650912 (Claude, not his pick) | Laughing 005.wav | frenkfurth | 10.24-11.38 | https://freesound.org/s/650912/ |
+| laugh_sef_3 | 650912 (Claude, not his pick) | Laughing 005.wav | frenkfurth | 14.49-15.08 | https://freesound.org/s/650912/ |
+| laugh_sef_4 | 776543 (Claude, not his pick) | Smeh Laughing | frenkfurth | 5.47-6.89 | https://freesound.org/s/776543/ |
+| laugh_gaga_1 | 534964 (Claude, not his pick) | various_snickers.m4a | Leemuffin | 4.34-4.97 | https://freesound.org/s/534964/ |
+| laugh_gaga_2 | 534964 (Claude, not his pick) | various_snickers.m4a | Leemuffin | 9.12-9.63 | https://freesound.org/s/534964/ |
+| laugh_gaga_3 | 534964 (Claude, not his pick) | various_snickers.m4a | Leemuffin | 1.78-2.26 | https://freesound.org/s/534964/ |
+| laugh_gaga_4 | 534964 (Claude, not his pick) | various_snickers.m4a | Leemuffin | 11.73-12.43 | https://freesound.org/s/534964/ |
+| laugh_gaga_5 | 534963 (Claude, not his pick) | slurp_and_griffin_snicker.m4a | Leemuffin | 4.17-4.60 | https://freesound.org/s/534963/ |
+| laugh_mica_1 | 36164 (Claude, not his pick) | laughs2.wav | moxobna | 27.73-28.64 | https://freesound.org/s/36164/ |
+| laugh_mica_2 | 36164 (Claude, not his pick) | laughs2.wav | moxobna | 43.77-44.88 | https://freesound.org/s/36164/ |
+| laugh_mica_3 | 36164 (Claude, not his pick) | laughs2.wav | moxobna | 48.10-48.95 | https://freesound.org/s/36164/ |
+| laugh_mica_4 | 36164 (Claude, not his pick) | laughs2.wav | moxobna | 54.57-56.08 | https://freesound.org/s/36164/ |
+| laugh_cica_1 | 151223 (Claude, not his pick) | Female laugh | OwlStorm | 0.06-1.09 | https://freesound.org/s/151223/ |
 | eat_loud_1 | 364923 | Eating a cracker (Mouth open) | Rudmer_Rotteveel | 0.01-0.61 | https://freesound.org/s/364923/ |
 | eat_loud_2 | 767632 | Person chewing chips loudly | interstellarcat | 0.04-0.73 | https://freesound.org/s/767632/ |
 | eat_loud_3 | 767632 | Person chewing chips loudly | interstellarcat | 1.27-1.65 | https://freesound.org/s/767632/ |
@@ -244,6 +260,15 @@ All CC0 1.0, each read on its own page on 22 Dec 2026. These files replace the o
 | groan_kum_1 | 730386 | Groans from a Man | FuzzyTuesday | 0.45-1.26 | https://freesound.org/s/730386/ |
 | groan_kum_2 | 730386 | Groans from a Man | FuzzyTuesday | 9.05-9.61 | https://freesound.org/s/730386/ |
 | groan_kum_3 | 730386 | Groans from a Man | FuzzyTuesday | 13.04-13.81 | https://freesound.org/s/730386/ |
+| after_kum_1 | 174498 (Claude, not his pick) | Big Burp | unfa | 0.30-1.54 | https://freesound.org/s/174498/ |
+| after_sef_1 | 652253 (Claude, not his pick) | Burping riganje 001.wav | frenkfurth | 0.24-0.82 | https://freesound.org/s/652253/ |
+| after_sef_2 | 652253 (Claude, not his pick) | Burping riganje 001.wav | frenkfurth | 1.12-2.43 | https://freesound.org/s/652253/ |
+| after_sef_3 | 652253 (Claude, not his pick) | Burping riganje 001.wav | frenkfurth | 10.66-11.60 | https://freesound.org/s/652253/ |
+| after_gaga_1 | 534962 (Claude, not his pick) | slurp_and_ahh_drink.m4a | Leemuffin | 15.81-16.77 | https://freesound.org/s/534962/ |
+| after_gaga_2 | 534962 (Claude, not his pick) | slurp_and_ahh_drink.m4a | Leemuffin | 1.83-3.40 | https://freesound.org/s/534962/ |
+| after_deda_1 | 815339 (Claude, not his pick) | burp sound effect | riippumattog | 0.16-1.00 | https://freesound.org/s/815339/ |
+| after_deda_2 | 851900 (Claude, not his pick) | burps collection | riippumattog | 7.16-7.81 | https://freesound.org/s/851900/ |
+| after_deda_3 | 851900 (Claude, not his pick) | burps collection | riippumattog | 10.67-11.32 | https://freesound.org/s/851900/ |
 | glass_down_1 | kept: it was glass_down_1 | in the game now: glass_down_1.mp3 | see src/sound/CREDITS.md |  | games/mau-mau/src/sound/CREDITS.md |
 | glass_down_2 | kept: it was glass_down_3 | in the game now: glass_down_3.mp3 | see src/sound/CREDITS.md |  | games/mau-mau/src/sound/CREDITS.md |
 | glass_down_3 | 817038 | Drink, Glass, Cup, Place On Wood Table | Vein_Adams | 2.76-3.05 | https://freesound.org/s/817038/ |
@@ -349,6 +374,9 @@ All CC0 1.0, each read on its own page on 22 Dec 2026. These files replace the o
 | throat_f_5 | 323510 | clearing throat | Alivvie | 0.05-1.12 | https://freesound.org/s/323510/ |
 | throat_f_6 | 532425 | Woman Clearing Throat FX | ZoshP | 0.12-0.62 | https://freesound.org/s/532425/ |
 | throat_f_7 | 592495 | Female Young Adult Clearing Throat and Cough Heavy.wav | dmndrs | 3.80-4.76 | https://freesound.org/s/592495/ |
+| sleep_1 | 842496 (Claude, not his pick) | drunk mumble | riippumattog | 0.28-2.78 | https://freesound.org/s/842496/ |
+| sleep_2 | 842496 (Claude, not his pick) | drunk mumble | riippumattog | 3.02-5.07 | https://freesound.org/s/842496/ |
+| sleep_3 | 842496 (Claude, not his pick) | drunk mumble | riippumattog | 5.07-7.25 | https://freesound.org/s/842496/ |
 | goal_1 | 829455 | CRWDReac-SOCCER_Millerntor Stadium Crowd Reaction Goal 01_PHILIPP FEIT_FCSP 29.546_Sound Of Sankt Pauli | itmightgetloud | 0.40-7.00 | https://freesound.org/s/829455/ |
 | goal_2 | 528799 | 19 Football Crowd - Reaction To Goal.flac | D.jones | 3.80-10.30 | https://freesound.org/s/528799/ |
 | goal_3 | 189821 | Goal! | blaukreuz | 0.23-3.55 | https://freesound.org/s/189821/ |

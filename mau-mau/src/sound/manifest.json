@@ -87,7 +87,10 @@
 ],
 "laugh_gaga": [
 "laugh_gaga_1",
-"laugh_gaga_2"
+"laugh_gaga_2",
+"laugh_gaga_3",
+"laugh_gaga_4",
+"laugh_gaga_5"
 ],
 "laugh_baja": [
 "laugh_baja_1",
@@ -105,8 +108,7 @@
 ],
 "laugh_kum": [
 "laugh_kum_1",
-"laugh_kum_2",
-"laugh_kum_3"
+"laugh_kum_2"
 ],
 "laugh_deda": [
 "laugh_deda_1",
@@ -120,18 +122,17 @@
 "laugh_sef": [
 "laugh_sef_1",
 "laugh_sef_2",
-"laugh_sef_3"
+"laugh_sef_3",
+"laugh_sef_4"
 ],
 "laugh_mica": [
 "laugh_mica_1",
 "laugh_mica_2",
-"laugh_mica_3"
+"laugh_mica_3",
+"laugh_mica_4"
 ],
 "laugh_cica": [
-"laugh_cica_1",
-"laugh_cica_2",
-"laugh_cica_3",
-"laugh_cica_4"
+"laugh_cica_1"
 ],
 "laugh_seka": [
 "laugh_seka_1",
@@ -628,5 +629,27 @@
 "groan_baja": [],
 "groan_zoki": [],
 "groan_sef": [],
-"miss": []
+"miss": [],
+"after_kum": [
+"after_kum_1"
+],
+"after_sef": [
+"after_sef_1",
+"after_sef_2",
+"after_sef_3"
+],
+"after_gaga": [
+"after_gaga_1",
+"after_gaga_2"
+],
+"after_deda": [
+"after_deda_1",
+"after_deda_2",
+"after_deda_3"
+],
+"sleep": [
+"sleep_1",
+"sleep_2",
+"sleep_3"
+]
 }

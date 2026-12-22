@@ -132,6 +132,7 @@ export class Radio {
           found = pickStations(rows, this.secure, MAX_STATIONS, pinned); if (found.length) break;
         } catch (e) { /* the next mirror */ }
       }
+      this.partial = !found.length;   // (no directory: it is asked again when a station is tried again)
       if (!found.length) for (const pin of this.pins) { const s = pickPinned([], pin, this.secure); if (s) found.push(s); }   // (no directory at all: the pinned ones' own streams)
       this.list = found; this.loading = null;
       // (one line in the page's console: which stations, and where each pinned one came from, so a missing Pink says why)
@@ -148,7 +149,7 @@ export class Radio {
     this.vol = vol; this._level();
     if (!on) { if (this.on || this.status !== 'off') this._off(); this.on = false; this.st = st; return out; }
     const was = this.on; this.on = true;
-    if (!was || st !== this.st) { this.st = st; out.tuned = true; this.tune(); }
+    if (!was || st !== this.st) { this.st = st; out.tuned = true; this.tries = 0; this.tune(); }
     return out;
   }
   // (for the checks and the tools) the whole state
@@ -164,9 +165,21 @@ export class Radio {
     const s = list[this.st % list.length];                                      // (a friend's list may be longer than this one: round it)
     let ok = false;
     for (const url of [s.url, ...(s.alt || [])]) { this.wantUrl = url; ok = await this._open(url, tok); if (tok !== this.token) return this.status; if (ok) break; }   // (a pinned station: its own stream when the directory's will not play)
-    this._set(ok ? 'playing' : 'none', ok ? s.name : NO_SIGNAL); return this.status;
+    this._set(ok ? 'playing' : 'none', ok ? s.name : NO_SIGNAL); if (ok) this.tries = 0; else this._again(tok); return this.status;
   }
-  _off() { this.token++; this._stop(); this.wantUrl = null; this._set('off', OFF_TEXT); }
+  // a station that would not start is tried again by itself while the radio stays on it (22 Dec, his 20:47: on a friend's table the radio stayed dead): the browser plays
+  // nothing before the first click or key on a page (a friend back in his chair after a refresh, a link opened straight into a game), so that is waited for; anything else
+  // (a slow line, a station that dropped) is tried after 6 s, 15 s, then every 40 s
+  _again(tok) {
+    const go = () => { if (tok !== this.token || !this.on || this.status !== 'none') return; if (this.partial) this.list = null; this.tune(); };
+    if (this.needsClick) {
+      this.needsClick = false; if (typeof window === 'undefined' || !window.addEventListener) return;
+      const once = () => { for (const t of ['pointerdown', 'keydown']) window.removeEventListener(t, once, true); go(); }; for (const t of ['pointerdown', 'keydown']) window.addEventListener(t, once, true);
+      return;
+    }
+    const n = this.tries = (this.tries || 0) + 1, w = this.againMs || [6000, 15000, 40000], h = setTimeout(go, w[Math.min(n, w.length) - 1]); if (h && h.unref) h.unref();
+  }
+  _off() { this.token++; this.tries = 0; this._stop(); this.wantUrl = null; this._set('off', OFF_TEXT); }
   stop() { this.on = false; this._off(); }
 
   // one stream: first as a CORS element (so WebAudio may filter it), then plainly
@@ -186,7 +199,7 @@ export class Radio {
         if (ok && tok === this.token) {
           this.el = el; this._route(el, cors); this._level(); if (this.paused) { try { el.pause(); } catch (e) { /* none */ } }
           // a stream that dies later (the station drops, the network goes) ends as no signal too
-          const lost = () => { if (this.el === el && tok === this.token && !this.paused && this.status === 'playing') { this._stop(); this._set('none', NO_SIGNAL); } };
+          const lost = () => { if (this.el === el && tok === this.token && !this.paused && this.status === 'playing') { this._stop(); this._set('none', NO_SIGNAL); this._again(tok); } };
           el.addEventListener('error', lost); el.addEventListener('ended', lost);
           resolve(true); return;
         }
@@ -197,7 +210,7 @@ export class Radio {
         el.preload = 'none'; if (cors) el.crossOrigin = 'anonymous';
         el.addEventListener('playing', () => end(true)); el.addEventListener('error', () => end(false));
         el.volume = 0; el.src = url;
-        const p = el.play(); if (p && p.catch) p.catch(() => end(false));
+        const p = el.play(); if (p && p.catch) p.catch((e) => { if (e && e.name === 'NotAllowedError') this.needsClick = true; end(false); });
       } catch (e) { end(false); return; }
       timer = setTimeout(() => end(false), this.tryMs);
       this.cancelTry = cancel;
