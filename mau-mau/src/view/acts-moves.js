@@ -28,8 +28,8 @@ export const MOVES = {
   cheer(A, s, t, P, o) {
     const S = A.k.sh[s > 0 ? 0 : 1], w = 0.028 * Math.sin(t * (P.f ?? 11) + s);
     A.dv('chest', s * (P.wide ?? 0.5), 0.55 + 0.45 * (P.high ?? 1), 0.24, o.dir);
-    o.grip.copy(S).addScaledVector(o.dir, A.B.reach * 0.72); o.grip.y += w;
-    A.dv('chest', 0, 0, 1, o.palm); A.dv('chest', s, -0.2, 0.05, o.pole);
+    o.grip.copy(S).addScaledVector(o.dir, A.B.reach * 0.86); o.grip.y += w;
+    A.dv('chest', 0, 0, 1, o.palm); A.dv('chest', s * 0.62, -0.35, 0.7, o.pole);   // (the people round, 22 Dec: the arm nearly straight and its elbow forward; folded at 0.72 with the elbow sideways it stuck out like a wing, worst on Chad's and Damien's long arms)
     o.raise = true; o.shape = P.shape || 'fist'; o.k = 2.6; // (an arm up rides the shoulder: rocking side to side, a lagging hand left the arm straight up and the head rolled into it)
   },
   // devil horns, pumped on the beat (P.f: pumps per second, default 2.5)
@@ -109,7 +109,7 @@ const V3 = THREE.Vector3, PI2 = Math.PI * 2;
 // A pose: 4 fingers x [knuckle, middle, end] bend, the spread, the thumb [out, toward the palm, roll, middle bend, end bend].
 const _C = [1.42, 1.62, 0.62], _Cp = [1.48, 1.62, 0.62];
 const _pose = (f, spread, t) => Float32Array.from([...f.flat(), spread, ...t]);
-if (!POSES.thumb) POSES.thumb = _pose([_C, _C, _C, _Cp], 0.12, [1.1, 0.05, -0.5, 0.0, 0.05]); // a fist with the thumb stuck out
+if (!POSES.thumb) POSES.thumb = _pose([[1.42, 1.66, 0.72], [1.45, 1.68, 0.75], [1.48, 1.7, 0.78], [1.52, 1.72, 0.8]], 0.1, [1.12, 0.05, -0.6, 0.0, 0.02]); // a fist with the thumb stuck out
 if (!POSES.vee) POSES.vee = _pose([[0.03, 0.05, 0.03], [0.03, 0.06, 0.03], _C, _Cp], 2.2, [-0.3, 1.1, -3.1, 0.3, 0.3]); // two fingers apart, the rest curled
 const HAS = { thumb: true, vee: true };
 const mk = () => ({ grip: new V3(), dir: new V3(), palm: new V3(), pole: new V3(), raise: false, shape: 'open', k: 1, lean: 0, side: 0, twist: 0, relax: 0.45 });

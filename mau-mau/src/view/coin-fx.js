@@ -5,14 +5,16 @@
 //     every half turn (the moment the face mirrors the lamp into the eye: flipPhase), and a short trail of the last 0.2 s. In flight the coin crosses the
 //     far players' faces and the stadium, and a gold disc 6 cm across was lost against skin and hair; the halo, the flashes and the trail keep it seen;
 //   - on landing: two rings run out over the cloth from where it came down, in the colour of the side up (an early, wordless read of the side).
+//   - (the looks round) and for 3 s the side up is printed big on the cloth round it (FACE_R across the whole cloth from any seat: the coin itself is 14 x 8 px
+//     from his), faintly even through a bottle or a hand that stands before it.
 // Cosmetic and pure view: nothing here touches the engine, the toss's path or the physics.
 import * as THREE from 'three';
-import { COIN_TONES } from './thing-looks.js';
+import { COIN_TONES, coinTex } from './thing-looks.js';
 import { KINDS } from '../things/kinds.js';
 import { CLOTH_Y } from '../things/table.js';
 
 const V = THREE.Vector3, Q = THREE.Quaternion;
-export const FX = { HALO: 1.9, HALO_A: 0.3, STAR: 2.6, TRAIL: 0.2, TRAIL_N: 14, GLINT_POW: 2.2, RING_S: 0.55, RING_R0: 1.3, RING_R1: 5.2, RING_GAP: 0.13 };
+export const FX = { HALO: 1.9, HALO_A: 0.3, STAR: 2.6, TRAIL: 0.2, TRAIL_N: 14, GLINT_POW: 2.2, RING_S: 0.55, RING_R0: 1.3, RING_R1: 5.2, RING_GAP: 0.13, FACE_R: 0.05, FACE_S: 3 };
 const LAMP = new V(0.3, 1, 0.35).normalize();   // (where the lamp is, for the glint: overhead, a little to one side)
 const _n = new V(), _e = new V(), _H = new V(), _b = new V(), _ax = new V(), _up = new V(0, 1, 0), _qp = new Q(), _c = new THREE.Color(), _gold = new THREE.Color(0xfff0b8);
 let TEX = null;
@@ -55,12 +57,14 @@ export class CoinFx {
     this.halo = add(T.soft, 8); this.star = add(T.star, 9); this.trail = []; for (let i = 0; i < FX.TRAIL_N; i++) this.trail.push(add(T.soft, 7));
     this.hist = []; this.rings = [];
     for (let i = 0; i < 2; i++) { const m = new THREE.Mesh(new THREE.RingGeometry(0.78, 1, 40), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, side: THREE.DoubleSide, toneMapped: false })); m.rotation.x = -Math.PI / 2; m.renderOrder = 4; m.visible = false; this.grp.add(m); this.rings.push({ m, t0: -9 }); }
+    this.big = []; this.bigT = -9; const tex = coinTex();
+    if (tex) for (const thru of [0, 1]) { const m = new THREE.Mesh(new THREE.CircleGeometry(1, 36), new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0, depthWrite: false, depthTest: !thru, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, toneMapped: false })); m.rotation.order = 'YXZ'; m.rotation.x = -Math.PI / 2; m.renderOrder = thru ? 9 : 3; m.visible = false; this.grp.add(m); this.big.push(m); }
     this.glint = 0; this.air = false;
   }
   // one frame of a coin in the air: its drawn group g, the path, seconds in, the camera, the drawn scale
   flight(g, path, t, cam, dt, now, dth = 0) {
     const sc = g.scale.x, d = 2 * KINDS.coin.r * sc;   // (the coin's drawn width)
-    this.air = true;
+    this.air = true; this.yaw = Math.atan2(cam.position.x - g.position.x, cam.position.z - g.position.z);   // (turned to this eye)
     const ph = flipPhase(path, t, g.position, cam.position, dth); this.phase = ph; this.glint = glintOf(ph);
     _e.copy(cam.position).sub(g.position).normalize(); _n.set(0, 1, 0).applyQuaternion(g.quaternion);
     const face = _n.dot(_e), k = Math.min(1, Math.abs(face) * 2.5);   // (the face toward the eye: GLAVA gold, PISMO silver; edge on, a warm white)
@@ -88,9 +92,13 @@ export class CoinFx {
     this.air = false; this.hist.length = 0; for (const sp of this.trail) sp.visible = false;
     const tone = COIN_TONES[side === 'pismo' ? 'silver' : 'gold'][0];
     this.rings.forEach((R, i) => { R.t0 = now + i * FX.RING_GAP; R.m.material.color.setHex(i ? 0xffffff : tone); R.m.position.set(g.position.x, CLOTH_Y + 0.0015 + 0.0004 * i, g.position.z); R.s = g.scale.x; });
+    const h = side === 'pismo' ? 1 : 0; this.bigT = now; this.g = g;
+    for (const m of this.big) { const uv = m.geometry.attributes.uv; for (let i = 0; i < uv.count; i++) { const a = i ? (i - 1) / 36 * Math.PI * 2 : 0, q = i ? 0.49 : 0; uv.setXY(i, (h + 0.5 + Math.cos(a) * q) / 2, (16 + 256 * (0.5 + Math.sin(a) * q)) / 272); } uv.needsUpdate = true; m.position.set(g.position.x, CLOTH_Y + 0.0021, g.position.z); m.rotation.y = this.yaw || 0; }
   }
-  // every frame: the flash fades after the landing, the rings run
+  // every frame: the flash fades after the landing, the rings run, the big face pops up and goes
   step(now) {
+    if (this.g && now - this.bigT < FX.FACE_S && this.big[0] && (Math.hypot(this.g.position.x - this.big[0].position.x, this.g.position.z - this.big[0].position.z) > 0.04 || this.g.position.y > CLOTH_Y + 0.03)) this.bigT = -9;   // (taken or knocked away: it goes with the coin)
+    { const u = now - this.bigT, on = !this.air && u >= 0 && u < FX.FACE_S; if (on || (this.big[0] && this.big[0].visible)) this.big.forEach((m, i) => { m.visible = on; if (!on) return; const k = Math.min(1, u / 0.28); m.scale.setScalar(Math.max(0.001, FX.FACE_R * (1 + 0.25 * Math.sin(k * Math.PI)) * k)); m.material.opacity = (i ? 0.3 : 0.95) * Math.min(1, (FX.FACE_S - u) / 0.5); }); }
     if (!this.air) this.halo.visible = this.star.visible = false;
     for (const R of this.rings) {
       const u = (now - R.t0) / FX.RING_S; if (u < 0 || u >= 1) { R.m.visible = false; continue; }

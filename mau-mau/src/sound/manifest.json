@@ -45,7 +45,10 @@
 "cut_1"
 ],
 "shuffle": [
-"shuffle_1"
+"shuffle_1",
+"shuffle_2",
+"shuffle_3",
+"shuffle_4"
 ],
 "table_slap": [
 "table_slap_1",
@@ -228,51 +231,126 @@
 ]
 },
 "pour": [
-"pour_1"
+"pour_1",
+"pour_2",
+"pour_3"
 ],
 "gulp": [
-"gulp_1"
+"gulp_1",
+"gulp_2",
+"gulp_3",
+"gulp_4",
+"gulp_5"
 ],
 "glass_down": [
-"glass_down_1"
+"glass_down_1",
+"glass_down_2",
+"glass_down_3",
+"glass_down_4",
+"glass_down_5"
 ],
 "bottle_down": [
-"bottle_down_1"
+"bottle_down_1",
+"bottle_down_2",
+"bottle_down_3",
+"bottle_down_4",
+"bottle_down_5"
 ],
 "bottle_burst": [
-"bottle_burst_1"
+"bottle_burst_1",
+"bottle_burst_2",
+"bottle_burst_3",
+"bottle_burst_4"
 ],
 "throw": [
-"throw_1"
+"throw_1",
+"throw_2",
+"throw_3",
+"throw_4"
 ],
 "lighter_on": [
-"lighter_on_1"
+"lighter_on_1",
+"lighter_on_2",
+"lighter_on_3"
 ],
 "cough": [
 "cough_1",
-"cough_2"
+"cough_2",
+"cough_3",
+"cough_4",
+"cough_5",
+"cough_6"
 ],
 "crunch": [
 "crunch_1",
-"crunch_2"
+"crunch_2",
+"crunch_3",
+"crunch_4",
+"crunch_5",
+"crunch_6"
 ],
 "coin_flip": [
-"coin_flip_1"
+"coin_flip_1",
+"coin_flip_2",
+"coin_flip_3",
+"coin_flip_4"
 ],
 "coin_land": [
-"coin_land_1"
+"coin_land_1",
+"coin_land_2",
+"coin_land_3",
+"coin_land_4"
 ],
 "shutter": [
-"shutter_1"
+"shutter_1",
+"shutter_2",
+"shutter_3"
 ],
 "tune": [
 "tune_1",
-"tune_2"
+"tune_2",
+"tune_3",
+"tune_4",
+"tune_5"
 ],
 "pass_out": [
-"pass_out_1"
+"pass_out_1",
+"pass_out_2",
+"pass_out_3"
 ],
 "wall_knock": [
-"wall_knock_1"
+"wall_knock_1",
+"wall_knock_2",
+"wall_knock_3",
+"wall_knock_4"
+],
+"cough_f": [
+"cough_f_1",
+"cough_f_2",
+"cough_f_3",
+"cough_f_4",
+"cough_f_5",
+"cough_f_6",
+"cough_f_7"
+],
+"drag": [
+"drag_1",
+"drag_2",
+"drag_3"
+],
+"sip": [
+"sip_1",
+"sip_2",
+"sip_3"
+],
+"pour_end": [
+"pour_end_1",
+"pour_end_2",
+"pour_end_3"
+],
+"cut_lift": [
+"cut_lift_1",
+"cut_lift_2",
+"cut_lift_3"
 ]
 }

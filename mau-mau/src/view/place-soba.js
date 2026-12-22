@@ -12,12 +12,13 @@
 
 import * as THREE from 'three';
 import { obstacleBands, sightTable, seatTargets, seenFrom } from './room/sight.js';
-import { separateCoplanar } from './room/overlap.js';
+import { separateCoplanar, dropSoups } from './room/overlap.js';
 import { ROOM, PLAN, WALLS, SLOTS, SLOT_NAMES, FACING_YAW, REAL_YAW, PLACEHOLDER, LETTERS, MAX, TRI_BUDGET, FREE, DEFAULT_PICKS, slotOf, freeOf } from './room/slots.js';
 import { loadLetters, buildSlot, hasSlot, availableFor, disposePiece, hasFree, buildFree } from './room/loader.js';
 import { setSeatGeo } from './seat-kinds.js';
 import { uncleTex, seasideTex } from './room/frame-art.js';
 import { createDerby } from './room-tv.js';
+import { kindsOf } from './mats.js';
 
 const PI = Math.PI;
 const SEAT_SLOTS = { kitchen: ['kitchen0', 'kitchen1', 'kitchen2'], stool: ['stool'], armchair: ['armchair'], garden: ['garden'] };
@@ -93,6 +94,7 @@ export function buildRoom(scene, opts = {}) {
     delete S.cur[slot];
   }
   const record = (slot, letter, obj, holder, extra) => {
+    kindsOf(obj, slot); for (const e of extra || []) kindsOf(e, slot);
     S.cur[slot] = { letter, obj, holder, extra, info: { tris: trisOf(obj), size: sizeOf(obj), letter } };
     const lim = MAX[slot] || null, info = S.cur[slot].info; info.warn = [];
     if (info.tris > (slot === 'shell' ? TRI_BUDGET.shell : TRI_BUDGET.piece)) info.warn.push(info.tris + ' triangles');
@@ -162,7 +164,7 @@ export function buildRoom(scene, opts = {}) {
     S.tvScreen = tvScreen;
     if (tvScreen) { if (!S.derby) { S.derby = createDerby(); S.derby.onMatch((ev) => { if (ev.type === 'goal') { S.goals = ev.score.slice(); setCat('eye', 3.5); } for (const f of S.listeners) { try { f(ev); } catch (e) { /* a listener's fault is not the room's */ } } }); } S.derby.draw(tvScreen.ctx, tvScreen.canvas.width, tvScreen.canvas.height, true); tvScreen.tex.needsUpdate = true; }
     // the screen's glow on the room: a cool light a little in front of the picture (it flashes on a goal)
-    { const L = new THREE.PointLight(0x9fc4ff, 1.0, 3.5, 1.6); L.position.set(sc ? sc.position.x : 0, sc ? sc.position.y : 0.25, (sc ? sc.position.z : 0.25) + 0.35); g.add(L); S.tvLight = L; }
+    { const L = new THREE.PointLight(0x9fc4ff, 3.4, 3.6, 1.4); L.position.set(sc ? sc.position.x : 0, sc ? sc.position.y : 0.25, (sc ? sc.position.z : 0.25) + 0.35); g.add(L); S.tvLight = L; }
     record('tv', letter, g, null, tvScreen ? [tvScreen.mesh] : null); fix('tv', ['wallunit', 'shell']);
     S.tvPos = null;
   }
@@ -181,7 +183,7 @@ export function buildRoom(scene, opts = {}) {
     const holders = [];
     if (ceil) { g.remove(ceil); const h = holderAt(ceil, PLAN.ceiling.at[0], PLAN.ceiling.at[1], 0, 'top'); root.add(h); holders.push(h); }
     if (fl) { g.remove(fl); const p = PLAN.floorlamp, h = holderAt(fl, p.at[0], p.at[1], p.yaw, 'floor'); root.add(h); holders.push(h);
-      const fm = fl.getObjectByName('floorLight'); const L = new THREE.PointLight(0xffb36b, 1.6, 5, 2); if (fm) { L.position.set(0, 0, 0.45); fm.add(L); } else { L.position.set(0, 1.4, 0); fl.add(L); } S.floorLight = L; }   // a step out from the shade: a light this close to the wall blew its patch out
+      const fm = fl.getObjectByName('floorLight'); const L = new THREE.PointLight(0xffb36b, 5, 5, 1.3); if (fm) { L.position.set(0, 0, 0.45); fm.add(L); } else { L.position.set(0, 1.4, 0); fl.add(L); } S.floorLight = L; }   // a step out from the shade: a light this close to the wall blew its patch out
     S.ceilMarker = ceil ? ceil.getObjectByName('ceilingLight') || ceil : null;
     record('lamps', letter, g, null, holders); S.cur.lamps.ceil = ceil; S.cur.lamps.fl = fl; S.cur.lamps.info.tris = tris0;
     { const sh = S.cur.shell && S.cur.shell.obj; for (const o of [ceil, fl]) if (o && sh) { try { root.updateMatrixWorld(true); separateCoplanar(root, o, [sh]); } catch (e) { /* as built */ } } }
@@ -204,7 +206,7 @@ export function buildRoom(scene, opts = {}) {
   // the room box of an object (ROOM coordinates: the room's own turn undone), from its meshes
   const _rt = new THREE.Box3(), _rm = new THREE.Matrix4(), _ri = new THREE.Matrix4();
   function roomBox(obj, out = new THREE.Box3()) {
-    out.makeEmpty(); if (!obj) return out; root.updateMatrixWorld(true); obj.updateMatrixWorld(true); _ri.copy(root.matrixWorld).invert();
+    out.makeEmpty(); if (!obj) return out; obj.updateWorldMatrix(true, true); _ri.copy(root.matrixWorld).invert();
     obj.traverse((o) => { if (o.isMesh && o.geometry && o.visible !== false) { if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); _rm.multiplyMatrices(_ri, o.matrixWorld); _rt.copy(o.geometry.boundingBox).applyMatrix4(_rm); out.union(_rt); } });
     return out;
   }
@@ -337,7 +339,8 @@ export function buildRoom(scene, opts = {}) {
   function mountMood(letter) {
     const r = buildSlot(letter, 'mood'); const look0 = r && r.look ? r.look : null;
     if (S.moodLights) { root.remove(S.moodLights); S.moodLights = null; }
-    if (r && r.lights && r.lights.isObject3D) { let n = 0; r.lights.traverse((o) => { if (o.isLight && ++n > 3) o.visible = false; }); root.add(r.lights); S.moodLights = r.lights; }
+    if (r && r.lights && r.lights.isObject3D) { let n = 0; r.lights.traverse((o) => { if (!o.isLight) return; if (/tv|floor/i.test(o.name) || ++n > 2) { o.visible = false; o.intensity = 0; } });   // (the looks round: the TV and the floor lamp have their own lights below, once: every light costs every pixel)
+    root.add(r.lights); S.moodLights = r.lights; }
     if (look && look0) look.setPlace(look0);
     S.cur.mood = { letter, obj: null, holder: null, info: { tris: 0, size: [0, 0, 0], letter, warn: [] } }; S.moodSpec = look0;
   }
@@ -430,9 +433,9 @@ export function buildRoom(scene, opts = {}) {
     return true;
   }
   // what stands on another piece follows it: the doilies on the TV and the sofa, the socks on the shell's radiator; the free things keep clear of all
-  function after(slot) {
-    if (['tv', 'wallunit', 'sofa'].includes(slot) && S.cur.doily) mount('doily', S.cur.doily.letter);
-    if (slot === 'shell' && S.cur.socks) mount('socks', S.cur.socks.letter);
+  function after(...slots) {
+    if (slots.some((k) => ['tv', 'wallunit', 'sofa'].includes(k)) && S.cur.doily) mount('doily', S.cur.doily.letter);
+    if (slots.includes('shell') && S.cur.socks) mount('socks', S.cur.socks.letter);
     if (S.ready) placeFrees();
   }
   const LATE = ['tv', 'cat', 'doily', 'socks'];    // (these stand on other pieces: put after them)
@@ -538,7 +541,7 @@ export function buildRoom(scene, opts = {}) {
     if (S.hour || S.minute) { const d = new Date(), m = d.getMinutes() + d.getSeconds() / 60; if (S.hour) S.hour.rotation.z = -((d.getHours() % 12) + m / 60) / 12 * PI * 2; if (S.minute) S.minute.rotation.z = -m / 60 * PI * 2; }
     // the ceiling lamp's light is the table's warm pool (look.js's `pool`), put where the lamp's marker is
     if (look && S.ceilMarker) { S.ceilMarker.getWorldPosition(_pw); const pool = look.parts.pool; pool.position.set(_pw.x, _pw.y, _pw.z); }
-    if (S.derby) { S.derby.update(dt); if (S.tvScreen && S.derby.draw(S.tvScreen.ctx, S.tvScreen.canvas.width, S.tvScreen.canvas.height)) S.tvScreen.tex.needsUpdate = true; if (S.tvLight) S.tvLight.intensity = 1.0 + 0.25 * Math.sin(S.T * 9.3) * Math.sin(S.T * 3.1) + S.derby.flash * 3.5; }
+    if (S.derby) { S.derby.update(dt); if (S.tvScreen && S.derby.draw(S.tvScreen.ctx, S.tvScreen.canvas.width, S.tvScreen.canvas.height)) S.tvScreen.tex.needsUpdate = true; if (S.tvLight) S.tvLight.intensity = 3.4 + 0.5 * Math.sin(S.T * 9.3) * Math.sin(S.T * 3.1) + S.derby.flash * 3.5; }
     if (S.moodLights && S.moodLights.userData && S.moodLights.userData.update) S.moodLights.userData.update(dt);   // C's TV light flicker lives here
     catTick(dt);
     for (const c of Object.values(S.cur)) { const o = c.obj; if (o && o.isObject3D && o.userData && o.userData.update) o.userData.update(dt); }
@@ -562,9 +565,10 @@ export function buildRoom(scene, opts = {}) {
     onChange(fn) { S.changed.push(fn); return () => { const i = S.changed.indexOf(fn); if (i >= 0) S.changed.splice(i, 1); }; },
     setPicks(p) {
       const ks = Object.keys(p || {}).filter((k) => slotOf(k)).sort((x, y) => LATE.indexOf(x) - LATE.indexOf(y));   // (what stands on another piece after it)
-      for (const k of ks) { const l = p[k]; S.want[k] = l; if (l === PLACEHOLDER || hasSlot(l, k)) { mount(k, l); after(k); } }
+      const done = []; for (const k of ks) { const l = p[k]; S.want[k] = l; if (l === PLACEHOLDER || hasSlot(l, k)) { mount(k, l); done.push(k); } }
+      if (done.length) after(...done);   // (once, when every piece stands: a whole line of picks used to place the free things again after each of its 25 pieces)
       for (const k of Object.keys(p || {})) if (freeOf(k)) setFree(k, p[k] !== 'off');
-      root.updateMatrixWorld(true); for (const fn of S.changed) fn('picks');
+      root.updateMatrixWorld(true); dropSoups(); for (const fn of S.changed) fn('picks');
     },
     ready: null,
     // the frame on the wall: what it shows (null = the invented portrait), and a click on it (the page flips the pictures: main.js)
@@ -600,7 +604,7 @@ export function buildRoom(scene, opts = {}) {
     root.updateMatrixWorld(true);
     for (const f of FREE) mountFree(f.key, true);
     placeFrees();
-    root.updateMatrixWorld(true); S.ready = true;
+    root.updateMatrixWorld(true); S.ready = true; dropSoups();
     for (const fn of S.changed) fn('ready');
     return got;
   });

@@ -75,6 +75,8 @@ export function buildTurn(view, scene) {
         // the tip leads: a chevron points the way it flows (u grows the way the pattern moves)
         float f = fract(u + abs(v) * 0.55);
         float chev = smoothstep(0.0, 0.06, f) * (1.0 - smoothstep(0.32, 0.4, f)) * (1.0 - smoothstep(0.82, 1.0, abs(v)));
+        // (the looks round) a soft dark edge round each: on the SOBA's cream squares the pale ones were lost
+        float g = f > 0.7 ? f - 1.0 : f, rim = smoothstep(-0.075, -0.02, g) * (1.0 - smoothstep(0.4, 0.475, g)) * (1.0 - smoothstep(0.9, 1.0, abs(v))) * (1.0 - chev);
         vec3 pale = vec3(1.0, 0.93, 0.85), hot = vec3(1.0, 0.84, 0.16);
         vec3 col = mix(pale, hot, bright); col = mix(col, vec3(1.0), uFlash);
         float band = bright * 0.38 * (1.0 - smoothstep(0.85, 1.0, abs(v)));
@@ -82,6 +84,7 @@ export function buildTurn(view, scene) {
         // the player on turn: a solid hot arc on the rim right at his place, so the light is ON him, not beside him
         float mark = (uLen > 0.0) ? (1.0 - smoothstep(0.16, 0.22, abs(wrapA(th - uA0)))) * (1.0 - smoothstep(0.85, 1.0, abs(v))) : 0.0;
         a = max(a, mark * 0.95 * uOn); col = mix(col, hot * 1.15, mark);
+        float ra = rim * (1.0 - mark) * mix(0.20, 0.42, bright) * uOn * (1.0 - uFlash); col = mix(col, vec3(0.16, 0.03, 0.02), ra / max(ra + a * (1.0 - ra), 0.001)); a = ra + a * (1.0 - ra);
         if (a < 0.01) discard;
         gl_FragColor = vec4(col, a);
       }`,
@@ -97,7 +100,7 @@ export function buildTurn(view, scene) {
   const next = new THREE.Sprite(new THREE.SpriteMaterial({ map: smallTex(tr('SLEDEĆI ▸'), '#ffd23a', '#1a1206'), depthTest: false, transparent: true })); next.renderOrder = 7; scene.add(next);
   const cross = new THREE.Sprite(new THREE.SpriteMaterial({ map: smallTex(tr('✕ PRESKAČE'), '#c8141e', '#ffffff'), depthTest: false, transparent: true })); cross.renderOrder = 7; scene.add(cross);
 
-  onLang(() => { next.material.map = smallTex(tr('SLEDEĆI ▸'), '#ffd23a', '#1a1206'); cross.material.map = smallTex(tr('✕ PRESKAČE'), '#c8141e', '#ffffff'); next.material.needsUpdate = cross.material.needsUpdate = true; });
+  const offLang = onLang(() => { next.material.map = smallTex(tr('SLEDEĆI ▸'), '#ffd23a', '#1a1206'); cross.material.map = smallTex(tr('✕ PRESKAČE'), '#c8141e', '#ffffff'); next.material.needsUpdate = cross.material.needsUpdate = true; });
   const st = { a0: 0, len: 0, sign: 1, signGoal: 1, flash: 0, stop: 0, turn: -2, total: 45, tags: {} };
   const angleOf = (seat) => { const a = view.actors[seat]; return seat === view.you || !a ? view.camYaw : a.angle; };
   // the next player after seat in the play direction, skipping a blocked one
@@ -173,7 +176,7 @@ export function buildTurn(view, scene) {
   function event(ev) {
     if (ev.type === 'reverse') { st.flash = 1; st.stop = 0.35; }
   }
-  function dispose() { spot.dispose(); for (const o of [ring, barBg, bar, next, cross]) scene.remove(o); }
+  function dispose() { offLang(); spot.dispose(); for (const o of [ring, barBg, bar, next, cross]) scene.remove(o); }
   // the snapshot's clock: remember when it arrived (the bar runs down between snapshots)
   const apply0 = view.apply;
   return { update, event, dispose, spot, applied() { st.nowAt = view.T; } };

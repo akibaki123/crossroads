@@ -21,11 +21,13 @@ import * as FP from './frame-pics.js'; // the frame's pictures: his own short li
 import { Radio, VOLS } from './radio.js'; // (the radio in the start menu: the snap round)
 import { createWorld, upOf } from './things/world.js';
 import { KINDS, kindOf } from './things/kinds.js'; // the things' physics, on the host's page (the things round) // the keymap (what sits on which key, the chip text)
+import { createQuality, gpuName, LEVELS } from './quality.js'; // KVALITET (the looks round)
 import * as MM from './mouse-map.js'; // the things' mouse: which button takes, uses, tosses (the table-life round; his to edit)
 
 export const PUBLIC_URL = 'https://akibaki123.github.io/crossroads/mau-mau/';
 const KEY = 'game-review/mau-mau/settings';
 const params = new URLSearchParams(location.search);
+let QUAL = null; // KVALITET (quality.js), once the 3D table is there
 const PLAIN = params.has('plain'), FILM = params.has('film');
 const $ = (id) => document.getElementById(id);
 const canvas = $('game'), hud = $('hud'), menu = $('menu');
@@ -71,6 +73,8 @@ async function loadView() {
   // the clock his own plays are timed by (the host's real clock; a friend's estimate of it): a bot's swipe touches the pile on his
   // screen at the moment the engine counts it (flow.lateBy, the mpfix round)
   view.clockNow = () => (ses.mode === 'friend' ? (ses.guest && ses.guest.offset != null ? ses.guest.hostNow() : null) : ses.mode === 'film' ? ses.clock : realNow());
+  // KVALITET: his choice, or the game's own (quality.js); ?q=0|1|2 for a test, the film mode draws VISOK
+  if (view.setQuality) { QUAL = createQuality({ settings, save, gpu: gpuName(view.renderer), fixed: params.has('q') ? Number(params.get('q')) : FILM ? 2 : null, apply: (q) => { view.setQuality(q); const b = $('menuPanel'); if (b && !b.classList.contains('off') && panelView === 'main') fillMenuPanel(); } }); view.setQuality(QUAL.level); }
   view.hudLeftFrac = hudLeftFrac;
   view.audio = audio;
   view.onPhoto = (url) => addPhonePhoto(url);   // (the phone round: R on his phone's camera puts the photo in the frame, in SOBA)
@@ -399,7 +403,7 @@ const MENU_RADIO = {
     return true;
   },
 };
-const M = createMenu({ root: menu, settings, save, plain: PLAIN, has3d: () => !PLAIN && !!view && !!view.renderer, onRules: openRules, radio: MENU_RADIO, frameInfo, onAddPicture: framePicking, onRemovePicture: frameRemoving, onFramePick: setFramePick });
+const M = createMenu({ root: menu, settings, save, plain: PLAIN, has3d: () => !PLAIN && !!view && !!view.renderer, onRules: openRules, radio: MENU_RADIO, frameInfo, onAddPicture: framePicking, onRemovePicture: frameRemoving, onFramePick: setFramePick, quality: { levels: LEVELS, get: () => (QUAL ? QUAL.level : null), set: (q) => { if (QUAL) QUAL.set(q); } } });
 function showMenu() {
   HELP.close();
   ses.mode = 'menu';
@@ -904,11 +908,13 @@ function fillMenuPanel() {
   }
   const rl = el('div', 'row langrow');
   for (const [v, label] of [['sr', 'SRPSKI'], ['en', 'ENGLISH']]) { const b = el('button', 'lbtn' + (getLang() === v ? ' on' : ''), label); b.dataset.lang = v; b.addEventListener('click', () => setLang(v)); rl.appendChild(b); }
+  const rq = el('div', 'row langrow');
+  if (QUAL) { rq.append(el('span', null, tr('KVALITET'))); for (const [q, label] of LEVELS) { const b = el('button', 'lbtn' + (QUAL.level === q ? ' on' : ''), tr(label)); b.dataset.q = q; b.addEventListener('click', () => { QUAL.set(q); fillMenuPanel(); }); rq.appendChild(b); } }
   const r3 = el('div', 'row'), leave = el('button', 'warn', tr('NAPUSTI STO')), back = el('button', null, tr('NAZAD'));
   leave.addEventListener('click', () => { location.href = location.pathname + (PLAIN ? '?plain' : ''); });
   back.addEventListener('click', () => setMenuPanel(false));
   r3.append(back, leave);
-  p.append(r1, r2, rSfx, rMusic, rl, r4, rr, ...(rf.childNodes.length ? [rf] : []), r3);
+  p.append(r1, r2, rSfx, rMusic, ...(QUAL ? [rq] : []), rl, r4, rr, ...(rf.childNodes.length ? [rf] : []), r3);
 }
 // KONTROLE: every action with its key; click a row, then press the new key (Esc cancels; a key another action holds swaps)
 const actName = (id) => { const a = K.ACTIONS.find((x) => x.id === id); return a ? tr(a.name) : id; };
@@ -1210,6 +1216,7 @@ function frame() {
   if (snaps() && (away || ses.stale) && ses.snap) { ses.stale = false; view.snapTo(ses.snap); dt = 0; ses.snapped = (ses.snapped || 0) + 1; }
   ses.stale = false;
   last = t;
+  if (QUAL) QUAL.frame(gap, ses.mode !== 'film' && ses.mode !== 'menu' && !document.hidden);
   updateHud();
   // a pause (his 17:58-17:59): alone with bots everything stands still; online the people keep moving (signs, pointing) and
   // only the game's clocks stop. Either way the crowd's beds go quiet.

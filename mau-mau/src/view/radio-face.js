@@ -1,5 +1,5 @@
 // The radio's looks (his 18 Dec 00:04 "a radion on the table"; 00:28 "radio has 5 buttons ... volume down/up next/last station on/off"):
-// its body's measures (table-set.js builds it), its five buttons (their own meshes with a printed icon, so gimmicks.js can light and dip
+// its body's measures (thing-looks.js builds it), its five buttons (thing-looks.js radioButtonMesh draws them, gimmicks.js lights and dips
 // each one), where each button can be hit on the front, and the display's canvas (the station's name, the volume bar, the dial and its needle).
 // No game logic here.
 
@@ -68,24 +68,6 @@ export function drawIcon(x, act, W, H) {
     const d = act === 'next' ? 1 : -1, tw = s * 1.05;
     for (const k of [-1, 1]) { const tx = cx + k * tw * 0.52 - d * 0; x.beginPath(); x.moveTo(tx - d * tw * 0.5, cy - s); x.lineTo(tx + d * tw * 0.5, cy); x.lineTo(tx - d * tw * 0.5, cy + s); x.closePath(); x.fill(); }
   }
-}
-
-// a button's mesh: the key (its own material, so a hover can warm it) with the icon printed on its face; its back sits at z = 0
-export function radioButtonMesh(THREE, b, keep = (o) => o) {
-  const grp = new THREE.Group(); grp.name = 'radio-' + b.act;
-  const geo = keep(new THREE.BoxGeometry(b.w, b.h, BUTTON_DEPTH)); geo.translate(0, 0, BUTTON_DEPTH / 2);
-  const mat = keep(new THREE.MeshLambertMaterial({ color: b.color, emissive: 0x000000 }));
-  grp.add(new THREE.Mesh(geo, mat));
-  const H = 64, W = Math.round(H * b.w / b.h);
-  let tex = null;
-  if (typeof document !== 'undefined') {
-    const c = document.createElement('canvas'); c.width = W; c.height = H; drawIcon(c.getContext('2d'), b.act, W, H);
-    tex = keep(new THREE.CanvasTexture(c)); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
-  }
-  const im = keep(new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, toneMapped: false, color: 0xffffff }));
-  const ig = keep(new THREE.PlaneGeometry(b.w * 0.92, b.h * 0.92)); const icon = new THREE.Mesh(ig, im); icon.position.z = BUTTON_DEPTH + 0.0003; icon.renderOrder = 2; grp.add(icon);
-  b.mat = mat; b.iconMat = im;
-  return grp;
 }
 
 // ---- the display: a canvas FACE_W x FACE_H on the radio's front (as wide as RADIO_BODY.disp)

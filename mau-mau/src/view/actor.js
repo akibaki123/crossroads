@@ -131,6 +131,7 @@ export class Actor {
 
   // --- the fan, held in the left hand: where the hand must be so the cards face the eyes
   fanHold(s, P, o) {
+    if (!(this.count > 0)) { MOVES.rest(this, s, 0, P, o); return; }   // (the hands, 22 Dec: no cards, no fan: the hand lies on the table, not held up empty like a waiter's)
     const B = this.B, n = this.count, big = n > 24 ? 1 : n > 12 ? 0.5 : 0;
     const look = this.lookOwn || 0, rm = this.arms[1].mode, lower = Math.min(1.2, (this.fanLower || 0) + (FAN_ASIDE_FACE.has(rm) ? 1.0 : FAN_ASIDE.has(rm) ? 0.6 : 0) + (this.p.lean > 0.35 ? (this.p.lean - 0.35) * 2.5 : 0));
     // the pivot: right above the table's edge in front of him, a little to his left (so the forearm
@@ -384,6 +385,7 @@ export class Actor {
       A.dir.lerp(o.dir, first ? 1 : r).normalize(); A.palm.lerp(o.palm, first ? 1 : r).normalize(); A.pole.lerp(o.pole, first ? 1 : r).normalize();
       req.dir.copy(A.dir); req.palm.copy(A.palm); req.pole.copy(A.pole); req.raise = o.raise; req.relax = o.relax;
       solveArm(B, A.side, this.k, this.cf, req, A.st, A.out, dt || 1 / 60);
+      if (A.nudge) { A.out.W.add(A.nudge); A.out.G.add(A.nudge); }   // (the looks round: the last cm to a clink, drinks.js lastBit)
       A.shape = A === this.arms[1] && this.gripShape ? this.gripShape : o.shape;   // (the grips round: a thing in his right hand takes its grip's pose: things.js)
     }
     // --- the fan rides the left hand: fan x = hand X, fan y = hand Z, fan z = -hand Y

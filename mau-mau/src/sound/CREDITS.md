@@ -118,9 +118,45 @@ Notes
 | 316926 | Bite potato chips | sammy214 | 0-0.96 | crunch_1 | https://freesound.org/s/316926/ |
 | 548624 | eating a chip | Beenjamone | 0.1-0.79 | crunch_2 | https://freesound.org/s/548624/ |
 | 235533 | coin toss.wav | simosco | 0-1.0 | coin_flip_1 | https://freesound.org/s/235533/ |
-| 324760 | coin drop on concrete | PetervH | 0-1.34 | coin_land_1 | https://freesound.org/s/324760/ |
 | 431588 | iPhone Camera Capture.wav | pooky1 | 0.08-0.52 | shutter_1 | https://freesound.org/s/431588/ |
 | 432812 | Radio FM search tuning whistling pulsating | Nimlos | 0-1.4 | tune_1 | https://freesound.org/s/432812/ |
 | 812929 | COMRadio_Static AM Transmission | harrisonlace | 0-1.4 | tune_2 | https://freesound.org/s/812929/ |
-| 339114 | thud.wav | xggw | 0.22-1.1 | pass_out_1 | https://freesound.org/s/339114/ |
 | 268500 | door_knock.wav | wjtaylor | 0.26-1.86 | wall_knock_1 | https://freesound.org/s/268500/ |
+| 360739 | Coin Sound 01 | LilMati | 0.22-0.92 | coin_land_1 | https://freesound.org/s/360739/ |
+| 80407 | bonk.wav | phoenixdk | 0-0.65 | pass_out_1 | https://freesound.org/s/80407/ |
+| 151213 | Cough Female | OwlStorm | 0.1-1.04 | cough_f_1 | https://freesound.org/s/151213/ |
+| 87412 | woman cough.wav | bowlingballout | 0.24-1.84 | cough_f_2 | https://freesound.org/s/87412/ |
+| 625322 | Female *Coughing* Sound Effect [Voiced By DarkNightPrincess] | DarkNightPrincess | 0.06-0.83 | cough_f_3 | https://freesound.org/s/625322/ |
+| 615047 | Deep Inhale & Exhale 1.wav | EverydayEldritch | 0.04-2.93 | drag_1 | https://freesound.org/s/615047/ |
+
+## 22 Dec: more takes of the same recordings (`test/sound-takes.py`)
+
+No new recording: other moments of the ones above, or the same single hit a little lower, higher, shorter or fuller. These cuts replace the
+21 Dec files of the same names. The licence and page of each are in the tables above (each page read again on 22 Dec: CC0 1.0). Seconds are positions in the source.
+
+| source | takes | seconds used |
+|---|---|---|
+| 466791 | glass_down 1-5 | 0.90-1.25 |
+| 766150 | bottle_down 1-5 | 1.42-1.95 |
+| 212698 | bottle_burst 1-4 | 0.51-1.20 |
+| 346373 | throw 1-4 | 0.12-0.33 |
+| 80407 | pass_out 1-3 | 0.00-0.65 |
+| 360739 | coin_land 1-4 | 0.24-0.95 |
+| 235533 | coin_flip 1-4 | 0.51-0.95 |
+| 431588 | shutter 1-3 | 0.10-0.55 |
+| 344583 | lighter_on 1-3 (three strikes; the lid left out) | 0.56-0.66, 2.69-2.78, 5.37-5.48 |
+| 743360 | cough 1, 5, 6 | 0.04-0.88, 0.04-0.46, 0.46-0.88 |
+| 401334 | cough 2, 3, 4 | 1.82-2.52, 0.37-1.25, 2.62-3.22 |
+| 151213 | cough_f 1, 5 | 0.11-1.05, 0.55-1.08 |
+| 87412 | cough_f 2, 3 | 0.25-1.24, 1.30-1.84 |
+| 625322 | cough_f 4, 6, 7 | 0.08-0.83, 0.08-0.42, 0.51-0.83 |
+| 316926 | crunch 1, 3, 4, 6 | 0.23-0.62, 1.79-2.12, 2.02-2.36, 1.18-1.52 |
+| 548624 | crunch 2, 5 | 0.15-0.44, 0.31-0.70 |
+| 615047 | drag 1-3 (the breath in only) | 0.16-1.20, 0.22-1.20, 0.16-1.16 |
+| 320139 | gulp 1-5 (the swallow), sip 1-3 | 1.66-2.12, 0.24-0.56, 0.30-0.56, 0.24-0.54 |
+| 330025 | pour 1-3 (loops), pour_end 1-3 (its last drips) | 1.26-2.40, 0.30-1.34, 0.30-2.40, 0.62-2.10, 2.62-3.36, 2.90-3.36, 3.10-3.85 |
+| 432812 | tune 1, 3, 4 | 0.00-1.40, 2.30-3.60, 3.30-4.40 |
+| 812929 | tune 2, 5 | 0.00-1.40, 1.40-2.80 |
+| 268500 | wall_knock 1-4 | 0.27-1.86, 1.01-2.06, 0.51-1.50, 1.28-2.06 |
+| cardShuffle | shuffle 1-4 (whole, and its riffles in three other orders) | 0.12-0.32, 0.46-0.78, 0.88-1.20, 1.36-1.60, 1.78-2.08, 2.26-2.48, 2.68-2.98, 0.14-3.00 |
+| cardFan2 | cut_lift 1-3 | 0.72-1.08 |

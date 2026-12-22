@@ -42,7 +42,7 @@ export const MOVES = {
   },
   chairback(A, s, t, P, o) { // arm hung over the chair back: cocky, ahead
     A.at('seat', s * 0.33, 0.66, CHAIR_BACK_Z - 0.1 - A.B.reach * 0.08, o.grip);
-    A.dv('seat', s * 0.15, -1, -0.25, o.dir); A.dv('seat', -s, 0, 0.1, o.palm); A.dv('seat', s * 0.65, 0.18, -0.75, o.pole);
+    A.dv('seat', s * 0.15, -1, -0.25, o.dir); A.dv('seat', -s, 0, 0.1, o.palm); A.dv('seat', s * 0.5, -0.3, -0.8, o.pole);   // (the elbow behind him, not out level with the shoulder)
     o.shape = 'open'; o.raise = true; o.lean = -0.1; o.twist = s * 0.12;
   },
   knee(A, s, t, P, o) { // the hand resting on his thigh (the room round: a stool has no back to hang an arm over)
@@ -111,13 +111,13 @@ export const MOVES = {
   // ---------------------------------------------------------------- the head and face
   face(A, s, t, P, o) { // palm over the face, slowly shaking (or rubbing)
     const B = A.B, h = B.headR3;
-    A.at('head', -s * 0.01 + 0.012 * Math.sin(t * 3), B.headC.y + h.y * 0.05, B.headC.z + h.z + 0.035, o.grip);
-    A.dv('head', -s * 0.15, 1, 0.1, o.dir); A.dv('head', 0, 0, -1, o.palm); A.dv('seat', s * 0.4, -0.9, 0.1, o.pole);
-    o.shape = 'open'; o.lean = 0.15;
+    A.at('head', -s * 0.01 + 0.012 * Math.sin(t * 3), B.headC.y - h.y * 0.2, B.headC.z + h.z + 0.035, o.grip);
+    A.dv('head', -s * 0.15, 1, 0.1, o.dir); A.dv('head', 0, 0, -1, o.palm); A.dv('seat', s * 0.35, -1, 0.3, o.pole);
+    o.shape = 'open'; o.lean = 0.15;   // (the palm a little lower, 22 Dec: a long arm's elbow stays under the shoulder line)
   },
   forehead(A, s, t, P, o) { // heel of the hand against the forehead (oh no)
     const B = A.B, h = B.headR3;
-    A.at('head', -s * 0.02, B.headC.y + h.y * 0.55, B.headC.z + h.z * 0.86 + 0.03, o.grip);
+    A.at('head', -s * 0.02, B.headC.y + h.y * 0.55, B.headC.z + h.z * 0.86 + 0.036 + 0.06 * (1 - ease(t / 0.4)), o.grip);
     A.dv('head', -s * 0.5, 0.85, -0.15, o.dir); A.dv('head', 0, -0.35, -1, o.palm); A.dv('seat', s * 0.8, -0.55, 0.1, o.pole);
     o.raise = true; o.shape = 'open';
   },

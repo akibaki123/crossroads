@@ -17,6 +17,7 @@ import { seatGeo } from './seat-kinds.js';
 import { Bubbles } from './bubbles.js';
 import { YouHands } from './youhands.js';
 import { Tipsy } from './tipsy.js';
+import { createEar } from '../table-ear.js'; // (22 Dec: the cards, a thing put back and the stream are heard when they are seen)
 import { DrunkView } from './drunk-view.js';
 import { Gimmicks } from './gimmicks.js';
 import { Things } from './things.js'; // the things you take, carry, throw and knock over (the things round)
@@ -25,7 +26,7 @@ export { loadGlbLooks } from './thing-looks.js'; // (?things=glb: the swap proof
 import { buildLook } from './look.js';
 import { buildTurn } from './turn.js';
 import { Readable } from './readable.js';
-import { lookOf } from './bodies.js';
+import { lookOf, RED } from './bodies.js';
 import { FAB_OF } from './fabric.js';
 import { TABLE_Y, TABLE_R, DECK, CARD_T, CARD_W, CARD_H, seatAngle, viewAngle, CAM, setTableFor, arrange, makeBuild } from './rig.js';
 import { spring, clamp, lambert } from './gfx.js';
@@ -86,7 +87,7 @@ export function createView(canvas, opts = {}) {
   };
   view.placeId = null;
   const youHands = new YouHands(view, overlay, scene); view.youHands = youHands;
-  const gimmicks = new Gimmicks(view); view.gimmicks = gimmicks; const things = new Things(view); view.things = things; gimmicks.onCarryEnd = (P, c) => things.onCarryEnd(P, c); const tipsy = new Tipsy(canvas, opts.audio); view.tipsy = tipsy; const drunkView = new DrunkView(view); view.drunkView = drunkView;   // (the drunk-high round: his own screen; everyone's bodies and the table's answers)
+  const gimmicks = new Gimmicks(view); view.gimmicks = gimmicks; const things = new Things(view); view.things = things; gimmicks.onCarryEnd = (P, c) => things.onCarryEnd(P, c); view.ear = createEar(view); const tipsy = new Tipsy(canvas, opts.audio); view.tipsy = tipsy; const drunkView = new DrunkView(view); view.drunkView = drunkView;   // (the drunk-high round: his own screen; everyone's bodies and the table's answers)
   tipsy.say = (cat) => { const R = view.reactions, L = view.actors.filter((a) => a && !a.human); if (!R || !L.length) return; const a = L[Math.floor(Math.random() * L.length)]; R.say(a, cat, 1, { name: R.nameOf(view.you), force: true }, Math.random, 1); }; youHands.gimmick = gimmicks; // the props on the table that his hand plays with
   view.hand = hand;
 
@@ -121,11 +122,11 @@ export function createView(canvas, opts = {}) {
       if (es) {
         const full = []; for (let q = 0; q < n; q++) full[q] = q === you ? seatAngle(you, n) : angles[q];
         const th = gapAngle(full, n), R = TABLE_R + 0.34;
-        emptyChair = new THREE.Mesh(seatGeo(es.kind), lambert({ side: THREE.DoubleSide }));
+        emptyChair = new THREE.Mesh(seatGeo(es.kind), lambert({ side: THREE.DoubleSide, kind: 'wood' }));
         emptyChair.matrixAutoUpdate = false; emptyChair.matrix.makeRotationY(th + PI + 0.28).setPosition(Math.sin(th) * R, 0, Math.cos(th) * R); emptyChair.matrixWorldNeedsUpdate = true; emptyChair.frustumCulled = false;
         emptyChair.userData.kind = es.kind; scene.add(emptyChair);
       } }
-    { const me = seats.find((s) => s.seat === you), sp = CAST_BY_ID[me && me.cast] || CAST[0], L = lookOf(sp.id); youHands.setLook(L.redface ? 0xe48270 : sp.skin, L.sleeveCol || sp.shirt, L.sleeve ?? 1, FAB_OF[L.collar] ?? 1); }
+    { const me = seats.find((s) => s.seat === you), sp = CAST_BY_ID[me && me.cast] || CAST[0], L = lookOf(sp.id); youHands.setLook(L.redface ? RED : sp.skin, L.sleeveCol || sp.shirt, L.sleeve ?? 1, FAB_OF[L.collar] ?? 1, sp.id); }
     if (view.turnFx) view.turnFx.dispose(); view.turnFx = buildTurn(view, scene);
     table = buildTable(scene, n, you, (seat) => (seat === you ? seatAngle(you, n) : angles[seat] ?? viewAngle(seat, n, you)), stadium && stadium.clothMaker ? stadium.clothMaker() : null);
     // the camera: your head
@@ -222,7 +223,7 @@ export function createView(canvas, opts = {}) {
     for (const a of view.actors) if (a && a.tableHit) {
       const h = a.tableHit; a.tableHit = null; if (!view.audio || !view.audio.play) continue;
       const m = a.seatM ? a.seatM.elements : a.mat.elements, side = _hitV.set(m[12], 0, m[14]).applyMatrix4(camera.matrixWorldInverse).x;
-      try { view.audio.play(h.fist ? 'table_bang' : 'table_slap', { gain: 0.35 + 0.6 * h.k, pan: Math.max(-0.7, Math.min(0.7, side / 1.6)) }); } catch (e) { /* sound is optional */ }
+      try { view.audio.play(h.fist ? 'table_bang' : 'table_slap', { gain: 0.35 + 0.6 * h.k, hit: h.k, pan: Math.max(-0.7, Math.min(0.7, side / 1.6)), seat: a.seat }); } catch (e) { /* sound is optional */ }
     }
     for (const p of view.persons) if (p) p.update(dt);
     for (const k in cloudHold) { const a = view.actors[k]; if (!a || view.T > cloudHold[k] || a.count > 1) { if (a && !(view.snap && cloudOn(view.snap, view.snap.seats[k]))) view.bubbles.setLast(a, false); delete cloudHold[k]; } }
@@ -234,10 +235,11 @@ export function createView(canvas, opts = {}) {
     sendHoldOut(); runDownWait();
     youHands.update(dt);
     hand.update(dt, cs);
-    cs.commit();
+    cs.commit(dt);
     if (table) { table.update(dt, W.turn, view.snap ? view.snap.dir : 1, flow ? flow.threat() : false, view.snap); if (table.out.slam) { table.out.slam = 0; slamAt = view.T + 0.3; } }
     if (slamAt && view.T >= slamAt) { slamAt = 0; view.kick(1.2); }
     stadium.update(dt, view);
+    view.ear.update(dt);
     if (!view.noRender) { view.render(); tipsy.post(hand.mouse); }
   };
   view.kick = (k) => { shake.v += k * 6; };
@@ -285,12 +287,15 @@ export function createView(canvas, opts = {}) {
   };
   view.render = function () {
     if (!renderer) return;
+    look.preRender(view);
     renderer.clear();
     renderer.render(scene, camera);
     renderer.clearDepth();
     if (overlay.visible) renderer.render(overlay, camera);
   };
 
+  // KVALITET: 0 NIZAK, 1 SREDNJI, 2 VISOK (look.js setQuality; mats.js Q for what draws a lighter version of itself)
+  view.setQuality = (q) => { look.setQuality(q); resize(); };
   function resize() {
     const w = canvas.clientWidth || canvas.width, h = canvas.clientHeight || canvas.height;
     if (renderer) renderer.setSize(w, h, false);
@@ -335,7 +340,7 @@ export function createView(canvas, opts = {}) {
     toNdc(e);
     if (view.armLocked) return; // a wheel is open: his arm stays where it was (pointing), the mouse only swings the wheel (his 20:10)
     hand.mouse.copy(ndc); hand.mouseIn = true;
-    if (down && !hand.drag && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 7 && down.id >= 0) {
+    if (down && !hand.drag && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 7 && down.id >= 0 && hand.byId.has(down.id)) {
       const ids = hand.picked.includes(down.id) ? hand.picked.slice() : [down.id];
       hand.drag = { ids, px: 0, pz: 0, vx: { x: 0, v: 0 }, t0: view.T };
       hand.hover = -1;
@@ -602,10 +607,11 @@ export function createView(canvas, opts = {}) {
   };
   view.dispose = function () {
     if (emptyChair) { scene.remove(emptyChair); emptyChair.material.dispose(); }
-    window.removeEventListener('blur', onBlur);
+    if (view.turnFx) view.turnFx.dispose(); view.bubbles.offLang();
+    if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') window.removeEventListener('blur', onBlur);
     canvas.removeEventListener('pointermove', onMove); canvas.removeEventListener('pointerdown', onDown); canvas.removeEventListener('pointerup', onUp);
     for (const p of view.persons) if (p) p.dispose(scene);
-    if (renderer) renderer.dispose();
+    look.dispose(); if (renderer) renderer.dispose();
   };
   // ---- coming back to the table (the snap round, 20 Dec; his 20:22: "when i alt tab back in the models dont snap into what they currently
   // should be doing, instead they do that thing where they play 20 moves in 3 sec, or they look stuck"). The page calls this after more than

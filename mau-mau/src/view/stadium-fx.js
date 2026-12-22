@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { rng, clamp } from './gfx.js';
 import { P, CLUBS } from './stadium-bowl.js';
 
-const PI = Math.PI, TAU = PI * 2;
+const PI = Math.PI, TAU = PI * 2, WHITE = new THREE.Color(0.8, 0.85, 1), REDD = new THREE.Color(1, 0.22, 0.16);
 
 const VERT = /* glsl */`
   attribute vec4 a0;  // x y z birth
@@ -185,7 +185,10 @@ export function buildFx(root, crowd) {
     // flame cannons along the far boards and spark fountains on the far corners
     cannons(n) { for (let i = 0; i < n; i++) fountains.push({ x: -26 + (52 * (i + 0.5)) / n, z: -(P.L + P.board - 0.6), t: 0, life: 0.9, kind: 'flame' }); },
     fountains(n, life = 4) { for (let i = 0; i < n; i++) { const s = i % 2 ? 1 : -1; fountains.push({ x: s * (8 + Math.floor(i / 2) * 9), z: -(P.L + P.board - 0.8), t: 0, life, kind: 'gerb' }); } },
-    confetti(sec) { S.confetti = Math.max(S.confetti, sec); },
+    confetti(sec, pitch = false) { S.confetti = Math.max(S.confetti, sec); S.cPitch = pitch; },
+    // a goal: the light of the whole bowl jumps in the scorers' colour, and the ball leaves fire behind it (trail)
+    goalLight(team) { S.flash = 1.1; S.flashCol.copy(team ? WHITE : REDD); },
+    trail(x, y, z, hot, dt) { S.tr = (S.tr || 0) + dt * 90; while (S.tr > 1) { S.tr--; const k = R(); add.spawn(x + (R() - 0.5) * 0.14, y + (R() - 0.5) * 0.14, z + (R() - 0.5) * 0.14, (R() - 0.5) * 0.7, (R() - 0.3) * 0.7, (R() - 0.5) * 0.7, 0.22 + 0.3 * hot * k, C.setRGB(1, 0.35 + 0.45 * k, 0.08 + 0.3 * k * k), 0.55 + 0.55 * hot * (1 - k), 0, 1, -0.6, 0); } },
     kill() { add.kill(); alpha.kill(); shells.length = 0; fountains.length = 0; S.confetti = 0; },
     fade(v) { add.uniforms.uFade.value = v; alpha.uniforms.uFade.value = v; },
     update(dt, ex) {
@@ -236,6 +239,7 @@ export function buildFx(root, crowd) {
           for (let j = 0; j < 9; j++) { const a = R() * TAU, s = R() * 2.2; add.spawn(f.x, 1.0, f.z, Math.cos(a) * s, 10 + R() * 4, Math.sin(a) * s + 0.8, 1.3 + R() * 0.6, C.setRGB(1, 0.85 + R() * 0.15, 0.55 + R() * 0.3), 0.35, 9, 0.6, 0, 0); }
         }
       }
+      S.lone = (S.lone ?? 14) - dt; if (S.lone <= 0) { S.lone = 24 + R() * 26; if (flares.length < 3) lightFlare(); }
       // camera flashes in the stands he can see: more the more excited
       const rate = (ex > 0.55 ? (ex - 0.55) * 60 : 0) + S.rate.flashes * 30;
       S.rate.flashes = Math.max(0, S.rate.flashes - dt);
@@ -245,7 +249,7 @@ export function buildFx(root, crowd) {
         S.confetti -= dt;
         const n = Math.round(dt * 300 + R());
         for (let i = 0; i < n; i++) {
-          const a = R() * TAU, r = 0.4 + Math.sqrt(R()) * 9;
+          const a = R() * TAU, r = S.cPitch ? 6.5 + Math.sqrt(R()) * 11 : 0.4 + Math.sqrt(R()) * 9;
           const x = Math.sin(a) * r, z = Math.cos(a) * r - 2.5;
           const hue = [[1, 0.25, 0.25], [1, 0.85, 0.2], [0.3, 0.6, 1], [1, 1, 1], [0.4, 1, 0.5], [1, 0.45, 0.85]][Math.floor(R() * 6)];
           alpha.spawn(x, 2.6 + R() * 4.5, z, (R() - 0.5) * 1, -0.8, (R() - 0.5) * 1, 7 + R() * 4, C.setRGB(hue[0], hue[1], hue[2]), 0.07 + R() * 0.035, 1.7, 1.5, 0, 2);

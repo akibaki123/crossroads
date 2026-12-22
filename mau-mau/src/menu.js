@@ -323,6 +323,7 @@ export function createMenu(ctx) {
       const box = el('div', 'mm-seg'); box.append(add, del); row.append(which2, box, info); if (ctx.onFramePick) ctx.onFramePick('S'); sync(); grid.append(field('SLIKA U RAMU', row)); }
     grid.append(field('BROJ IGRAČA', seg([2, 3, 4, 5, 6].map((n) => [n, String(n)]), () => Number(settings.seats), (v) => { settings.seats = v; })));
     grid.append(field('IME', nameInput('Tvoje ime (za drugare)')));
+    if (ctx.quality && ctx.quality.get() != null) grid.append(field('KVALITET', seg(ctx.quality.levels, ctx.quality.get, ctx.quality.set))); // (how much the picture draws: src/quality.js)
     grid.append(field('JEZIK', seg([['sr', 'SRPSKI'], ['en', 'ENGLISH']], () => getLang(), (v) => setLang(v)))); // (SRPSKI / ENGLISH: one setting for every text; the screen is drawn again in it)
     set.append(grid);
     left.append(set);

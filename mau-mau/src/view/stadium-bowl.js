@@ -8,14 +8,16 @@
 
 import * as THREE from 'three';
 import { Mesher, lambert, basic, canvasTex, rng } from './gfx.js';
-import { fallPatch, grassPatch } from './stadium-light.js';
+import { fallPatch, turf, FALL, FALL_GLSL } from './stadium-light.js';
+import { Q } from './mats.js';
+import { FIELD } from './stadium-sim.js';
 
-const PI = Math.PI, TAU = PI * 2;
+const PI = Math.PI, TAU = PI * 2, clamp1 = (v) => Math.max(-1, Math.min(1, v));
 
 // the bowl's numbers (metres). The pitch is a little short of a real one so the far end sits in the
 // strip of picture above the heads at the table.
 export const P = {
-  L: 46, W: 30,                 // half length (z) and half width (x) of the pitch
+  L: FIELD.L, W: FIELD.W,       // (stadium-sim.js) half length (z) and half width (x) of the pitch
   board: 4.2,                   // the boards stand this far outside the lines
   low: { front: 7.5, rows: 12, d: 0.86, rise: 0.5, y0: 1.15 },   // lower tier: first row's floor at y0
   up: { rows: 14, d: 0.94, rise: 0.64, y0: 10.6, over: 1.4 },    // upper tier: overhangs the lower's back by `over`
@@ -24,7 +26,10 @@ export const P = {
 };
 P.lowDepth = P.low.rows * P.low.d;
 P.upDepth = P.up.rows * P.up.d;
-P.towers = [[-55, -70], [55, -70], [-55, 70], [55, 70]].map(([x, z]) => ({ x, z, h: 44 }));
+P.towers = [[-55, -70], [55, -70], [-55, 70], [55, 70]].map(([x, z]) => ({ x, z, h: 44 }));      // where the light comes from
+P.masts = [[-47, -74], [47, -74], [-55, 70], [55, 70]].map(([x, z]) => ({ x, z, h: z < 0 ? 24 : 40 }));   // where the lamps are SEEN: over the far corners, inside his picture
+// the far end is the open one: a lower upper tier and no roof, so the sky, the town and the lamps stand over it
+export const upRows = (st) => (st === 'far' || (st && st.id === 'far') ? 8 : P.up.rows);
 
 // the two clubs: the home end (far, what he sees) and the away end (behind him)
 export const CLUBS = {
@@ -43,12 +48,12 @@ export const STANDS = [
 
 // where the gaps in the rows are: aisles (stairs) and vomitories (the tunnel mouths into the tier)
 export function aisleAt(stand, tier, a) {
-  const step = tier === 'low' ? 11 : 12.5, w = 1.1;
+  const step = tier === 'low' ? (stand.id === 'far' ? 22 : 11) : 12.5, w = 1.1;   // (the far end's lower tier writes with cards: few gaps in it)
   const u = ((a + 400) % step + step) % step;
   return u < w;
 }
 export function vomAt(stand, tier, a, row) {
-  if (tier !== 'low' || row < 4 || row > 7) return false;
+  if (tier !== 'low' || row < 4 || row > 7 || stand.id === 'far') return false;
   const step = stand.id === 'far' || stand.id === 'near' ? 22 : 24.5;
   const u = ((a + 5.5 + 400) % step + step) % step;
   return u > 9.5 && u < 12.3;
@@ -99,174 +104,85 @@ export function buildBowl(root) {
   const R = rng(7);
   const out = { mats: [], update: null };
 
-  // ---------------------------------------------------------------- the sky: deep night, glowing above the bowl
+  // ---------------------------------------------------------------- the sky: night over a town whose lights the haze keeps
   {
-    const tex = canvasTex(1024, 512, (x, w, h) => {
-      const g = x.createLinearGradient(0, 0, 0, h);
-      g.addColorStop(0, '#02040c'); g.addColorStop(0.16, '#050a1e'); g.addColorStop(0.3, '#0a1640'); g.addColorStop(0.4, '#16276a');
-      g.addColorStop(0.46, '#2c3c88'); g.addColorStop(0.485, '#6a5a8a'); g.addColorStop(0.497, '#c08a68'); g.addColorStop(0.505, '#5a4658'); g.addColorStop(0.53, '#0d0f1a'); g.addColorStop(1, '#05070c');
-      x.fillStyle = g; x.fillRect(0, 0, w, h);
-      // the glow of the floods over the bowl, brighter toward the four corners where the towers stand
-      for (const cx of [0.125, 0.375, 0.625, 0.875]) { const gg = x.createRadialGradient(cx * w, h * 0.5, 2, cx * w, h * 0.5, h * 0.16); gg.addColorStop(0, 'rgba(255,200,140,0.55)'); gg.addColorStop(1, 'rgba(255,200,140,0)'); x.fillStyle = gg; x.fillRect(cx * w - h * 0.16, h * 0.3, h * 0.32, h * 0.2); }
-      // thin cloud banks, lit from below by the lights (warm underside, cool top)
-      const r = rng(11);
-      for (let i = 0; i < 46; i++) {
-        const cx = r() * w, cy = h * (0.3 + r() * 0.15), rw = 50 + r() * 150, rh = 5 + r() * 9;
-        for (const off of [-w, 0, w]) {
-          const gg = x.createLinearGradient(0, cy - rh, 0, cy + rh); gg.addColorStop(0, 'rgba(70,90,170,0.0)'); gg.addColorStop(0.35, 'rgba(110,130,200,0.20)'); gg.addColorStop(0.7, 'rgba(230,170,130,0.26)'); gg.addColorStop(1, 'rgba(230,170,130,0)');
-          x.save(); x.translate(cx + off, cy); x.scale(rw, rh); x.fillStyle = gg; x.beginPath(); x.arc(0, 0, 1, 0, TAU); x.restore();
-          x.save(); x.translate(cx + off, cy); x.scale(rw, rh); const rg = x.createRadialGradient(0, 0, 0, 0, 0, 1); rg.addColorStop(0, 'rgba(150,150,205,0.22)'); rg.addColorStop(0.6, 'rgba(120,130,190,0.1)'); rg.addColorStop(1, 'rgba(120,130,190,0)'); x.fillStyle = rg; x.beginPath(); x.arc(0, 0, 1, 0, TAU); x.fill(); x.restore();
-        }
-      }
+    // one drawn picture round the whole sky (u: the way you look, v: how high). He sees the strip from about 13 to 18 degrees up over the far stand
+    const W = 2048, H = 384, A = 116, E0 = 5, E1 = 24, vy = (deg) => H * (1 - (deg - E0) / (E1 - E0)), ux = (deg) => W * (deg / A + 0.5);   // the strip he sees: 116 degrees wide, from 5 to 24 up
+    const tex = canvasTex(W, H, (x) => {
+      const g = x.createLinearGradient(0, 0, 0, H), r = rng(11), S = W / A;
+      g.addColorStop(0, '#0b1438'); g.addColorStop(0.3, '#17235a'); g.addColorStop(0.55, '#33397c'); g.addColorStop(0.75, '#6a4f7c'); g.addColorStop(1, '#a86a62');
+      x.fillStyle = g; x.fillRect(0, 0, W, H);
+      for (let i = 0; i < 170; i++) { const yy = Math.pow(r(), 1.5) * H * 0.55, k = 0.25 + r() * 0.75; x.fillStyle = `rgba(${220 + r() * 35 | 0},${225 + r() * 30 | 0},255,${k})`; x.fillRect(r() * W, yy, r() < 0.12 ? 2 : 1, r() < 0.12 ? 2 : 1); }
+      // a moon that has seen worse derbies
+      { const mx = ux(-15.5), my = vy(16.9); const gg = x.createRadialGradient(mx, my, 8, mx, my, 90); gg.addColorStop(0, 'rgba(255,240,200,0.55)'); gg.addColorStop(1, 'rgba(255,240,200,0)'); x.fillStyle = gg; x.fillRect(mx - 90, my - 90, 180, 180); x.fillStyle = '#fff3cf'; x.beginPath(); x.arc(mx, my, 17, 0, TAU); x.fill(); x.fillStyle = 'rgba(210,190,150,0.6)'; for (const [a, b, c] of [[-5, -5, 4], [6, 2, 3.4], [-2, 8, 3]]) { x.beginPath(); x.arc(mx + a, my + b, c, 0, TAU); x.fill(); } }
+      // cloud banks, warm underneath
+      for (let i = 0; i < 46; i++) { const cx = r() * W, cy = vy(12 + r() * 12), rw = 90 + r() * 260, rh = 7 + r() * 16; for (const off of [0]) { x.save(); x.translate(cx + off, cy); x.scale(rw, rh); const q = x.createRadialGradient(0, 0.5, 0, 0, 0, 1); q.addColorStop(0, 'rgba(255,196,150,0.17)'); q.addColorStop(0.6, 'rgba(150,140,190,0.09)'); q.addColorStop(1, 'rgba(120,130,190,0)'); x.fillStyle = q; x.beginPath(); x.arc(0, 0, 1, 0, TAU); x.fill(); x.restore(); } }
+      // the town: blocks of flats on a hill with somebody awake in every one, and the tall ones everybody knows the shape of
+      const block = (deg, w, top, tone, lit = 0.4) => { const X = ux(deg), y = vy(top), h = H - y; x.fillStyle = tone; x.fillRect(X, y, w, h); for (let j = 5; j < h - 3; j += 9) for (let i = 4; i < w - 5; i += 8) if (r() < lit) { x.fillStyle = r() < 0.75 ? `rgba(255,${196 + r() * 40 | 0},${110 + r() * 60 | 0},${0.45 + r() * 0.5})` : 'rgba(160,205,255,0.6)'; x.fillRect(X + i, y + j, 3.4, 4.4); } };
+      for (let d = -58; d < 58; d += 0.8 + r() * 1.5) block(d, 18 + r() * 34, 12.6 + r() * 2.4 + 0.7 * Math.sin(d * 0.16), r() < 0.5 ? '#161d40' : '#1e2550', 0.34);
+      
+      const mark = (deg, top, f) => { x.save(); x.translate(ux(deg), vy(top)); f(); x.restore(); };
+      mark(15, 16.9, () => { x.fillStyle = '#10173a'; x.fillRect(-24, 0, 18, 300); x.fillRect(8, 9, 18, 300); x.fillRect(-24, 20, 50, 7); x.beginPath(); x.arc(-15, 0, 12, PI, 0); x.fill(); x.fillRect(-16.5, -30, 3, 20); for (let j = 0; j < 26; j++) for (const o of [-21, -13, 12, 20]) if (r() < 0.55) { x.fillStyle = 'rgba(255,212,130,0.85)'; x.fillRect(o, 30 + j * 8, 3.4, 4); } x.fillStyle = '#ff4a3a'; x.fillRect(-17, -32, 4, 4); });     // two towers and the bridge between them
+      mark(24.5, 14.6, () => { x.fillStyle = '#2a3468'; x.fillRect(-46, 0, 92, 260); x.beginPath(); x.ellipse(0, 0, 34, 38, 0, PI, 0); x.fill(); for (const o of [-44, 44]) { x.beginPath(); x.ellipse(o, 2, 11, 15, 0, PI, 0); x.fill(); } x.fillStyle = '#f0cc62'; x.fillRect(-1.8, -58, 3.6, 21); x.fillRect(-7, -52, 14, 3.4); x.fillStyle = 'rgba(255,226,160,0.4)'; for (let k = -3; k <= 3; k++) { x.beginPath(); x.ellipse(k * 9, 14, 3, 8, 0, 0, TAU); x.fill(); } });      // the great dome
+      mark(-27, 15.4, () => { x.fillStyle = '#141b40'; x.beginPath(); x.moveTo(-34, 200); x.lineTo(-3, 0); x.lineTo(3, 0); x.lineTo(34, 200); x.fill(); x.fillRect(-14, -8, 28, 11); x.fillRect(-2, -62, 4, 60); x.fillStyle = '#ffd27a'; for (let k = -2; k <= 2; k++) x.fillRect(k * 5.5 - 1.5, -5, 3, 4); x.fillStyle = '#ff4a3a'; x.fillRect(-2.5, -65, 5, 5); });   // the mast on the mountain
+      const hz = x.createLinearGradient(0, vy(16), 0, vy(7)); hz.addColorStop(0, 'rgba(255,180,130,0)'); hz.addColorStop(1, 'rgba(255,180,130,0.34)'); x.fillStyle = hz; x.fillRect(0, vy(16), W, vy(7) - vy(16));
     });
-    const sky = new THREE.Mesh(new THREE.SphereGeometry(480, 64, 48), new THREE.MeshBasicMaterial({ map: tex, side: THREE.BackSide, fog: false, depthWrite: false }));
-    sky.renderOrder = -10; root.add(sky);
-    // stars: one points cloud on the upper dome
-    const n = 900, pos = new Float32Array(n * 3), col = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) {
-      const u = R() * TAU, v = 0.12 + Math.pow(R(), 0.7) * 0.85, r = 450;
-      pos[i * 3] = Math.cos(u) * Math.cos(v * PI / 2) * r; pos[i * 3 + 1] = Math.sin(v * PI / 2) * r; pos[i * 3 + 2] = Math.sin(u) * Math.cos(v * PI / 2) * r;
-      const k = 0.35 + R() * 0.65; col[i * 3] = k; col[i * 3 + 1] = k; col[i * 3 + 2] = k * (0.9 + R() * 0.2);
-    }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    const stars = new THREE.Points(g, new THREE.PointsMaterial({ size: 1.6, sizeAttenuation: false, vertexColors: true, fog: false, depthWrite: false }));
-    stars.renderOrder = -9; root.add(stars);
-    // drifting cloud banks over the bowl: lit from below by the floods (warm, salmon undersides) with cool, dim tops, torn into soft puffs
-    const ctex = canvasTex(1024, 512, (x, w, h) => {
-      const r = rng(29);
-      for (let i = 0; i < 70; i++) {
-        const cx = r() * w, cy = h * (0.3 + r() * 0.17), rw = 40 + r() * 130, rh = 8 + r() * 15, a = 0.07 + r() * 0.13;
-        for (const off of [-w, 0, w]) for (let k = 0; k < 4; k++) {
-          const px = cx + off + (r() - 0.5) * rw * 1.2, py = cy + (r() - 0.5) * rh * 0.8, sw = rw * (0.3 + r() * 0.35), sh = rh * (0.6 + r() * 0.5);
-          x.save(); x.translate(px, py); x.scale(sw, sh);
-          const g = x.createRadialGradient(0, 0.45, 0, 0, 0, 1);
-          g.addColorStop(0, `rgba(255,190,140,${a * 1.25})`); g.addColorStop(0.5, `rgba(205,150,150,${a * 0.8})`); g.addColorStop(1, 'rgba(120,130,200,0)');
-          x.fillStyle = g; x.beginPath(); x.arc(0, 0, 1, 0, TAU); x.fill(); x.restore();
-        }
-      }
-    });
-    const clouds = new THREE.Mesh(new THREE.SphereGeometry(465, 40, 20), new THREE.MeshBasicMaterial({ map: ctex, side: THREE.BackSide, transparent: true, depthWrite: false, fog: false }));
-    clouds.renderOrder = -8; root.add(clouds); out.clouds = clouds;
+    // the strip, and round it a plain dome that carries the same colours on
+    const V = 24, p = [], uv = [], id = []; for (let k = 0; k <= V; k++) for (const e of [E0, E1]) { const a = (k / V - 0.5) * A * PI / 180, el = e * PI / 180; p.push(Math.sin(a) * Math.cos(el) * 470, Math.sin(el) * 470, -Math.cos(a) * Math.cos(el) * 470); uv.push(k / V, e === E0 ? 0 : 1); if (k < V) { const n = k * 2; id.push(n, n + 2, n + 1, n + 1, n + 2, n + 3); } }
+    const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); sg.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); sg.setIndex(id); const strip = new THREE.Mesh(sg, new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide, fog: false, depthWrite: false })); strip.renderOrder = -9; strip.name = 'town'; root.add(strip);
+    const dg = new THREE.SphereGeometry(480, 32, 40), dp = dg.attributes.position, dc = [], stops = [[-90, 0x05070c], [0, 0x5a4050], [5, 0xa86a62], [9.7, 0x6a4f7c], [13.5, 0x33397c], [18, 0x17235a], [24, 0x0b1438], [90, 0x02040c]].map(([e, c]) => [e, new THREE.Color(c)]), cc = new THREE.Color();
+    for (let i = 0; i < dp.count; i++) { const e = Math.asin(clamp1(dp.getY(i) / 480)) * 180 / PI; let k = 0; while (k < stops.length - 2 && stops[k + 1][0] < e) k++; cc.copy(stops[k][1]).lerp(stops[k + 1][1], clamp1((e - stops[k][0]) / (stops[k + 1][0] - stops[k][0]))); dc.push(cc.r, cc.g, cc.b); } dg.setAttribute('color', new THREE.Float32BufferAttribute(dc, 3));
+    const dome = new THREE.Mesh(dg, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false })); dome.renderOrder = -10; dome.name = 'sky'; root.add(dome);
   }
 
-  // ---------------------------------------------------------------- the ground: striped grass to the stands
+  // ---------------------------------------------------------------- the ground: one shader draws the mown bands, the wear, the dew and the chalk (stadium-light.js turf)
   {
-    const ext = { x: P.W + 14, z: P.L + 14 };
-    const tex = canvasTex(512, 1024, (x, w, h) => {
-      // stripes across the pitch (along x), 16 of them over the length, plus a light checker of the mower
-      const stripes = 18;
-      for (let i = 0; i < stripes; i++) {
-        x.fillStyle = i % 2 ? '#25652a' : '#348033';
-        x.fillRect(0, (i * h) / stripes, w, h / stripes + 1);
-      }
-      // a faint cross mow
-      x.globalAlpha = 0.05; for (let i = 0; i < 12; i++) { if (i % 2) { x.fillStyle = '#ffffff'; x.fillRect((i * w) / 12, 0, w / 12, h); } }
-      x.globalAlpha = 1;
-      // grain
-      const img = x.getImageData(0, 0, w, h), d = img.data, r = rng(3);
-      for (let i = 0; i < d.length; i += 4) { const k = (r() - 0.5) * 22; d[i] += k * 0.6; d[i + 1] += k; d[i + 2] += k * 0.4; }
-      x.putImageData(img, 0, 0);
-      // worn patches: the goalmouths and the middle
-      for (const [cx, cy, rr] of [[w / 2, h * 0.035, 60], [w / 2, h * 0.965, 60], [w / 2, h * 0.5, 38], [w / 2, h * 0.5 - 70, 22], [w / 2, h * 0.5 + 70, 22], [w / 2, h * 0.205, 18], [w / 2, h * 0.795, 18]]) {
-        const g = x.createRadialGradient(cx, cy, 4, cx, cy, rr); g.addColorStop(0, 'rgba(110,95,55,0.45)'); g.addColorStop(1, 'rgba(110,95,55,0)');
-        x.fillStyle = g; x.fillRect(cx - rr, cy - rr, rr * 2, rr * 2);
-      }
-    });
-    tex.anisotropy = 8;
-    const g = new THREE.PlaneGeometry(P.W * 2 + 8, P.L * 2 + 8, 1, 1);
-    const grass = new THREE.Mesh(g, grassPatch(new THREE.MeshLambertMaterial({ map: tex })));
-    grass.rotation.x = -PI / 2; root.add(grass);
-    // the surround: darker grass, then concrete under the stands
-    const m = new Mesher();
-    const ring = (x0, z0, x1, z1, color, y) => m.box(x1 - x0, 0.02, z1 - z0, { x: (x0 + x1) / 2, y, z: (z0 + z1) / 2, color, grad: 0 });
-    const gx = P.W + 4, gz = P.L + 4, ox = P.W + P.board + 0.4, oz = P.L + P.board + 0.4;
-    ring(-ox, -oz, ox, -gz, 0x2a6826, -0.012); ring(-ox, gz, ox, oz, 0x2a6826, -0.012);
-    ring(-ox, -gz, -gx, gz, 0x2a6826, -0.012); ring(gx, -gz, ox, gz, 0x2a6826, -0.012);
-    // the concrete apron round the whole thing
-    m.box(150, 0.02, 170, { y: -0.3, color: 0x23252a, grad: 0 });
-    m.cyl(470, 470, 0.02, 64, { y: -0.6, color: 0x101218, grad: 0 });
-    // a dark track between boards and stands (where photographers kneel)
-    const apron = new THREE.Mesh(m.build(), fallPatch(lambert())); root.add(apron);
-    out.grass = grass;
-  }
-
-  // ---------------------------------------------------------------- the lines (geometry: crisp at any distance)
-  {
-    const m = new Mesher(), lw = 0.12, Y = 0.03, C = 0xeef2ea;
-    const line = (x0, z0, x1, z1) => {
-      const dx = x1 - x0, dz = z1 - z0, len = Math.hypot(dx, dz);
-      m.box(len + lw, 0.004, lw, { x: (x0 + x1) / 2, y: Y, z: (z0 + z1) / 2, ry: -Math.atan2(dz, dx), color: C, grad: 0 });
-    };
-    const arc = (cx, cz, r, a0, a1, seg = 48) => {
-      for (let i = 0; i < seg; i++) {
-        const t0 = a0 + (a1 - a0) * (i / seg), t1 = a0 + (a1 - a0) * ((i + 1) / seg);
-        const x0 = cx + Math.sin(t0) * r, z0 = cz + Math.cos(t0) * r, x1 = cx + Math.sin(t1) * r, z1 = cz + Math.cos(t1) * r;
-        const dx = x1 - x0, dz = z1 - z0, len = Math.hypot(dx, dz);
-        m.box(len + 0.02, 0.004, lw, { x: (x0 + x1) / 2, y: Y, z: (z0 + z1) / 2, ry: -Math.atan2(dz, dx), color: C, grad: 0 });
-      }
-    };
-    const { L, W } = P;
-    line(-W, -L, W, -L); line(-W, L, W, L); line(-W, -L, -W, L); line(W, -L, W, L); line(-W, 0, W, 0);
-    arc(0, 0, 9.15, 0, TAU, 96);
-    for (const s of [-1, 1]) {
-      const zl = s * L, zi = s * (L - 16.5), zg = s * (L - 5.5);
-      line(-20.16, zl, -20.16, zi); line(20.16, zl, 20.16, zi); line(-20.16, zi, 20.16, zi);
-      line(-9.16, zl, -9.16, zg); line(9.16, zl, 9.16, zg); line(-9.16, zg, 9.16, zg);
-      // the penalty arc (outside the box only)
-      const a = Math.acos(5.5 / 9.15);
-      arc(0, s * (L - 11), 9.15, s > 0 ? PI - a : -a, s > 0 ? PI + a : a, 24);
-      // the spot
-      m.cyl(0.14, 0.14, 0.004, 10, { y: Y, z: s * (L - 11), color: C, grad: 0 });
-      // corner arcs
-      for (const sx of [-1, 1]) arc(sx * W, zl, 1, sx > 0 ? (s > 0 ? PI : -PI / 2) : (s > 0 ? PI / 2 : 0), sx > 0 ? (s > 0 ? PI * 1.5 : 0) : (s > 0 ? PI : PI / 2), 8);
-    }
-    // corner flags: a white pole with a rubber foot and a small red and yellow pennant, leaning a little
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-      const fx = sx * W, fz = sz * L, lean = 0.05;
-      m.cyl(0.035, 0.035, 1.5, 6, { x: fx, y: 0.75, z: fz, rz: -sx * lean, color: 0xf4f4f0, grad: 0 });
-      m.cyl(0.07, 0.09, 0.08, 8, { x: fx, y: 0.04, z: fz, color: 0x222222, grad: 0 });
-      m.box(0.42, 0.3, 0.015, { x: fx - sx * 0.22, y: 1.32, z: fz, color: 0xe83a2a, grad: 0 });
-      m.box(0.21, 0.15, 0.017, { x: fx - sx * 0.12, y: 1.32, z: fz, color: 0xffd23a, grad: 0 });
-    }
-    const lines = new THREE.Mesh(m.build(), fallPatch(lambert({ emissive: 0x222222 }))); root.add(lines);
-  }
-
-  // ---------------------------------------------------------------- the goals: white posts, nets
-  {
-    const m = new Mesher(), netTex = canvasTex(64, 64, (x, w, h) => {
-      x.clearRect(0, 0, w, h); x.strokeStyle = 'rgba(240,240,240,0.85)'; x.lineWidth = 3;
-      x.beginPath(); x.moveTo(0, 1); x.lineTo(w, 1); x.moveTo(1, 0); x.lineTo(1, h); x.stroke();
-    }, {});
-    netTex.wrapS = netTex.wrapT = THREE.RepeatWrapping;
-    const netsBy = { '-1': new Mesher(), '1': new Mesher() };
-    for (const s of [-1, 1]) {
-      const nets = netsBy[s];
-      const z = s * P.L, d = 2.2 * s, hw = 3.66, gh = 2.44, r = 0.06;
-      m.cyl(r, r, gh, 8, { x: -hw, y: gh / 2, z, color: 0xffffff, grad: 0.1 });
-      m.cyl(r, r, gh, 8, { x: hw, y: gh / 2, z, color: 0xffffff, grad: 0.1 });
-      m.cyl(r, r, hw * 2 + r * 2, 8, { y: gh, z, rz: PI / 2, color: 0xffffff, grad: 0 });
-      // back frame
-      m.rod([-hw, gh, z], [-hw, 0, z + d], 0.03, { color: 0xcccccc }); m.rod([hw, gh, z], [hw, 0, z + d], 0.03, { color: 0xcccccc });
-      m.rod([-hw, 0, z + d], [hw, 0, z + d], 0.03, { color: 0xcccccc });
-      // nets: back (sloped), sides (triangles as planes), top
-      const back = Math.hypot(gh, 2.2), ang = Math.atan2(2.2, gh);
-      nets.plane(hw * 2, back, { y: gh / 2, z: z + d / 2, rx: s * ang, color: 0xffffff, grad: 0 });
-      for (const sx of [-1, 1]) nets.plane(2.2, gh, { x: sx * hw, y: gh / 2, z: z + d / 2, ry: PI / 2, color: 0xffffff, grad: 0 });
-    }
+    const gw = P.W * 2 + 9.4, gl = P.L * 2 + 9.4, g = new THREE.PlaneGeometry(gw, gl, 1, 1);
+    const mat = turf({ L: P.L, W: P.W, GW: FIELD.GW, w: gw, l: gl }), grass = new THREE.Mesh(g, mat); grass.rotation.x = -PI / 2; grass.name = 'pitch'; root.add(grass); out.grass = grass; out.turf = mat.userData.u;
+    // the concrete round it: a warm grey track behind the boards, dark under the stands
+    const m = new Mesher(); m.box(150, 0.02, 150, { y: -0.3, color: 0x2a2c33, grad: 0 }); m.cyl(470, 470, 0.02, 48, { y: -0.6, color: 0x101218, grad: 0 });
+    const ox = gw / 2, oz = gl / 2; for (const s of [-1, 1]) { m.box(2 * (ox + 3.4), 0.03, 3.4, { y: -0.02, z: s * (oz + 1.7), color: 0x7a4a3a, grad: 0 }); m.box(3.4, 0.03, 2 * oz, { x: s * (ox + 1.7), y: -0.02, color: 0x7a4a3a, grad: 0 }); }
     root.add(new THREE.Mesh(m.build(), fallPatch(lambert())));
-    // one net mesh per goal, its origin on the goal line, so a goal can bulge it (scale in z and a little in x/y)
-    const netMat = new THREE.MeshBasicMaterial({ map: netTex, transparent: true, side: THREE.DoubleSide, depthWrite: false, color: 0xbfc4c0 });
+    // the corner flags: a springy pole in a rubber foot and a pennant that flutters (its cloth: uTime in the flags' shader would be one more draw; it hangs)
+    const f = new Mesher(); for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const fx = sx * P.W, fz = sz * P.L; f.cyl(0.03, 0.04, 1.7, 6, { x: fx, y: 0.85, z: fz, rz: -sx * 0.05, color: 0xfff27a, grad: 0 }); f.cyl(0.06, 0.1, 0.09, 8, { x: fx, y: 0.045, z: fz, color: 0x1a1a1a, grad: 0 }); const t = new THREE.BufferGeometry(); t.setAttribute('position', new THREE.Float32BufferAttribute([0, 0.2, 0, 0, -0.2, 0, 0.55, -0.02, 0.1, 0, 0.2, 0, 0.55, -0.02, 0.1, 0, -0.2, 0], 3)); t.setAttribute('normal', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, -1, 0, 0, -1, 0, 0, -1], 3)); f.add(t, { x: fx, y: 1.48, z: fz, ry: sx > 0 ? PI : 0, color: 0xe8261e, grad: 0 }); }
+    root.add(new THREE.Mesh(f.build(), fallPatch(lambert({ emissive: 0x1c1c1c }))));
+    // blades of grass where he can see blades: the ring round the table (not on NIZAK)
+    const N = 2600, bg = new THREE.InstancedBufferGeometry(); { const p = [], c = [], id = []; for (let k = 0; k < 3; k++) { const a = k * 2.1, dx = Math.cos(a), dz = Math.sin(a), n = p.length / 3, w = 0.011; p.push(-dz * w + dx * 0.012, 0, dx * w + dz * 0.012, dz * w + dx * 0.012, 0, -dx * w + dz * 0.012, dx * 0.05, 1, dz * 0.05); c.push(0, 0, 1); id.push(n, n + 1, n + 2); } bg.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); bg.setAttribute('aT', new THREE.Float32BufferAttribute(c, 1)); bg.setIndex(id); }
+    const bp = new Float32Array(N * 4), R2 = rng(77); for (let i = 0; i < N; i++) { const r = 1.75 + Math.pow(R2(), 1.35) * 6.2, a = R2() * TAU; bp.set([Math.sin(a) * r, Math.cos(a) * r, R2() * TAU, 0.032 + R2() * 0.05], i * 4); } bg.setAttribute('iB', new THREE.InstancedBufferAttribute(bp, 4)); bg.instanceCount = N; bg.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 9);
+    const bm = new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { uTime: out.turf.uTime }, vertexShader: `attribute float aT; attribute vec4 iB; uniform float uTime; varying float vT; varying float vK; void main(){ float c = cos(iB.z), s = sin(iB.z); vec3 p = position; p.y *= iB.w; p.x += aT * (0.02 + 0.012 * sin(uTime * 1.7 + iB.x * 1.3 + iB.y)); p = vec3(c * p.x + s * p.z, p.y, -s * p.x + c * p.z); vT = aT; vK = fract(iB.z * 7.3); gl_Position = projectionMatrix * modelViewMatrix * vec4(p + vec3(iB.x, 0.0, iB.y), 1.); }`, fragmentShader: `varying float vT; varying float vK; void main(){ vec3 c = mix(vec3(0.022, 0.115, 0.018), vec3(0.12, 0.36, 0.06) * (0.75 + 0.5 * vK), vT); gl_FragColor = vec4(c, 1.);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+    }` });
+    const blades = new THREE.Mesh(bg, bm); blades.name = 'blades'; blades.visible = !Q.low; root.add(blades); out.blades = blades;
+  }
+
+  // ---------------------------------------------------------------- the goals: round posts, and a net that takes the ball
+  {
+    const m = new Mesher(), hw = FIELD.GW, gh = FIELD.GH, nd = FIELD.ND, r = 0.075;
+    for (const s of [-1, 1]) {
+      const z = s * P.L, d = nd * s; for (const sx of [-1, 1]) { m.cyl(r, r, gh, 10, { x: sx * hw, y: gh / 2, z, color: 0xffffff, grad: 0 }); m.sphere(r, { x: sx * hw, y: gh, z, color: 0xffffff, grad: 0 }, 8, 6); m.rod([sx * hw, gh, z], [sx * hw, gh, z + d * 0.42], 0.03, { color: 0xb8bec8 }); m.rod([sx * hw, gh, z + d * 0.42], [sx * hw, 0, z + d], 0.03, { color: 0xb8bec8 }); m.rod([sx * hw, 0.03, z], [sx * hw, 0.03, z + d], 0.03, { color: 0xb8bec8 }); }
+      m.cyl(r, r, hw * 2, 10, { y: gh, z, rz: PI / 2, color: 0xffffff, grad: 0 }); m.rod([-hw, 0.03, z + d], [hw, 0.03, z + d], 0.03, { color: 0xb8bec8 }); m.rod([-hw, gh, z + d * 0.42], [hw, gh, z + d * 0.42], 0.025, { color: 0xb8bec8 });
+    }
+    root.add(new THREE.Mesh(m.build(), fallPatch(lambert({ emissive: 0x4a4a4a }))));
+    // the netting: the roof, the slope, the two sides as one sheet a goal; uHit: where, when and how hard the ball went in
+    const sheet = (s) => { const p = [], uv = [], id = [], quad = (f, nu, nv, su, sv) => { const n = p.length / 3; for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) { const q = f(i / nu, j / nv); p.push(q[0], q[1], q[2] * s); uv.push(i / nu * su, j / nv * sv); } for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const a = n + j * (nu + 1) + i, b = a + 1, c = a + nu + 1; id.push(a, b, c, b, c + 1, c); } };
+      const top = nd * 0.42, sl = Math.hypot(gh, nd - top); quad((u, v) => [-hw + 2 * hw * u, gh, top * v], 14, 2, 2 * hw, top); quad((u, v) => [-hw + 2 * hw * u, gh * (1 - v), top + (nd - top) * v], 18, 9, 2 * hw, sl); for (const sx of [-1, 1]) quad((u, v) => [sx * hw, gh * (1 - v), (top + (nd - top) * v) * u], 4, 6, nd, gh);
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(id); return g; };
     out.nets = [];
     for (const s of [-1, 1]) {
-      const ng = netsBy[s].build(); ng.translate(0, 0, -s * P.L);
-      const uv = ng.attributes.uv, pa = ng.attributes.position;
-      for (let i = 0; i < uv.count; i++) uv.setXY(i, (pa.getX(i) + pa.getZ(i)) / 0.15, pa.getY(i) / 0.15);
-      const net = new THREE.Mesh(ng, netMat); net.position.set(0, 0, s * P.L); root.add(net); out.nets.push(net);   // out.nets[0] is the far goal (z < 0)
+      const U = { uHit: { value: new THREE.Vector4(0, 1, 0, 0) }, uS: { value: s }, fogColor: { value: new THREE.Color(0x141b3a) } };
+      const mat = new THREE.ShaderMaterial({ uniforms: U, transparent: true, depthWrite: false, side: THREE.DoubleSide, vertexShader: `uniform vec4 uHit; uniform float uS; varying vec2 vUv; void main(){ vec3 p = position; float d = length((p.xy - uHit.xy) * vec2(1., 1.15)); float k = exp(-d * d * 0.55); float in1 = smoothstep(0.15, 0.7, abs(p.z)); p.z += uS * k * uHit.z * in1; p.y += k * uHit.z * 0.18 * in1; p.x += k * uHit.z * 0.12 * sign(p.x - uHit.x) * in1; vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.); }`,
+        fragmentShader: `varying vec2 vUv; uniform vec4 uHit; void main(){ vec2 q = vUv / 0.17, f = abs(fract(q) - 0.5), w = fwidth(q); vec2 l = clamp((f - 0.5 + 0.06 + w * 0.5) / max(w, vec2(1e-4)), 0., 1.) * clamp(0.13 / max(w, vec2(1e-4)), 0.16, 1.); float a = max(l.x, l.y); gl_FragColor = vec4(vec3(0.86, 0.89, 0.92) * (0.62 + 0.4 * abs(uHit.w)), a * 0.8);
+          #include <colorspace_fragment>
+        }` });
+      const net = new THREE.Mesh(sheet(s), mat); net.position.set(0, 0, s * P.L); net.renderOrder = 1; net.name = 'net'; root.add(net); out.nets.push(net);          // out.nets[0] is the far goal (z < 0)
     }
+    // hit(i, x, y, t): t seconds since the ball went in: it flies out, swings back, settles
+    out.netHit = (i, x, y, t) => { const u = out.nets[i].material.uniforms.uHit.value; u.x = x; u.y = y; if (t < 0 || t > 3) { u.z *= 0.9; u.w = 0; return; } u.z = t < 0.12 ? 1.15 * (t / 0.12) : 1.15 * Math.exp(-(t - 0.12) * 1.9) * Math.cos((t - 0.12) * 7.5); u.w = Math.exp(-t * 2); };
   }
 
   // ---------------------------------------------------------------- the stands: stepped concrete, seats, walls, roofs
-  const standMesh = new Mesher(), dark = new Mesher(), wallMesh = new Mesher();
+  const standMesh = new Mesher(), dark = new Mesher(), wallMesh = new Mesher(), sail = new Mesher();
   const roofLamps = [], outLamps = [];
   const seatCols = {
     far: [CLUBS.home.a, CLUBS.home.a, CLUBS.home.b, CLUBS.home.c],
@@ -288,20 +204,22 @@ export function buildBowl(root) {
     const alongX = st.id === 'far' || st.id === 'near';
     M.add(uvBox(alongX ? along : out, hh, alongX ? out : along), { x, y, z, color, color2, grad });
   };
+  // a row of seats, one box from aisle to aisle (the people sit in front of them)
+  const seatRun = (st, tier, r, half, b1, h, col) => {
+    let from = null, c0 = null; const end = (a) => { if (from !== null && a - from > 0.3) sbox(st, standMesh, from + 0.08, a - 0.08, b1 - 0.24, b1 - 0.08, h, h + 0.46, c0, 0.35); from = null; };
+    for (let a = -half; a < half; a += 1.1) { const no = aisleAt(st, tier, a + 0.55) || vomAt(st, tier, a + 0.55, r) || underScreen(st, tier, a + 0.55), c = no ? null : col(a); if (c !== c0 || no) end(a); c0 = c; if (!no && from === null) from = a; } end(half);
+  };
+  // the stairs between the blocks: two pale steps a row with a yellow edge
+  const stairs = (st, tier, half, b0, b1, h, rise) => { for (let a = -half; a < half; a += 1.1) { if (!aisleAt(st, tier, a + 0.55) || underScreen(st, tier, a + 0.55)) continue; sbox(st, standMesh, a + 0.05, a + 1.05, b0 + 0.02, b1, h, h + 0.03, 0xb8bcc6, 0); sbox(st, standMesh, a + 0.05, a + 1.05, (b0 + b1) / 2, b1, h, h + rise * 0.5, 0xa4a8b2, 0); sbox(st, standMesh, a + 0.05, a + 1.05, b0 - 0.03, b0 + 0.06, h - 0.02, h + 0.05, 0xe8c020, 0); } };
   for (const st of STANDS) {
-    const half = st.half, cols = seatCols[st.id];
+    const half = st.half, cols = seatCols[st.id], rowsUp = upRows(st), open = st.id === 'far';
     // lower tier: one stepped block per row, then a seat strip per section on each tread
     for (let r = 0; r < P.low.rows; r++) {
       const { b, h } = rowAt(st, 'low', r), b0 = b - 0.55 * P.low.d, b1 = b0 + P.low.d;
       sbox(st, standMesh, -half, half, b0, b1, 0, h, 0x4a4d55, 0.5, 0x5a5e66);
       // seat backs, in coloured sections (aisles left bare)
-      for (let a = -half; a < half; a += 1.1) {
-        if (aisleAt(st, 'low', a + 0.55)) { sbox(st, standMesh, a, a + 1.1, b0 + 0.05, b1 - 0.05, h, h + 0.02, 0x6c6f78, 0); continue; }
-        if (vomAt(st, 'low', a + 0.55, r)) continue;
-        const c = cols[(Math.floor((a + 200) / 5.5) + (r > 6 ? 1 : 0)) % cols.length];
-        sbox(st, standMesh, a + 0.08, a + 1.02, b1 - 0.22, b1 - 0.08, h, h + 0.42, c, 0.3);
-        sbox(st, standMesh, a + 0.08, a + 1.02, b1 - 0.5, b1 - 0.1, h + 0.36, h + 0.42, c, 0.2);
-      }
+      seatRun(st, 'low', r, half, b1, h, (a) => cols[(Math.floor((a + 200) / 5.5) + (r > 6 ? 1 : 0)) % cols.length]);
+      stairs(st, 'low', half, b0, b1, h, P.low.rise);
     }
     // vomitories: dark mouths cut into the lower tier, with a little roof
     for (let a = -half; a < half; a += 0.5) {
@@ -318,44 +236,42 @@ export function buildBowl(root) {
     sbox(st, wallMesh, -half, half, lb - 0.25, lb, 0, P.low.y0 + 0.4, 0x30333a, 0.3);
     // the upper tier
     const ub = lb + P.lowDepth - P.up.over;
-    for (let r = 0; r < P.up.rows; r++) {
+    for (let r = 0; r < rowsUp; r++) {
       const { b, h } = rowAt(st, 'up', r), b0 = b - 0.55 * P.up.d, b1 = b0 + P.up.d;
-      sbox(st, standMesh, -half - 1, half + 1, b0, b1, P.up.y0 - 2.6, h, 0x474a52, 0.45, 0x585b63);
-      for (let a = -half - 1; a < half + 1; a += 1.1) {
-        if (aisleAt(st, 'up', a + 0.55)) continue;
-        if (underScreen(st, 'up', a + 0.55)) continue;
-        const c = cols[(Math.floor((a + 200) / 6.25) + 1 + (r > 7 ? 1 : 0)) % cols.length];
-        sbox(st, standMesh, a + 0.08, a + 1.02, b1 - 0.24, b1 - 0.08, h, h + 0.44, c, 0.3);
-      }
+      sbox(st, standMesh, -half - 1, half + 1, b0, b1, P.up.y0 - 2.6, h, 0x474a52, 0.45, 0x62656e);
+      seatRun(st, 'up', r, half + 1, b1, h, (a) => cols[(Math.floor((a + 200) / 6.25) + 1 + (r > 7 ? 1 : 0)) % cols.length]);
+      stairs(st, 'up', half + 1, b0, b1, h, P.up.rise);
     }
     // the fascia of the upper tier (the LED ribbon goes on it), and the dark concourse under the overhang
     sbox(st, wallMesh, -half - 1, half + 1, ub - 0.3, ub, P.up.y0 - 2.75, P.up.y0 + 0.5, 0x22252c, 0.2);
     sbox(st, dark, -half, half, lb + P.lowDepth + 0.6, lb + P.lowDepth + 1.4, P.low.y0 + P.low.rows * P.low.rise - 0.4, P.up.y0 - 2.6, 0xffffff, 0.1);
     // the back wall, and the outside of the stand
-    const top = rowAt(st, 'up', P.up.rows - 1), back = top.b + 0.55 * P.up.d;
-    sbox(st, wallMesh, -half - 1, half + 1, back, back + 0.5, 0, top.h + 3.2, 0x3b3e46, 0.5);
+    const top = rowAt(st, 'up', rowsUp - 1), back = top.b + 0.55 * P.up.d;
+    sbox(st, wallMesh, -half - 1, half + 1, back, back + 0.5, 0, top.h + (open ? 1.35 : 3.2), 0x4a4e58, 0.5);
+    if (open) { sbox(st, standMesh, -half - 1, half + 1, back - 0.05, back + 0.55, top.h + 1.35, top.h + 1.5, 0xc8ccd6, 0); }
     // side walls: closing each end of the stepped block
     for (const s of [-1, 1]) {
       const ae = s * (half + 1);
-      sbox(st, wallMesh, ae - 0.25, ae + 0.25, ub - 0.3, back + 0.5, 0, top.h + 1.2, 0x35383f, 0.45);
+      // the end wall steps up with the rows, in the colours of whoever sits there
+      const c1 = st.id === 'left' || st.id === 'far' ? CLUBS.home.a : 0x17171d, nS = Math.ceil(rowsUp / 2);
+      for (let k = 0; k < nS; k++) { const f = rowAt(st, 'up', k * 2), g3 = rowAt(st, 'up', Math.min(rowsUp - 1, k * 2 + 1)), e0 = k ? f.b - 0.55 * P.up.d : ub - 0.3, e1 = k === nS - 1 ? back + 0.5 : g3.b + 0.45 * P.up.d; sbox(st, standMesh, ae - 0.25, ae + 0.25, e0, e1, 0, g3.h + 1.15, k % 2 ? 0xe4e6ee : c1, 0.55); sbox(st, standMesh, ae - 0.3, ae + 0.3, e0, e1, g3.h + 1.15, g3.h + 1.26, 0xf0f2f8, 0); }
       sbox(st, wallMesh, s * half - 0.2, s * half + 0.2, lb, ub, 0, P.low.y0 + (P.low.rows - 1) * P.low.rise + 0.6, 0x35383f, 0.45);
     }
+    // the rails: along the front of both tiers
+    for (const [e, y, bb] of [[half, P.low.y0 + 0.4, lb - 0.12], [half + 1, P.up.y0 + 0.5, ub - 0.15]]) { sbox(st, standMesh, -e, e, bb - 0.03, bb + 0.03, y + 0.5, y + 0.57, 0xd8dce6, 0); for (let a = -e; a <= e; a += 3.1) sbox(st, standMesh, a - 0.03, a + 0.03, bb - 0.03, bb + 0.03, y, y + 0.55, 0xb0b4be, 0); }
     // the roof: a slab from the back, overhanging most of the upper tier, with a deep fascia
-    const roofFront = ub + 3.5, rY0 = P.roofY, rY1 = P.roofY + 2.2;
-    {
-      const [x, y, z] = st.toLocal(0, (roofFront + back + 0.5) / 2, (rY0 + rY1) / 2);
-      const alongX = st.id === 'far' || st.id === 'near', depth = back + 0.5 - roofFront;
-      const ang = Math.atan2(rY1 - rY0, depth);
-      // the slope: higher at the back
-      const tilt = st.id === 'far' ? -ang : st.id === 'near' ? ang : 0, tiltZ = st.id === 'left' ? -ang : st.id === 'right' ? ang : 0;
-      wallMesh.add(uvBox(alongX ? half * 2 + 4 : depth, 0.35, alongX ? depth : half * 2 + 4), { x, y, z, rx: tilt, rz: tiltZ, color: 0x2a2d34, color2: 0x50545c, grad: 0.2 });
-      sbox(st, wallMesh, -half - 2, half + 2, roofFront - 0.2, roofFront + 0.2, rY0 - 1.2, rY0 + 0.25, 0x1a1c22, 0.1);
-      for (let a = -half; a <= half; a += 3.2) roofLamps.push([st, a, roofFront + 0.6, rY0 - 0.35]);
-      for (let a = -half - 1; a <= half + 1; a += 2.4) outLamps.push([st, a, back + 0.8, top.h + 2.6]);
-      // roof trusses on top
-      for (let a = -half; a <= half; a += 8) {
-        const p0 = st.toLocal(a, roofFront, rY0 + 0.2), p1 = st.toLocal(a, back + 0.5, rY1 + 3.5), p2 = st.toLocal(a, back + 0.5, rY1);
-        standMesh.rod(p0, p1, 0.18, { color: 0x6a6e76 }); standMesh.rod(p1, p2, 0.18, { color: 0x6a6e76 });
+    const roofFront = ub + 1.2, rY0 = P.roofY, rY1 = P.roofY - 1.2;
+    if (!open) {
+      // a white sail on steel ribs: it hangs lower at the back, so from the pitch you look up into it and see the lamps shine through
+      const alongX = st.id === 'near', depth = back + 0.5 - roofFront, [x, y, z] = st.toLocal(0, (roofFront + back + 0.5) / 2, (rY0 + rY1) / 2), ang = Math.atan2(rY1 - rY0, depth);
+      const tilt = st.id === 'near' ? -ang : 0, tiltZ = st.id === 'left' ? -ang : st.id === 'right' ? ang : 0;
+      sail.add(new THREE.BoxGeometry(alongX ? half * 2 + 4 : depth, 0.12, alongX ? depth : half * 2 + 4), { x, y, z, rx: tilt, rz: tiltZ, color: 0xffffff, grad: 0 });
+      sbox(st, standMesh, -half - 2, half + 2, roofFront - 0.25, roofFront + 0.2, rY0 - 0.75, rY0 + 0.35, 0xf0f2f8, 0.1); sbox(st, standMesh, -half - 2, half + 2, roofFront - 0.28, roofFront - 0.2, rY0 - 0.42, rY0 - 0.12, 0xd0202c, 0);
+      for (let a = -half; a <= half; a += 3.2) roofLamps.push([st, a, roofFront + 0.5, rY0 - 0.85]);
+      for (let a = -half - 1; a <= half + 1; a += 4.8) outLamps.push([st, a, back + 0.8, top.h + 2.6]);
+      for (let a = -half; a <= half + 0.1; a += 7) {        // a rib: the beam under the sail, its mast behind and the stays over the top
+        const f0 = st.toLocal(a, roofFront, rY0 - 0.35), f1 = st.toLocal(a, back + 0.4, rY1 - 1.7), m0 = st.toLocal(a, back + 0.6, top.h), m1 = st.toLocal(a, back + 2.2, rY1 + 8), md = st.toLocal(a, (roofFront + back) / 2, rY0 + 0.1);
+        standMesh.rod(f0, f1, 0.16, { color: 0xc4cad6, seg: 5 }); standMesh.rod(m0, m1, 0.26, { color: 0xd4d8e2, seg: 6 }); standMesh.rod(m1, f0, 0.06, { color: 0xe8ecf4, seg: 4 }); standMesh.rod(m1, md, 0.06, { color: 0xe8ecf4, seg: 4 });
       }
     }
     // the tunnel: on the left stand, in the middle, the players come out here
@@ -385,6 +301,7 @@ export function buildBowl(root) {
   const HP = PI / 2;
   const cornerPal = [0x8a1d2a, 0x2e3a52, 0x445064, 0x8a1d2a, 0x2e3a52];
   for (const [sx, sz] of CORNERS) {
+    const cRows = sz < 0 ? 8 : P.up.rows, open = sz < 0;
     // lower tier
     const lowFront = P.low.front - 3;
     arcBox(wallMesh, 'low', sx, sz, lowFront - 0.25, lowFront, 0, P.low.y0 + 0.4, 0, HP, 0x30333a, 0.3);
@@ -398,17 +315,18 @@ export function buildBowl(root) {
     // upper tier
     const ubR = P.low.front + P.lowDepth - P.up.over - 4;
     arcBox(wallMesh, 'up', sx, sz, ubR - 0.3, ubR, P.up.y0 - 2.75, P.up.y0 + 0.5, 0, HP, 0x22252c, 0.2);
-    for (let r = 0; r < P.up.rows; r++) {
+    for (let r = 0; r < cRows; r++) {
       const { rho, h } = cornerRow('up', r), r0 = rho - 0.55 * P.up.d, r1 = r0 + P.up.d;
       arcBox(standMesh, 'up', sx, sz, r0, r1, P.up.y0 - 2.6, h, 0, HP, 0x474a52, 0.45, 0x585b63);
       for (let q = 0; q < 6; q++) arcBox(standMesh, 'up', sx, sz, r1 - 0.24, r1 - 0.08, h, h + 0.44, q * HP / 6 + 0.02, (q + 1) * HP / 6 - 0.02, cornerPal[(q + 1 + (r > 7 ? 1 : 0) + (sx + 1 + sz + 1) / 2) % 5], 0.3);
     }
-    const topRow = cornerRow('up', P.up.rows - 1), backR = topRow.rho + 0.55 * P.up.d;
-    arcBox(wallMesh, 'up', sx, sz, backR, backR + 0.5, 0, topRow.h + 3.2, 0, HP, 0x3b3e46, 0.5);
+    const topRow = cornerRow('up', cRows - 1), backR = topRow.rho + 0.55 * P.up.d;
+    arcBox(wallMesh, 'up', sx, sz, backR, backR + 0.5, 0, topRow.h + (open ? 1.35 : 3.2), 0, HP, 0x4a4e58, 0.5);
+    if (open) { arcBox(standMesh, 'up', sx, sz, backR - 0.05, backR + 0.55, topRow.h + 1.35, topRow.h + 1.5, 0, HP, 0xc8ccd6, 0); continue; }
     // the roof over the corner, a slab with a deep front edge, and its lamps
-    arcBox(wallMesh, 'up', sx, sz, ubR + 3.5, backR + 0.5, P.roofY + 0.9, P.roofY + 1.25, 0, HP, 0x2a2d34, 0.2, 0x50545c);
-    arcBox(wallMesh, 'up', sx, sz, ubR + 3.3, ubR + 3.7, P.roofY - 0.3, P.roofY + 1.25, 0, HP, 0x1a1c22, 0.1);
-    for (let k = 0; k <= 8; k++) { const a = (k / 8) * HP, [x, z] = cornerAt('up', sx, sz, ubR + 4.0, a); roofLamps.push([null, x, z, P.roofY - 0.35]); }
+    arcBox(wallMesh, 'up', sx, sz, ubR + 1.2, backR + 0.5, P.roofY - 0.35, P.roofY - 0.2, 0, HP, 0x8a8e98, 0.2, 0xa0a4ae);
+    arcBox(wallMesh, 'up', sx, sz, ubR + 0.95, ubR + 1.4, P.roofY - 0.75, P.roofY + 0.35, 0, HP, 0xd8dce6, 0.1);
+    for (let k = 0; k <= 8; k++) { const a = (k / 8) * HP, [x, z] = cornerAt('up', sx, sz, ubR + 1.7, a); roofLamps.push([null, x, z, P.roofY - 0.85]); }
   }
   const standGeo = standMesh.build();
   const stands = new THREE.Mesh(standGeo, fallPatch(lambert({ color: 0x9aa0aa }))); root.add(stands);
@@ -436,12 +354,14 @@ export function buildBowl(root) {
   });
   root.add(new THREE.Mesh(dark.build(), fallPatch(new THREE.MeshBasicMaterial({ map: concTex, vertexColors: true }))));
   out.stands = stands;
+  // the sail: lit from below by the lamps under it, ribbed, brighter at its front edge
+  root.add(new THREE.Mesh(sail.build(), fallPatch(lambert({ color: 0xb8bccb, emissive: 0x3a3f58 }))));
 
   // ---------------------------------------------------------------- the floodlight towers, lamps and beams
   const towerM = new Mesher(), lampM = new Mesher();
   const heads = [];
-  for (const t of P.towers) {
-    const { x, z, h } = t;
+  for (const t of P.masts) {
+    const { x, z, h } = t, far = z < 0;
     // a tapering lattice of four legs with cross braces
     const legs = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
     const w0 = 2.2, w1 = 0.8;
@@ -452,16 +372,16 @@ export function buildBowl(root) {
       towerM.rod(at(k, y + 4), at((k + 1) % 4, y + 4), 0.06, { color: 0x666a72, seg: 4 });
     }
     // the head: a big frame facing the centre, tilted down
-    const yaw = Math.atan2(-x, -z), tilt = 0.5;
-    const hc = new THREE.Vector3(x, h + 4.2, z);
+    const yaw = Math.atan2(-x, -z), tilt = far ? 0.22 : 0.5;
+    const hc = new THREE.Vector3(x, h + (far ? 2.6 : 4.2), z);
     const fw = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)), right = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
-    towerM.box(13, 8, 0.6, { x: hc.x, y: hc.y, z: hc.z, ry: yaw, rx: tilt, color: 0x2a2c32, grad: 0.1 });
+    towerM.box(13, far ? 5.4 : 8, 0.6, { x: hc.x, y: hc.y, z: hc.z, ry: yaw, rx: tilt, color: 0x2a2c32, grad: 0.1 });
     towerM.rod([x, h - 0.5, z], [hc.x, hc.y - 2, hc.z], 0.25, { color: 0x6a6e76 });
     // lamps: a grid on the face, each a warm disc
     const face = new THREE.Vector3(0, -Math.sin(tilt), Math.cos(tilt)).applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
     const upv = new THREE.Vector3().crossVectors(face, right).normalize().negate();
-    for (let i = 0; i < 7; i++) for (let j = 0; j < 4; j++) {
-      const p = hc.clone().addScaledVector(right, (i - 3) * 1.75).addScaledVector(upv, (j - 1.5) * 1.75).addScaledVector(face, 0.36);
+    for (let i = 0; i < 7; i++) for (let j = 0; j < (far ? 3 : 4); j++) {
+      const p = hc.clone().addScaledVector(right, (i - 3) * 1.75).addScaledVector(upv, (j - (far ? 1 : 1.5)) * (far ? 1.6 : 1.75)).addScaledVector(face, 0.36);
       lampM.cyl(0.7, 0.62, 0.12, 10, { x: p.x, y: p.y, z: p.z, ry: yaw, rx: tilt + PI / 2, color: 0xfff6e0, color2: 0xffffff, grad: 0 });
     }
     heads.push({ c: hc, face, yaw });
@@ -544,30 +464,6 @@ export function buildBowl(root) {
   beamParts.forEach((b, i) => { const d = new THREE.Vector3(0, -1, 0).transformDirection(b.m); for (let k = 0; k < per; k++) axis.set([d.x, d.y, d.z], (i * per + k) * 3); });
   beamG.setAttribute('aAxis', new THREE.BufferAttribute(axis, 3));
   const beams = new THREE.Mesh(beamG, beamMat); beams.renderOrder = 3; root.add(beams);
-
-  // ---------------------------------------------------------------- the city at night round the stadium (for the wide shot)
-  {
-    const win = canvasTex(128, 128, (x, w, h) => {
-      x.fillStyle = '#0a0c12'; x.fillRect(0, 0, w, h);
-      const r = rng(77);
-      for (let j = 0; j < 16; j++) for (let i = 0; i < 16; i++) {
-        if (r() < 0.38) { const c = r() < 0.7 ? `rgba(255,${200 + r() * 40 | 0},${120 + r() * 60 | 0},${0.5 + r() * 0.5})` : `rgba(150,${190 + r() * 40 | 0},255,${0.4 + r() * 0.4})`; x.fillStyle = c; x.fillRect(i * 8 + 2, j * 8 + 2, 4, 5); }
-      }
-      x.fillStyle = '#0a0c12'; x.fillRect(0, 0, 4, 4);
-    }, { repeat: [1, 1] });
-    const city = new Mesher(), r = rng(31);
-    for (let i = 0; i < 170; i++) {
-      const a = r() * TAU, d = 165 + r() * 170, w = 10 + r() * 22, dd = 10 + r() * 22, h = 6 + Math.pow(r(), 2.6) * 60;
-      const x = Math.sin(a) * d, z = Math.cos(a) * d;
-      const g = new THREE.BoxGeometry(w, h, dd), uv = g.attributes.uv;
-      for (let f = 0; f < 6; f++) for (let k = 0; k < 4; k++) {
-        const vi = f * 4 + k, su = f < 2 ? dd / 16 : w / 16, sv = h / 12;
-        if (f === 2 || f === 3) uv.setXY(vi, 0.01, 0.99); else uv.setXY(vi, uv.getX(vi) * su, uv.getY(vi) * sv);
-      }
-      city.add(g, { x, y: h / 2 - 0.05, z, ry: r() * PI, color: 0xffffff, grad: 0 });
-    }
-    root.add(new THREE.Mesh(city.build(), new THREE.MeshBasicMaterial({ map: win, vertexColors: true })));
-  }
 
   out.glows = glows;
   out.heads = heads;

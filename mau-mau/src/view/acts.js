@@ -131,7 +131,7 @@ class Act {
   aim(add, v, o = {}) {
     const a = this.a, W = a.W; if (!W) return;
     if (this.faceTo != null) v = this.faceTo; // a glance (social.js): the face goes to a neighbour or his camera for a moment
-    const k = o.k ?? 1, kb = o.kb ?? k, open = Math.max(o.open ?? 0.5, this.openMin); // (openMin: a turn to someone that must read from every seat, the hands round: the face may go further off the camera)
+    const k = o.k ?? 1, kb = o.kb ?? k, open = Math.max((o.open ?? 0.5) * (1 - 1.2 * Math.min(0.6, Math.abs(o.pitch || 0))), this.openMin); // (doubled over or thrown back the face is far off the camera already: it turns less to the side) (openMin: a turn to someone that must read from every seat, the hands round: the face may go further off the camera)
     const yc = this.yaw(W.cam), p = v >= 0 && v !== W.you ? this.at(v) : null, yv = p ? this.yaw(p) : yc;
     const yf = clamp(yv, yc - open, yc + open) + (o.yaw || 0);
     const yb = clamp(clamp(yv, yc - 0.9, yc + 0.9) * (o.body ?? 0.5), -0.5, 0.5);
@@ -160,7 +160,7 @@ class Act {
     const R = this.room || (this.room = roomOf(this.a, W)); if (R.k > 0.999) return;
     const back = Math.max(0, -add.lean) + add.tilt * 1.3, lost = (1 - R.k) * back, in0 = 0.09 * (1 - R.k) * Math.min(1, this.t / 0.4) * Math.min(1, Math.max(0, (this.dur - this.t) / 0.5));
     if (add.lean < 0) add.lean *= R.k; add.tilt *= R.k;
-    add.side += R.inw * (lost * 0.85 + in0); add.hRoll -= R.inw * (lost * 0.35 + in0 * 0.5); add.lean += lost * 0.12; // (and any reaction on an edge seat sits a little into the picture)
+    add.side += R.inw * (lost * 0.85 + in0); add.hRoll -= R.inw * (lost * 0.35 + in0 * 0.5); add.lean += lost * 0.12; add.rise += Math.min(0.4, lost * 1.4); // (what he may not lean back he sits up: an edge seat's big reaction is still a big one) (and any reaction on an edge seat sits a little into the picture)
   }
   step(a, dt, W, add) {
     a.W = W;
@@ -346,7 +346,7 @@ const HUGE = {
     c.aim(add, v, { k: win(t, 0.05, T, 0.2, 0.5), kb: win(t, 0.3, T, 0.3, 0.5), open: 0.4, body: 0.5, pitch: 0.16 * tiny - 0.5 * e });
     if (!gasp(c, t, add)) return;
     if (t < 0.75) { c.face('smile', { lid: 0.3, lift: 0.2, low: 0.4 }); add.lean += 0.05; return; }
-    add.lean -= 0.3 * e + 0.05; add.tilt += 0.1 * e;
+    add.lean -= 0.3 * e + 0.05; add.tilt += 0.1 * e; add.rise += 0.25 * e;
     laugh(c, t, 0.4 + 1.0 * e, add);
     if (t < 1.5) c.arm(-1, 'hush', 'cv'); else if (t < 2.7) c.arm(-1, 'slap', 'sl', { n: 4, per: 0.3 }); else if (t < T - 0.15) c.arm(-1, 'dab', 'w');
   },
@@ -367,7 +367,7 @@ const HUGE = {
   heave(c, t, add, v) {
     const a = c.a, T = c.main, e = win(t, 0.2, T, 0.3, 0.6), air = win(t, 1.3, 2.4, 0.22, 0.35);
     const down = win(t, 0.25, 3.5, 0.4, 0.5) * (1 - air);
-    c.aim(add, v, { k: e, kb: e * 0.5, open: 0.4, body: 0.4, pitch: 0.55 * down - 0.22 * air });
+    c.aim(add, v, { k: e, kb: e * 0.5, open: 0.3, body: 0.3, pitch: 0.48 * down - 0.22 * air });
     if (!gasp(c, t, add)) return;
     add.lean += 0.46 * down - 0.2 * air; add.rise += 0.45 * air; add.tilt += 0.06 * air;
     laugh(c, t, 1.45 * e, add);
@@ -586,7 +586,7 @@ const EATS = {
     c.aim(add, -2, { k: env(t, 0.15, T, 0.5), kb: 0, open: 0.25, pitch: -0.5 * why + 0.14 * slump });
     add.lean += -0.26 * why + 0.16 * slump; add.tilt += 0.08 * why; add.shrugL += 0.03 * why - 0.035 * slump; add.shrugR += 0.03 * why - 0.035 * slump;
     if (t > 0.04 && t < 1.5) c.arm(-1, 'headhand', 'hh');
-    if (why > 0.5) { a.squeeze = 1; c.face('laugh', { open: 1.1, brow: -0.9, lift: 0.5 }); } // a howl, not a laugh
+    if (why > 0.5) { a.squeeze = 1; c.face('howl', { open: 1.0, brow: -1, lift: 0.6 }); } // a howl, not a laugh
     else c.face('frown', { lid: 0.5, brow: -0.7, lift: 0.3 });
   },
   // Deda: looks at the cards, at you, and shrugs. What can you do
@@ -633,7 +633,7 @@ class Did extends Act {
     this.eyes(v >= 0 ? v : -2);
     this.aim(add, v, { k: ease((t - 0.04) / 0.2) * (1 - ease((t - (T - 0.4)) / 0.4)), kb: e * Math.min(1, 0.4 + k), open: 0.36, body: 0.5, pitch: -(0.1 + 0.1 * k) * e });
     const up = s >= 4 ? win(t, 0.2, 1.75, 0.3, 0.4) : 0; // huge: up out of the chair first, arms in the air
-    add.lean += 0.05 * win(t, 0, 0.22, 0.08, 0.12) - (0.1 + 0.2 * k) * e * (1 - 0.8 * up); add.tilt += 0.09 * k * e * (1 - up); add.rise += 0.7 * up; // sits back
+    add.lean += 0.05 * win(t, 0, 0.22, 0.08, 0.12) - (0.1 + 0.2 * k) * e * (1 - 0.8 * up); add.tilt += 0.09 * k * e * (1 - up); add.rise += 0.7 * up + (s === 3 ? 0.18 * e : 0); // sits back (the big one: up on his seat a little)
     const bro = t < 0.3 + 0.9 * (0.5 + k) ? 0.5 + 0.5 * Math.sin(TAU * 2.6 * t - 1.2) : 0.25; // the brows: up, down, up, down
     if (s >= 3 && S.lw !== 'deadpan') laugh(this, t, (0.45 + 0.3 * (s - 3)) * e, add);
     else this.face(S.lw === 'deadpan' ? 'chew' : 'smirk', { lift: bro, open: S.lw === 'deadpan' ? 0.5 + 0.5 * Math.sin(t * 7.5) : 0.5, side: this.sideOf(v), lid: 0.25, low: 0.3 });
@@ -704,10 +704,10 @@ class Hunt extends Act {
     // the body: in to see (small), turned and shaking (medium), thrown back (big), up out of the chair (huge and beyond)
     add.lean += 0.12 * L * (1 - s2) + 0.03 * s2 * (1 - s3) - (0.2 + 0.05 * (L - 2.4)) * s3 - 0.1 * s4 + 0.04 * q * L / 4;
     add.tilt += (0.05 + 0.03 * (L - 2.4)) * s3;
-    add.rise += (0.4 + 0.12 * s5) * s4 + 0.2 * q * L / 5;
+    add.rise += (0.32 + 0.14 * s5) * s4 + 0.2 * q * L / 5;
     add.z -= 0.1 * s4 * (this.room || (this.room = roomOf(a, a.W))).k; // as they come up the chair goes back (where there is room behind them) // up out of the chair; and a surge up on every card, bigger each time
     // past the big laugh they start to rock from side to side, wider with every card
-    const bq = Math.max(0, bt), sway = (0.05 * Math.max(0, L - 2.3) + 0.2 * s5) * (0.55 + 0.45 * (this.room || (this.room = roomOf(a, a.W))).k), sw = Math.sin(TAU * 1.25 * bq + this.ph1); // (every card sets the rock off again: the same start each time, his own phase)
+    const bq = Math.max(0, bt), sway = (0.05 * Math.max(0, L - 2.3) + 0.18 * s5) * (0.55 + 0.45 * (this.room || (this.room = roomOf(a, a.W))).k), sw = Math.sin(TAU * 1.25 * bq + this.ph1); // (every card sets the rock off again: the same start each time, his own phase)
     add.side += sway * boost(a, 'side', 1.25, 2.5) * sw; add.hRoll -= 0.5 * sway * sw; add.twist += 0.1 * s5 * boost(a, 'twist', 1.25, 2.5) * Math.cos(TAU * 1.25 * bq + this.ph1); add.bounce += 0.01 * s5 * (1 + Math.sin(TAU * 2.5 * bq + this.ph1));
     add.bounce += 0.004 * L * s4 * (a.spec.bounce || 1) * (1 + boost(a, 'bounce', 3.4, 3) * Math.sin(TAU * 3.4 * Math.max(0, bt) + this.ph1)) * 0.5 + 0.004 * L * q;
     add.hPitch -= 0.05 * q * L; // the head pops up on each card

@@ -80,9 +80,9 @@ export function buildSpotlight(view, scene) {
     for (const o of p.all) o && o.traverse && o.traverse((m) => {
       const mt = m.material; if (!mt || m.isSprite || SHARED.has(mt) || patched.has(mt) || !mt.isMeshLambertMaterial) return;
       patched.add(mt);
-      const key = mt.customProgramCacheKey(), prev = mt.onBeforeCompile;
+      const key = mt.customProgramCacheKey, prev = mt.onBeforeCompile;
       mt.onBeforeCompile = function (sh, r) { prev.call(this, sh, r); sh.uniforms.uSpotK = u; sh.fragmentShader = 'uniform float uSpotK;\n' + sh.fragmentShader.replace('#include <colorspace_fragment>', '#include <colorspace_fragment>\n  gl_FragColor.rgb *= uSpotK;'); };
-      mt.customProgramCacheKey = () => key + '|mm-spotk';
+      mt.customProgramCacheKey = () => key.call(mt) + '|mm-spotk';
       mt.needsUpdate = true;
     });
   }

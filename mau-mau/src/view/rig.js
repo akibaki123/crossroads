@@ -200,34 +200,74 @@ export function newArmOut() {
   return { S: new V(), E: new V(), W: new V(), G: new V(), X: new V(), Y: new V(), Z: new V(), hand: new M4(), stretch: 1, bend: 0, miss: 0, n: new V(), roll: 0, viol: 0 };
 }
 
-const NC = 28, _c1 = new V(), _c2 = new V(), _u = new V(), _n = new V(), _E = new V(), _W = new V(), _f = new V(), _d = new V(), _pole = new V(), _in = new V(), _pt = new V(), _best = new V(), _t = new V();
+const SWING = 8;                                                      // rad/s, twice a frame (the solve's two passes): half a turn in about 0.2 s
+const NC = 28, NCOS = Array.from({ length: 28 }, (_, i) => Math.cos((i / 28) * 2 * PI)), NSIN = Array.from({ length: 28 }, (_, i) => Math.sin((i / 28) * 2 * PI)), _c1 = new V(), _c2 = new V(), _u = new V(), _n = new V(), _E = new V(), _W = new V(), _f = new V(), _d = new V(), _pole = new V(), _in = new V(), _pt = new V(), _best = new V(), _t = new V();
 
-// score of an elbow direction n (lower is better); its violations are counted in viol
-function elbowCost(B, side, k, cf, S, W, E, n, req, prevN, has, a, b) {
-  let cost = (1 - n.dot(_pole)) * 1.0 + (has ? (1 - n.dot(prevN)) * 0.8 : 0);
-  let bad = 0;
+// how deep a point is in one ellipsoid of the body, as ellDepth, on plain numbers (inv: the frame's inverse)
+function depthIn(inv, c, r, x, y, z, pad) {
+  const e = inv.elements, ax = r.x + pad, ay = r.y + pad, az = r.z + pad;
+  const u = (e[0] * x + e[4] * y + e[8] * z + e[12] - c.x) / ax, v = (e[1] * x + e[5] * y + e[9] * z + e[13] - c.y) / ay, w = (e[2] * x + e[6] * y + e[10] * z + e[14] - c.z) / az, q = u * u + v * v + w * w;
+  return q < 1 ? (1 - Math.sqrt(q)) * Math.min(ax, ay, az) : 0;
+}
+function bodyIn(B, cf, x, y, z, pad, skipHead) {
+  const d = Math.max(depthIn(cf.pelvisI, B.bellyC, B.bellyR, x, y, z, pad), depthIn(cf.chestI, B.chestC, B.chestR, x, y, z, pad));
+  return skipHead ? d : Math.max(d, depthIn(cf.headI, B.headC, B.headR3, x, y, z, pad));
+}
+function tableIn(x, y, z, r) {
+  const up = TABLE_Y + r - y; if (up <= 0 || y < TABLE_Y - CLOTH_DROP - r) return 0;
+  const out = TABLE_R + 0.02 + r - Math.sqrt(x * x + z * z); return out < 0 ? 0 : Math.min(up, out);
+}
+// score of an elbow direction n (lower is better) into EC: its cost, its violations (bad), how deep in the table (td). It is asked about 100 times an arm a
+// frame, so it stops as soon as the score can only end over `over` (the best so far): then the cost is Infinity (22 Dec, the code round: a quarter of a frame)
+const EC = new Float64Array(3);                                          // [cost, bad, td] (plain numbers: nothing to throw away a frame)
+function elbowCost(B, cf, S, W, E, n, raise, prevN, has, a, over) {
+  let cost = (1 - n.dot(_pole)) * 1.0 + (has ? (1 - n.dot(prevN)) * 0.8 : 0), bad = 0; EC[0] = Infinity;
   // inward: the elbow points to the body's midline
   const inw = n.dot(_in);
   if (inw > 0.3) bad += 1 + (inw - 0.3) * 4;
   // up: an elbow pointing up (unless the arm is raised)
   const up = n.y;
-  if (!req.raise && up > 0.35) bad += 1 + (up - 0.35) * 4;
-  if (req.raise && up > 0.92) bad += 1;
+  if (!raise && up > 0.35) bad += 1 + (up - 0.35) * 4;
+  if (raise && up > 0.92) bad += 1;
   // above the shoulder line
-  if (!req.raise && E.y > S.y + 0.025) bad += 1 + (E.y - S.y) * 20;
+  if (!raise && E.y > S.y + 0.025) bad += 1 + (E.y - S.y) * 20;
   // a wing: the elbow nearly level with the shoulder and out to the side (soft: it only steers the choice)
-  if (!req.raise) cost += Math.max(0, E.y - (S.y - 0.4 * a)) * 9 + Math.max(0, -inw - 0.3) * 1.6 * Math.max(0, 1 + n.y);
+  if (!raise) cost += Math.max(0, E.y - (S.y - 0.4 * a)) * 9 + Math.max(0, -inw - 0.3) * 1.6 * Math.max(0, 1 + n.y);
+  if (cost + bad * 10 >= over) return;
+  const sx = S.x, sy = S.y, sz = S.z, ex = E.x, ey = E.y, ez = E.z, wx = W.x - ex, wy = W.y - ey, wz = W.z - ez, ux = ex - sx, uy = ey - sy, uz = ez - sz, r0 = B.armR, r1 = B.armR1;
   // the table: elbow and forearm
-  let td = tableDepth(E, B.armR * 1.05);
-  for (let i = 1; i <= 8; i++) { _pt.lerpVectors(E, W, i / 8); td = Math.max(td, tableDepth(_pt, B.armR1 * 1.15 + 0.003)); }
-  for (let i = 1; i <= 3; i++) { _pt.lerpVectors(S, E, i / 4); td = Math.max(td, tableDepth(_pt, B.armR * 0.9)); }
-  if (td > 0) bad += 2 + td * 60;
+  let td = tableIn(ex, ey, ez, r0 * 1.05);
+  for (let i = 1; i <= 8; i++) { const t = i / 8, d = tableIn(ex + wx * t, ey + wy * t, ez + wz * t, r1 * 1.15 + 0.003); if (d > td) td = d; }
+  for (let i = 1; i <= 3; i++) { const t = i / 4, d = tableIn(sx + ux * t, sy + uy * t, sz + uz * t, r0 * 0.9); if (d > td) td = d; }
+  if (td > 0) { bad += 2 + td * 60; if (cost + bad * 10 >= over) return; }
   // the body: elbow, upper arm (outer part), forearm
-  let bd = bodyDepth(B, k, cf, E, B.armR * 0.85);
-  for (const t of [0.5, 0.67, 0.84]) { _pt.lerpVectors(S, E, t); bd = Math.max(bd, bodyDepth(B, k, cf, _pt, B.armR * 0.9, true)); }
-  for (let i = 1; i <= 3; i++) { _pt.lerpVectors(E, W, i / 4); bd = Math.max(bd, bodyDepth(B, k, cf, _pt, B.armR1)); }
+  let bd = bodyIn(B, cf, ex, ey, ez, r0 * 0.85, false);
+  for (let i = 0; i < 3; i++) { const t = i === 0 ? 0.5 : i === 1 ? 0.67 : 0.84, d = bodyIn(B, cf, sx + ux * t, sy + uy * t, sz + uz * t, r0 * 0.9, true); if (d > bd) bd = d; }
+  for (let i = 1; i <= 3; i++) { const t = i / 4, d = bodyIn(B, cf, ex + wx * t, ey + wy * t, ez + wz * t, r1, false); if (d > bd) bd = d; }
   if (bd > 0) bad += 2 + bd * 60;
-  return { cost: cost + bad * 10, bad, td };
+  EC[0] = cost + bad * 10; EC[1] = bad; EC[2] = td;
+}
+
+// (22 Dec, the code round) the elbow goes ROUND the arm line to its best spot, never across it in one frame: turned about the line by at most SWING a second,
+// by the better way when the best spot is on the other side (over the shoulder, across the belly or through the table's edge is worse), and twice as quick
+// while where it is now is no place for an elbow. A jump of half a metre in one frame was what he saw. (_best: in, the best direction; out, this frame's;
+// st.swing: on its way round, for the checks)
+function elbowAt(ang, S, E, along, off) { _best.copy(_n).applyAxisAngle(_u, ang); E.copy(S).addScaledVector(_u, along).addScaledVector(_best, off); }
+function elbowRound(B, cf, S, req, st, E, a, along, off, dt) {
+  _n.copy(st.n).addScaledVector(_u, -st.n.dot(_u)); if (_n.lengthSq() < 1e-6) return; _n.normalize();
+  let phi = Math.atan2(_t.crossVectors(_n, _best).dot(_u), Math.max(-1, Math.min(1, _n.dot(_best))));
+  if (Math.abs(phi) > 1) {
+    if (!st.way) {
+      const o = phi - Math.sign(phi) * 2 * PI; let here = 0, there = 0;
+      for (let i = 1; i <= 3; i++) { elbowAt(phi * i / 4, S, E, along, off); elbowCost(B, cf, S, _W, E, _best, req.raise, st.n, false, a, Infinity); here += EC[1]; elbowAt(o * i / 4, S, E, along, off); elbowCost(B, cf, S, _W, E, _best, req.raise, st.n, false, a, Infinity); there += EC[1]; }
+      st.way = there < here - 0.5 ? Math.sign(o) : Math.sign(phi);
+    }
+    if (Math.sign(phi) !== st.way) phi += st.way * 2 * PI;
+  } else st.way = 0;
+  const sg = Math.sign(phi), all = Math.abs(phi), go = Math.min(all * (1 - Math.exp(-dt * 30)), SWING * dt);
+  elbowAt(sg * go, S, E, along, off); st.swing = all - go > 0.2;
+  elbowCost(B, cf, S, _W, E, _best, req.raise, st.n, false, a, Infinity);
+  if (EC[1] > 0) elbowAt(sg * (all > 0.2 ? Math.min(all, 2.2 * SWING * dt) : all), S, E, along, off);
 }
 
 export function solveArm(B, side, k, cf, req, st, out, dt = 1 / 60) {
@@ -260,11 +300,10 @@ export function solveArm(B, side, k, cf, req, st, out, dt = 1 / 60) {
     if (sinA < 0.04 && st.has) { _best.copy(st.n).addScaledVector(_u, -st.n.dot(_u)).normalize(); bestBad = 0; }
     else {
       for (let i = 0; i < NC; i++) {
-        const ang = (i / NC) * 2 * PI;
-        _n.copy(_c1).multiplyScalar(Math.cos(ang)).addScaledVector(_c2, Math.sin(ang));
+        _n.copy(_c1).multiplyScalar(NCOS[i]).addScaledVector(_c2, NSIN[i]);
         _E.copy(S).addScaledVector(_u, a * cosA).addScaledVector(_n, a * sinA);
-        const r = elbowCost(B, side, k, cf, S, _W, _E, _n, req, st.n, st.has, a, b);
-        if (r.cost < bestCost) { bestCost = r.cost; bestBad = r.bad; bestTd = r.td; _best.copy(_n); }
+        elbowCost(B, cf, S, _W, _E, _n, req.raise, st.n, st.has, a, bestCost);
+        if (EC[0] < bestCost) { bestCost = EC[0]; bestBad = EC[1]; bestTd = EC[2]; _best.copy(_n); }
       }
       // refine around the best
       for (let pass = 0; pass < 2; pass++) {
@@ -272,8 +311,8 @@ export function solveArm(B, side, k, cf, req, st, out, dt = 1 / 60) {
         for (const sgn of [-1, 1]) {
           _n.copy(_best).applyAxisAngle(_u, sgn * span);
           _E.copy(S).addScaledVector(_u, a * cosA).addScaledVector(_n, a * sinA);
-          const r = elbowCost(B, side, k, cf, S, _W, _E, _n, req, st.n, st.has, a, b);
-          if (r.cost < bestCost) { bestCost = r.cost; bestBad = r.bad; bestTd = r.td; _best.copy(_n); }
+          elbowCost(B, cf, S, _W, _E, _n, req.raise, st.n, st.has, a, bestCost);
+          if (EC[0] < bestCost) { bestCost = EC[0]; bestBad = EC[1]; bestTd = EC[2]; _best.copy(_n); }
         }
       }
     }
@@ -282,18 +321,7 @@ export function solveArm(B, side, k, cf, req, st, out, dt = 1 / 60) {
     // the elbow eases toward its best spot (a very fast spring: it never snaps, never lags visibly)
     if (!st.bestN) st.bestN = new V();
     st.bestN.copy(_best);
-    if (st.has && iter >= 1) {
-      const t = 1 - Math.exp(-dt * 30);
-      _n.copy(st.n).addScaledVector(_u, -st.n.dot(_u));
-      if (_n.lengthSq() > 1e-6) { _n.normalize(); if (_n.dot(_best) > -0.5) { _n.lerp(_best, t).normalize(); _best.copy(_n); } }
-    }
-    out.E.copy(S).addScaledVector(_u, a * cosA).addScaledVector(_best, a * sinA);
-    // the eased elbow must still be a good one: if easing would carry it through something, it goes
-    // straight to the best spot
-    if (iter >= 1 && st.has && bestBad === 0) {
-      const r = elbowCost(B, side, k, cf, S, _W, out.E, _best, req, st.n, false, a, b);
-      if (r.bad > 0) { _best.copy(st.bestN || _best); }
-    }
+    if (st.has && iter >= 1 && dt > 0) elbowRound(B, cf, S, req, st, out.E, a, a * cosA, a * sinA, dt);
     out.E.copy(S).addScaledVector(_u, a * cosA).addScaledVector(_best, a * sinA);
     out.W.copy(_W);
     out.viol = bestBad;

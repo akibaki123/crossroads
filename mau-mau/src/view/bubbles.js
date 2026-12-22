@@ -72,7 +72,7 @@ export class Bubbles {
   constructor(scene, overlay = null) {
     this.scene = scene; this.overlay = overlay; this.list = []; this.last = new Map(); this.mine = null;
     // SRPSKI / ENGLISH (his 18 Dec 03:05): the clouds already up repaint in the new language
-    onLang(() => { const re = (c) => { if (!c || !c.s) return; const tex = plateTex(tr('POSLEDNJA KARTA!'), { finger: true }); c.s.material.map = tex; c.s.material.needsUpdate = true; if (c.h) c.w = c.h * tex.userData.aspect; }; for (const c of this.last.values()) re(c); re(this.mine); });
+    this.offLang = onLang(() => { const re = (c) => { if (!c || !c.s) return; const tex = plateTex(tr('POSLEDNJA KARTA!'), { finger: true }); c.s.material.map = tex; c.s.material.needsUpdate = true; if (c.h) c.w = c.h * tex.userData.aspect; }; for (const c of this.last.values()) re(c); re(this.mine); });
   }
   // POSLEDNJA KARTA: a cloud over the head for as long as on is true (index.js: the snapshot's saidLast / saying); pops in, pops
   // away. o.pop: it was just said (the announcement: big, then settles); o.instant: it was there already (a rebuilt table)

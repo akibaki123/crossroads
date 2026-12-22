@@ -200,6 +200,13 @@ function poolCheck(g, S) {
 }
 // OUT (the fuse is over) or DEAD: whatever he holds goes down where it last stood, his drink and pour stop; his turns are the table's (SOUSE.SKIP)
 function passOut(g, S, k) {
+  letGo(g, S);
+  S.hold = null;
+  S.zz = k === 'dead' ? { k: 'dead', at: g.now, end: null } : { k: 'out', at: g.now, end: g.now + SOUSE.OUT_FOR };
+  emit(g, 'drunk', { seat: S.seat, act: k, end: S.zz.end, c: r4(S.dk ? S.dk.c : 0) });
+}
+// whatever he holds goes down where it last stood; his drink, his pour and his raised glass stop
+function letGo(g, S) {
   g.dkBusy = true;
   try {
     for (const id in g.things || {}) {
@@ -211,9 +218,24 @@ function passOut(g, S, k) {
       T.by = -1; emit(g, 'thing', { by: S.seat, act: 'put', id, at: T.p ? [T.p[0], 0.742, T.p[2]] : null, home: !T.p, ...drinkState(g) });
     }
   } finally { g.dkBusy = false; }
-  S.hold = null;
-  S.zz = k === 'dead' ? { k: 'dead', at: g.now, end: null } : { k: 'out', at: g.now, end: g.now + SOUSE.OUT_FOR };
-  emit(g, 'drunk', { seat: S.seat, act: k, end: S.zz.end, c: r4(S.dk ? S.dk.c : 0) });
+}
+// (the code round, 22 Dec) the seat changes hands (a friend leaves and a bot plays on, or a friend sits down in a bot's place): nothing the one before was in
+// the middle of goes on without him. What he held goes down, the card held out goes back, the turned ones turn back, the pile he lifted is let go, his arm
+// comes down, his laid cards are picked up, and no card of his is in the air or in a hand any more. sober: the one who sits down is (he drank nothing here).
+// Returns the events every screen gets.
+export function vacate(g, seat, { sober = false } = {}) {
+  const S = g.seats[seat], out = [], prev = g.out; g.out = out;
+  try {
+    letGo(g, S);
+    if (S.hold) { S.hold = null; emit(g, 'unhold', { seat }); }
+    for (const id of S.shown) if (S.hand.includes(id)) emit(g, 'flip', { seat, card: { id }, on: false }); S.shown = [];
+    if (S.down.length) pickUp(g, seat, 'up');
+    if (S.peekN != null) { S.peekN = null; emit(g, 'peek', { by: seat, on: false }); }
+    if (S.pointing >= 0) { S.pointing = -1; emit(g, 'point', { by: seat, target: -1 }); }
+    S.carry = null; S.reach = null;
+    if (sober) { S.dk = freshDk(g.now); S.zz = null; S.hang = -Infinity; }
+  } finally { g.out = prev; }
+  return out;
 }
 // waking from OUT: Drunk (WAKE), the rest dropped; the hangover
 function wake(g, S) { const R = poolTo(g, S); R.c = SOUSE.WAKE; R.d = []; S.zz = null; S.hang = g.now + SOUSE.HANG; emit(g, 'drunk', { seat: S.seat, act: 'wake', c: R.c, hang: S.hang }); }
@@ -875,7 +897,7 @@ function removeDebt(g, d) {
   if (i < 0) return false;
   S.debts.splice(i, 1);
   if (d.chain && d.chain.kind === 'ten') { if (d.chain.debts[d.seat] === d) d.chain.debts[d.seat] = null; }
-  if (i === 0) { if (S.debts.length) activate(g, d.seat); else startTurnClock(g); }
+  if (i === 0) { if (S.debts.length) activate(g, d.seat); else if (d.seat === g.turn) startTurnClock(g); }   // (his own: another's payment leaves the clock of the one on turn alone)
   return true;
 }
 const inQueue = (g, d) => !!d && g.seats[d.seat].debts.includes(d);
@@ -958,10 +980,10 @@ function shiftClocks(g, dt) {
   if (!(dt > 0)) return;
   const sh = (o, k) => { if (o && Number.isFinite(o[k])) o[k] += dt; };
   sh(g, 'cutDeadline'); sh(g.deal, 'at'); sh(g, 'nextAt'); sh(g.final, 'at'); sh(g.pick, 'deadline');
-  sh(g, 'turnDeadline'); sh(g, 'turnSetAt');
+  sh(g, 'turnDeadline'); sh(g, 'turnSetAt'); sh(g, 'turnAt');
   if (g.openAce) { sh(g.openAce, 'drawDeadline'); sh(g.openAce, 'setAt'); }
   for (const S of g.seats) {
-    for (const d of S.debts) { sh(d, 'deadline'); sh(d, 'setAt'); sh(d, 'nextGrabAt'); }
+    for (const d of S.debts) { sh(d, 'deadline'); sh(d, 'setAt'); sh(d, 'nextGrabAt'); sh(d, 'actAt'); }
     sh(S.hold, 'since'); sh(S, 'graceUntil'); sh(S.reach, 'lands'); sh(S.carry, 'endAt'); sh(S, 'beerAt');
     sh(S.dk, 'at'); if (S.dk) for (const q of S.dk.d) q[1] += dt; sh(S.zz, 'at'); sh(S.zz, 'end'); sh(S, 'hang');   // (the drunk-high round: the pool stands still in a pause too)
   }

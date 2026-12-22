@@ -15,6 +15,7 @@
 // his chair; the camera, the lights and the gaze target (a fixed point in front of him, "the player") stay put.
 
 import * as THREE from 'three';
+import { useKit, freeKit } from './mats.js';
 import { CAST_BY_ID } from './cast.js';
 import { Actor } from './actor.js';
 import { Person } from './people.js';
@@ -281,7 +282,7 @@ export function createPreview(canvas, opts = {}) {
     if (document.hidden || S.paused) return;
     if (!S.dist) fit();
     tick(dt);
-    renderer.render(scene, camera);
+    useKit(renderer); renderer.render(scene, camera);
   }
 
   // ---- hand control: a drag turns him, a click is a cheer
@@ -326,7 +327,7 @@ export function createPreview(canvas, opts = {}) {
         const cy = hc.y + fr.dy, dist = fr.half / Math.tan(9 * PI / 180);
         fcam.position.set(0, cy + 0.02, dist); fcam.lookAt(0, cy, 0);
         renderer.setPixelRatio(1); renderer.setSize(size, size, false);
-        renderer.render(fs, fcam);
+        useKit(renderer); renderer.render(fs, fcam);
         ox.clearRect(0, 0, size, size); ox.drawImage(renderer.domElement, 0, 0, size, size);
         const url = out.toDataURL('image/png');
         pe.dispose(g); freePerson(pe); fs.remove(g);
@@ -343,7 +344,7 @@ export function createPreview(canvas, opts = {}) {
     canvas.removeEventListener('pointerdown', onDown); canvas.removeEventListener('pointermove', onMove); canvas.removeEventListener('pointerup', onUp); canvas.removeEventListener('pointercancel', onUp);
     if (S.person) { S.person.dispose(inner); freePerson(S.person); S.person = null; }
     scene.traverse((o) => { if (o.geometry && !SHARED.has(o.geometry)) o.geometry.dispose(); });
-    renderer.dispose(); try { renderer.forceContextLoss(); } catch (e) { /* already gone */ }
+    freeKit(renderer); renderer.dispose(); try { renderer.forceContextLoss(); } catch (e) { /* already gone */ }
   }
 
   setCast(opts.cast || 'zoki', { instant: true });

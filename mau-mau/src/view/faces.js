@@ -1,16 +1,18 @@
 // Everything on the face: the eyes (iris, pupil, catch-light, lids and lashes, drawn by one small shader
 // on each eyeball), the brows and the mouth (one soft mesh per face, re-shaped in place each frame and
-// laid on the curve of the head), the cheeks, the jaw that drops when the mouth opens wide, and the
+// laid on the sculpted head), how far the jaw and the cheeks go with it (bones of the body: heads.js), and the
 // tears, sweat and steam. people.js makes one Face per person (new Face(actor, headG, skin)) and calls
 // update(dt) each frame; what it draws is actor.face (actor.js writes it, the acts drive it), and the
 // eyes aim at actor.gazeAt, both on the one point.
 //
-// Cost per face: 2 eyeballs + 1 feature mesh + 2 cheeks (+ the jaw while it is down, + drops while they
+// Cost per face: 2 eyeballs + 1 feature mesh (+ drops while they
 // fall). Geometry and materials are shared between the twelve wherever they do not differ.
 
 import * as THREE from 'three';
 import { markShared } from './gfx.js';
-import { lookOf, onEll, STUBBLE } from './bodies.js';
+import { M as MATS, kind, bindKit, kitKey } from './mats.js';
+import { lookOf, buildOne } from './bodies.js';
+import { headShape, jawK, cheekK, CHEEK_AT } from './heads.js';
 
 const PI = Math.PI, TAU = PI * 2, EZ = 0.8;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -40,33 +42,32 @@ const CH = {
   laki: { er: 0.305, eh: 1.12, iris: 0x3a8ac8, irisR: 0.58, bLen: 0.24, bTh: 0.055, bArch: 0.05, bLift: 0.15, bY: 1.18, bMax: 0.7, mW: 1.05, teeth: 'buck' },
   profa: { grit: 'tight', ey: -0.04, er: 0.25, eh: 1.0, iris: 0x6a7078, lid0: 0.1, bLen: 0.26, bTh: 0.045, bTaper: 0.3, bTilt: -0.12, bArch: 0.02, bY: 1.38, bMax: 0.6, mW: 0.85 },
   kum: { grit: 'shout', er: 0.265, ex: 0.38, mY: -0.62, iris: 0x4a2a16, low0: 0.18, bLen: 0.28, bTh: 0.07, bTaper: 0.3, bArch: 0.06, bLift: 0.12, mW: 1.2, cheek: 1.35, blush: 0.45 },
-  seka: { grit: 'snarl', ey: -0.06, er: 0.285, ew: 1.04, eh: 0.98, iris: 0x4a3020, lid0: 0.34, slant: 0.1, lash: 0.11, wing: 0.8, shadow: 0x3a2a44, bLen: 0.27, bTh: 0.048, bTaper: 0.5, bArch: 0.01, bLift: -0.1, bY: 1.18, bMax: 0.6, lu: 0.045, ll: 0.06 },
+  seka: { grit: 'snarl', ey: -0.06, er: 0.275, ew: 0.98, eh: 1.02, iris: 0x4a3020, lid0: 0.34, slant: 0.1, lash: 0.11, wing: 0.8, shadow: 0x3a2a44, bLen: 0.27, bTh: 0.048, bTaper: 0.5, bArch: 0.01, bLift: -0.1, bY: 1.18, bMax: 0.6, lu: 0.045, ll: 0.06 },
   deda: { er: 0.25, ex: 0.37, eh: 0.95, iris: 0x4a6c88, lid0: 0.28, slant: -0.18, bLen: 0.3, bTh: 0.08, bTaper: 0.0, bArch: 0.04, bTilt: -0.22, bY: 1.25, bMax: 0.5, mY: -0.69, ll: 0.06, teeth: 'few' },
   zile: { grit: 'shout', er: 0.28, eh: 1.04, iris: 0x4aa2dc, irisR: 0.6, shadow: 0x2a2030, shadowK: 0.42, lash: 0.1, lashLow: 0.06, bMax: 0.6, bY: 1.16, bLen: 0.27, bTh: 0.05, bTaper: 0.55, bTilt: 0.18, bArch: 0.02, mW: 1.1, tongue: 1.5 },
   sef: { grit: 'shout', er: 0.29, eh: 1.1, iris: 0x6a4420, bLen: 0.3, bTh: 0.045, bTaper: 0.65, bArch: 0.07, bLift: 0.05, bY: 1.18, bMax: 0.7, mW: 0.9 },
 };
 export function faceOf(id) { return { ...D, ...(CH[id] || {}) }; }
 
-// the face parts' sizes and spots, in the head bone's frame (index 0 = his left, +x)
+// the face parts' sizes and spots, in the head bone's frame (index 0 = his left, +x). Everything is measured on the sculpted head (heads.js), at the
+// person's own size k
 export function faceSpots(spec, B) {
-  const r = B.headR3, R = B.headR, c = B.headC, C = faceOf(spec.id), L = lookOf(spec.id);
-  const er = R * C.er * 1.06;
-  const eye = (sx) => onEll(c, r, sx * C.ex * r.x, C.ey * r.y, r.z * 0.9, -er * C.sink);
+  const k = B.k || 1, B1 = buildOne(spec), H = headShape(spec.id, B1), r = B.headR3, R = B.headR, c = B1.headC.clone().multiplyScalar(k), C = faceOf(spec.id), L = lookOf(spec.id);
+  const er = R * C.er * 1.06, z = (x, y) => H.front.at(x / k, y / k) * k;
+  const eye = (sx) => { const x = sx * C.ex * r.x, y = c.y + C.ey * r.y; return new THREE.Vector3(x, y, z(x, y) - er * C.sink); };
   return {
-    er, eyes: [eye(1), eye(-1)], eyeR: new THREE.Vector3(er * C.ew, er * C.eh, er * EZ), // a flattened ball: it bulges less from the side seats
+    er, c, z, eyes: [eye(1), eye(-1)], eyeR: new THREE.Vector3(er * C.ew, er * C.eh, er * EZ), // a flattened ball: it bulges less from the side seats
     mouthY: c.y + C.mY * r.y, mw: R * C.mW,
-    browCol: L.tache === 'white' || L.hair === 'flatcap' ? 0xe8e4dc : spec.id === 'mica' ? 0x5a2f8c : new THREE.Color(spec.hair).multiplyScalar(0.6).getHex(),
+    browCol: L.tache === 'white' || L.hair === 'flatcap' ? 0xf4f0e8 : spec.id === 'mica' ? 0x5a2f8c : new THREE.Color(spec.hair).multiplyScalar(0.6).getHex(),
     lips: L.lips || 0,
   };
 }
 
 // ------------------------------------------------------------------------------------------------
 // shared geometry and materials
-const eyeGeo = markShared(new THREE.SphereGeometry(1, 16, 14, 0, PI)); // the front half of a ball (the back is in the head)
-const softGeo = markShared(new THREE.SphereGeometry(1, 14, 9));        // cheeks
-const jawGeo = markShared(new THREE.SphereGeometry(1, 22, 12));        // the jaw
+const eyeGeo = markShared(new THREE.SphereGeometry(1, 13, 11, 0, PI)); // the front half of a ball (the back is in the head)
 const dropGeo = markShared(new THREE.SphereGeometry(1, 8, 6));
-const FEAT_MAT = markShared(new THREE.MeshLambertMaterial({ vertexColors: true }));
+const FEAT_MAT = markShared(MATS.skin({ vertexColors: true }));
 const TEAR_MAT = markShared(new THREE.MeshBasicMaterial({ color: 0x8fd8ff, transparent: true, opacity: 0.9 }));
 const SWEAT_MAT = markShared(new THREE.MeshBasicMaterial({ color: 0xbfe8ff, transparent: true, opacity: 0.85 }));
 const STEAM_MAT = markShared(new THREE.MeshBasicMaterial({ color: 0xf4f4f4, transparent: true, opacity: 0.75, depthWrite: false }));
@@ -76,23 +77,24 @@ const STEAM_MAT = markShared(new THREE.MeshBasicMaterial({ color: 0xf4f4f4, tran
 // the ball). All in the fragment shader of one Lambert material, so an eye is one draw call and its
 // edges stay clean at any size.
 function eyeMaterial() {
-  const m = new THREE.MeshLambertMaterial({ color: 0xffffff });
+  const m = MATS.ceramic({ color: 0xffffff }); // (a wet ball; its lids are skin: the hook below)
   const u = m.userData.u = {
     uGaze: { value: new THREE.Vector3(0, 0, 1) }, uHi: { value: new THREE.Vector3(0.3, 0.4, 0.86) },
     uLid: { value: new THREE.Vector4(0.98, -0.86, 0, 0) },     // upper edge, lower edge (radians up from straight ahead), their slants
     uIris: { value: new THREE.Vector4(0.6, 0.3, 0.14, 0) },    // iris, pupil, catch-light (chord radii)
     uLash: { value: new THREE.Vector4(0.07, 0.03, 0, 0) },     // upper line, lower line, wing at the outer corner
-    uIrisCol: { value: new THREE.Color() }, uLidCol: { value: new THREE.Color() }, uLashCol: { value: new THREE.Color(0x1c1012) },
+    uRed: { value: 0 }, uIrisCol: { value: new THREE.Color() }, uLidCol: { value: new THREE.Color() }, uLashCol: { value: new THREE.Color(0x1c1012) },
     uSide: { value: 1 },
   };
   m.onBeforeCompile = (sh) => {
+    bindKit(sh, m, { hook: 'kA = mix(vec4(0.10, 22.0, 0.015, 0.16), vec4(0.5, 160.0, 0.16, 0.0), eyeBall); kB = vec4(0.22, 0.1 * (1.0 - eyeBall), 0.0, mix(5.0, 1.5, eyeBall));' });
     Object.assign(sh.uniforms, u);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vEye;').replace('#include <begin_vertex>', '#include <begin_vertex>\n  vEye = position;');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
         varying vec3 vEye;
         uniform vec3 uGaze; uniform vec3 uHi; uniform vec4 uLid; uniform vec4 uIris; uniform vec4 uLash;
-        uniform vec3 uIrisCol; uniform vec3 uLidCol; uniform vec3 uLashCol; uniform float uSide;`)
+        uniform vec3 uIrisCol; uniform vec3 uLidCol; uniform vec3 uLashCol; uniform float uSide, uRed; float eyeBall;`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         vec3 eyeEmis = vec3(0.0);
         {
@@ -106,6 +108,7 @@ function eyeMaterial() {
           // the ball
           float dG = length(p - uGaze), aw = fwidth(dG) * 1.1 + 0.0005;
           vec3 col = vec3(0.92, 0.91, 0.87) * (1.0 - 0.3 * smoothstep(0.5, 1.0, length(p.xy)));
+          col = mix(col, col * vec3(1.0, 0.42, 0.36), uRed * smoothstep(0.25, 0.95, dG));   // (bloodshot: rage, and a long night)
           float lowr = clamp(0.5 - (p.y - uGaze.y) / (2.0 * uIris.x), 0.0, 1.0);
           vec3 ic = uIrisCol * (0.5 + 1.0 * lowr * lowr) * (1.0 - 0.78 * smoothstep(uIris.x * 0.72, uIris.x * 0.98, dG));
           col = mix(col, ic, 1.0 - smoothstep(uIris.x - aw, uIris.x + aw, dG));
@@ -123,12 +126,12 @@ function eyeMaterial() {
           c = mix(c, mix(uLidCol, uLashCol, 0.55), lineL);
           c = mix(c, uLashCol, lineU);
           diffuseColor.rgb = c;
-          float ball = open * (1.0 - lineU) * (1.0 - lineL);
+          float ball = open * (1.0 - lineU) * (1.0 - lineL); eyeBall = ball;
           eyeEmis = col * 0.3 * ball + vec3(1.0) * hi * ball;
         }`)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += eyeEmis;');
   };
-  m.customProgramCacheKey = () => 'mm-eye-2';
+  m.customProgramCacheKey = () => kitKey('mm-eye-3');
   return m;
 }
 
@@ -190,6 +193,8 @@ const MOUTHS = {
   bleh: (op) => ({ w: 0.36, cL: 0.06, cR: 0.06, up: 0.02, dn: 0.14 + 0.08 * op, tU: 0.06, tg: 0.2, tgOut: 0.75 + 0.25 * op }),
   snarl: (op) => ({ w: 0.45, x: 0.03, cL: 0.02, cR: -0.13, up: 0.1 + 0.03 * op, dn: 0.05, pu: 1.8, pd: 3, skew: 0.85, tU: 0.3, tL: 0.03, sep: 1 }),
   shout: (op) => ({ w: 0.4, cL: -0.09, cR: -0.09, up: 0.1, dn: 0.2 + 0.1 * op, pu: 3.2, pd: 2.2, tU: 0.075, tL: 0.055, tg: 0.07 }),
+  // despair at the sky: as open as a laugh, but the corners hang and the lip shakes
+  howl: (op) => ({ w: 0.37, cL: -0.2, cR: -0.2, y: 0.06, up: 0.12, dn: 0.17 + 0.16 * op, pu: 2.2, pd: 3.4, tU: 0.045, tL: 0.05, tg: 0.1, wave: 0.35, ll: 1.3 }),
   tight: () => ({ w: 0.29, cL: -0.085, cR: -0.085, y: 0.03, lu: 0.45, ll: 0.55, line: 0.85 }),
   aw: (op) => ({ w: 0.27, cL: -0.03, cR: -0.03, up: 0.05, dn: 0.26 + 0.16 * op, pu: 2.2, pd: 2.2, tU: 0.06, tg: 0.12, ends: 0.6 }),
 };
@@ -202,7 +207,7 @@ export class Face {
   constructor(actor, headG, skin) {
     this.a = actor; const spec = actor.spec, B = actor.B, L = lookOf(spec.id);
     const C = this.C = faceOf(spec.id), S = this.S = this.F = faceSpots(spec, B), R = this.R = B.headR;
-    this.hc = B.headC; this.hr = B.headR3;
+    this.hc = S.c; this.hr = B.headR3; this.map = new Float32Array(65); this.my = C.mY; this.flush = 0; this.cu = 0; this.co = 0; this.cs = 1;
     const skinC = new THREE.Color(skin);
     // --- the eyes
     this.eyes = []; this.eu = [];
@@ -227,14 +232,7 @@ export class Face {
     this.lu = C.lu * R * (L.lips ? 1.25 : 1); this.ll = C.ll * R * (L.lips ? 1.15 : 1);
     this.mp = { ...M0 }; this.mt = { ...M0 }; this.mInit = false;
     this.bx = new Float32Array(NB + 1); this.by = new Float32Array(NB + 1);
-    this.sig = new Float32Array(MK.length + 8).fill(1e9);
-    // --- the cheeks (they rise with a grin) and the jaw (it drops when the mouth opens wide)
-    this.cheekC = skinC.clone().multiplyScalar(0.93).lerp(_c.set(0xe8504a), C.blush * 0.6);
-    this.cheekMat = new THREE.MeshLambertMaterial({ color: this.cheekC });
-    this.cheeks = [1, -1].map(() => { const m = new THREE.Mesh(softGeo, this.cheekMat); headG.add(m); return m; });
-    this.jawR = new THREE.Vector3(0.66 * this.hr.x, 0.5 * this.hr.y, 0.72 * this.hr.z);
-    this.jawC = new THREE.Vector3(0, this.hc.y - 0.47 * this.hr.y, this.hc.z - 0.06 * this.hr.z);
-    this.jaw = new THREE.Mesh(jawGeo, new THREE.MeshLambertMaterial({ color: L.stubble ? skinC.clone().multiplyScalar(0.9).lerp(_c.set(STUBBLE.color), STUBBLE.k) : skinC.clone().multiplyScalar(0.9) })); this.jaw.scale.copy(this.jawR); this.jaw.visible = false; headG.add(this.jaw);
+    this.sig = new Float32Array(MK.length + 10).fill(1e9);
     this.jd = 0; this.smile = 0; this.redK = 0; this.fwd = 0;
     // --- tears, sweat, steam
     this.drops = [];
@@ -274,21 +272,34 @@ export class Face {
     }
   }
 
-  // The face's surface straight in front of (x, y): the head's ellipsoid, the dropped jaw, and (for the
-  // brows) the eyeballs. Sets SZ and the normal NX, NY, NZ.
+  // The jaw and the cheeks are bones of the body's mesh (heads.js says which skin goes with them): a mouth that opens takes the chin down with it, a grin
+  // pushes the cheeks up and out.
+  bones(head, jaw, cl, cr) {
+    jaw.copy(head).multiply(_m.makeTranslation(0, -this.jd, -0.12 * this.jd));
+    const k = this.cs, r = this.hr, cy = this.hc.y + (this.my + CHEEK_AT[1]) * r.y, cz = this.hc.z + CHEEK_AT[2] * r.z;
+    for (let i = 0; i < 2; i++) { const cx = (i ? -1 : 1) * CHEEK_AT[0] * r.x; (i ? cr : cl).copy(head).multiply(_m.makeScale(k, k, k).setPosition(cx * (1 - k), cy * (1 - k) + this.cu, cz * (1 - k) + this.co)); }
+  }
+  // which height of the resting face is at which height now (the jaw down by jd), asked once per frame and read by surf
+  jawMap() {
+    const m = this.map, r = this.hr.y, jd = this.jd / r;
+    for (let i = 0; i <= 64; i++) { const y = -1.5 + i * 2.5 / 64; let a = y, b = y + jd; for (let k = 0; k < 9; k++) { const q = (a + b) / 2; if (q - jd * jawK(q, 0.8, this.my) > y) b = q; else a = q; } m[i] = (a + b) / 2; }
+  }
+  depth(x, y) {
+    const c = this.hc, r = this.hr, jd = this.jd; let ny = (y - c.y) / r.y, dz = 0;
+    if (jd > 1e-4) { const f = clamp((ny + 1.5) * 25.6, 0, 63.999), i = f | 0; const q = this.map[i] + (this.map[i + 1] - this.map[i]) * (f - i); dz = -0.12 * jd * jawK(q, 0.8, this.my); ny = q; }
+    let z = this.S.z(x, c.y + ny * r.y);
+    if (this.cs > 1.002) { const w = cheekK(x / r.x, ny, (z - c.z) / r.z, this.my) * 0.9; if (w > 0) dz += w * (this.co + (this.cs - 1) * (z - c.z - CHEEK_AT[2] * r.z)); }
+    return z + dz;
+  }
+  // The face's surface straight in front of (x, y): the sculpted head with its jaw and cheeks where they are now, and (for the brows) the eyeballs. Sets SZ
+  // and the normal NX, NY, NZ.
   surf(x, y, eyes) {
-    const c = this.hc, r = this.hr;
-    let hx = (x - c.x) / r.x, hy = (y - c.y) / r.y, q = 1 - hx * hx - hy * hy; if (q < 0.04) q = 0.04;
-    let s = Math.sqrt(q), z = c.z + r.z * s, nx = hx / r.x, ny = hy / r.y, nz = s / r.z;
-    if (this.jd > 0) {
-      const j = this.jawC, jr = this.jawR; hx = x / jr.x; hy = (y - j.y + this.jd) / jr.y; q = 1 - hx * hx - hy * hy;
-      if (q > 0) { s = Math.sqrt(q); const zj = j.z + jr.z * s; if (zj > z) { z = zj; nx = hx / jr.x; ny = hy / jr.y; nz = s / jr.z; } }
-    }
+    const e = 0.0035; let z = this.depth(x, y), nx = (this.depth(x - e, y) - this.depth(x + e, y)) / (2 * e), ny = (this.depth(x, y - e) - this.depth(x, y + e)) / (2 * e), nz = 1;
     if (eyes) {
-      const er = this.S.eyeR, k = this.popNow * 1.02;
+      const er = this.S.eyeR, pp = this.popNow - 1, kx = 1.02 + pp * 0.5, ky = 1.02 + pp * 1.2, k = 1.02 + pp * 0.35;
       for (let i = 0; i < 2; i++) {
-        const e = this.S.eyes[i]; hx = (x - e.x) / (er.x * k); hy = (y - e.y) / (er.y * k); q = 1 - hx * hx - hy * hy;
-        if (q > 0) { s = Math.sqrt(q); const ze = e.z + er.z * k * s; if (ze > z) { z = ze; nx = hx / er.x; ny = hy / er.y; nz = s / er.z; } }
+        const q0 = this.S.eyes[i], hx = (x - q0.x) / (er.x * kx), hy = (y - q0.y) / (er.y * ky), q = 1 - hx * hx - hy * hy;
+        if (q > 0) { const s = Math.sqrt(q), ze = q0.z + er.z * k * s; if (ze > z) { z = ze; nx = hx / er.x; ny = hy / er.y; nz = s / er.z; } }
       }
     }
     const l = 1 / Math.sqrt(nx * nx + ny * ny + nz * nz); SZ = z; NX = nx * l; NY = ny * l; NZ = nz * l;
@@ -308,11 +319,16 @@ export class Face {
     // --- the mouth's shape: toward the kind the acts ask for (shapes blend, they never pop)
     const mt = this.mt, mp = this.mp, mk = MOUTHS[F.mouth === 'grit' ? C.grit : F.mouth] || MOUTHS.line, want = mk(clamp(F.open, 0, 1.3), a.T);
     for (const k of MK) mt[k] = want[k] ?? M0[k];
+    // drunk: one lid gives up before the other, the eyes argue, the mouth wanders; asleep: the jaw hangs and goes with the breath
+    const dz = a.drunk, dk = this.dk = dz ? clamp(((dz.lv || 0) - 2.8) / 1.8, 0, 1) : 0, zz = this.zz = dz && dz.out ? clamp(dz.k ?? 1, 0, 1) : 0;
+    if (zz > 0.02) { const br = 0.5 + 0.5 * Math.sin(a.T * 1.7), Z = { w: 0.23, x: 0.05, cL: -0.06, cR: -0.02, up: 0.035, dn: 0.1 + 0.07 * br, ends: 0.8, tg: 0.1, tU: 0.03 }; for (const k of MK) mt[k] = mix(mt[k], Z[k] ?? M0[k], zz); }
+    else if (dk > 0) { mt.x += 0.035 * dk * Math.sin(a.T * 0.9); mt.cL += 0.05 * dk; mt.cR -= 0.05 * dk; }
     if ((F.mside || 1) < 0) { const t = mt.cL; mt.cL = mt.cR; mt.cR = t; mt.x = -mt.x; mt.skew = -mt.skew; }
     const kk = this.mInit ? 1 - Math.exp(-dt * 22) : 1; this.mInit = true;
     for (const k of MK) mp[k] += (mt[k] - mp[k]) * kk;
     const smile = this.smile = clamp((mp.cL + mp.cR) / 0.3, -1, 1), grin = Math.max(0, smile);
     this.jd = clamp(mp.dn - 0.1, 0, 0.36) * 0.75 * S.mw * C.jaw;
+    this.cu = (0.075 * grin - 0.015 * Math.max(0, -smile)) * R; this.co = 0.05 * grin * R * C.cheek; this.cs = 1 + 0.16 * grin * C.cheek; this.jawMap();
     // --- the eyes: both on the one point (actor.gazeAt), quick darts, lids that follow the look
     let ty = 0, tp = 0, dist = 2;
     _m.copy(a.k.head).invert();
@@ -324,7 +340,7 @@ export class Face {
     if (!this.gInit) { this.gy = ty; this.gp = tp; this.gInit = true; }
     const gk = 1 - Math.exp(-dt * 40); this.gy += (ty - this.gy) * gk; this.gp += (tp - this.gp) * gk;
     this.nextDart -= dt; if (this.nextDart <= 0) { this.nextDart = 0.35 + Math.random() * 1.1; this.jx = (Math.random() - 0.5) * 0.07; this.jy = (Math.random() - 0.5) * 0.04; }
-    const verg = clamp(Math.atan2(Math.abs(S.eyes[0].x), dist), 0, 0.1);
+    const verg = clamp(Math.atan2(Math.abs(S.eyes[0].x), dist), 0, 0.1) + 0.17 * dk * (0.6 + 0.4 * Math.sin(a.T * 0.8));
     // the catch-light: on the key light's side of the iris (the floods behind and above your seat), the same side in both eyes
     const cam = a.W && a.W.cam;
     if (cam) { const bl = Math.hypot(cam.x, cam.z) || 1, bx = cam.x / bl, bz = cam.z / bl; _v2.set(bx * 14 + bz * 7, 17, bz * 14 - bx * 7).normalize().transformDirection(_m); } else _v2.set(0.35, 0.7, 0.6).normalize();
@@ -339,7 +355,7 @@ export class Face {
       u.uIris.value.set(2 * Math.sin(ir / 2), 2 * Math.sin(ir * C.pupil * (1 - 0.25 * wide) / 2), 0.15, 0);
       // lids
       const bl = F.brow[i], sq = clamp(F.squeeze, 0, 1), sqs = sq * sq * (3 - 2 * sq);
-      const lid = clamp(F.lid[i] + C.lid0 * (1 - F.lid[i]) - 0.35 * wide, 0, 1);
+      const lid = clamp(F.lid[i] + C.lid0 * (1 - F.lid[i]) - 0.35 * wide + (i === 0 ? 0.24 : 0.04) * dk + zz, 0, 1); u.uRed.value = Math.max(0.55 * dk, 0.45 * this.redK);
       const low = clamp(F.low[i] + C.low0 + 0.28 * grin, 0, 1);
       let lo = C.lo + low * 0.72 - 0.12 * wide, up = C.up + 0.3 * wide + 0.5 * Math.min(0, pit) + 0.25 * Math.max(0, pit);
       up = mix(up, lo - 0.03, lid);
@@ -347,7 +363,7 @@ export class Face {
       const tilt = clamp(bl.tilt + C.bTilt * 0.5, -1, 1);
       u.uLid.value.set(up, lo, (C.slant + tilt * 0.3) * (1 - sqs), C.slant * 0.5 * (1 - sqs));
       u.uLash.value.x = C.lash * (1 + 0.7 * sqs);
-      this.eyes[i].scale.set(S.eyeR.x * pop, S.eyeR.y * pop, S.eyeR.z * (1 + (pop - 1) * 0.35)); // popped eyes grow on the face, not out of it
+      this.eyes[i].scale.set(S.eyeR.x * (1 + (pop - 1) * 0.5), S.eyeR.y * (1 + (pop - 1) * 1.2), S.eyeR.z * (1 + (pop - 1) * 0.35)); // popped eyes grow on the face, not out of it
     }
     // --- the brows and the mouth: rebuilt only when something moved
     const sg = this.sig; let moved = 0, n = 0;
@@ -355,22 +371,13 @@ export class Face {
     for (const k of MK) chk(mp[k]);
     chk(mp.wave > 0.02 ? a.T : 0);
     const mouthMoved = moved; moved = 0;
-    chk(F.brow[0].lift); chk(F.brow[0].tilt); chk(F.brow[1].lift); chk(F.brow[1].tilt); chk(pop);
+    chk(F.brow[0].lift); chk(F.brow[0].tilt); chk(F.brow[1].lift); chk(F.brow[1].tilt); chk(pop); chk(dk);
     if (moved) { const dl = F.brow[0].lift - F.brow[1].lift; for (let i = 0; i < 2; i++) this.buildBrow(i, i ? -1 : 1, F.brow[i], pop, Math.max(0, i ? dl : -dl)); }
     if (mouthMoved) this.buildMouth(a.T);
     if (moved || mouthMoved) { this.posA.needsUpdate = true; this.norA.needsUpdate = true; }
     // --- cheeks and jaw
     const red = this.redK += ((a.red ? 1 : 0) - this.redK) * Math.min(1, dt * 5); if (a.red) a.red = Math.max(0, a.red - dt * 2.5);
-    this.cheekMat.color.copy(this.cheekC).lerp(_c.set(0xe02a22), 0.45 * Math.max(red, a.drunkRed || 0));   // (the drunk-high round: pink cheeks from Warm)
-    const cr = 0.235 * R * C.cheek, cy = S.mouthY + (0.15 + 0.06 * grin) * R, rest = 1.1 - 0.3 * Math.min(1, C.blush * 2.5);
-    for (let i = 0; i < 2; i++) {
-      const side = i ? -1 : 1, cx = side * (0.53 + 0.02 * grin) * this.hr.x, rr = cr * (0.95 + 0.15 * grin + 0.08 * red);
-      const jd = this.jd; this.jd = 0; this.surf(cx, cy, false); this.jd = jd;
-      const inn = rr * (rest - 0.25 * grin - 0.12 * red);
-      const m = this.cheeks[i]; m.position.set(cx - NX * inn, cy - NY * inn, SZ - NZ * inn); m.scale.set(rr, rr * 0.92, rr);
-    }
-    this.jaw.visible = this.jd > 0.0015;
-    if (this.jaw.visible) this.jaw.position.set(0, this.jawC.y - this.jd, this.jawC.z);
+    this.flush = Math.max(red, 0.8 * (a.drunkRed || 0));   // (the drunk-high round: pink cheeks from Warm)
     // --- tears (laughing), sweat (eating cards), steam
     this.updateDrops(dt, F);
   }
@@ -379,7 +386,7 @@ export class Face {
   buildBrow(bi, side, bl, pop, cocked) { // cocked: how far the OTHER brow is raised above this one
     const C = this.C, S = this.S, R = this.R, e = S.eyes[bi];
     const tilt = clamp(bl.tilt + C.bTilt + 0.45 * cocked, -1.2, 1.2), ang = Math.max(0, tilt), sad = Math.max(0, -tilt);
-    let lift = bl.lift + C.bLift + (bi === 0 ? C.bAsym : 0) + (pop - 1) * 1.2 - 0.55 * cocked; lift = Math.min(lift, C.bMax + Math.max(0, C.bLift));
+    let lift = bl.lift + C.bLift + (bi === 0 ? C.bAsym : 0) + (bi ? 0.55 : -0.2) * (this.dk || 0) + (pop - 1) * 1.2 - 0.55 * cocked; lift = Math.min(lift, C.bMax + Math.max(0, C.bLift));
     const len = C.bLen * R * (1 - 0.06 * ang), th = C.bTh * R, hD = Math.min(th * 0.6, 0.03 * R);
     const cx = e.x - side * (0.04 * ang + 0.03 * sad) * R, cy = e.y + S.eyeR.y * C.bY + (lift > 0 ? lift * 0.14 : lift * 0.11) * R - 0.03 * ang * R;
     const arch = C.bArch * R * (1 + 0.7 * Math.max(0, lift)) * (1 - 0.6 * ang) + 0.02 * R * sad;
@@ -413,8 +420,8 @@ export class Face {
   // the mouth: lips, the dark inside, teeth, tongue, on the curve of the face (and of the dropped jaw)
   buildMouth(T) {
     const p = this.mp, S = this.S, M = S.mw, R = this.R, k = R / 0.16;
-    const y0 = S.mouthY + p.y * M, x0 = p.x * M, W = p.w * M, LINE = 0.031 * M * p.line;
-    const lipW = 0.011 * k * p.prot;
+    const y0 = S.mouthY + p.y * M, x0 = p.x * M, W = p.w * M, LINE = 0.013 * M * p.line;
+    const lipW = 0.0058 * k * p.prot;
     let cU = 0, cL = 0; // the opening's top and bottom at the middle (for the tongue)
     for (let i = 0; i <= NC; i++) {
       const t = -1 + (2 * i) / NC, at = Math.abs(t), o = MOUTH0 + i * ROWS;
@@ -425,7 +432,7 @@ export class Face {
       if (i === NC / 2) { cU = yU; cL = yL; }
       const taper = mix(Math.pow(Math.max(0, 1 - Math.pow(at, 2.6)), 0.7), lt > 0 ? Math.min(1, lt * 3) : 0, p.ends);
       const lipU = this.lu * p.lu * taper * (1 - 0.22 * Math.exp(-(t * t) / 0.03)), lipL = this.ll * p.ll * taper;
-      const wE = 0.0048 * k, wc = lipW * Math.min(1, taper * 1.5);
+      const wE = 0.003 * k, wc = lipW * Math.min(1, taper * 1.5);
       // lips
       const xo = (t < 0 ? -1 : 1) * p.ends * at * at * at * (lipU + lipL) * 0.5; // a round mouth: the lips go round the sides too
       this.put(o + U0, x + xo, yU + lipU, 0.0005, 0, 0.9); this.put(o + U1, x + xo * 0.5, yU + lipU * 0.45, wE + wc, 0, 0.25); this.put(o + U2, x, yU, wE, 0, -0.7);

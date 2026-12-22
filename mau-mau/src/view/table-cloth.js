@@ -12,6 +12,7 @@
 
 import * as THREE from 'three';
 import { Mesher, lambert } from './gfx.js';
+import { M as MATS, kind as kitKind, bindKit, kitKey } from './mats.js';
 import { TABLE_Y, TABLE_R, CLOTH_DROP, DECK, seatAngle } from './rig.js';
 
 const PI = Math.PI, TAU = PI * 2;
@@ -38,7 +39,7 @@ vec3 mmGingham(vec2 g, vec2 w, float wear) {
   vec2 e = max(w, vec2(0.07));
   vec2 b = smoothstep(vec2(0.5) - e, vec2(0.5) + e, tri);
   float cross2 = b.x * b.y, one = b.x + b.y - 2.0 * cross2;
-  vec3 plain = vec3(0.280, 0.0095, 0.0175), single = vec3(0.405, 0.0160, 0.0270), both = vec3(0.555, 0.0360, 0.0560);
+  vec3 plain = vec3(0.200, 0.0060, 0.0120), single = vec3(0.400, 0.0150, 0.0260), both = vec3(0.640, 0.0620, 0.0860);
   vec3 c = plain * (1.0 - cross2 - one) + single * one + both * cross2;
   vec3 avg = vec3(0.43, 0.019, 0.031);
   return mix(avg, c, 1.0 - wear);
@@ -49,10 +50,12 @@ vec3 mmGingham(vec2 g, vec2 w, float wear) {
 // old name), the plain colour the middle fades to (`avg`, linear), how much of the pattern the middle keeps (`calm`), the hem's trim (`trim`), the glow and sheen colours.
 function mat(kind, u, st = null) {
   const skirt = kind === 'skirt';
-  const m = skirt ? new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, emissive: st ? st.skirtEmissive : 0x2a0709 })
-    : new THREE.MeshLambertMaterial({ emissive: st ? st.emissive : 0x340b10 });
+  const m = skirt ? MATS.cloth({ vertexColors: true, side: THREE.DoubleSide, emissive: st ? st.skirtEmissive : 0x2a0709 })
+    : MATS.cloth({ emissive: st ? st.emissive : 0x340b10 });
   const AVG = st ? st.avg : [0.43, 0.019, 0.031], f3 = (a) => 'vec3(' + a.map((x) => x.toFixed(5)).join(', ') + ')';
+  kitKind(m, 'cloth', { spec: 0.10, gloss: 11 }); // (the sheen of the light on it: the kit's highlight, so a shadow takes it too)
   m.onBeforeCompile = (sh) => {
+    bindKit(sh, m);
     sh.defines = { ...(sh.defines || {}), ...(st && st.trimDefine ? { MM_TRIM: 1 } : {}), NELB: String(u.elb.length), NCR: String(u.cr.length), MM_SKIRT: skirt ? 1 : 0 };
     sh.uniforms.uR = { value: u.R }; sh.uniforms.uSt = { value: u.st }; sh.uniforms.uElb = { value: u.elb }; sh.uniforms.uCr = { value: u.cr };
     sh.uniforms.uCell = { value: u.cell }; sh.uniforms.uTop = { value: u.top };
@@ -60,7 +63,7 @@ function mat(kind, u, st = null) {
       .replace('#include <common>', '#include <common>\n' + GLSL_COMMON.split('float mmH21')[0] + (skirt ? 'attribute float aTrim;\n' : ''))
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + (skirt ? 'vCp = uv; vTrim = aTrim;' : 'vCp = position.xz; vTrim = 0.0;'));
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uR, uCell, uTop; uniform vec4 uSt[4]; uniform vec2 uElb[NELB]; uniform float uCr[NCR];\n#define MM_AVG ' + f3(AVG) + '\n#define MM_CALM ' + (st ? st.calm : 0.74).toFixed(3) + '\n#define MM_RIM0 ' + (st && st.rim0 != null ? st.rim0 : 0.5).toFixed(3) + '\n#define MM_SHEEN ' + f3(st ? st.sheen : [1.0, 0.62, 0.50]) + '\n' + GLSL_COMMON + (st ? st.glsl : GLSL_GINGHAM))
+      .replace('#include <common>', '#include <common>\nuniform float uR, uCell, uTop; uniform vec4 uSt[4]; uniform vec2 uElb[NELB]; uniform float uCr[NCR];\n#define MM_AVG ' + f3(AVG) + '\n#define MM_WEAR ' + (st ? '1.0' : '0.6') + '\n#define MM_CALM ' + (st ? st.calm : 0.5).toFixed(3) + '\n#define MM_RIM0 ' + (st && st.rim0 != null ? st.rim0 : 0.5).toFixed(3) + '\n#define MM_SHEEN ' + f3(st ? st.sheen : [1.0, 0.62, 0.50]) + '\n' + GLSL_COMMON + (st ? st.glsl : GLSL_GINGHAM))
       // ---- albedo: the gingham, worn; the packet folds; the stains; the hem braid
       .replace('#include <map_fragment>', `#include <map_fragment>
       {
@@ -72,7 +75,7 @@ function mat(kind, u, st = null) {
         #endif
         // worn print: patches where the ink has faded, a fine speckle, lighter along the rolled edge
         float wn = mmVN(vCp * 4.2 + 3.0) * 0.65 + mmVN(vCp * 13.0) * 0.35;
-        float wear = clamp(smoothstep(0.30, 0.78, wn) * 0.42 + 0.06, 0.0, 0.6);
+        float wear = clamp(smoothstep(0.30, 0.78, wn) * 0.42 + 0.06, 0.0, 0.6) * MM_WEAR;
         vec3 gc = mmGingham(g + (mmVN(vCp * 31.0) - 0.5) * 0.045, fwidth(g), wear);
         #if MM_SKIRT
           float sp = 1.0;
@@ -165,7 +168,9 @@ function mat(kind, u, st = null) {
           float calm = 0.35 + 0.65 * smoothstep(0.3, 0.95, length(vCp) / uR);
         #endif
         float sh = 0.0;
-        #if NUM_DIR_LIGHTS > 0
+        #ifndef KIT_LOW
+          sh = dot(reflectedLight.directSpecular, vec3(1.2)); kSpec = vec3(0.0);
+        #elif NUM_DIR_LIGHTS > 0
         for (int i = 0; i < NUM_DIR_LIGHTS; i++) {
           vec3 Ld = directionalLights[i].direction; vec3 Hh = normalize(Ld + sV);
           float nh = max(dot(normal, Hh), 0.0);
@@ -181,7 +186,7 @@ function mat(kind, u, st = null) {
       }
       #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => 'mm-cloth-' + kind + (st ? '-' + st.key : '');
+  m.customProgramCacheKey = () => kitKey('mm-cloth-' + kind + (st ? '-' + st.key : ''));
   return m;
 }
 
@@ -251,7 +256,7 @@ export function buildCloth(root, { n, you, seatAng = (i) => seatAngle(i, n), kee
     const rg = new THREE.TorusGeometry(R0 + 0.0135, 0.0062, 6, 160); rg.rotateX(PI / 2); rg.translate(0, Y0 - roll * 0.56, 0);
     const uv = rg.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 330, uv.getY(i) * 1);
     if (st && st.cord) root.add(new THREE.Mesh(keep(rg), keep(new THREE.MeshLambertMaterial({ color: st.cord }))));   // a wool-bound edge: a plain roll in the cloth's own colour
-    else root.add(new THREE.Mesh(keep(rg), keep(new THREE.MeshPhongMaterial({ map: ropeTex(), color: 0xf0c868, specular: 0x8a7440, shininess: 46 }))));
+    else root.add(new THREE.Mesh(keep(rg), keep(MATS.satin({ map: ropeTex(), color: 0xf0c868 }))));
   }
   // ---- the skirt: hangs from the rolled rim, falls in soft pleats, ends in a wavy hem with a braid
   {

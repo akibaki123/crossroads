@@ -3,10 +3,10 @@
 //   buildLook(scene, renderer, camera, overlay) -> { update(dt, view), event(ev), cost() }
 //
 // What it owns: the lights on the world and on the overlay (your own hands and cards), the renderer's tone
-// mapping and exposure, the fog, and the one full-screen grade (a vignette with a warm centre and a cool,
-// dark edge; one transparent quad, no post pass). It places the lights from the viewer's seat (view.camYaw):
+// mapping and exposure, the fog, the key light's shadows (the looks round, 22 Dec), and the one full-screen grade (a vignette with a warm
+// centre and a cool, dark edge; one transparent quad, no post pass). It places the lights from the viewer's seat (view.camYaw):
 //
-//   key   warm, from the flood towers behind and above you: the table and the people's faces
+//   key   the one that casts shadows: high on your right, so what stands on the table throws its shadow to the left across the cloth, where you see it
 //   rim   cool, from the towers behind the people: heads and shoulders are edged in light, so the people
 //         separate from the stands
 //   fill  a soft warm point light on the camera side with a short reach: faces and dark shirts keep their form
@@ -14,22 +14,40 @@
 //   hemi  a dim indigo sky and a green bounce from the grass
 //   burst a coloured light from above that follows the fireworks and the flashes (stadium-fx)
 //
+// Shadows (KVALITET VISOK and SREDNJI): one map, drawn from the key, tight round the table and the people. What casts and what receives is
+// decided here (shadowRig scan), not by who builds a thing: every opaque lit mesh of a person, the table and the things casts, every lit mesh of the
+// world receives; `mesh.userData.noCast = true` keeps one out. His own arm, hand and what he carries live in the overlay, in a small copy near
+// the eye (youhands.js RH.mini): each has a twin on layer SH_LAYER that only the shadow camera sees, blown up about the eye to where it looks
+// to be (ghosts below), so his hand darkens the cloth under it. The soft blobs of before stay as a fainter contact; NIZAK has them alone.
+//
 // Value order (the squint test): the table first, the people second, the stadium third, the far stand last.
 
 import * as THREE from 'three';
 import { canvasTex } from './gfx.js';
 import { softTex } from './table-set.js';
 import { TABLE_Y, TABLE_R, CARD_W, CARD_H } from './rig.js';
+import { M, Q, setQ, useKit, freeKit } from './mats.js';
+import { cardGeo } from './cards.js';
+import { RH, LIGHT } from './youhands.js';
 
 const PI = Math.PI;
 
 // what each place's light and air is, in one shape (CONTRACT.md "Places"; a room version's `mood` slot returns one of these as `look`):
 //   { bg, fog: [color, near, far], hemi: [sky, ground, k], key: [color, k], rim: [color, k], side: [color, k], fill: [color, k], pool: [color, k, y?],
-//     motes: bool, vig: [r, g, b] (the screen edge's colour), exposure }
+//     keyDir: [right, up, toward you] (where the key stands, from the viewer's seat), shade: how dark the key's shadow is (0..1),
+//     rimEdge: [color, k] (the light at every edge, mats.js), bounce: [color, k] (what the cloth throws up on faces and hands), far: how lit the walls still are (1 = like the table), env: which
+//     reflection picture (mats.js ENV), own: [sky, ground, k, key] (his own hands and cards), motes: bool, vig: [r, g, b] (the screen edge's colour), exposure }
 // The stadium's is the look this file always had; setPlace(null) puts it back.
 export const STADIUM_LOOK = {
-  bg: 0x070a14, fog: [0x141b3a, 16, 300], hemi: [0x8394d4, 0x4a7840, 0.7], key: [0xffdcae, 2.3], rim: [0xa8c4ff, 0.95], side: [0xffc89a, 0.5],
-  fill: [0xffe0c4, 10], pool: [0xffe0b0, 6, 2.3], motes: true, vig: [60, 66, 110], exposure: 1.0,
+  bg: 0x070a14, fog: [0x141b3a, 16, 300], hemi: [0x8fa0e0, 0x4a7840, 0.5], key: [0xffe2ba, 4.2], rim: [0xa8c4ff, 0.55], side: [0xffb98a, 0.3],
+  fill: [0xffe0c4, 3.2], pool: [0xffe0b0, 0.35, 2.3], keyDir: [1.0, 1.05, 0.3], shade: 0.94, far: 1, rimEdge: [0xa9bdff, 1.0], bounce: [0xd8202c, 0.5], env: 'stadion',
+  own: [0xfff4e6, 0x9a7a68, 2.3, 1.9], motes: true, vig: [60, 66, 110], exposure: 1.0,
+};
+
+// what every version of the room shares: the ceiling lamp over the table is the key (nearly overhead, a little to your right), a warm edge, the
+// cloth's cream and rust thrown up. A mood (room/*/mood.js) may say its own.
+export const ROOM_LOOK = {
+  keyDir: [1.0, 1.0, 0.05], shade: 0.94, far: 0.72, rimEdge: [0xffd0a0, 0.85], bounce: [0xc87a48, 0.4], env: 'soba', own: [0xfff0dc, 0x9a7a5c, 2.2, 1.8],
 };
 
 export function buildLook(scene, renderer, camera, overlay) {
@@ -51,6 +69,7 @@ export function buildLook(scene, renderer, camera, overlay) {
   const hemi = add(new THREE.HemisphereLight(0x8394d4, 0x4a7840, 0.7));
   const key = add(new THREE.DirectionalLight(0xffdcae, 2.3));
   const rim = add(new THREE.DirectionalLight(0xa8c4ff, 0.95));
+  const SH = shadowRig(key, renderer, scene, overlay, camera);
   const side = add(new THREE.DirectionalLight(0xffc89a, 0.5));
   const burst = add(new THREE.DirectionalLight(0xffffff, 0));
   // fill: a soft warm point light on the camera side, so a face and a dark shirt never fall to a silhouette. It has a short
@@ -91,11 +110,11 @@ export function buildLook(scene, renderer, camera, overlay) {
   const contact = new THREE.InstancedMesh(cgeo, cmat, MAXB); contact.frustumCulled = false; contact.renderOrder = 2; contact.count = 0;
   contact.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(contact);
   const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
-  let nb = 0;
+  let nb = 0, soft = 1; // (soft: how much of the blobs is left while real shadows fall)
   const blob = (x, y, z, w, d, yaw, op) => {
-    if (nb >= MAXB || op < 0.01) return;
+    if (nb >= MAXB || op * soft < 0.01) return;
     _q.setFromAxisAngle(_up, yaw); _m.compose(_p.set(x, y, z), _q, _s.set(w, 1, d));
-    contact.setMatrixAt(nb, _m); aOp.setX(nb, op); nb++;
+    contact.setMatrixAt(nb, _m); aOp.setX(nb, op * soft); nb++;
   };
   let kx = 0, kz = 0;   // the horizontal direction the key's shadow falls (away from the light), unit
   const near = [];
@@ -131,8 +150,8 @@ export function buildLook(scene, renderer, camera, overlay) {
         const se = a.k.seat.elements, sx = se[12], sz = se[14], th = Math.atan2(sx, sz), rr = R - 0.16;
         // only where the key's shadow really falls across the cloth (the sitter between the light and the table)
         const w = -(Math.sin(th) * kx + Math.cos(th) * kz);
-        if (w > 0.1) blob(Math.sin(th) * (rr + 0.05) + kx * 0.14, Y0 + 0.0014, Math.cos(th) * (rr + 0.05) + kz * 0.14, 0.8, 0.9, Math.atan2(kx, kz), 0.17 * Math.min(1, w * 1.4));
-        blob(sx + kx * 0.35, 0.05, sz + kz * 0.35, 1.0, 1.5, Math.atan2(kx, kz), 0.3);                                    // the long soft one on the grass
+        if (w > 0.1 && !SH.on) blob(Math.sin(th) * (rr + 0.05) + kx * 0.14, Y0 + 0.0014, Math.cos(th) * (rr + 0.05) + kz * 0.14, 0.8, 0.9, Math.atan2(kx, kz), 0.17 * Math.min(1, w * 1.4));
+        if (!SH.on) blob(sx + kx * 0.35, 0.05, sz + kz * 0.35, 1.0, 1.5, Math.atan2(kx, kz), 0.3);                                    // the long soft one on the grass
         const ch = p.chair && p.chair.matrix ? p.chair.matrix.elements : null;
         if (ch) blob(ch[12] + kx * 0.08, 0.05, ch[14] + kz * 0.08, 0.62, 0.6, Math.atan2(-se[2], se[0]), 0.45);          // under the chair
         // (the fixes round, 21 Dec) under each shoe: a soft round contact shadow, just above the highest floor rug (the room's are 9-12 mm up)
@@ -172,7 +191,9 @@ export function buildLook(scene, renderer, camera, overlay) {
     yaw = a;
     _b.set(Math.sin(a), 0, Math.cos(a));              // from the table to you
     _r.set(Math.cos(a), 0, -Math.sin(a));             // your right
-    key.position.copy(_b).multiplyScalar(14).addScaledVector(_r, 7); key.position.y = 17;
+    const kd = L.place.keyDir; key.position.copy(_b).multiplyScalar(kd[2]).addScaledVector(_r, kd[0]); key.position.y = kd[1];
+    oKey.position.copy(key.position); LIGHT.set(kd[0] * 0.6, kd[1], kd[2] + 0.35).normalize(); // (his own hands: the same side; LIGHT is the shade painted on them, camera space)
+    key.position.setLength(6); key.position.y += 0.7;
     side.position.copy(_b).multiplyScalar(4).addScaledVector(_r, -14); side.position.y = 8;
     rim.position.copy(_b).multiplyScalar(-15).addScaledVector(_r, -5); rim.position.y = 12;
     burst.position.set(0, 30, 0);
@@ -191,24 +212,39 @@ export function buildLook(scene, renderer, camera, overlay) {
     const g = new THREE.LatheGeometry(pts, 16);
     a.geometry.dispose(); a.geometry = g;
     a.material.dispose();
-    a.material = new THREE.MeshPhongMaterial({ color: 0xffd23a, emissive: 0x7a5200, shininess: 90, specular: 0xffffff });
+    a.material = M.ceramic({ color: 0xffd23a, emissive: 0x7a5200 });
     const o = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0x1a1206, side: THREE.BackSide })); o.scale.setScalar(1.22); a.add(o);
   }
   // a place's own light and air (setPlace(look); null = the stadium's): colours and strengths of the lights, the fog and the background, the dust
   // motes, the screen's edge and the exposure. Positions of the lights stay the look's (they follow the viewer's seat).
-  let motesOn = true;
+  const kitO = { place: 'stadion', yaw: 0, rim: new THREE.Color(), bounce: new THREE.Color(), table: [0, 1, 1] };
+  let motesOn = true; L.place = STADIUM_LOOK;
   L.setPlace = function (p) {
-    const v = { ...STADIUM_LOOK, ...(p || {}) };
+    const v = { ...STADIUM_LOOK, ...(p ? ROOM_LOOK : {}), ...(p || {}) };
     scene.background = scene.background && scene.background.isColor ? scene.background.set(v.bg) : new THREE.Color(v.bg);
     scene.fog.color.set(v.fog[0]); scene.fog.near = v.fog[1]; scene.fog.far = v.fog[2];
-    hemi.color.set(v.hemi[0]); hemi.groundColor.set(v.hemi[1]); hemi.intensity = v.hemi[2];
+    hemi.color.set(v.hemi[0]); hemi.groundColor.set(v.hemi[1]); hemi.intensity = v.hemi[2] + (Q.low ? 0.12 : 0);
     for (const [l, a] of [[key, v.key], [rim, v.rim], [side, v.side], [fill, v.fill], [pool, v.pool]]) { l.color.set(a[0]); l.intensity = a[1]; }
     pool.position.y = v.pool[2] != null ? v.pool[2] : 2.3;
     motesOn = !!v.motes; motes.visible = motesOn;
+    kitO.rim.set(v.rimEdge[0]).multiplyScalar(v.rimEdge[1]); kitO.bounce.set(v.bounce[0]).multiplyScalar(v.bounce[1]); kitO.place = v.env;
+    oHemi.color.set(v.own[0]); oHemi.groundColor.set(v.own[1]); oHemi.intensity = v.own[2]; oKey.color.set(v.key[0]); oKey.intensity = v.own[3];
+    key.shadow.intensity = v.shade;
     drawVig(vTex.image.getContext('2d'), 256, 256, v.vig); vTex.needsUpdate = true;
     if (renderer) renderer.toneMappingExposure = v.exposure;
-    L.place = v;
+    L.place = v; yaw = null;
   };
+  // KVALITET (index.js view.setQuality): NIZAK draws no shadows and the short shader, one pixel a pixel; SREDNJI one pixel a pixel, a
+  // smaller map drawn every second frame; VISOK all of it, up to two pixels a pixel on a fine screen.
+  // Q (mats.js) tells everyone else. Every lit material is compiled again for its level (one hitch).
+  L.setQuality = function (q) {
+    const was = Q.level; setQ(q); SH.quality(Q.level); soft = SH.on ? 0.45 : 1;
+    if (renderer) renderer.setPixelRatio(Math.min([1, 1, 2][Q.level], (typeof window !== 'undefined' && window.devicePixelRatio) || 1));
+    side.visible = burst.visible = Q.level > 0; hemi.intensity = L.place.hemi[2] + (Q.low ? 0.12 : 0); // (NIZAK: two lights fewer on every pixel: the weak side light goes into the soft one, the fireworks do not light the table)
+    if (was !== Q.level) for (const sc of [scene, overlay]) sc.traverse((o) => { for (const m of [].concat(o.material || [])) if (m.isMeshLambertMaterial) m.needsUpdate = true; });
+  };
+  L.preRender = function (view) { kitO.yaw = yaw || 0; kitO.table[0] = TABLE_Y; kitO.table[1] = TABLE_R; kitO.table[2] = L.place.far; useKit(renderer, kitO); SH.preRender(view); };
+  L.dispose = () => freeKit(renderer);
   L.update = function (dt, view) {
     const t0 = performance.now();
     dressPin(view);
@@ -217,6 +253,7 @@ export function buildLook(scene, renderer, camera, overlay) {
     tmr -= dt; if (tmr <= 0) { tmr = 0.5; for (const sc of [scene, overlay]) for (const c of sc.children.slice()) if (c.isLight && !c.userData.lookOwn) sc.remove(c); }
     const a = view && view.camYaw != null ? view.camYaw : 0;
     if (yaw !== a) place(a);
+    SH.scan(dt, view, soft);
     // fireworks and flashes light the whole place a little
     const fx = view && view.stadium && view.stadium.parts && view.stadium.parts.fx;
     if (fx && fx.S) { burst.color.copy(fx.S.flashCol); burst.intensity = Math.min(1.6, fx.S.flash * 1.2); }
@@ -227,8 +264,69 @@ export function buildLook(scene, renderer, camera, overlay) {
     cost = performance.now() - t0;
   };
   L.event = function (ev) {};
+  L.setPlace(null);
   L.cost = () => cost;
-  L.place = STADIUM_LOOK;
-  L.parts = { hemi, key, rim, side, pool, fill, burst, oHemi, oKey, vig };
+  L.shadow = SH; L.parts = { hemi, key, rim, side, pool, fill, burst, oHemi, oKey, vig };
   return L;
+}
+
+// ------------------------------------------------------------------------------------------------ the key's shadows
+export const SH_LAYER = 2;            // what only the shadow camera sees
+const HALF = 1.62;                    // half the map's side, metres: the table and everyone round it (a shadow falls inside the same square its caster is in)
+const FLAT = 0.2, LIFT = 0.19;       // his own arm's shadow twin: how tall it stays, how high it floats, metres
+const _P = new THREE.Vector3(), _B = new THREE.Matrix4();
+function shadowRig(key, renderer, scene, overlay, camera) {
+  const S = { on: false, q: 2, casters: 0, ghosts: [] };
+  const sh = key.shadow, c = sh.camera; c.left = c.bottom = -HALF; c.right = c.top = HALF; c.near = 3.2; c.far = 9.5; c.layers.enable(SH_LAYER);
+  sh.bias = -0.0006; sh.normalBias = 0.012; sh.radius = 3.2; sh.mapSize.set(2048, 2048);
+  if (renderer) { renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; }
+  S.quality = (q) => {
+    S.q = q; S.on = key.castShadow = q > 0; const n = q > 1 ? 2048 : 1024; sh.mapSize.set(n, n); sh.radius = q > 1 ? 3.2 : 1.8; tmr = 0;
+    sh.autoUpdate = q > 1; sh.needsUpdate = true;
+    if (!S.on) for (const g of S.ghosts) g.t.visible = false;
+  };
+  // who casts, who receives: looked at twice a second (things come, go and change hands), a flag on each mesh and nothing else
+  const lit = (m) => m && (m.isMeshLambertMaterial || m.isMeshStandardMaterial);
+  const tag = (o, cast) => { if (!o) return; o.traverse((m) => { if (!m.isMesh || !lit(m.material)) return; m.receiveShadow = true; if (cast) m.castShadow = !!m.userData.cast || (!m.userData.noCast && !m.material.transparent); }); };
+  const blobs = (o, k) => o.traverse((m) => { const u = m.material && m.material.userData; if (u && u.contact != null) m.material.opacity = u.contact * k; });
+  let tmr = 0;
+  S.scan = (dt, view, k) => {
+    tmr -= dt; if (tmr > 0 || !view) return; tmr = 0.5;
+    if (!S.on) { blobs(scene, 1); return; }
+    for (const o of scene.children) if (!o.isLight) tag(o, false);
+    for (const p of view.persons || []) if (p) { for (const o of [p.body, p.chair, ...p.tubes.map((t) => t.mesh), ...p.hands]) if (o) o.castShadow = true; }
+    const T = view.tableObj && view.tableObj(); if (T) for (const o of T.root.children) { if (o.name !== 'dress') tag(o, true); else o.traverse((m) => { if (m.isMesh && lit(m.material) && m.material.side === THREE.DoubleSide) m.castShadow = true; }); }   // (the cloth: its skirt throws the table's shadow on the floor)
+    if (view.cs) view.cs.world.castShadow = true;
+    blobs(scene, k);
+  };
+  // ---- his own hand's shadow: a twin of every opaque mesh that hangs on his hand (his left hand and fan are at the eye itself: no twin)
+  const mat = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }); let gt = 0;
+  const twin = (m) => { const t = new THREE.Mesh(m.geometry, mat); t.layers.set(SH_LAYER); t.castShadow = true; t.frustumCulled = false; t.matrixAutoUpdate = t.matrixWorldAutoUpdate = false; scene.add(t); return t; };
+  let cardTwin = null;
+  let odd = false;
+  S.preRender = (view) => {
+    if (S.on && !sh.autoUpdate && (odd = !odd)) sh.needsUpdate = true;
+    if (!S.on || !view.youHands || !view.eye) return;
+    const yh = view.youHands, root = yh.group;
+    if (view.T >= gt || view.T < gt - 1) {
+      gt = view.T + 0.2; const seen = new Set();
+      root.traverse((m) => { if (m.isMesh && lit(m.material) && !m.material.transparent && !m.userData.noCast && m !== yh.handL && m !== (yh.armL && yh.armL.mesh)) { seen.add(m); if (!S.ghosts.some((g) => g.m === m)) S.ghosts.push({ m, t: twin(m) }); } });
+      for (let i = S.ghosts.length - 1; i >= 0; i--) if (!seen.has(S.ghosts[i].m)) { scene.remove(S.ghosts[i].t); S.ghosts.splice(i, 1); }
+    }
+    // the small copy, blown up about the eye; then pressed flat to a slab a hand over the cloth (blown up, his forearm runs under the table top, and a
+    // fingertip on the cloth has no shadow at all: the eye wants the arm's dark twin beside it, a little to the left)
+    const k = 1 / RH.mini; _P.setFromMatrixPosition(camera.matrixWorld); _B.makeScale(k, k, k).setPosition(_P.x * (1 - k), _P.y * (1 - k), _P.z * (1 - k)); _B.elements[5] *= FLAT; _B.elements[13] = TABLE_Y + LIFT + FLAT * (_B.elements[13] - TABLE_Y);
+    if (S.ghosts.length) root.updateMatrixWorld(true);
+    for (const g of S.ghosts) {
+      let v = overlay.visible; for (let o = g.m; o && v; o = o.parent) v = o.visible;
+      g.t.visible = v; if (!v) continue; if (g.t.geometry !== g.m.geometry) g.t.geometry = g.m.geometry;
+      g.t.matrixWorld.multiplyMatrices(_B, g.m.matrixWorld);
+    }
+    // the card he carries
+    const d = view.hand && view.hand.drag, id = d && d.ids && d.ids.length ? d.ids[0] : -1, on = id >= 0 && view.cs.layer[id] === 1;
+    if (on && !cardTwin) { cardTwin = new THREE.Mesh(cardGeo(), mat); cardTwin.layers.set(SH_LAYER); cardTwin.castShadow = true; cardTwin.frustumCulled = false; cardTwin.matrixAutoUpdate = cardTwin.matrixWorldAutoUpdate = false; scene.add(cardTwin); }
+    if (cardTwin) { cardTwin.visible = on; if (on) cardTwin.matrixWorld.multiplyMatrices(_B, view.cs.M[id]); }
+  };
+  S.quality(2);
+  return S;
 }

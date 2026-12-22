@@ -14,13 +14,14 @@
 // Methods mixed into Gimmicks (gimmicks.js); pure three.js, no DOM.
 
 import * as THREE from 'three';
-import { TABLE_Y } from './rig.js';
+import { TABLE_Y, TABLE_R } from './rig.js';
+import { M } from './mats.js';
 import { BEER } from '../engine.js';
 
 const V = THREE.Vector3, PI = Math.PI;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const sm = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
-const _a = new V(), _b = new V(), _c = new V();
+const _a = new V(), _b = new V(), _c = new V(), _sq = new THREE.Quaternion(), _sm = new THREE.Matrix4(), SHARDS = 18, SHARD_S = 2.6;   // (how many pieces a bottle breaks into, how long they are seen)
 export const BEER_IDS = BEER.IDS;
 export const BEER_T = {
   HOLD: 0.22,       // a press held this long lifts the bottle (shorter: the tink)
@@ -49,6 +50,15 @@ export class Drops {
     // the burst itself: a soft amber blob that swells and fades in a quarter of a second (it reads across the table)
     this.flash = new THREE.Sprite(new THREE.SpriteMaterial({ map: dotTex(), color: 0xffb030, transparent: true, depthWrite: false, depthTest: false, opacity: 0 })); this.flash.renderOrder = 8; this.flash.visible = false; scene.add(this.flash); this.ft = 9;
     this.pts = new THREE.Points(g, this.mat); this.pts.frustumCulled = false; this.pts.renderOrder = 7; this.pts.visible = false; scene.add(this.pts); this.scene = scene;
+    // the bottle's own glass: curved shards that spin out and lie on the cloth a moment (one instanced draw, only while they are there)
+    const sg = new THREE.CylinderGeometry(0.041, 0.034, 0.05, 3, 1, true, 0, 0.9); sg.translate(0, 0, -0.036); { const q = sg.attributes.position; for (let i = 0; i < q.count; i++) q.setY(i, q.getY(i) + 0.012 * Math.sin(i * 2.7)); } sg.computeVertexNormals();
+    this.gl = new THREE.InstancedMesh(sg, M.bottle({ side: THREE.DoubleSide }), SHARDS); this.gl.frustumCulled = false; this.gl.visible = false; this.gl.userData.noCast = true; this.gt = 9; scene.add(this.gl);
+    this.sh = Array.from({ length: SHARDS }, () => ({ p: new V(), v: new V(), q: new THREE.Quaternion(), ax: new V(), w: 0, s: 1 }));
+  }
+  // the bottle breaks: its shards from p, along the flight and out
+  shards(p, dir, green) {
+    this.gl.material.color.set(green ? 0x1c9a3c : 0xa8560e); this.gt = 0; this.gl.visible = true;
+    for (const S of this.sh) { S.v.set(Math.random() - 0.5, Math.random() * 0.9, Math.random() - 0.5).normalize().multiplyScalar(0.7 + Math.random() * 1.2).addScaledVector(dir, -0.35 + Math.random() * 0.5); S.p.copy(p).addScaledVector(S.v, 0.02); S.ax.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize(); S.q.setFromAxisAngle(S.ax, Math.random() * 6); S.w = 8 + Math.random() * 14; S.s = 0.45 + Math.random() * 0.65; }
   }
   // a burst at p, thrown mostly along `dir` (the bottle's flight) and out to the sides
   burst(p, dir, n = 90) {
@@ -65,6 +75,15 @@ export class Drops {
   }
   update(dt) {
     if (this.flash.visible) { this.ft += dt; const u = this.ft / 0.3; this.flash.scale.setScalar(0.15 + 0.4 * Math.sqrt(Math.min(1, u))); this.flash.material.opacity = 0.85 * (1 - u); if (u >= 1) this.flash.visible = false; }
+    if (this.gl.visible) {
+      this.gt += dt; const out = clamp((SHARD_S - this.gt) / 0.4, 0, 1); if (this.gt > SHARD_S) this.gl.visible = false;
+      for (let i = 0; i < SHARDS; i++) {
+        const S = this.sh[i], on = Math.hypot(S.p.x, S.p.z) < TABLE_R - 0.03, y0 = on ? TABLE_Y + 0.008 : 0.01; S.v.y -= 6.5 * dt; S.p.addScaledVector(S.v, dt);
+        if (S.p.y < y0 && S.v.y < 0 && (S.p.y > y0 - 0.12 || !on)) { S.p.y = y0; S.v.set(S.v.x * 0.45, -S.v.y * 0.28, S.v.z * 0.45); S.w *= 0.4; if (S.v.y < 0.15) { S.v.set(0, 0, 0); S.w = 0; } }
+        S.q.premultiply(_sq.setFromAxisAngle(S.ax, S.w * dt)); this.gl.setMatrixAt(i, _sm.compose(S.p, S.q, _c.setScalar(Math.max(0.001, S.s * out))));
+      }
+      this.gl.instanceMatrix.needsUpdate = true;
+    }
     if (!this.pts.visible) return;
     let live = false;
     for (let i = 0; i < this.n; i++) {
@@ -74,7 +93,7 @@ export class Drops {
     }
     this.geo.attributes.position.needsUpdate = true; this.pts.visible = live;
   }
-  dispose() { this.scene.remove(this.pts); this.scene.remove(this.flash); this.flash.material.dispose(); this.geo.dispose(); this.mat.dispose(); }
+  dispose() { this.scene.remove(this.gl); this.gl.geometry.dispose(); this.gl.material.dispose(); this.gl.dispose(); this.scene.remove(this.pts); this.scene.remove(this.flash); this.flash.material.dispose(); this.geo.dispose(); this.mat.dispose(); }
 }
 
 // ------------------------------------------------------------------------------------------------ the beer on his own screen (the one hit)
@@ -246,7 +265,7 @@ export const beerMethods = {
     e.flying = false; e.busy = false; e.group.visible = false; this.restore(e); // (gone till the next deal: the snapshot brings it back)
     const dir = _b.copy(F.to).sub(F.from).normalize();
     if (!this.drops && v.scene) this.drops = new Drops(v.scene);
-    if (this.drops) this.drops.burst(F.to, dir, F.target === v.you ? 12 : 110);
+    if (this.drops) { this.drops.burst(F.to, dir, F.target === v.you ? 12 : 110); if (F.target !== v.you) this.drops.shards(F.to, dir, e.name === 'bottleB'); }
     this.sfx('gl_splash', { gain: 1, pan: this.panOf(F.target) });
     const L0 = { T: v.T, g: 'beerhit', target: F.target, by: F.by }; this.log.push(L0);
     if (F.target === v.you) {

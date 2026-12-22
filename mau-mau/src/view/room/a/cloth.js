@@ -5,7 +5,7 @@ import { makePiece, lin, glslVec, mixLin } from '../cloth-kit.js';
 
 export function cloth(THREE) {
   const CREAM = lin(THREE, 0xd8c498), RUST = lin(THREE, 0x6a2412), DARK = lin(THREE, 0x38120a);
-  const AVG = mixLin(RUST, CREAM, 0.05);
+  const AVG = mixLin(RUST, CREAM, 0.08);
   const glsl = /* glsl */`
 vec3 mmGingham(vec2 g, vec2 w, float wear) {
   const vec3 CREAM = ${glslVec(CREAM)}, RUST = ${glslVec(RUST)};
@@ -32,7 +32,7 @@ vec3 mmTrim(vec3 base, vec2 cp, float t) {                   // the hem's band: 
 }
 `;
   const style = {
-    key: 'knit-a', cell: 0.05, avg: AVG, calm: 0.95, rim0: 0.62, glsl, trimDefine: true, trimRows: 2,
+    key: 'knit-a', cell: 0.05, avg: AVG, calm: 0.78, rim0: 0.62, glsl, trimDefine: true, trimRows: 2,
     emissive: 0x160804, skirtEmissive: 0x120804, sheen: [1.0, 0.86, 0.7], cord: 0x7a3018, fold: 0.022,
     hem: (a) => 0.02 * Math.abs(Math.sin(a * 22)) + 0.004,    // a crocheted scallop: 44 of them round the hem
   };

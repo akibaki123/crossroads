@@ -49,6 +49,7 @@ export class HandUI {
     const sorted = sortHand(hand);
     const keep = new Set(sorted.map((c) => c.id));
     this.picked = this.picked.filter((id) => keep.has(id));
+    if (this.drag && this.drag.ids.some((id) => !keep.has(id))) { this.drag.ids = this.drag.ids.filter((id) => keep.has(id)); if (!this.drag.ids.length) this.drag = null; }   // (the deal ended with it in his fingers: it is not his any more)
     const next = [];
     for (const c of sorted) {
       let e = this.byId.get(c.id);

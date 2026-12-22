@@ -15,7 +15,7 @@ import * as THREE from 'three';
 import { DRINK } from '../engine.js';
 import { CLOTH_Y, toScreen, toEven } from '../things/table.js';
 import { KINDS } from '../things/kinds.js';
-import { glassFill, bottleFill } from './thing-looks.js';
+import { glassFill, bottleFill, liquidStep } from './thing-looks.js';
 import { PROP_ACTS } from './acts.js';
 import { reachPose, REACH_LEAN } from './fun-acts.js';
 import { TABLE_Y, newPose, newSkel, solveBody, armIndex } from './rig.js';
@@ -28,11 +28,22 @@ const _a = new V(), _b = new V(), _c = new V(), _ray = new THREE.Ray();
 export const POURV = { UP: 0.085, RIM: 0.0705, MOUTH_PAD: 0.008, SEND: 0.15, MOVE: 0.05, TIP: 0.3, UNTIP: 0.25 };
 // a wet patch: its radius for a = glasses spilled
 export const CLINK = { Y: 0.38, IN: 0.5, STAND: 0.5, EARLY: 0.15, BACK: 0.012, HOLD: 0.5, OUT: 0.35, TILT: 0.35, NECK: 0.2, MINE: 1.08, R: 0.03, GRIP: 0.047, ARM: 0.97 };
-const ease = (x) => x * x * (3 - 2 * x);
+const ease = (x) => x * x * (3 - 2 * x), UP = new V(0, 1, 0), WET = new THREE.Color(0x9a4a08), DRY = new THREE.Color(0x2a0d02);
 // a lathe's radius at height y
 const radiusAt = (prof, y) => { for (let i = 1; i < prof.length; i++) if (prof[i][1] >= y) { const [r0, y0] = prof[i - 1], [r1, y1] = prof[i]; return r0 + (r1 - r0) * (y1 > y0 ? (y - y0) / (y1 - y0) : 1); } return prof[prof.length - 1][0]; };
 export const patchR = (a) => clamp(0.022 + 0.045 * Math.sqrt(Math.max(0, a)), 0.02, 0.16);
 
+// a poured stream: thick at the spout, thinner as it falls faster, a slow twist in it, and past BREAK m of fall it swells and thins into drops that run down it
+const STREAM = { N: 26, R: 0.0042, BREAK: 0.07 };
+function streamShape(g, T, L) {
+  const p = g.attributes.position, uv = g.attributes.uv;
+  for (let i = 0; i < p.count; i++) {
+    const u = 1 - uv.getY(i), y = u * L, a = uv.getX(i) * PI * 2, br = clamp((y - STREAM.BREAK) / 0.07, 0, 1), wave = Math.sin(y * 330 - T * 46) * 0.62 + Math.sin(y * 190 - T * 39 + 1.3) * 0.38;
+    const r = STREAM.R * (1 / Math.sqrt(1 + y * 9)) * (1 + 0.12 * Math.sin(y * 90 - T * 21) + br * 0.95 * wave) * (u > 0.97 ? 1.35 : 1), flat = 1 + 0.35 * (1 - br) * Math.sin(y * 60 + a * 2 - T * 9), sway = 0.0022 * u * u;
+    p.setXYZ(i, Math.cos(a) * Math.max(0.0002, r * flat) + sway * Math.sin(T * 13 + y * 24), 0.5 - u, Math.sin(a) * Math.max(0.0002, r * flat) + sway * Math.cos(T * 11 + y * 19));
+  }
+  p.needsUpdate = true;
+}
 export class Drinks {
   constructor(th) {
     this.th = th; this.v = th.v; this.lv = {}; this.st = {}; this.spills = []; this.hostAt = 0; this.hostT = 0; this.patches = []; this.live = null;
@@ -77,7 +88,7 @@ export class Drinks {
   // ------------------------------------------------------------------------------------------------ every frame
   update(dt) {
     const th = this.th;
-    for (const id in th.list) { const T = th.list[id]; if (T.kind === 'glass') { const l = this.levelNow(id); if (l != null) glassFill(T.e.group, l); } else if (T.kind === 'rakija') { const l = this.levelNow(id); if (l != null) bottleFill(T.e.group, l / DRINK.BOTTLE); } }
+    for (const id in th.list) { const T = th.list[id]; if (T.kind === 'glass') { const l = this.levelNow(id); if (l != null) glassFill(T.e.group, l); } else if (T.kind === 'rakija') { const l = this.levelNow(id); if (l != null) bottleFill(T.e.group, l / DRINK.BOTTLE); } if (T.vis !== false) liquidStep(T.e.group, dt); }
     this.mine(dt);
     this.drawStream(dt);
     this.drawPatches();
@@ -153,10 +164,11 @@ export class Drinks {
     const v = this.v, on = this.flowing() || (this.th.mine && this.th.mine.pour && this.th.mine.pk > 0.85 && (this.levelNow('rakija') ?? 0) > 1e-3);
     const S = this.stream || (this.stream = this.makeStream());
     if (!S || !on || !this.spoutOf('rakija', _a) || !this.landing(_b)) { if (S) S.visible = false; return; }
-    const from = _a, to = _b; if (from.y < to.y + 0.005) { S.visible = false; return; }
+    const from = _a, to = _b; if (from.y < to.y + 0.005 || Math.hypot(from.x - to.x, from.z - to.z) > 0.03 + 0.4 * (from.y - to.y)) {   // (a bottle still on its way to the glass lets nothing out: the stream stood up out of its mouth)
+      S.visible = false; return; }
     if (S.parent !== this.th.rootObj()) { S.removeFromParent(); this.th.rootObj().add(S); }
     S.visible = true; const L = from.distanceTo(to); S.position.copy(from).add(to).multiplyScalar(0.5);
-    S.quaternion.setFromUnitVectors(_c.set(0, 1, 0), _c.copy(from).sub(to).normalize()); S.scale.set(1 + 0.15 * Math.sin(v.T * 40), L, 1 + 0.15 * Math.cos(v.T * 33));
+    S.quaternion.setFromUnitVectors(UP, _c.copy(from).sub(to).normalize()); S.scale.set(1, L, 1); streamShape(S.geometry, v.T, L);
     // the splash where it lands, the sound of it
     const R = this.st.rakija, P = R && R.pour, M = this.th.mine, into = M && M.pour && M.pour.aim ? M.pour.aim.into : P ? P.into : null;
     this.splashT -= dt; this.pourSnd -= dt;
@@ -164,7 +176,9 @@ export class Drinks {
     if (this.pourSnd <= 0) { this.pourSnd = 0.21; const pan = this.th.panOf(P ? P.by : this.v.you); this.th.sfx('pour', { gain: into ? 1 : 0.7, pan }); }
   }
   makeStream() {
-    const m = new THREE.Mesh(new THREE.CylinderGeometry(0.0034, 0.0024, 1, 8, 1, true), new THREE.MeshBasicMaterial({ color: 0xf8cc66, transparent: true, opacity: 0.9, depthWrite: false }));
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 8, STREAM.N, true), new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.94, depthWrite: false })), g = m.geometry, uv = g.attributes.uv, c = new Float32Array(uv.count * 3);
+    for (let i = 0; i < uv.count; i++) { const q = Math.pow(Math.max(0, Math.cos(uv.getX(i) * PI * 2 - 1)), 3), k = 0.62 + 0.38 * Math.abs(Math.cos(uv.getX(i) * PI * 2)); c[i * 3] = Math.min(1.4, 0.98 * k + q * 0.6); c[i * 3 + 1] = Math.min(1.3, 0.56 * k + q * 0.7); c[i * 3 + 2] = Math.min(1.1, 0.1 * k + q * 0.6); }   // (golden, darker at its edges, a bright line down it)
+    g.setAttribute('color', new THREE.BufferAttribute(c, 3)); g.attributes.position.setUsage(THREE.DynamicDrawUsage); m.frustumCulled = false;
     m.name = 'rakija-stream'; m.renderOrder = 3; m.visible = false; return m;
   }
   // ------------------------------------------------------------------------------------------------ the wet patches (the engine's, and the one growing now)
@@ -180,13 +194,19 @@ export class Drinks {
       if (Math.hypot(c.x, c.z) > th.TR - 0.01 || k <= 0.01) { m.visible = false; continue; }
       if (m.parent !== root) { m.removeFromParent(); root.add(m); }
       const r = patchR(q[2]); m.visible = true; m.position.set(c.x, CLOTH_Y + 0.0011 + i * 0.00002, c.z); m.scale.set(r, r, 1); m.rotation.z = (q[0] * 37 + q[1] * 91) % (2 * PI);
-      m.material.opacity = 0.42 * Math.pow(k, 0.7);
+      m.material.opacity = Math.pow(k, 0.7); m.material.color.copy(WET).lerp(DRY, clamp(age / 14, 0, 1));   // (wet: amber with a shine on it; soaked in: a dark patch with a darker rim)
+      const s2 = r * (1 + 0.1 * clamp(age / 6, 0, 1)); m.scale.set(s2, s2, 1);
     }
   }
   makePatch(i) {
-    // an uneven blot (a few lobes), the same shape for the same patch on every screen (its turn comes from where it is)
-    const n = 28, pts = []; for (let k = 0; k < n; k++) { const a = k / n * 2 * PI, r = 1 + 0.14 * Math.sin(a * 3 + i) + 0.08 * Math.sin(a * 5 + 2 * i); pts.push(new THREE.Vector2(Math.cos(a) * r, Math.sin(a) * r)); }
-    const m = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape(pts)), new THREE.MeshBasicMaterial({ color: 0x1a0c02, transparent: true, opacity: 0.4, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+    // an uneven blot, the same shape for the same patch on every screen (its turn comes from where it is): thin in the middle, a dark soaked rim, a soft edge, drops round it
+    const n = 40, lob = (a) => 1 + 0.15 * Math.sin(a * 3 + i) + 0.09 * Math.sin(a * 5 + 2 * i) + 0.04 * Math.sin(a * 11 + i), pos = [0, 0, 0], col = [1, 1, 1, 0.34], idx = [];
+    const R = [[0.55, 0.36, 1], [0.8, 0.44, 0.9], [0.93, 0.66, 0.6], [0.98, 0.5, 0.6], [1.03, 0, 0.6]];
+    for (const [q, al, c] of R) for (let k = 0; k < n; k++) { const a = k / n * 2 * PI, r = lob(a) * q, g = q < 0.9 && Math.abs(a - 2.2) < 0.7 ? 1.9 : c; pos.push(Math.cos(a) * r, Math.sin(a) * r, 0); col.push(g, g, g, al); }
+    for (let k = 0; k < n; k++) idx.push(0, 1 + k, 1 + (k + 1) % n); for (let j = 0; j < R.length - 1; j++) for (let k = 0; k < n; k++) { const a = 1 + j * n + k, b = 1 + j * n + (k + 1) % n; idx.push(a, a + n, b, b, a + n, b + n); }
+    for (let d = 0; d < 5; d++) { const a = d * 1.31 + i * 0.7, e = 1.2 + 0.13 * ((d * 7 + i) % 4), r = 0.05 + 0.025 * ((d * 5 + i) % 3), b = pos.length / 3; pos.push(Math.cos(a) * e, Math.sin(a) * e, 0); col.push(0.8, 0.8, 0.8, 0.5); for (let k = 0; k < 10; k++) { const q = k / 10 * 2 * PI; pos.push(Math.cos(a) * e + Math.cos(q) * r, Math.sin(a) * e + Math.sin(q) * r, 0); col.push(0.7, 0.7, 0.7, 0.42); idx.push(b, b + 1 + k, b + 1 + (k + 1) % 10); } }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4)); g.setIndex(idx);
+    const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, side: THREE.DoubleSide }));
     m.rotation.x = -PI / 2; m.renderOrder = 1; m.name = 'spill'; m.visible = false; m.rotation.order = 'XYZ'; return m;
   }
   // ------------------------------------------------------------------------------------------------ the others: pouring, raising a glass
@@ -314,14 +334,21 @@ export class Drinks {
       for (const [s, id] of [[C.a, C.ida], [C.b, C.idb]]) {
         if (s === v.you) { if (P && P.e === (this.th.list[id] || {}).e) { if (on) { P.meetW = this.clinkAt(C, s, back, P.meetW || new V()); P.meetAx = P.meetW ? P.meetW.axis : null; P.meetK = P.meetW ? k : 0; mine = true; } } continue; }
         const c = this.acts[id + ':r']; if (!c || c.act.ended) continue;
-        if (on) { const at = this.clinkAt(C, s, back, c.act.mp || (c.act.mp = new V())); c.act.mk = at ? k : 0; c.act.ma = at ? at.axis : null; c.act.meetOn = !!at && C.t < C.clink + CLINK.HOLD; }
-        else { c.act.mk = 0; c.act.meetOn = false; }
+        if (on) { const at = this.clinkAt(C, s, back, c.act.mp || (c.act.mp = new V())); c.act.mk = at ? k : 0; c.act.ma = at ? at.axis : null; c.act.meetOn = !!at && C.t < C.clink + CLINK.HOLD; if (at) this.lastBit(s, id, at, k); }
+        else { c.act.mk = 0; c.act.meetOn = false; const A = v.actors[s]; if (A) A.arms[1].nudge = null; }
       }
       if (!C.said && C.t >= C.clink) { C.said = true; this.th.sfx('gl_clink', { gain: 0.9, pitch: 1.35 }); this.th.sfx('gl_clink', { gain: 0.6, pitch: 1.62 }); this.say(C.p, 'ŽIVELI!'); C.gap = this.clinkGap(C); this.log.push({ T: v.T, ev: 'clink', a: C.a, b: C.b, gap: C.gap == null ? null : +C.gap.toFixed(4) }); }
       if (C.t > C.clink + 2) { if (C.spr) { C.spr.removeFromParent(); C.spr.material.dispose(); } this.cheers.splice(i, 1); continue; }
       if (C.spr) { const kk = clamp(C.t - C.clink, 0, 2); C.spr.position.copy(C.p).setY(C.p.y + 0.12 + 0.05 * kk); C.spr.material.opacity = 1 - clamp((C.t - C.clink - 1.4) / 0.6, 0, 1); }
     }
     if (P && !mine) { P.meetW = null; P.meetK = 0; }
+  }
+  // (the looks round, 22 Dec: the listed fault, two people across the table from each other clinking 3 cm apart on a third one's screen) the last few cm an
+  // arm at full stretch, or a body still leaning in, falls short: the hand is drawn there (actor.js adds it to the solved arm; a forearm 4% longer is
+  // not seen, two glasses that clink in the air are)
+  lastBit(s, id, at, k) {
+    const A = this.v.actors[s], T = this.th.list[id]; if (!A || !T) return; const m = A.arms[1], K = T.K, P = K.points && (K.points.base || K.points.grip); if (!P) return;
+    T.e.group.updateMatrixWorld(true); _c.set(...P).applyMatrix4(T.e.group.matrixWorld); const n = m.nudge || (m.nudge = new V()); n.add(at).sub(_c); const L = n.length(), lim = 0.045 * k; if (L > lim) n.multiplyScalar(lim / L);
   }
   // the two glasses' rims as drawn on this screen (his own: the small copy's taken back out to where it shows), each a circle (its middle c, its axis
   // up, its radius r); the gap between the two circles (m), from points round each

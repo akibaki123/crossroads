@@ -2,172 +2,122 @@
 // thinking we need to do the logic part"). A look is only a picture: look(kind) returns a THREE.Group built in the thing's own frame (its foot at
 // the origin, up +y, its front +z toward whoever looks) with empty children named as the kind's points (src/things/kinds.js: grip, mouth, rim,
 // front, ...). The game reads only the kind's entry and those markers, so a better model (a .glb with the same marker names: loadGlbLook) swaps
-// in without touching anything else. These are today's hand-built meshes (table-set.js and social.js before this round), moved here as the first
-// looks. The radio's look also carries its display (a canvas) and its five buttons (their own meshes): gimmicks.js lights and presses them.
+// in without touching anything else.
+// (the looks round, 22 Dec) every look modelled again inside its old outline with the table's kit (table-kit.js): one opaque mesh a thing with its
+// labels from the one picture sheet (table-art.js), clear glass its own mesh over it, and a liquid whose surface stays flat when the glass tips.
 import * as THREE from 'three';
-import { Mesher, lambert } from './gfx.js';
-import { atlas, remapUV } from './table-set.js';
+import { M as M_ } from './mats.js';
+import { Parts, Clear, turn, turnGeo, rbox, rboxGeo, rrect, slab, sticker, disc, wrap, tube, tableMat, glassMat, liquidOf, setLevel, liquidTick } from './table-kit.js';
 import { KINDS, BOTTLE_PROF, GLASS_PROF, GLASS_IN, RAKIJA_BASE, RAKIJA_S, kindOf, BOWL_PROF, CHIP } from '../things/kinds.js';
-import { paintRadio, FACE_W, FACE_H, RADIO_BODY, RADIO_K, RADIO_BUTTONS, radioButtonMesh } from './radio-face.js';
+import { paintRadio, FACE_W, FACE_H, RADIO_BODY, RADIO_K, RADIO_BUTTONS, BUTTON_DEPTH, drawIcon } from './radio-face.js';
 
-const PI = Math.PI;
-// a frame like table-set.js's, at the origin and unturned: f.cyl(Mz, ...) etc.
-function frame() {
-  const P = (lx, lz) => [lx, lz];
-  return {
-    P, y0: 0, pt: (lx, ly, lz) => [lx, ly, lz],
-    add(Mz, geo, o) { return Mz.add(geo, { ...o, x: o.x || 0, z: o.z || 0, y: o.y || 0, ry: o.ry || 0 }); },
-    cyl(Mz, rt, rb, h, seg, o) { return this.add(Mz, new THREE.CylinderGeometry(rt, rb, h, seg), o); },
-    box(Mz, w, h, d, o) { return this.add(Mz, new THREE.BoxGeometry(w, h, d), o); },
-    sphere(Mz, r, o, ws = 10, hs = 6) { return this.add(Mz, new THREE.SphereGeometry(r, ws, hs), o); },
-    lathe(Mz, pts, o, seg = 18) { return this.add(Mz, new THREE.LatheGeometry(pts.map((p) => new THREE.Vector2(p[0], p[1])), seg), o); },
-    rod(Mz, a, b, r, o) { return Mz.rod(a, b, r, o); },
-  };
-}
-const glossy = () => new THREE.MeshPhongMaterial({ vertexColors: true, specular: 0x9a9a9a, shininess: 70, side: THREE.DoubleSide });
-let ATLAS_OK = null;
-const atlasMat = () => { if (ATLAS_OK === null) { try { atlas(); ATLAS_OK = true; } catch { ATLAS_OK = false; } } return ATLAS_OK ? lambert({ map: atlas(), alphaTest: 0.45 }) : null; };
-// the meshers into a group (each its own materials, so a hover can warm it)
-function groupOf(name, parts) {
-  const grp = new THREE.Group(); grp.name = 'thing-' + name; grp.userData.mats = [];
-  for (const [mz, mk] of parts) { if (!mz.n) continue; const mat = mk(); if (!mat) continue; grp.userData.mats.push(mat); const m = new THREE.Mesh(mz.build(), mat); m.castShadow = false; grp.add(m); }
-  return grp;
-}
+const PI = Math.PI, TAU = PI * 2;
+const newLook = (name) => { const g = new THREE.Group(); g.name = 'thing-' + name; g.userData.mats = []; return g; };
+// a mesher into a look: its own material, so a hover can warm it
+function put(grp, B, mat, warm = true) { if (warm) grp.userData.mats.push(mat); const m = new THREE.Mesh(B.build(), mat); grp.add(m); return m; }
 function markers(grp, kind) { for (const [k, p] of Object.entries(KINDS[kind].points)) { const o = new THREE.Object3D(); o.name = k; o.position.set(p[0], p[1], p[2]); grp.add(o); } return grp; }
+// an outline's radius at a height
+const radAt = (P, y) => { for (let i = 1; i < P.length; i++) if (P[i][1] >= y && P[i][1] > P[i - 1][1]) { const [r0, y0] = P[i - 1], [r1, y1] = P[i]; return r0 + (r1 - r0) * Math.max(0, y - y0) / (y1 - y0); } return P[P.length - 1][0]; };
+// the inside of a glass as one closed lathe, wall m in from its outline: the liquid's body (the shader cuts it at the level)
+function inside(P, wall, y0, y1, steps = 9) { const pts = [[0.0001, y0]]; for (let i = 0; i <= steps; i++) { const y = y0 + (y1 - y0) * i / steps; pts.push([Math.max(0.001, radAt(P, y) - wall), y]); } pts.push([0.0001, y1]); return pts; }
 
-// ---- a beer bottle: a lathe body, a printed label on its front, a neck label, a gold foil neck, glints. Open (the grips round, his 21 Dec "why the
-// fuck are bottles closed"): no crown cap, a lip ring at the mouth, the glass going down inside the neck, dark beer seen in it
+// ---- a beer bottle: coloured glass you see the beer through, foam at its top in the neck, a paper label with its worn edge, a neck label, torn foil under
+// the lip. Open (his 21 Dec "why the fuck are bottles closed")
+const smoothBottle = (() => { // the outline with its shoulder rounded (the same points, a few between them)
+  const c = new THREE.CatmullRomCurve3(BOTTLE_PROF.slice(3, 10).map(([r, y]) => new THREE.Vector3(r, y, 0)), false, 'catmullrom', 0.35), mid = c.getPoints(14).map((p) => [p.x, p.y]); return [...BOTTLE_PROF.slice(0, 3), ...mid, ...BOTTLE_PROF.slice(10)]; })();
 function bottleLook(amber) {
-  const G = new Mesher(), F = new Mesher(), f = frame();
-  const body = amber ? 0x5e2a08 : 0x1a6a2c, body2 = amber ? 0x93501a : 0x3a9a48;
-  // the outline (kinds.js BOTTLE_PROF, what the hand closes on), then in over the lip and down the inside of the neck
-  const top = BOTTLE_PROF[BOTTLE_PROF.length - 1][1];
-  f.lathe(G, [...BOTTLE_PROF, [0.0152, top], [0.0146, top - 0.006], [0.0138, top - 0.03], [0.013, top - 0.05]], { color: body, color2: body2, grad: 0.5 }, 16);
-  f.cyl(G, 0.0136, 0.0136, 0.002, 14, { y: top - 0.022, color: amber ? 0x2a1204 : 0x14200c, grad: 0 });   // (the beer in the neck: dark, under the lip)
-  f.cyl(G, 0.0203, 0.0203, 0.0035, 16, { y: top - 0.003, color: body2, color2: 0xfff6dc, grad: 0.4 });    // (the lip ring: a pale glint round the mouth)
-  const arc = 3.5, lg = new THREE.CylinderGeometry(0.0427, 0.0427, 0.082, 14, 1, true, -arc / 2, arc); remapUV(lg, amber ? 4 : 5);
-  f.add(F, lg, { y: 0.09, color: 0xffffff, grad: 0 });
-  f.cyl(G, 0.0432, 0.0432, 0.006, 16, { y: 0.0475, color: amber ? 0x7a1a12 : 0xe8c040, grad: 0 });
-  f.cyl(G, 0.0432, 0.0432, 0.006, 16, { y: 0.1325, color: amber ? 0xd9a52a : 0xe8c040, grad: 0 });
-  f.cyl(G, 0.0192, 0.0186, 0.03, 12, { y: 0.247, color: amber ? 0xe6bd28 : 0xd0d8d0, color2: amber ? 0xf8dc60 : 0xf0f4f0, grad: 0.1 });   // (the foil round the neck, stopping under the lip)
-  f.cyl(G, 0.0204, 0.0204, 0.012, 12, { y: 0.224, color: amber ? 0xb8261c : 0xf4efd0, grad: 0 });
-  const ux = -0.6, uz = 0.8, hp = (rr, y) => [ux * rr, y, uz * rr];   // (the glints on the lit side, front left)
-  G.rod(hp(0.0412, 0.016), hp(0.0412, 0.042), 0.0028, { color: 0xfff6dc, grad: 0, seg: 4 });
-  G.rod(hp(0.0392, 0.142), hp(0.0318, 0.18), 0.0028, { color: 0xfff6dc, grad: 0, seg: 4 });
-  G.rod(hp(0.0176, 0.2), hp(0.0172, 0.226), 0.0024, { color: 0xffffff, grad: 0, seg: 4 });
-  return markers(groupOf(amber ? 'bottleA' : 'bottleB', [[G, glossy], [F, atlasMat]]), 'bottle');
+  const grp = newLook(amber ? 'bottleA' : 'bottleB'), B = new Parts(), C = new Clear(), top = BOTTLE_PROF[BOTTLE_PROF.length - 1][1], pre = amber ? 'jelen' : 'lav';
+  turn(B, inside(BOTTLE_PROF, 0.0022, 0.0085, top - 0.004, 16), { mat: 'liquid', color: amber ? 0xa84a06 : 0x6a7a10, color2: amber ? 0xd8740e : 0x90a81a, grad: 0.3 }, 20);
+  wrap(B, pre, 0.0424, 0.082, 3.5, { y: 0.09 }, 20);
+  for (const [y, c] of amber ? [[0.0482, 0x7a1410], [0.1318, 0xe0b030]] : [[0.0482, 0xe8c040], [0.1318, 0xe8c040]]) turn(B, [[0.0418, y - 0.0026], [0.0428, y - 0.0016], [0.0428, y + 0.0016], [0.0418, y + 0.0026]], { color: c, grad: 0, mat: 'metal' }, 24);
+  wrap(B, amber ? 'neckA' : 'neckB', 0.0213, 0.017, 4.6, { y: 0.2235 }, 14);
+  // the foil round the neck, its torn upper edge a few points high and low (the bottle has been opened)
+  { const g = turnGeo([[0.0186, 0.234], [0.0194, 0.236], [0.0189, 0.2585], [0.0186, 0.2605]], 18), p = g.attributes.position; for (let i = 0; i < p.count; i++) if (p.getY(i) > 0.25) p.setY(i, p.getY(i) - 0.0045 * (0.5 + 0.5 * Math.sin(Math.round(Math.atan2(p.getX(i), p.getZ(i)) * 9 / PI) * 2.4)));
+    B.add(g, { mat: 'metal', color: amber ? 0xe6bd28 : 0xc8d0c8, color2: amber ? 0xffe27a : 0xffffff, grad: 0.15 }); }
+  const m = put(grp, B, tableMat()); grp.userData.liq = liquidOf(m, { y0: 0.0085, y1: top - 0.004, r: 0.03, surf: 0xfff1cc, foam: 0.0075, edge: 0.5, level: 0.71 }); grp.userData.fixed = true;
+  const g1 = amber ? 0x8a3c08 : 0x149038, g2 = amber ? 0x7a3004 : 0x0c7a2a;
+  turn(C, [[0.0001, 0.011], [0.024, 0.0062], ...smoothBottle.slice(1)], { color: g2, color2: g1, alpha: amber ? 0.52 : 0.62 }, 24);
+  turn(C, [[0.0152, top - 0.0006], [0.0143, top - 0.012], [0.0146, top - 0.05]], { color: g1, alpha: 0.6 }, 18);
+  turn(C, [[0.0186, 0.2655], [0.0205, 0.268], [0.0209, 0.273], [0.0198, top + 0.0002], [0.0158, top + 0.0002]], { color: amber ? 0xd88838 : 0x7ad890, alpha: 0.75 }, 18);   // (the lip: thick, so solid)
+  turn(C, [[0.0312, 0.0052], [0.0396, 0.0122], [0.0419, 0.022]], { color: g2, alpha: 0.6 }, 24);   // (the heel)
+  const G = put(grp, C, glassMat()); G.renderOrder = 2;
+  return markers(grp, 'bottle');
 }
-// ---- a rakija glass (his 17 Dec call; the grips round, his 21 Dec "the rakija can look mor elike its holding a liquid in it"): clear glass (a thick
-// foot, a thin flared wall, a bright rim) with pale amber rakija inside to a level. The level is the look's: glassFill(grp, f), 0 empty .. 1 to the
-// brim's line (kinds.js GLASS_IN); things.js lowers it as he drinks
-const RAKIJA = 0xe9b050, RAKIJA2 = 0xffd98a;
-const innerR = (y) => { const P = GLASS_PROF; for (let i = 0; i < P.length - 1; i++) { const [r0, y0] = P[i], [r1, y1] = P[i + 1]; if (y >= y0 && y <= y1) return r0 + (r1 - r0) * (y - y0) / (y1 - y0 || 1) - GLASS_IN.wall; } return P[P.length - 1][0] - GLASS_IN.wall; };
-function liquidGeo(f) {
-  const y0 = GLASS_IN.y0, y1 = y0 + (GLASS_IN.y1 - y0) * Math.max(0.02, Math.min(1, f)), h = y1 - y0;
-  const g = new THREE.CylinderGeometry(innerR(y1) - 0.0004, innerR(y0) - 0.0004, h, 18, 1, false); g.translate(0, y0 + h / 2, 0); return g;
-}
+// ---- a rakija glass (his 17 Dec call; his 21 Dec "the rakija can look mor elike its holding a liquid in it"): a thick solid foot cut in ten faces, a thin flared wall, a gold line
+// under the rim, golden rakija inside to a level. The level is glassFill(grp, f), 0 empty .. 1 to the brim's line (kinds.js GLASS_IN)
+const RAKIJA_TOP = 0xf8b83c;
 function glassLook() {
-  const grp = new THREE.Group(); grp.name = 'thing-glass'; grp.userData.mats = [];
-  // the rakija: an amber body, its surface a shade paler (what reads from above)
-  const liq = new THREE.MeshPhongMaterial({ color: RAKIJA, emissive: 0x3a2000, specular: 0x886633, shininess: 40, transparent: true, opacity: 0.92 });
-  const L = new THREE.Mesh(liquidGeo(0.85), liq); L.name = 'rakija'; L.renderOrder = 1; grp.add(L); grp.userData.mats.push(liq); grp.userData.fill = 0.85;
-  const topM = new THREE.MeshBasicMaterial({ color: RAKIJA2, transparent: true, opacity: 0.85 });
-  const T = new THREE.Mesh(new THREE.CircleGeometry(1, 18), topM); T.rotation.x = -Math.PI / 2; T.name = 'rakija-top'; T.renderOrder = 1; grp.add(T); grp.userData.top = T;
-  // the glass: clear, the outside and the inside wall (DoubleSide, drawn after the rakija), the thick foot a touch milky
-  const P = GLASS_PROF, wall = GLASS_IN.wall, inner = P.filter((p) => p[1] >= GLASS_IN.y0).map(([r, y]) => [Math.max(0, r - wall), y]).reverse();
-  const prof = [...P, ...inner, [0, GLASS_IN.y0]].map((p) => new THREE.Vector2(p[0], p[1]));
-  const gm = new THREE.MeshPhongMaterial({ color: 0xe8f4fa, specular: 0xffffff, shininess: 120, transparent: true, opacity: 0.3, depthWrite: false, side: THREE.DoubleSide });
-  const Gm = new THREE.Mesh(new THREE.LatheGeometry(prof, 20), gm); Gm.renderOrder = 2; grp.add(Gm);
-  const foot = new THREE.Mesh(new THREE.CylinderGeometry(innerR(GLASS_IN.y0) + wall * 0.6, P[1][0], GLASS_IN.y0, 18), new THREE.MeshPhongMaterial({ color: 0xdfeef4, specular: 0xffffff, shininess: 90, transparent: true, opacity: 0.55, depthWrite: false }));
-  foot.position.y = GLASS_IN.y0 / 2; foot.renderOrder = 2; grp.add(foot);
-  const rim = new THREE.Mesh(new THREE.TorusGeometry(P[P.length - 1][0] - wall / 2, wall * 0.55, 5, 24), new THREE.MeshPhongMaterial({ color: 0xffffff, specular: 0xffffff, shininess: 120, emissive: 0x404448 }));
-  rim.rotation.x = Math.PI / 2; rim.position.y = P[P.length - 1][1]; grp.add(rim);
-  // a glint down the lit side
-  const gl = new THREE.Mesh(new THREE.PlaneGeometry(0.004, 0.04), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55, depthWrite: false }));
-  gl.position.set(-0.6 * 0.026, 0.045, 0.8 * 0.026); gl.rotation.y = Math.atan2(-0.6, 0.8); gl.renderOrder = 3; grp.add(gl);
-  glassFill(grp, 0.85);
+  const grp = newLook('glass'), B = new Parts(), C = new Clear(), P = GLASS_PROF, w = GLASS_IN.wall, top = P[P.length - 1];
+  turn(B, inside(P.slice(3), w + 0.0003, GLASS_IN.y0, top[1] - 0.001, 5), { mat: 'liquid', color: 0xd07400, color2: 0xf09a10, grad: 0.15 }, 20);
+  { const y = 0.0635, r = radAt(P, y); turn(C, [[r + 0.0001, y - 0.0009], [r + 0.0005, y], [r + 0.0002, y + 0.0009]], { color: 0xf0c040, alpha: 0.75, crease: 2 }, 24); }   // (the gold line)
+  // what is seen of it from a seat, on a red cloth or a checked one, empty or full (he aims a pour at it): a solid pale rim and a thick icy foot, all but solid, with a dark line under it
+  turn(B, [[top[0] - w - 0.0001, top[1] - 0.0012], [top[0] - w - 0.0001, top[1] - 0.0004], [top[0] - w / 2, top[1] + 0.0006], [top[0] + 0.0002, top[1] - 0.0004], [top[0] + 0.0001, top[1] - 0.0012]], { mat: 'ceramic', color: 0xf4fbff, grad: 0, crease: 1.4 }, 28);
+  turn(B, [[0.0216, 0.0002], [0.0231, 0.0012], [0.0233, 0.0022]], { color: 0x3a5a6a, grad: 0, mat: 'ceramic' }, 20); turn(B, [[0.0233, 0.0022], [0.0233, 0.0085], [0.0222, 0.0098], [0.0001, 0.0098]], { mat: 'ceramic', color: 0x1f6c98, color2: 0x58acd2, grad: 0.1 }, 10);   // (blue, not white: white read as milk left in it; low: a phone lies behind it for one of six)
+  turn(C, [[0.0232, 0.0098], [0.0231, 0.0135], [0.0222, 0.0156]], { color: 0xbfe6f4, alpha: 0.5 }, 10);
+  const m = put(grp, B, tableMat()); grp.userData.liq = liquidOf(m, { y0: GLASS_IN.y0, y1: GLASS_IN.y1, r: 0.024, surf: RAKIJA_TOP, edge: 1, level: 0.85 }); grp.userData.fill = 0.85;
+  // the wall, outside and in
+  turn(C, [[0.0229, 0.016], [top[0], top[1] - 0.001]], { color: 0xe8f6fc, alpha: 0.27 }, 24); turn(C, [[top[0] - w, top[1] - 0.001], [radAt(P, 0.016) - w, 0.0165]], { color: 0xe8f6fc, alpha: 0.16 }, 24);
+  const G = put(grp, C, glassMat(), false); G.renderOrder = 2;
   return markers(grp, 'glass');
 }
-// the rakija's level in a glass look (0..1); a .glb look without a 'rakija' mesh keeps its own picture
-export function glassFill(grp, f) {
-  if (!grp) return; const L = grp.getObjectByName('rakija'); if (!L) return;
-  f = Math.max(0, Math.min(1, f)); if (grp.userData.fillDrawn != null && Math.abs(grp.userData.fillDrawn - f) < 0.01) return;
-  grp.userData.fillDrawn = f; grp.userData.fill = f;
-  L.geometry.dispose(); L.geometry = liquidGeo(f); L.visible = f > 0.02;
-  const T = grp.getObjectByName('rakija-top'); if (T) { const y = GLASS_IN.y0 + (GLASS_IN.y1 - GLASS_IN.y0) * f; T.position.y = y + 0.0002; T.scale.setScalar(innerR(y) - 0.0004); T.visible = f > 0.02; }
-}
-// ---- the rakija bottle (the drinks round, 21 Dec; his 20 Dec 14:30 "maybe we have a bottle we pour the drink from"): clear glass, open, the rakija in it
-// to a level (bottleFill: what is left in it, the engine's), a paper label with a made-up name (no real brand).
-// (fixes3, his 21 Dec 18:15 "we need something to pur drink from right? a rakija bottle?": he did not spot it) it reads at a glance from every seat with
-// the text off: a bold yellow label all the way round (it stands on a red cloth: RAKIJA in red on it, blue bands), a blue foil down its neck, a gold lip, the glass a little greener and
-// RAKIJA_S bigger (kinds.js: its body grew with it). Drawn in the old size's unit inside a group scaled RAKIJA_S.
-const RAKIJA_IN0 = { y0: 0.008, y1: 0.19, wall: 0.0024 };
-const bInnerR = (y) => { const P = RAKIJA_BASE; for (let i = 0; i < P.length - 1; i++) { const [r0, y0] = P[i], [r1, y1] = P[i + 1]; if (y >= y0 && y <= y1) return r0 + (r1 - r0) * (y - y0) / (y1 - y0 || 1) - RAKIJA_IN0.wall; } return 0.012; };
-function bottleLiquidGeo(f) {
-  const y0 = RAKIJA_IN0.y0, y1 = y0 + (RAKIJA_IN0.y1 - y0) * Math.max(0.02, Math.min(1, f)), pts = [new THREE.Vector2(0, y0)];
-  for (let k = 0; k <= 8; k++) { const y = y0 + (y1 - y0) * k / 8; pts.push(new THREE.Vector2(Math.max(0.001, bInnerR(y) - 0.0004), y)); }
-  pts.push(new THREE.Vector2(0, y1)); return new THREE.LatheGeometry(pts, 16);
-}
-let LABEL = null;
-function labelTex() {
-  if (LABEL !== null) return LABEL;
-  LABEL = false; if (typeof document === 'undefined') return LABEL;
-  try {
-    // all the way round (the bottle turns to each eye, but a hand turns it too): the word twice, so one always faces out
-    const c = document.createElement('canvas'); c.width = 512; c.height = 128; const x = c.getContext('2d'); if (!x || !x.fillRect) return LABEL;
-    x.fillStyle = '#ffd21f'; x.fillRect(0, 0, 512, 128); x.fillStyle = '#1d2a8a'; x.fillRect(0, 0, 512, 14); x.fillRect(0, 114, 512, 14);
-    for (const cx of [0, 256, 512]) {   // (u 0 is the bottle's front, +z: the side that turns to each eye; the word at the front and the back)
-      x.fillStyle = '#b3121a'; x.textAlign = 'center'; x.font = '900 46px "Arial Black", Arial, sans-serif'; x.fillText('RAKIJA', cx, 74);
-      x.fillStyle = '#1d2a8a'; x.font = 'bold 17px Georgia, serif'; x.fillText('DEKINA ŠLJIVOVICA', cx, 102);
-    }
-    LABEL = new THREE.CanvasTexture(c); LABEL.colorSpace = THREE.SRGBColorSpace;
-  } catch { LABEL = false; }
-  return LABEL;
-}
+// the rakija's level in a glass look (0..1); a .glb look without a liquid keeps its own picture
+export function glassFill(grp, f) { const L = grp && grp.userData.liq; if (!L) return; setLevel(L, f); grp.userData.fill = L.f; }
+// ---- the rakija bottle (the drinks round, 21 Dec; his 20 Dec 14:30 "maybe we have a bottle we pour the drink from"): clear glass, open, the rakija in it to a
+// level (bottleFill: what is left in it, the engine's). It has to be spotted at a glance from every seat (his 21 Dec 18:15 "we need something to pur drink
+// from right? a rakija bottle?"): a loud yellow label all the way round, RAKIJA in red at its front and back and Deka's face at its sides, a blue foil, a gold
+// lip; and what a homemade one has: a string round its neck with a paper seal (73%), a cork's crumb in the foot. In the old size's unit inside a group scaled RAKIJA_S
+const RAKIJA_IN0 = { y0: 0.0095, y1: 0.19, wall: 0.0024 };
 function rakijaLook() {
-  const grp = new THREE.Group(); grp.name = 'thing-rakija'; grp.userData.mats = [];
-  const S = new THREE.Group(); S.name = 'rakija-scale'; S.scale.setScalar(RAKIJA_S); grp.add(S);
-  const liq = new THREE.MeshPhongMaterial({ color: RAKIJA, emissive: 0x3a2000, specular: 0x886633, shininess: 40, transparent: true, opacity: 0.85 });
-  const L = new THREE.Mesh(bottleLiquidGeo(1), liq); L.name = 'rakija'; L.renderOrder = 1; S.add(L); grp.userData.mats.push(liq);
-  const P = RAKIJA_BASE, top = P[P.length - 1][1];
-  const prof = [...P, [0.0128, top], [0.0124, top - 0.02], [0.0124, RAKIJA_IN0.y1], [Math.max(0, bInnerR(RAKIJA_IN0.y0)), RAKIJA_IN0.y0], [0, RAKIJA_IN0.y0]].map((p) => new THREE.Vector2(p[0], p[1]));
-  const gm = new THREE.MeshPhongMaterial({ color: 0xcfeee0, specular: 0xffffff, shininess: 110, transparent: true, opacity: 0.4, depthWrite: false, side: THREE.DoubleSide });
-  const G = new THREE.Mesh(new THREE.LatheGeometry(prof, 20), gm); G.renderOrder = 2; S.add(G); grp.userData.mats.push(gm);
-  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.033, 0.03, RAKIJA_IN0.y0, 18), new THREE.MeshPhongMaterial({ color: 0xd8ecea, specular: 0xffffff, shininess: 90, transparent: true, opacity: 0.6, depthWrite: false }));
-  base.position.y = RAKIJA_IN0.y0 / 2 + 0.002; base.renderOrder = 2; S.add(base);
-  const lip = new THREE.Mesh(new THREE.TorusGeometry(0.0152, 0.0024, 5, 18), new THREE.MeshPhongMaterial({ color: 0xf6d23a, specular: 0xffffff, shininess: 90, emissive: 0x3a2a00 })); lip.rotation.x = Math.PI / 2; lip.position.y = top - 0.002; S.add(lip);
-  const tex = labelTex(), lm = tex ? new THREE.MeshLambertMaterial({ map: tex, emissive: 0x2a2004 }) : new THREE.MeshLambertMaterial({ color: 0xffd21f, emissive: 0x2a2004 }), lg = new THREE.CylinderGeometry(0.0376, 0.0376, 0.085, 24, 1, true);
-  const lab = new THREE.Mesh(lg, lm); lab.position.y = 0.1; lab.renderOrder = 3; S.add(lab); grp.userData.mats.push(lm);
-  // the foil down the neck: from the shoulder to just under the lip (a band of the neck's outline, a hair proud of the glass)
-  const fp = []; for (let i = 0; i <= 6; i++) { const y = 0.226 + (0.29 - 0.226) * i / 6; fp.push(new THREE.Vector2(bInnerR(y) + RAKIJA_IN0.wall + 0.0007, y)); }
-  const foil = new THREE.Mesh(new THREE.LatheGeometry(fp, 16), new THREE.MeshPhongMaterial({ color: 0x2438b8, specular: 0xb0c0ff, shininess: 70, emissive: 0x060a30 })); foil.renderOrder = 3; S.add(foil);
-  const gl = new THREE.Mesh(new THREE.PlaneGeometry(0.005, 0.12), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5, depthWrite: false }));
-  gl.position.set(-0.6 * 0.039, 0.16, 0.8 * 0.039); gl.rotation.y = Math.atan2(-0.6, 0.8); gl.renderOrder = 3; S.add(gl);
+  const grp = newLook('rakija'), S = new THREE.Group(); S.name = 'rakija-scale'; S.scale.setScalar(RAKIJA_S); grp.add(S);
+  const B = new Parts(), Lq = new Parts(), C = new Clear(), P = RAKIJA_BASE, top = P[P.length - 1][1];
+  turn(Lq, inside(P, RAKIJA_IN0.wall, RAKIJA_IN0.y0, top - 0.004, 16), { mat: 'liquid', color: 0xc86c00, color2: 0xf09a10, grad: 0.2 }, 20);
+  wrap(B, 'rakija', 0.0379, 0.085, TAU, { y: 0.1 }, 32);
+  for (const y of [0.0572, 0.1428]) turn(B, [[0.0372, y - 0.0014], [0.0382, y - 0.0006], [0.0382, y + 0.0006], [0.0372, y + 0.0014]], { color: 0xfff3c4, grad: 0, mat: 'paper' }, 28);
+  const fp = []; for (let i = 0; i <= 7; i++) { const y = 0.228 + (0.291 - 0.228) * i / 7; fp.push([radAt(P, y) + 0.0009 + (i === 0 ? -0.0006 : 0), y]); }
+  turn(B, fp, { mat: 'metal', color: 0x2038c0, color2: 0x4a68f0, grad: 0.1 }, 20);
+  turn(B, [[0.0152, top - 0.0095], [0.0172, top - 0.008], [0.0176, top - 0.004], [0.0166, top + 0.0003], [0.0132, top + 0.0003], [0.0126, top - 0.012]], { mat: 'chrome', color: 0xf6d23a, grad: 0 }, 20);
+  // the string: three turns round the neck, a knot, the seal hanging on the shoulder
+  for (const y of [0.2445, 0.2472, 0.2499]) turn(B, [[0.0156, y - 0.0014], [0.0172, y], [0.0156, y + 0.0014]], { mat: 'wool', color: 0xe8d8b0, grad: 0, crease: 2 }, 14);
+  tube(B, [[0.004, 0.247, 0.0168], [0.008, 0.24, 0.0205], [0.0095, 0.23, 0.0225]], 0.0008, { mat: 'wool', color: 0xe8d8b0, grad: 0 }, 4);
+  disc(B, 'seal', 0.0112, 16, { x: 0.0045, y: 0.2205, z: 0.0262, rx: PI / 2 - 0.52, ry: 0.12 });
+  const m = new THREE.Mesh(B.build(), tableMat({ side: THREE.FrontSide })); grp.userData.mats.push(m.material); S.add(m);
+  const lq = new THREE.Mesh(Lq.build(), tableMat({ transparent: true, opacity: 0.85 })); lq.renderOrder = 1; lq.userData.cast = true; grp.userData.mats.push(lq.material); S.add(lq);   // (a mesh of its own, a touch see-through, as it always was: a phone lies behind this bottle for one of five players)
+  grp.userData.liq = liquidOf(lq, { y0: RAKIJA_IN0.y0, y1: RAKIJA_IN0.y1, r: 0.026, surf: RAKIJA_TOP, edge: 1, level: 1 });
+  turn(C, [[0.0001, 0.0125], [0.02, 0.0085], [0.0295, 0.0042], ...P.slice(1, 10)], { color: 0xd8f4e8, alpha: 0.24 }, 26);
+  turn(C, [[0.0306, 0.0037], [0.0363, 0.0098], [0.0373, 0.02]], { color: 0xc8ecdc, alpha: 0.45 }, 26); turn(C, [[0.0336, 0.0095], [0.0001, 0.0092]], { color: 0xffffff, alpha: 0.3 }, 18);
+  const G = new THREE.Mesh(C.build(), glassMat()); grp.userData.mats.push(G.material); G.renderOrder = 2; S.add(G);
   return markers(grp, 'rakija');
 }
 // the rakija left in the bottle (0..1 of its body: lv / DRINK.BOTTLE)
-export function bottleFill(grp, f) {
-  if (!grp) return; const L = grp.getObjectByName('rakija'); if (!L) return;
-  f = Math.max(0, Math.min(1, f)); if (grp.userData.fillDrawn != null && Math.abs(grp.userData.fillDrawn - f) < 0.01) return;
-  grp.userData.fillDrawn = f; L.geometry.dispose(); L.geometry = bottleLiquidGeo(f); L.visible = f > 0.02;
-}
-// ---- the radio (his 18 Dec 00:04 / 00:28): an upright cream portable, the amber display, five chunky push buttons, the grille, a handle, an antenna
+export function bottleFill(grp, f) { const L = grp && grp.userData.liq; if (L) setLevel(L, f); }
+// once a frame for every glass and bottle: its liquid leans and swings as it is moved (drinks.js)
+export function liquidStep(grp, dt) { const L = grp && grp.userData.liq; if (L && L.f > 0.015) liquidTick(L, grp, dt); }
+// ---- the radio (his 18 Dec 00:04 / 00:28): an upright portable of 1978: a cream shell with rounded corners between walnut sides, chrome lines, the amber
+// display, five chunky push buttons, a cloth grille behind chrome slats with its maker's plate (LERDI 78), a leather strap handle, an antenna in three lengths
 function radioLook() {
-  const G = new Mesher(), M = new Mesher(), f = frame(), R = RADIO_BODY, W = R.w, H = R.h, D = R.d, FZ = D / 2, k = RADIO_K;
-  const cream = 0xe8dcb8, cream2 = 0xf8f0d6, dark = 0x24201c, chrome = 0xc6cbd2, chrome2 = 0xf4f7fa, rr = 0.007 * k;
-  f.box(G, W, H, D, { y: R.y0 + H / 2, color: cream, color2: cream2, grad: 0.22 });
-  for (const sz of [-1, 1]) f.cyl(G, rr, rr, W, 10, { y: R.y0 + H - rr, z: sz * (FZ - rr), rz: PI / 2, color: cream, color2: cream2, grad: 0.1 });
-  for (const sx of [-1, 1]) f.box(M, 0.016 * k, R.y0, 0.034 * k, { x: sx * 0.036 * k, y: R.y0 / 2, color: dark, grad: 0 });
-  f.box(G, R.disp.w + 0.008 * k, R.disp.h + 0.008 * k, 0.002, { y: R.disp.y, z: FZ + 0.001, color: 0x14110e, grad: 0 });
-  f.box(G, R.panel.w, R.panel.h, 0.002, { y: R.panel.y, z: FZ + 0.001, color: 0x3a332c, color2: 0x4a4038, grad: 0.15 });
-  f.box(G, R.grille.w, R.grille.h, 0.002, { y: R.grille.y, z: FZ + 0.001, color: 0x2c2a28, grad: 0 });
-  const ns = 6; for (let j = 0; j < ns; j++) f.box(G, R.grille.w - 0.004 * k, 0.0032 * k, 0.002, { y: R.grille.y - R.grille.h / 2 + 0.004 * k + j * (R.grille.h - 0.008 * k) / (ns - 1), z: FZ + 0.0025, color: chrome, color2: chrome2, grad: 0.3 });
-  const hx = 0.034 * k, hy = 0.02 * k;
-  G.rod([-hx, R.y0 + H, 0], [-hx, R.y0 + H + hy, 0], 0.0028 * k, { color: 0x4a3a2a, grad: 0 }); G.rod([hx, R.y0 + H, 0], [hx, R.y0 + H + hy, 0], 0.0028 * k, { color: 0x4a3a2a, grad: 0 });
-  G.rod([-hx, R.y0 + H + hy, 0], [hx, R.y0 + H + hy, 0], 0.0032 * k, { color: 0x4a3a2a, grad: 0 });
-  G.rod([0.046 * k, R.y0 + H, -0.012 * k], [0.02 * k, R.y0 + H + 0.13, -0.03 * k], 0.0018 * k, { color: chrome, color2: chrome2, grad: 0 });
-  f.sphere(G, 0.004 * k, { x: 0.02 * k, y: R.y0 + H + 0.133, z: -0.03 * k, color: chrome, color2: chrome2, grad: 0 }, 8, 5);
-  const grp = groupOf('radio', [[M, () => lambert({ side: THREE.DoubleSide })], [G, glossy]]);
+  const grp = newLook('radio'), B = new Parts(), R = RADIO_BODY, W = R.w, H = R.h, D = R.d, FZ = D / 2, k = RADIO_K, y0 = R.y0, y1 = R.y0 + H;
+  const cream = 0xe4d5a8, cream2 = 0xf7edcb, line = rrect(W, D, 0.0075, 3);
+  slab(B, line, [[y0, 0.003], [y0 + 0.0025, 0.0004], [y0 + 0.004, 0], [y1 - 0.009, 0], [y1 - 0.0035, 0.0014], [y1 - 0.0008, 0.0042], [y1, 0.0071]], { color: cream, color2: cream2, grad: 0.16 });
+  for (const s of [-1, 1]) rbox(B, 0.0022, H - 0.026, D - 0.018, 0.001, { x: s * (W / 2 + 0.0002), y: y0 + H / 2 - 0.002, mat: 'wood', color: 0x6a3a18, color2: 0x8a5226, grad: 0.1 });
+  sticker(B, 'seven', 0.03, 0.03, { up: true, x: -W / 2 - 0.0019, y: y1 - 0.05, z: -0.004, ry: -PI / 2, rz: 0.2 }); sticker(B, 'clover', 0.034, 0.034, { up: true, x: W / 2 + 0.0019, y: y0 + 0.055, z: 0.002, ry: PI / 2, rz: -0.25 });
+  for (const s of [-1, 1]) rbox(B, 0.02, y0 + 0.002, D * 0.7, 0.001, { x: s * W * 0.34, y: (y0 + 0.002) / 2, mat: 'rubber', color: 0x24201c, grad: 0 });
+  // the front: a chrome frame round the display, the buttons' dark plate, the grille
+  rbox(B, R.disp.w + 0.0125, R.disp.h + 0.0125, 0.003, 0.0012, { y: R.disp.y, z: FZ - 0.0004, mat: 'chrome', color: 0xd8dce2, grad: 0 }); rbox(B, R.disp.w + 0.006, R.disp.h + 0.006, 0.002, 0.0006, { y: R.disp.y, z: FZ + 0.0005, color: 0x14110e, grad: 0 });
+  rbox(B, R.panel.w, R.panel.h - 0.003, 0.003, 0.0012, { y: R.panel.y, z: FZ, color: 0x2e2822, color2: 0x443a32, grad: 0.1 });
+  rbox(B, R.grille.w + 0.004, R.grille.h + 0.004, 0.0024, 0.0012, { y: R.grille.y, z: FZ, mat: 'chrome', color: 0xd8dce2, grad: 0 }); rbox(B, R.grille.w, R.grille.h, 0.002, 0.0004, { y: R.grille.y, z: FZ + 0.0008, mat: 'cloth', color: 0x5a2a1c, grad: 0 });
+  sticker(B, 'grille', R.grille.w - 0.001, R.grille.h - 0.001, { up: true, y: R.grille.y, z: FZ + 0.0026 });
+  rbox(B, 0.052, 0.0125, 0.002, 0.0009, { y: R.grille.y - 0.0122, x: 0.028, z: FZ + 0.0044, mat: 'metal', color: 0xc8ced6, grad: 0 }); sticker(B, 'brand', 0.049, 0.0105, { up: true, y: R.grille.y - 0.0122, x: 0.028, z: FZ + 0.0060, mat: 'metal' });
+  // the back: a battery door, four screws
+  rbox(B, W * 0.62, 0.05, 0.002, 0.0008, { y: y0 + 0.045, z: -FZ, color: 0xd8c898, grad: 0 }); for (const [sx, sy] of [[-1, 0], [1, 0], [-1, 1], [1, 1]]) turn(B, [[0.0001, 0.0014], [0.0026, 0.001], [0.0032, 0]], { x: sx * (W / 2 - 0.014), y: sy ? y1 - 0.02 : y0 + 0.02, z: -FZ, rx: -PI / 2, mat: 'metal', color: 0x9aa0a8, grad: 0 }, 6);
+  // the strap: leather with a stitched pale edge, over two chrome posts
+  const hx = 0.034 * k, hy = 0.02 * k, hp = []; for (let i = 0; i <= 14; i++) { const u = i / 14, q = Math.min(1, Math.min(u, 1 - u) / 0.2); hp.push([-hx + 2 * hx * u, y1 - 0.001 + hy * Math.sin(q * PI / 2), 0]); }
+  tube(B, hp, hp.map((_, i) => (i === 0 || i === 14 ? 0.003 : i > 3 && i < 11 ? 0.0048 : 0.0038)), { mat: 'leather', color: 0x4a2814, grad: 0 }, 7);
+  for (const s of [-1, 1]) turn(B, [[0.0072, 0], [0.0072, 0.003], [0.005, 0.0055], [0.0001, 0.006]], { x: s * hx, y: y1 - 0.0012, mat: 'chrome', color: 0xe0e4ea, grad: 0 }, 12);
+  // the antenna, a little bent (he has carried it by it), and a strip of tape at its joint
+  const a0 = [0.046 * k, y1 - 0.004, -0.012 * k], a1 = [0.02 * k, y1 + 0.13, -0.03 * k], al = (t, b = 0) => a0.map((c, i) => c + (a1[i] - c) * t + (i === 0 ? b : 0));
+  for (const [t0, t1, r, b] of [[0, 0.42, 0.0025, 0], [0.4, 0.74, 0.0019, 0.0015], [0.72, 1, 0.0013, -0.001]]) tube(B, [al(t0, b * 0.4), al(t1, b)], r, { mat: 'chrome', color: 0xe6eaf0, grad: 0 }, 6);
+  tube(B, [al(0.37), al(0.45, 0.0006)], 0.0033, { mat: 'paper', color: 0xf0e8c8, grad: 0 }, 7); turn(B, [[0.0001, -0.0045], [0.0038, -0.002], [0.0045, 0.001], [0.0025, 0.0042], [0.0001, 0.0048]], { x: a1[0], y: a1[1] + 0.003, z: a1[2], mat: 'chrome', color: 0xe6eaf0, grad: 0, crease: 2 }, 10);
+  put(grp, B, tableMat());
   return markers(grp, 'radio');
 }
 // the radio's working face on a look (whichever look it is): its display and its five buttons, placed by the RADIO_BODY numbers on the `front`
@@ -182,111 +132,122 @@ export function radioFace(grp, keep = (o) => o) {
   }
   return out;
 }
+// a button's mesh: a rounded key with the icon in its own picture (one draw; its own material, so a hover can warm it); its back sits at z = 0.
+// The key's front is a touch lighter at its top and has a pale lip, so it reads as something to press
+function radioButtonMesh(b, keep = (o) => o) {
+  const grp = new THREE.Group(); grp.name = 'radio-' + b.act;
+  const geo = keep(rboxGeo(b.w, b.h, BUTTON_DEPTH, 0.0022)); geo.translate(0, 0, BUTTON_DEPTH / 2);
+  const H = 64, W = Math.round(H * b.w / b.h), css = '#' + b.color.toString(16).padStart(6, '0'); let tex = null;
+  if (typeof document !== 'undefined') {
+    const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d'); drawIcon(x, b.act, W, H);
+    x.globalCompositeOperation = 'destination-over'; const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, 'rgba(255,255,255,0.26)'); g.addColorStop(0.45, 'rgba(255,255,255,0.05)'); g.addColorStop(1, 'rgba(0,0,0,0.22)'); x.fillStyle = g; x.fillRect(0, 0, W, H); x.fillStyle = css; x.fillRect(0, 0, W, H); x.globalCompositeOperation = 'source-over';
+    x.strokeStyle = 'rgba(255,255,255,0.28)'; x.lineWidth = 2; x.beginPath(); x.roundRect(5, 5, W - 10, H - 10, 9); x.stroke();
+    tex = keep(new THREE.CanvasTexture(c)); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+  }
+  // the icon on the front only: the sides take the key's plain colour (a corner of the picture)
+  { const p = geo.attributes.position, n = geo.attributes.normal, uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) { if (n.getZ(i) > 0.1) uv.setXY(i, 0.5 + p.getX(i) / b.w, 0.5 + p.getY(i) / b.h); else uv.setXY(i, 0.01, 0.6); } }
+  const mat = keep(M_.plastic(tex ? { map: tex } : { color: b.color })); grp.add(new THREE.Mesh(geo, mat)); b.mat = mat;
+  return grp;
+}
 export function radioButtons(grp, keep = (o) => o) {
   const FZ = RADIO_BODY.d / 2 + 0.002;
-  return RADIO_BUTTONS.map((b0) => { const b = { ...b0, z: FZ }; const m = radioButtonMesh(THREE, b, keep); m.position.set(b.x, b.y, b.z); grp.add(m); b.mesh = m; b.z0 = b.z; return b; });
+  return RADIO_BUTTONS.map((b0) => { const b = { ...b0, z: FZ }; const m = radioButtonMesh(b, keep); m.position.set(b.x, b.y, b.z); grp.add(m); b.mesh = m; b.z0 = b.z; return b; });
 }
 // ---- (the table-life round, 21 Dec; his 01:00 "you pickup fidget spinner and you can spin it. lighter same. coin make it so you can toss on table
 // heads or tails") the three small things. Each look keeps its moving part as a named child the game drives (things.js, the look's state only):
 // the spinner's 'rotor' (its lobes turn about its own y), the lighter's 'flame' (shown while it burns, things.js lighterFlame), the coin nothing.
-// the coin (the coin round, 21 Dec; his 01:00 "a thing people can use to decide when something is literally a cointoss situation"; the table-life
-// review: from his seat the landed coin is 14 x 8 px and its side was read only from the label): a two-metal coin, told apart by colour alone.
-// GLAVA (heads, +y) a warm saturated gold with a big dark head in profile, PISMO (tails, -y) a cool pale silver with a big dark-blue letter (an envelope, his 18:11); the rim a
-// darker brass that outlines it on the cloth. Each face is a flat, unlit picture (MeshBasic: the room's lights, its dark corners and its tone
-// mapping never shift its colour, and a silver face never goes gold under a warm lamp): cartoon where a real coin would not read.
-// test/coin-read.mjs renders both sides from every seat and measures the colour gap (COIN_TONES are the numbers it reads against).
+// the coin (the coin round, 21 Dec): a two-metal coin, told apart by colour alone. GLAVA (heads, +y) a warm saturated gold with a big dark head in profile,
+// PISMO (tails, -y) a cool pale silver with a big dark-blue letter (his 18:11). Flat and unlit (the room's lights, its dark corners and its tone mapping never
+// shift its colour). test/coin-read.mjs renders both sides from every seat and measures the colour gap (COIN_TONES are the numbers it reads against).
 export const COIN_TONES = { gold: [0xffd23c, 0xe49a10], silver: [0xf2f7ff, 0x9fb0c8], rim: 0x8a6414 };   // [centre, edge] of each face's gradient, the rim's brass
 const hex = (n) => '#' + n.toString(16).padStart(6, '0');
-function coinFace(which) {
-  const r = KINDS.coin.r;
-  if (typeof document === 'undefined') return null;
-  let c; try { c = document.createElement('canvas'); c.width = 128; c.height = 128; } catch { return null; }
-  const x = c.getContext && c.getContext('2d'); if (!x || !x.arc) return null;
-  const T = which === 'glava' ? COIN_TONES.gold : COIN_TONES.silver, ink = which === 'glava' ? '#5a3406' : '#22304a';
-  const g = x.createRadialGradient ? x.createRadialGradient(54, 48, 6, 64, 64, 66) : null; if (g && g.addColorStop) { g.addColorStop(0, hex(T[0])); g.addColorStop(1, hex(T[1])); x.fillStyle = g; } else x.fillStyle = hex(T[0]);
-  x.beginPath(); x.arc(64, 64, 64, 0, Math.PI * 2); x.fill();
-  x.strokeStyle = ink; x.lineWidth = 6; x.beginPath(); x.arc(64, 64, 56, 0, Math.PI * 2); x.stroke();
-  x.fillStyle = ink;
-  if (which === 'glava') { // a big head in profile, facing right: skull, nose, chin, neck
-    x.beginPath(); x.ellipse ? x.ellipse(58, 52, 28, 31, 0, 0, Math.PI * 2) : x.arc(58, 52, 29, 0, Math.PI * 2); x.fill();
-    x.beginPath(); x.moveTo(82, 46); x.lineTo(100, 66); x.lineTo(82, 72); x.closePath(); x.fill();          // (the nose)
-    x.beginPath(); x.moveTo(44, 72); x.lineTo(82, 74); x.lineTo(74, 104); x.lineTo(40, 104); x.closePath(); x.fill();   // (chin and neck)
-    x.fillStyle = hex(T[0]); x.beginPath(); x.arc(72, 46, 4.5, 0, Math.PI * 2); x.fill();                  // (an eye)
-  } else { // a big letter (an envelope: PISMO is "letter"; his 21 Dec 18:11 "put a letter symbol instead of 20 for the coin")
-    x.beginPath(); x.moveTo(24, 38); x.lineTo(104, 38); x.lineTo(104, 92); x.lineTo(24, 92); x.closePath(); x.fill();   // (the envelope)
-    x.strokeStyle = hex(T[0]); x.lineWidth = 7; x.lineJoin = 'round';
-    x.beginPath(); x.moveTo(28, 42); x.lineTo(64, 70); x.lineTo(100, 42); x.stroke();                                  // (the flap)
-    x.lineWidth = 4; x.beginPath(); x.moveTo(28, 88); x.lineTo(54, 64); x.moveTo(100, 88); x.lineTo(74, 64); x.stroke();   // (the folds)
+let COIN_TEX = null;
+// both faces side by side (256 each) and a white strip under them for the rim's own colours; null without a canvas
+export function coinTex() {
+  if (COIN_TEX !== null) return COIN_TEX; COIN_TEX = false; if (typeof document === 'undefined') return false;
+  let x, c; try { c = document.createElement('canvas'); c.width = 512; c.height = 272; x = c.getContext('2d'); if (!x || !x.arc) return false; } catch { return false; }
+  x.fillStyle = '#ffffff'; x.fillRect(0, 256, 512, 16); x.lineJoin = x.lineCap = 'round';
+  for (const [i, T, ink] of [[0, COIN_TONES.gold, '#5a3406'], [1, COIN_TONES.silver, '#22304a']]) {
+    x.save(); x.translate(i * 256, 0); x.beginPath(); x.rect(0, 0, 256, 256); x.clip(); x.fillStyle = hex(T[1]); x.fillRect(0, 0, 256, 256);
+    const g = x.createRadialGradient(108, 96, 12, 128, 128, 132); g.addColorStop(0, hex(T[0])); g.addColorStop(1, hex(T[1])); x.fillStyle = g; x.beginPath(); x.arc(128, 128, 128, 0, TAU); x.fill();
+    x.strokeStyle = ink; x.lineWidth = 11; x.beginPath(); x.arc(128, 128, 113, 0, TAU); x.stroke(); x.fillStyle = ink; for (let k = 0; k < 28; k++) { const a = k / 28 * TAU; x.beginPath(); x.arc(128 + Math.cos(a) * 99, 128 + Math.sin(a) * 99, 3.2, 0, TAU); x.fill(); }
+    if (i === 0) { // a big daft head in profile, facing right: a quiff, a heavy brow, a nose to be proud of, a moustache, a chin
+      x.beginPath(); x.moveTo(74, 206); x.quadraticCurveTo(84, 178, 72, 158); x.quadraticCurveTo(44, 132, 52, 92); x.quadraticCurveTo(60, 54, 104, 46); x.quadraticCurveTo(116, 26, 150, 34); x.quadraticCurveTo(146, 44, 158, 50); x.quadraticCurveTo(178, 62, 174, 88);
+      x.lineTo(180, 98); x.quadraticCurveTo(216, 116, 206, 130); x.quadraticCurveTo(198, 138, 178, 132); x.lineTo(186, 146); x.lineTo(172, 152); x.lineTo(180, 164); x.quadraticCurveTo(178, 186, 146, 182); x.lineTo(150, 206); x.closePath(); x.fill();
+      x.fillStyle = hex(T[0]); x.beginPath(); x.ellipse(154, 92, 9, 10, 0, 0, TAU); x.fill(); x.fillStyle = ink; x.beginPath(); x.arc(157, 94, 5, 0, TAU); x.fill(); x.strokeStyle = hex(T[0]); x.lineWidth = 7; x.beginPath(); x.moveTo(140, 138); x.quadraticCurveTo(160, 126, 184, 142); x.stroke(); x.beginPath(); x.arc(96, 108, 13, 0.6, 5.2); x.stroke();
+    } else { // a big letter (PISMO is "letter"; his 21 Dec 18:11 "put a letter symbol instead of 20 for the coin"), sealed with a kiss of wax
+      x.beginPath(); x.roundRect ? x.roundRect(46, 74, 164, 112, 9) : x.rect(46, 74, 164, 112); x.fill(); x.strokeStyle = hex(T[0]); x.lineWidth = 12; x.beginPath(); x.moveTo(54, 82); x.lineTo(128, 142); x.lineTo(202, 82); x.stroke();
+      x.lineWidth = 7; x.beginPath(); x.moveTo(56, 178); x.lineTo(104, 128); x.moveTo(200, 178); x.lineTo(152, 128); x.stroke(); x.fillStyle = hex(T[0]); x.beginPath(); x.arc(128, 146, 17, 0, TAU); x.fill(); x.fillStyle = ink; x.beginPath(); x.moveTo(128, 157); x.bezierCurveTo(112, 146, 118, 134, 128, 142); x.bezierCurveTo(138, 134, 144, 146, 128, 157); x.fill();
+    }
+    x.restore();
   }
-  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
-  const m = new THREE.Mesh(new THREE.CircleGeometry(r * 0.985, 28), new THREE.MeshBasicMaterial({ map: tex }));
-  m.name = 'face-' + which; return m;
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return (COIN_TEX = t);
+}
+const uvAll = (g, fn) => { const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, ...fn(uv.getX(i), uv.getY(i))); return g; };
+let COIN_GEO = null;
+function coinGeo() {
+  if (COIN_GEO) return COIN_GEO; const K = KINDS.coin, r = K.r, h = K.h, B = new Parts(), W = (g) => uvAll(g, () => [0.5, 0.03]), tex = !!coinTex(), P = Object.getPrototypeOf(Parts.prototype), raw = (g, o) => P.add.call(B, g, o);
+  // the rim: rounded over, milled (light and dark facets baked in: the coin is unlit)
+  { const g = turnGeo([[r - 0.0006, 0], [r, 0.0006], [r, h - 0.0006], [r - 0.0006, h]], 40, 0.2), p = g.attributes.position, n = p.count; raw(W(g), { color: 0xffffff, grad: 0 });
+    for (let i = 0; i < n; i++) { const k = Math.round((Math.atan2(p.getX(i), p.getZ(i)) + PI) / TAU * 40), c = new THREE.Color(k % 2 ? 0xc8962a : 0x6a4a0c); if (p.getY(i) > h - 0.0003 || p.getY(i) < 0.0003) c.set(0xe8b840); B.col[i * 3] = c.r; B.col[i * 3 + 1] = c.g; B.col[i * 3 + 2] = c.b; } }
+  for (const [i, y, rx] of [[0, h, -PI / 2], [1, 0, PI / 2]]) { const g = new THREE.CircleGeometry(r - 0.0006, 32); raw(tex ? uvAll(g, (u, v) => [(i + 0.5 + (u - 0.5) * 0.98) / 2, (16 + 256 * (0.5 + (v - 0.5) * 0.98)) / 272]) : W(g), { y, rx, color: tex ? 0xffffff : i ? COIN_TONES.silver[0] : COIN_TONES.gold[0], grad: 0 }); }
+  return (COIN_GEO = B.build());
 }
 function coinLook() {
-  const K = KINDS.coin, G = new Mesher(), f = frame();
-  f.cyl(G, K.r, K.r, K.h, 28, { y: K.h / 2, color: COIN_TONES.rim, color2: 0xd0a030, grad: 0.25 });
-  for (let i = 0; i < 28; i++) { const a = i / 28 * PI * 2; G.box(0.0012, K.h * 0.8, 0.0012, { x: Math.cos(a) * K.r, y: K.h / 2, z: Math.sin(a) * K.r, ry: -a, color: 0x5a4008, grad: 0 }); }   // (the milled rim)
-  const grp = groupOf('coin', [[G, glossy]]);
-  for (const side of ['glava', 'pismo']) {
-    const m = coinFace(side);
-    if (m) { m.rotation.x = side === 'glava' ? -PI / 2 : PI / 2; m.position.y = side === 'glava' ? K.h + 0.0002 : -0.0002; grp.add(m); grp.userData.faces = (grp.userData.faces || []).concat(m); }
-    else { const M2 = new Mesher(); M2.cyl(K.r * 0.55, K.r * 0.55, 0.0003, 16, { y: side === 'glava' ? K.h + 0.00015 : -0.00015, color: side === 'glava' ? COIN_TONES.gold[0] : COIN_TONES.silver[0], grad: 0 }); const mm = lambert({}); grp.add(new THREE.Mesh(M2.build(), mm)); grp.userData.mats.push(mm); }
-  }
+  const grp = newLook('coin'), m = new THREE.Mesh(coinGeo(), new THREE.MeshBasicMaterial({ map: coinTex() || null, vertexColors: true, side: THREE.DoubleSide })); m.name = 'faces'; grp.add(m); grp.userData.faces = [m];
   return markers(grp, 'coin');
 }
-// the fidget spinner: bright blue plastic, three lobes with a steel bearing in each (the 'rotor'), the hub's caps on both faces (they stay still in
-// his fingers while the lobes turn)
+// the fidget spinner: one smooth three-lobed body of bright blue plastic with a steel bearing in each lobe (the 'rotor'), the hub's caps on both faces (they
+// stay still in his fingers while the lobes turn), a 7 on the cap
 function spinnerLook() {
-  const K = KINDS.spinner, col = 0x1ea0e8, col2 = 0x6cc8ff, R = new Mesher(), H = new Mesher(), f = frame(), y0 = 0.0012, y1 = 0.0087, h = y1 - y0, ym = (y0 + y1) / 2;
-  f.cyl(R, 0.0125, 0.0125, h, 18, { y: ym, color: col, color2: col2, grad: 0.3 });
-  for (const [x, z, r] of K.parts.slice(2)) {
-    f.cyl(R, r, r, h, 18, { x, z, y: ym, color: col, color2: col2, grad: 0.3 });
-    f.box(R, 0.013, h, Math.hypot(x, z), { x: x / 2, z: z / 2, y: ym, ry: Math.atan2(x, z), color: col, color2: col2, grad: 0.3 });   // (a flat arm, as thick as the lobes: the round rods stuck out above and below them like sticks, the review's "thin tan sticks")
-    f.cyl(R, 0.0092, 0.0092, h + 0.0012, 14, { x, z, y: ym, color: 0xc4cad2, color2: 0xf0f4f8, grad: 0.4 });
-    f.cyl(R, 0.0036, 0.0036, h + 0.0022, 8, { x, z, y: ym, color: 0x4a5058, grad: 0 });
-  }
-  f.cyl(H, 0.0105, 0.0105, K.h, 18, { y: K.h / 2, color: 0xc4cad2, color2: 0xf0f4f8, grad: 0.4 });   // (the hub's caps, through it from face to face)
-  f.cyl(H, 0.004, 0.004, K.h + 0.0006, 10, { y: K.h / 2, color: 0x4a5058, grad: 0 });
-  const grp = new THREE.Group(); grp.name = 'thing-spinner'; grp.userData.mats = [];
-  const rotor = groupOf('rotor', [[R, glossy]]); rotor.name = 'rotor'; grp.add(rotor); grp.userData.mats.push(...rotor.userData.mats);
-  const hub = groupOf('hub', [[H, glossy]]); grp.add(hub); grp.userData.mats.push(...hub.userData.mats);
+  const K = KINDS.spinner, R = new Parts(), H = new Parts(), y0 = 0.0012, y1 = 0.0087, L = K.parts.slice(2), grp = newLook('spinner');
+  const sd = (x, z) => { let e = 0; for (const [cx, cz, r] of [[0, 0, 0.0125], ...L]) e += Math.exp(-(Math.hypot(x - cx, z - cz) - r) / 0.0034); return -0.0034 * Math.log(e); }, line = [];
+  for (let i = 0; i < 72; i++) { const a = i / 72 * TAU, c = Math.cos(a), s = Math.sin(a); let lo = 0, hi = 0.0505; if (sd(c * hi, s * hi) > 0) for (let k = 0; k < 40; k++) { const q = 0.0505 * (1 - k / 40); if (sd(c * q, s * q) < 0) { lo = q; hi = q + 0.0505 / 40; break; } } for (let k = 0; k < 10; k++) { const q = (lo + hi) / 2; if (sd(c * q, s * q) < 0) lo = q; else hi = q; } line.push([c * lo, s * lo]); }
+  slab(R, line, [[y0, 0.0014], [y0 + 0.0012, 0.0002], [y0 + 0.0022, 0], [y1 - 0.0022, 0], [y1 - 0.0012, 0.0002], [y1, 0.0014]], { color: 0x1488e0, color2: 0x4ab8ff, grad: 0.2 });
+  for (const [x, z] of L) { for (const s of [0, 1]) { const y = s ? y1 - 0.0006 : y0 + 0.0006, o = { x, z, y, rx: s ? 0 : PI, grad: 0 }; turn(R, [[0.0112, 0], [0.0112, 0.0013], [0.0098, 0.0018], [0.0078, 0.0013], [0.0078, 0.0009]], { ...o, mat: 'chrome', color: 0xe0e6ee }, 18); turn(R, [[0.0078, 0.0009], [0.0062, 0.0016], [0.0046, 0.0009]], { ...o, mat: 'metal', color: 0x5a626c, crease: 2 }, 14); turn(R, [[0.0046, 0.0009], [0.0046, 0.0018], [0.0034, 0.0021], [0.0001, 0.0021]], { ...o, mat: 'chrome', color: 0xf0c840 }, 12); } }
+  turn(H, [[0.0001, 0], [0.0092, 0], [0.0105, 0.0009], [0.0105, 0.0024], [0.0062, 0.0026], [0.0062, K.h - 0.0026], [0.0105, K.h - 0.0024], [0.0105, K.h - 0.0009], [0.0092, K.h], [0.0001, K.h]], { mat: 'metal', color: 0xd0d6de, grad: 0 }, 20);
+  disc(H, 'seven', 0.008, 20, { y: K.h + 0.00045 }); disc(H, 'clover', 0.008, 20, { y: -0.00045, rx: PI });
+  const rot = new THREE.Group(); rot.name = 'rotor'; grp.add(rot); const rm = new THREE.Mesh(R.build(), tableMat()); rot.add(rm); grp.userData.mats.push(rm.material); put(grp, H, tableMat());
   // the blur of fast lobes (things.js shows it as it speeds up: at 30 frames a second a three-lobed spinner past ~25 rad/s strobes, standing still)
-  for (const [y, nm] of [[0.0089, 'blur'], [0.001, 'blurB']]) { const bl = new THREE.Mesh(new THREE.RingGeometry(0.011, 0.05, 40), new THREE.MeshBasicMaterial({ color: 0x3aa8f0, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }));
+  for (const [y, nm] of [[0.0112, 'blur'], [-0.0011, 'blurB']]) { const bl = new THREE.Mesh(new THREE.RingGeometry(0.011, 0.05, 40), new THREE.MeshBasicMaterial({ color: 0x3aa8f0, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }));
     bl.rotation.x = -PI / 2; bl.position.y = y; bl.name = nm; bl.visible = false; bl.renderOrder = 3; grp.add(bl); }
   return markers(grp, 'spinner');
 }
-// the lighter: a plastic body in the seat's colour, a steel hood at its top end, the striking wheel, the gas button and the nozzle; its 'flame'
-// child (hidden) burns out of the nozzle along +z
+// the lighter: a translucent-looking plastic body in the seat's colour with its gas showing through a paler stripe, a steel hood with an air slot, the knurled
+// striking wheel, the red gas button and the nozzle; its 'flame' child (hidden) burns out of the nozzle along +z
 export const LIGHTER_COLS = [0x2f6fd0, 0xd33a2c, 0x2aa04a, 0xf0b020, 0x8a4ad0, 0x20b8c0];
 function lighterLook(col) {
-  const B = new Mesher(), S = new Mesher(), f = frame();
-  f.box(B, 0.025, 0.014, 0.057, { y: 0.007, z: -0.0015, color: col, color2: col, grad: 0.3 });                       // (the body: z -0.030 .. 0.027)
-  f.box(S, 0.023, 0.0125, 0.0125, { y: 0.007, z: 0.03275, color: 0xc0c4c8, color2: 0xe8ecf0, grad: 0.1 });         // (the steel hood: 0.5 mm into the body, no face at the body's front face's depth; fixes3)
-  f.cyl(S, 0.0045, 0.0045, 0.012, 14, { y: 0.0045, z: 0.039, rz: PI / 2, color: 0x7a8088, color2: 0xa0a8b0, grad: 0 });   // (the wheel, its axis across)
-  f.box(B, 0.011, 0.0035, 0.008, { y: 0.0125, z: 0.034, color: 0x2a2a2a, grad: 0 });                                // (the gas button: 1 mm proud of the hood's top, fixes3: his 21 Dec 18:16 "this thing exactly where my finger ends on the lighter is shimmering": its top was the hood's top's depth)
-  f.cyl(S, 0.0022, 0.0022, 0.004, 8, { y: 0.0105, z: 0.0405, rx: PI / 2, color: 0x404448, grad: 0 });               // (the nozzle)
-  const grp = groupOf('lighter', [[B, glossy], [S, glossy]]);
-  // the flame: two additive cones, a warm outer and a pale core (gimmicks.js's flame, along +z)
+  const B = new Parts(), grp = newLook('lighter'), pale = new THREE.Color(col).lerp(new THREE.Color(0xffffff), 0.45);
+  rbox(B, 0.025, 0.014, 0.057, 0.0036, { y: 0.007, z: -0.0015, color: col, color2: pale.clone().lerp(new THREE.Color(col), 0.55), grad: 0.25 });
+  rbox(B, 0.0072, 0.0012, 0.043, 0.0005, { y: 0.0142, x: 0.0045, z: -0.0045, mat: 'ceramic', color: pale, grad: 0 });   // (the gas window)
+  rbox(B, 0.0236, 0.0128, 0.0125, 0.0014, { y: 0.0069, z: 0.0326, mat: 'chrome', color: 0xd4d9df, grad: 0 }); for (const s of [-1, 1]) rbox(B, 0.0012, 0.0052, 0.0062, 0.0004, { x: s * 0.0119, y: 0.0072, z: 0.0325, color: 0x20242a, grad: 0 });
+  { const o = { y: 0.0048, z: 0.0386, rz: PI / 2, grad: 0 }; turn(B, [[0.0001, -0.0062], [0.0036, -0.0062], [0.0044, -0.0054], [0.0044, 0.0054], [0.0036, 0.0062], [0.0001, 0.0062]], { ...o, mat: 'metal', color: 0x59616b }, 14);
+    for (let k = 0; k < 9; k++) { const a = k / 9 * TAU; B.box(0.0098, 0.0011, 0.0011, { x: 0, y: 0.0048 + Math.sin(a) * 0.0044, z: 0.0386 + Math.cos(a) * 0.0044, rx: a, mat: 'metal', color: 0xb8c0ca, grad: 0 }); } }
+  rbox(B, 0.011, 0.0032, 0.0086, 0.0012, { y: 0.0128, z: 0.0338, color: 0xc8281e, grad: 0 }); turn(B, [[0.0012, 0.003], [0.0024, 0.0028], [0.0026, 0], [0.0026, -0.002]], { y: 0.0105, z: 0.0396, rx: PI / 2, mat: 'metal', color: 0xc89a40, grad: 0 }, 8);
+  put(grp, B, tableMat());
+  // the flame: a drop of orange round a drop of near white, both drawn over what is behind (added onto a bright background it washed out, onto the brown
+  // bottle it went brown), a blue foot, and a glow round it
   const fl = new THREE.Group(); fl.name = 'flame'; fl.visible = false; fl.position.set(0, 0.0105, 0.0425); fl.rotation.x = PI / 2;
-  const mk = (r, h, c, op) => { const g = new THREE.ConeGeometry(r, h, 10); g.translate(0, h / 2, 0); const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: op, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false })); m.renderOrder = 6; fl.add(m); return m; };
-  mk(0.0085, 0.036, 0xff8a1e, 0.85); mk(0.0045, 0.022, 0xfff2a0, 0.95);
-  // (the table-life review: added onto a bright background the warm cone washed out pale; an orange one drawn over it keeps its colour anywhere)
-  { const o = fl.children[0].material; o.blending = THREE.NormalBlending; o.color.set(0xff7410); o.opacity = 0.88; }
+  const drop = (r, h, c, op, add = false, y = 0) => { const pts = []; for (let i = 0; i <= 8; i++) { const u = i / 8; pts.push([Math.max(0.0001, r * Math.pow(Math.sin(PI * Math.pow(u, 0.62)), 0.9)), y + h * u]); } const m = new THREE.Mesh(turnGeo(pts, 12, 3), new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: op, blending: add ? THREE.AdditiveBlending : THREE.NormalBlending, depthWrite: false, toneMapped: false })); m.renderOrder = 6 + fl.children.length; fl.add(m); };
+  drop(0.0084, 0.037, 0xff6a08, 0.92); drop(0.0062, 0.029, 0xffb21c, 0.95); drop(0.004, 0.0195, 0xfffbe0, 1); drop(0.0042, 0.008, 0x3a7aff, 0.75); drop(0.0165, 0.052, 0xff8a28, 0.16, true, -0.006);
   grp.add(fl);
   return markers(grp, 'lighter');
 }
-// ---- (the phone round, 21 Dec) a phone: the table's own (table-set.js before this round), face up in its case (yellow, white or grey), the black glass
-// round the screen 1 mm proud of it, the lit screen its own plane 1.2 mm over the black (no two faces at one depth: the grips round's flicker fix) with
-// a canvas the phone's apps paint (phone-apps.js; 256 wide, twice the old one, so it reads when he holds it up). Its frame: the back at the origin,
-// the screen up +y, its long side along z, its top toward -z (src/things/kinds.js phone)
+// ---- (the phone round, 21 Dec) a phone face up in its case (yellow, white or grey): a soft case with a raised lip and its buttons, the black glass 1 mm proud
+// of the case, the lit screen its own plane 1.2 mm over the black (no two faces at one depth: the grips round's flicker fix) with a canvas the phone's
+// apps paint; on its back the cameras and a sticker (what the others see when somebody holds it up). Its frame: the back at the origin, the screen up +y,
+// its long side along z, its top toward -z (src/things/kinds.js phone)
 export const PHONE_KIND = { phone: 'lit', phoneB: 'alert', phoneC: 'off' };
 export const PHONE_SCREEN = { w: 0.066, d: 0.138, y: 0.0116, cw: 256, ch: 528 };
 function phoneLook(id) {
-  const kind = PHONE_KIND[id] || 'lit', G = new Mesher(), f = frame(), col = kind === 'off' ? 0x4a4f5c : kind === 'alert' ? 0xe6e9f0 : 0xf2c030, col2 = kind === 'off' ? 0x6a707e : kind === 'alert' ? 0xffffff : 0xfbe070;
-  f.box(G, 0.078, 0.0094, 0.154, { y: 0.0047, color: col, color2: col2, grad: 0.1 });
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) f.cyl(G, 0.0058, 0.0058, 0.0094, 8, { x: sx * 0.0362, z: sz * 0.0742, y: 0.0047, color: col, color2: col2, grad: 0.1 });
-  f.box(G, 0.0705, 0.0084, 0.1445, { y: 0.0062, color: 0x16171e, grad: 0 });
-  const grp = groupOf(id, [[G, glossy]]); grp.userData.phoneKind = kind;
+  const kind = PHONE_KIND[id] || 'lit', B = new Parts(), grp = newLook(id), col = kind === 'off' ? 0x4a4f5c : kind === 'alert' ? 0xe6e9f0 : 0xf2b820, col2 = kind === 'off' ? 0x6a707e : kind === 'alert' ? 0xffffff : 0xffd850;
+  slab(B, rrect(0.078, 0.154, 0.0095, 4), [[0, 0.0022], [0.0008, 0.0006], [0.0022, 0], [0.0078, 0], [0.0092, 0.0005], [0.0096, 0.0014], [0.0094, 0.003]], { mat: 'rubber', color: col, color2: col2, grad: 0.12 });
+  slab(B, rrect(0.0712, 0.1452, 0.0068, 4), [[0.006, 0], [0.0097, 0], [0.0104, 0.0007]], { mat: 'ceramic', color: 0x101116, grad: 0 });
+  for (const [z, l] of [[-0.036, 0.016], [-0.015, 0.024]]) rbox(B, 0.0016, 0.003, l, 0.0006, { x: 0.0391, y: 0.005, z, mat: 'metal', color: col2, grad: 0 });
+  // the back
+  rbox(B, 0.028, 0.0014, 0.032, 0.0006, { x: -0.019, y: -0.0002, z: -0.053, mat: 'ceramic', color: 0x1a1c24, grad: 0 }); for (const [x, z] of [[-0.025, -0.06], [-0.025, -0.046], [-0.013, -0.053]]) turn(B, [[0.0052, 0], [0.0052, 0.0006], [0.0036, 0.0008], [0.0034, 0.0002], [0.0001, 0.0002]], { x, y: -0.0008, z, rx: PI, mat: 'chrome', color: 0xaab2c0, grad: 0 }, 12);
+  disc(B, kind === 'alert' ? 'clover' : 'seven', 0.021, 24, { y: -0.0006, z: 0.026, rx: PI, ry: 0.3 });
+  put(grp, B, tableMat()); grp.userData.phoneKind = kind;
   return markers(grp, 'phone');
 }
 // the phone's screen on a look: a canvas plane (gimmicks.js and phone-use.js paint it); { w, d, y, kind, canvas, tex, mesh } or null headless
@@ -301,7 +262,7 @@ export function phoneFace(grp, kind, keep = (o) => o) {
 // ---- THE CHIPS (the chips round, 21 Dec; his 21 Dec 18:23 "this shit dont look like chips"). A potato chip: a thin oval saddle (CHIP: 40 x 32 mm,
 // its edges waved), pale yellow going golden at its rim, a few browned spots; shared by the bowl's heap, the chip in flight and the one in a hand.
 // Its own frame: lying flat on +y, its long side along x. Three shapes, so a heap is not one chip copied
-export const CHIP_COLS = { mid: 0xfce494, rim: 0xe0a238, spot: 0xb07428 };
+export const CHIP_COLS = { mid: 0xffe486, rim: 0xd8861c, spot: 0xa8601c };
 const CHIP_GEO = [];
 export function chipGeo(k = 0) {
   k = ((k % 3) + 3) % 3; if (CHIP_GEO[k]) return CHIP_GEO[k];
@@ -312,7 +273,7 @@ export function chipGeo(k = 0) {
   for (let i = 0; i <= R; i++) for (let j = 0; j < (i ? S : 1); j++) {
     const u = i / R, th = j / S * PI * 2, wob = 1 + 0.07 * Math.sin(th * 3 + ph) * u, x = Math.cos(th) * a * u * wob, z = Math.sin(th) * b * u * wob;
     const y = curl * u * u * Math.cos(2 * th) + 0.0016 * u * u * u * Math.sin(th * 6 + ph);   // (the saddle, and the ripple at its rim)
-    pos.push(x, y, z); cc.copy(c0).lerp(c1, u * u * 0.9);
+    pos.push(x, y, z); cc.copy(c0).lerp(c1, Math.pow(u, 4) * 0.95);   // (golden in the middle, fried brown at the very rim: the rim is what tells one chip from the next in a heap)
     for (const [sx, sz, sr] of spots) { const d = Math.hypot(x - sx, z - sz); if (d < sr) cc.lerp(c2, 0.55 * (1 - d / sr)); }
     col.push(cc.r, cc.g, cc.b);
   }
@@ -333,37 +294,39 @@ const wallAt = (y) => { const P = BOWL_PROF; for (let i = 1; i < P.length; i++) 
 function heapPoses() {
   let seed = 4242; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647, out = [];
   for (let i = 0; i < BOWL_HEAP; i++) {
-    const f = i / (BOWL_HEAP - 1), y = 0.032 + f * 0.058, dome = Math.sqrt(Math.max(0, 1 - ((y - 0.03) / 0.068) ** 2)), rr = Math.max(0.008, Math.min(wallAt(Math.min(y, 0.075)) - 0.024, 0.08 * dome));
-    const ang = i * 2.39996 + rnd() * 0.5, r = (i === BOWL_HEAP - 1 ? 0 : Math.sqrt(0.25 + 0.75 * rnd())) * rr;
-    out.push({ p: [Math.cos(ang) * r, y, Math.sin(ang) * r], e: [(rnd() - 0.5) * 1.4 + Math.cos(ang) * 0.5 * (r / 0.08), rnd() * PI * 2, (rnd() - 0.5) * 1.4 + Math.sin(ang) * 0.5 * (r / 0.08)], k: i % 3 });
+    const f = i / (BOWL_HEAP - 1), y = 0.034 + f * 0.056, dome = Math.sqrt(Math.max(0, 1 - ((y - 0.03) / 0.068) ** 2)), rr = Math.max(0.01, Math.min(wallAt(Math.min(y, 0.075)) - 0.021, 0.08 * dome));
+    const ang = i * 2.39996 + rnd() * 0.5, r = (i === BOWL_HEAP - 1 ? 0 : Math.sqrt(0.25 + 0.75 * rnd())) * rr, lean = 0.25 + 0.75 * (r / 0.08);   // (leaning out like shingles, a few standing up)
+    const up = i % 7 === 3 ? 0.9 : 0; out.push({ p: [Math.cos(ang) * r, y, Math.sin(ang) * r], e: [(rnd() - 0.5) * 0.7 + Math.sin(ang) * lean + up, rnd() * TAU, (rnd() - 0.5) * 0.7 - Math.cos(ang) * lean], k: i % 3, s: 1.32 + 0.16 * rnd(), c: 0.62 + 0.38 * Math.pow(f, 0.7) - (i % 3) * 0.035 });
   }
   return out;
 }
-// the bowl of chips: the seed bowl's white enamel bowl with its two blue bands, heaped with chips; crumbs on its bottom when it is empty
+// the bowl of chips: a white enamel bowl from every Yugoslav kitchen: the blue rim, two blue lines, chipped black where it was dropped, heaped with
+// chips; crumbs and salt on its bottom when it is empty. The heap is one mesh, the lowest chip first: bowlFill draws as many as are left
+const BED = 24;   // (the golden layer under the heap, so no white shows through it: the heap's first triangles)
 function bowlLook() {
-  const G = new Mesher(), M = new Mesher(), f = frame();
-  f.lathe(G, [...BOWL_PROF, [0.086, 0.065], [0.058, 0.026], [0, 0.02]], { color: 0xf4f2ea, color2: 0xffffff, grad: 0.25 }, 26);
-  f.add(G, new THREE.TorusGeometry(0.098, 0.005, 5, 26), { y: 0.074, rx: PI / 2, color: 0x2a5ab8, grad: 0 });
-  f.add(G, new THREE.TorusGeometry(0.07, 0.004, 4, 20), { y: 0.034, rx: PI / 2, color: 0x2a5ab8, grad: 0 });
-  // the crumbs on its bottom (seen when it is empty) and a golden bed under the heap so no white shows through it
-  for (let i = 0; i < 26; i++) { const a = i * 2.4, r = 0.006 + (i % 7) * 0.0068; f.add(M, new THREE.IcosahedronGeometry(0.0022 + (i % 3) * 0.0008, 0), { x: Math.cos(a) * r, y: 0.0215 + (r / 0.05) ** 2 * 0.006, z: Math.sin(a) * r, color: i % 4 ? CHIP_COLS.mid : CHIP_COLS.rim, grad: 0 }); }
-  const grp = groupOf('bowl', [[G, glossy], [M, () => lambert({})]]);
-  const bed = new THREE.Mesh(new THREE.CircleGeometry(1, 24), chipMat()); bed.rotation.x = -PI / 2; bed.name = 'bed'; grp.add(bed); grp.userData.mats.push(bed.material);
-  const poses = heapPoses(), mat = chipMat(), heap = [];
-  for (let k = 0; k < 3; k++) { const ids = poses.map((q, i) => i).filter((i) => poses[i].k === k), im = new THREE.InstancedMesh(chipGeo(k), mat, ids.length), m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
-    ids.forEach((i, n) => { const P = poses[i]; q.setFromEuler(e.set(P.e[0], P.e[1], P.e[2])); m.compose(new THREE.Vector3(...P.p), q, new THREE.Vector3(1.3, 1.3, 1.3)); im.setMatrixAt(n, m); im.setColorAt(n, new THREE.Color().setScalar(0.84 + 0.2 * (((i * 37) % 11) / 10))); });   // (each chip a little lighter or darker than its neighbours: the heap reads as many chips, not one lump)
-    im.name = 'heap' + k; im.userData.ids = ids; grp.add(im); heap.push(im); }
-  grp.userData.mats.push(mat); grp.userData.heap = heap; grp.userData.heapY = poses.map((q) => q.p[1]);
+  const grp = newLook('bowl'), B = new Parts(), blue = 0x1f4ea8;
+  turn(B, [[0.0001, 0.0035], [0.036, 0.0035], [0.038, 0.0002], [0.044, 0.0002], [0.0465, 0.004], ...BOWL_PROF.slice(2, 5)], { mat: 'ceramic', color: 0xe9e6da, color2: 0xffffff, grad: 0.18 }, 36);
+  turn(B, [[0.097, 0.0745], [0.086, 0.063], [0.058, 0.026], [0.03, 0.0205], [0.0001, 0.02]], { mat: 'ceramic', color: 0xf0ede2, color2: 0xffffff, grad: 0.2 }, 36);
+  const rim0 = B.n; turn(B, [[0.0985, 0.0725], [0.1018, 0.0738], [0.1022, 0.0768], [0.0992, 0.0792], [0.0958, 0.0778], [0.0955, 0.0745]], { mat: 'ceramic', color: blue, grad: 0, crease: 2 }, 72);
+  for (let i = rim0; i < B.n; i++) { const a = Math.atan2(B.pos[i * 3], B.pos[i * 3 + 2]), y = B.pos[i * 3 + 1]; for (const [c, w, lo] of [[0.5, 0.1, 0.073], [0.78, 0.05, 0.0755], [2.7, 0.08, 0.0735], [-1.6, 0.12, 0.0725]]) if (Math.abs(a - c) < w && y > lo) { const k = Math.abs(a - c) < w - 0.045 ? [0.035, 0.035, 0.05] : [0.2, 0.09, 0.05]; for (let j = 0; j < 3; j++) B.col[i * 3 + j] = k[j]; } }   // (where the enamel went: black iron, a rusty edge)
+  for (const [y, w] of [[0.052, 0.0052]]) { const r = (q) => radAt(BOWL_PROF, q) + 0.0005; turn(B, [[r(y - w), y - w], [r(y + w), y + w]], { mat: 'ceramic', color: blue, grad: 0 }, 36); }
+  for (let i = 0; i < 30; i++) { const a = i * 2.4, r = 0.004 + (i % 7) * 0.0066; B.add(new THREE.IcosahedronGeometry(0.0018 + (i % 3) * 0.0009, 0), { x: Math.cos(a) * r, y: 0.0212 + (r / 0.05) ** 2 * 0.006, z: Math.sin(a) * r, sy: 0.7, ry: a, mat: 'paper', color: i % 5 === 0 ? 0xffffff : i % 4 ? CHIP_COLS.mid : CHIP_COLS.rim, grad: 0 }); }
+  put(grp, B, tableMat({ base: 'ceramic' }));
+  const poses = heapPoses(), pos = [], col = [], idx = [], m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), c = new THREE.Color(0xb8781c); let per = 0;
+  { const r = wallAt(0.032) - 0.003; pos.push(0, 0.036, 0); col.push(c.r, c.g, c.b); for (let i = 0; i < BED; i++) { const a = i / BED * TAU; pos.push(Math.sin(a) * r, 0.03, Math.cos(a) * r); col.push(c.r * 0.6, c.g * 0.6, c.b * 0.6); idx.push(0, 1 + i, 1 + (i + 1) % BED); } }
+  for (const P of poses) { const g = chipGeo(P.k), a = g.attributes.position, k = g.attributes.color, b = pos.length / 3; m.compose(v.set(...P.p), q.setFromEuler(e.set(...P.e)), new THREE.Vector3().setScalar(P.s)); per = g.index.count;
+    for (let i = 0; i < a.count; i++) { v.fromBufferAttribute(a, i).applyMatrix4(m); { const R = Math.hypot(v.x, v.z), mx = v.y < 0.077 ? wallAt(Math.max(0.021, v.y)) - 0.0045 : 1; if (R > mx) { v.x *= mx / R; v.z *= mx / R; } }   // (never through the bowl's wall)
+      pos.push(v.x, v.y, v.z); const s = P.c * (0.9 + 0.1 * Math.min(1, Math.max(0, (v.y - 0.04) / 0.05))); col.push(k.getX(i) * s, k.getY(i) * s * (0.94 + 0.06 * s), k.getZ(i) * s * (0.8 + 0.2 * s)); } for (let i = 0; i < per; i++) idx.push(g.index.getX(i) + b); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals();
+  const heap = new THREE.Mesh(g, chipMat()); heap.name = 'heap'; heap.userData.per = per; grp.add(heap); grp.userData.mats.push(heap.material); grp.userData.heap = heap; grp.userData.heapY = poses.map((p) => p.p[1]);
   bowlFill(grp, BOWL_HEAP);
   return markers(grp, 'bowl');
 }
-// how many chips the bowl shows (0..BOWL_HEAP): the lowest ones stay; the golden bed under them sinks with the heap and goes when it is empty
+// how many chips the bowl shows (0..BOWL_HEAP): the lowest ones stay; the golden bed under them goes when it is all but empty
 export function bowlFill(grp, left) {
   const H = grp && grp.userData.heap; if (!H) return;
   const n = Math.max(0, Math.min(BOWL_HEAP, Math.round(left)));
-  if (grp.userData.left === n) return; grp.userData.left = n;
-  for (const im of H) { const ids = im.userData.ids; let c = 0; while (c < ids.length && ids[c] < n) c++; im.count = c; }
-  const bed = grp.getObjectByName('bed'), y = 0.03; if (bed) { bed.visible = n > 3; bed.position.y = y; bed.scale.setScalar(wallAt(y) - 0.003); }   // (a layer of chips at the bottom: never the bowl's white between the heap's chips)
+  if (grp.userData.left === n) return; grp.userData.left = n; const bed = n > 3 ? 0 : BED * 3; H.visible = n > 0; H.geometry.setDrawRange(bed, BED * 3 + n * H.userData.per - bed);
 }
 export const LOOKS = { bowl: bowlLook, phone: phoneLook, bottleA: () => bottleLook(true), bottleB: () => bottleLook(false), glass: glassLook, radio: radioLook, rakija: rakijaLook, coin: coinLook, spinner: spinnerLook, lighter: () => lighterLook(0x2fc060) };
 // the look for a thing id (a .glb look, when one is loaded for its kind, wins)

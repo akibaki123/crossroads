@@ -201,6 +201,7 @@
   #menuPanel button { background: var(--plate); border: clamp(1.5px, 0.25vh, 3px) solid var(--plate-rim); border-radius: var(--plate-r); letter-spacing: 0.06em; box-shadow: 0 2px 0 #05070c; transition: transform 0.1s, filter 0.1s; }
   #menuPanel button:hover { filter: brightness(1.3); transform: translateY(-1px); } #menuPanel button:active { transform: translateY(1px); box-shadow: none; }
   #menuPanel button.warn { background: linear-gradient(180deg, #8c2424, #561212); border-color: #ff8a7a; }
+  #menuPanel button.on { background: var(--plate-rim); color: #0d111b; } /* the chosen one: language, KVALITET, frame */
   @media (prefers-reduced-motion: reduce) { #feed .it, #hit, #hit .amt b, #end, #dalje, #picker, #menuPanel, #wheel .opt, #wheel .mini, #cue.low, #cue.low .secs { animation: none !important; } }
   /* the banner */
   #banner { background-image: var(--led), var(--plate); border: clamp(1.5px, 0.28vh, 4px) solid var(--plate-rim); border-radius: var(--plate-r); box-shadow: var(--lit), 0 3px 0 #05070c; letter-spacing: 0.05em; }
@@ -349,7 +350,8 @@
   // Mau Mau. ?plain: the bare 2D table (the fallback); ?film: bots in every seat, stepped clock, no menu
   // (&seed=<n>, &seats=<n>, &view=<seat>); ?host opens a table for friends, ?join=<id> joins one
   // (&net=bc&delay=<ms>: tabs of one browser, for tests).
-  import('./src/main.js');
+  if (new URLSearchParams(location.search).has('handlab')) import('./src/view/hand-lab.js').then((m) => m.handLab());   // (the hands' test page)
+  else import('./src/main.js');
 </script>
 </body>
 </html>

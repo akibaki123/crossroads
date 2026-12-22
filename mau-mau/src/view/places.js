@@ -13,7 +13,7 @@ export function buildPlace(id, scene, opts = {}) {
   const st = buildStadium(scene);        // today's stadium, exactly as it was
   st.id = 'stadion';
   st.dispose = () => {
-    scene.remove(st.root);
+    scene.remove(st.root); if (st.off) st.off();
     st.root.traverse((o) => {
       if (o.geometry) o.geometry.dispose();
       const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : [];

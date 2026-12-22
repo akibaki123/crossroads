@@ -12,7 +12,7 @@ import { P } from './stadium-bowl.js';
 import { rng } from './gfx.js';
 
 const TAU = Math.PI * 2;
-const PL = 46, PW = 30;                      // the pitch's half length (z) and half width (x), metres: stadium-bowl.js
+const PL = P.L, PW = P.W;                      // the pitch's half length (z) and half width (x), metres: stadium-bowl.js
 const RED = '#d0202c', WHITE = '#f2f4f8', GREEN = '#2f8a3a', GREEN2 = '#37a044';
 const NAMES = ['CRVENA ZVEZDA', 'PARTIZAN'];
 
@@ -60,7 +60,7 @@ export function createDerby() {
     x.beginPath(); x.ellipse(px(0), py(0), 9 * sx, 9 * sy, 0, 0, TAU); x.stroke();
     for (const s of [-1, 1]) { x.strokeRect(Math.min(px(s * PL), px(s * (PL - 16.5))), py(-20), Math.abs(px(PL) - px(PL - 16.5)), py(20) - py(-20)); x.strokeRect(Math.min(px(s * PL), px(s * (PL - 5.5))), py(-9), Math.abs(px(PL) - px(PL - 5.5)), py(9) - py(-9)); }
     // the goals (a frame and a net)
-    for (const s of [-1, 1]) { const gx = px(s * PL), w = 2.2 * sx * 1.4; x.fillStyle = 'rgba(255,255,255,0.35)'; x.fillRect(s > 0 ? gx : gx - w, py(-3.7), w, py(3.7) - py(-3.7)); x.strokeStyle = '#fff'; x.strokeRect(s > 0 ? gx : gx - w, py(-3.7), w, py(3.7) - py(-3.7)); }
+    for (const s of [-1, 1]) { const gx = px(s * PL), w = 2.2 * sx * 1.4; x.fillStyle = 'rgba(255,255,255,0.35)'; x.fillRect(s > 0 ? gx : gx - w, py(-4.2), w, py(4.2) - py(-4.2)); x.strokeStyle = '#fff'; x.strokeRect(s > 0 ? gx : gx - w, py(-4.2), w, py(4.2) - py(-4.2)); }
     // the people, far to near: the legs run, the shirt is the kit's; the referee in black
     const ps = match.players.slice().sort((a, b2) => a.x - b2.x);
     for (const p of ps) {
@@ -78,7 +78,7 @@ export function createDerby() {
     x.fillStyle = 'rgba(0,0,0,0.35)'; x.beginPath(); x.ellipse(bX, bY + 1, 3, 1.2, 0, 0, TAU); x.fill();
     x.fillStyle = '#ffffff'; x.beginPath(); x.arc(bX, bY - 2 - b.y * sy * 1.4, 2.4, 0, TAU); x.fill(); x.strokeStyle = '#111'; x.lineWidth = 0.8; x.stroke();
     // the score bug, as on an old broadcast
-    const sc = match.S.score, minute = 1 + (Math.floor(match.S.t / 2) % 90);
+    const sc = match.S.score, minute = match.minute();
     x.fillStyle = 'rgba(8,10,20,0.88)'; x.fillRect(6, 6, 118, 24);
     x.fillStyle = RED; x.fillRect(6, 6, 4, 12); x.fillStyle = WHITE; x.fillRect(6, 18, 4, 12);
     x.font = '700 9px Arial, sans-serif'; x.textAlign = 'left'; x.fillStyle = '#fff'; x.fillText(NAMES[0], 14, 16); x.fillText(NAMES[1], 14, 27);

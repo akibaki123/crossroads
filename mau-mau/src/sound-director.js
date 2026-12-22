@@ -21,7 +21,7 @@ const STYLE = {
   cica: { card: 'card_place', f: true }, laki: { card: 'card_flick' }, profa: { card: 'card_place' }, kum: { card: 'card_bang' },
   seka: { card: 'card_flick', f: true }, deda: { card: 'card_place' }, zile: { card: 'card_slap' }, sef: { card: 'card_slap' },
 };
-const styleOf = (cast) => STYLE[cast] || STYLE.gaga;
+export const styleOf = (cast) => STYLE[cast] || STYLE.gaga;
 const laughOf = (cast) => (STYLE[cast] ? 'laugh_' + cast : 'laugh_belly');
 const later = (ms, fn) => (typeof setTimeout === 'function' ? setTimeout(fn, ms) : fn());
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -141,7 +141,8 @@ export function createSoundDirector({ audio, me, castOf, nSeats, cueContext, sta
   const clock = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
   const play = (name, o) => { try { A.play(name, o); } catch { /* never breaks the game */ } SD.plays++; SD.last = name; };
   const n = () => nSeats() || 4;
-  const pan = (seat) => { const k = ((seat - me()) % n() + n()) % n(), a = (k / n()) * Math.PI * 2; return -Math.sin(a) * 0.6; };
+  // (22 Dec) where he sits on this screen, from the picture (table-ear.js tells audio.js); without one, round an even table
+  const pan = (seat) => { const p = A.placeOf ? A.placeOf(seat) : null; if (p != null) return p; const k = ((seat - me()) % n() + n()) % n(), a = (k / n()) * Math.PI * 2; return -Math.sin(a) * 0.6; };
   const bump = (x) => { excite = Math.min(1, excite + x); };
   const isF = (seat) => !!styleOf(castOf(seat)).f;
   const others = (but) => { const r = []; for (let s = 0; s < n(); s++) if (!but.includes(s)) r.push(s); return r.sort(() => Math.random() - 0.5); };
@@ -211,20 +212,21 @@ export function createSoundDirector({ audio, me, castOf, nSeats, cueContext, sta
     event(ev) {
       const m = me();
       switch (ev.type) {
-        case 'cut': play('cut', { pan: pan(ev.seat) }); break;
-        case 'dealt': play('deal', { gain: 0.6, pitch: 0.95 + Math.random() * 0.1, pan: pan(ev.seat) }); break;
+        // (22 Dec) the cards themselves (the cut, the deal, a play, a draw) are heard when they are seen: table-ear.js does it while there is a picture (A.eyes)
+        case 'cut': if (!A.eyes) play('cut', { pan: pan(ev.seat) }); break;
+        case 'dealt': if (!A.eyes) play('deal', { gain: 0.6, pitch: 0.95 + Math.random() * 0.1, pan: pan(ev.seat) }); break;
         case 'newround': case 'reshuffle': play('shuffle'); break;
         case 'play': {
           const st = styleOf(castOf(ev.seat));
-          play(ev.jump ? 'card_slap' : st.card, { gain: ev.jump ? 1.1 : 0.9, pan: pan(ev.seat) });
-          if (ev.cards.length > 1) later(80, () => play(st.card, { gain: 0.7, pan: pan(ev.seat) }));
+          if (!A.eyes) play(ev.jump ? 'card_slap' : st.card, { gain: ev.jump ? 1.1 : 0.9, pan: pan(ev.seat) });
+          if (!A.eyes && ev.cards.length > 1) later(80, () => play(st.card, { gain: 0.7, pan: pan(ev.seat) }));
           if (ev.jump) { bump(0.12); play('crowd_ooh', { gain: 0.5 }); }
           break;
         }
-        case 'bounce': play('card_bounce', { pan: pan(ev.seat) }); laughAt(ev.seat, 1); break;
+        case 'bounce': if (!A.eyes) play('card_bounce', { pan: pan(ev.seat) }); laughAt(ev.seat, 1); break;
         case 'draw': {
           const shown = ev.shown;
-          for (let i = 0; i < Math.max(1, ev.cards.length); i++) later(i * 70, () => play(shown ? 'card_flip' : 'card_draw', { gain: 0.8, pan: pan(ev.seat) }));
+          if (!A.eyes) for (let i = 0; i < Math.max(1, ev.cards.length); i++) later(i * 70, () => play(shown ? 'card_flip' : 'card_draw', { gain: 0.8, pan: pan(ev.seat) }));
           if (ev.kind === 'diamonds') { hunt += ev.cards.length; if (hunt >= 4) { for (let i = 0; i < ev.cards.length; i++) later(i * 140, () => play('crowd_clap', { gain: Math.min(1.2, 0.4 + hunt * 0.05) })); bump(0.04 * ev.cards.length); } }
           if (ev.kind === 'seven' && sevenStack) { A.stack && A.stack(0); if (sevenStack >= 2) play('crowd_roar', { gain: 0.6 + 0.1 * sevenStack }); sevenStack = 0; }
           if (ev.why === 'caught') laughAt(ev.seat, 5);

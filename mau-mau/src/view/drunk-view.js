@@ -40,7 +40,7 @@ export class DrunkView {
     }
     if (ev.type !== 'drunk') return;
     this.log.push({ T: v.T, act: ev.act, seat: ev.seat });
-    if (ev.act === 'cough' && A && A.play) try { A.play('gl_cough', { gain: 1, pan: me ? 0 : pan(ev.seat) }); } catch (e) { /* none */ }
+    if (ev.act === 'cough' && A && A.play) try { A.play('gl_cough', { gain: 1, pan: me ? 0 : pan(ev.seat), who: ((v.snap && v.snap.seats && v.snap.seats[ev.seat]) || {}).cast }); } catch (e) { /* none */ }
     if (ev.act === 'out') {   // face-down on the table, everyone laughing
       if (A && A.play) { try { if (!me) A.play('pass_out', { gain: 0.8, pan: pan(ev.seat) }); } catch (e) { /* none */ } this.later(0.5, () => { try { A.play('laugh_group', { gain: 0.9 }); } catch (e) { /* none */ } }); }
       if (R) for (const w of others(ev.seat)) { const d = 0.4 + rr() * 0.8; try { R.play(w, 'watch', { size: 2, target: ev.seat, delay: d, seed: Math.floor(rr() * 1e6), openMin: 0.9 }, 1.5); } catch (e) { /* busy */ } }

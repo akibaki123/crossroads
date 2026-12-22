@@ -25,6 +25,7 @@ import { buildMatch } from './stadium-match.js';
 import { buildScreen } from './stadium-screen.js';
 import { buildBoards } from './stadium-boards.js';
 import { buildFx } from './stadium-fx.js';
+import { Q } from './mats.js';
 import { viewAngle, arcOffsets, CAM } from './rig.js';
 
 const REST = 0.15;
@@ -36,15 +37,21 @@ export function buildStadium(scene) {
   // a light haze: the far stands sink into it, the table stays crisp
   if (!scene.fog) scene.fog = new THREE.Fog(0x0b1020, 70, 340);
   const bowl = buildBowl(root);
-  const crowd = buildCrowd(root, scene.fog);
-  const match = buildMatch(root, scene.fog, P.towers);
+  const crowd = buildCrowd(root, scene.fog, Q.low);
+  const params = typeof location !== 'undefined' && location.search ? new URLSearchParams(location.search) : null;
+  // every evening another match; a film or a test always the same one
+  const seed = !params || params.has('film') || params.has('match') ? Number(params && params.get('match')) || 99 : (Date.now() >>> 4) & 0xfffffff;
+  const match = buildMatch(root, scene.fog, P.towers, { seed, low: Q.low });
   const screen = buildScreen(root);
   const boards = buildBoards(root);
   const fx = buildFx(root, crowd);
 
   // the football's own events go to whoever listens (sound, the people's glances): see onMatch below
-  const params = typeof location !== 'undefined' && location.search ? new URLSearchParams(location.search) : null;
-  if (params && params.has('goal')) match.forceGoal(Math.max(0, Number(params.get('goal')) || 0));   // ?goal=5: a goal about 5 s in (a debug switch)
+  // KVALITET: NIZAK thins the stands, takes lighter bodies and no blades of grass
+  const offQ = Q.onChange((q) => { crowd.setLow(q.low); match.setLow(q.low); bowl.blades.visible = !q.low; });
+  // debug switches: ?goal=5 a goal about five seconds in (&how=bicycle &cele=kolo), ?gag=robe the man in the bathrobe
+  if (params && params.has('goal')) match.forceGoal(Math.max(0, Number(params.get('goal')) || 0), params.get('how'), params.get('cele'));
+  if (params && params.has('gag')) match.forceGag(params.get('gag'), 1);
   // The far goal must be somewhere the people at the table do not cover. The heads sit at fixed angles round the table, so for each
   // number of seats the whole bowl is turned a little (about the table) until the far goal mouth falls in the widest clear gap
   // between two heads; the card game's own picture does not care which way the stands face.
@@ -55,7 +62,7 @@ export function buildStadium(scene) {
     let best = 0, bs = 1e9;
     for (let off = 0; off <= 0.46; off += 0.01) {
       let cover = 0;
-      for (const [a, h] of heads) { const lo = Math.max(a - h, off - 0.085), hi = Math.min(a + h, off + 0.085); if (hi > lo) cover += hi - lo; }
+      for (const [a, h] of heads) { const lo = Math.max(a - h, off - 0.11), hi = Math.min(a + h, off + 0.11); if (hi > lo) cover += hi - lo; }
       const sc = cover * 10 + off * 0.6;
       if (sc < bs) { bs = sc; best = off; }
     }
@@ -92,13 +99,16 @@ export function buildStadium(scene) {
     const busy = !!S.celeb || S.spikeHold > 0 || S.ex > 0.7;
     if (ev.type === 'goal') {
       screen.setMatch(ev.score, ev.minute, true);
-      screen.show(view, 'GOOOL!', { color: TCOL[ev.team], hold: 4.2, prio: 8, sub: `ZVEZDA ${ev.score[0]}:${ev.score[1]} PARTIZAN` });
+      screen.show(view, ev.own ? 'AUTOGOL!' : 'GOOOL!', { color: TCOL[ev.team], hold: 4.6, prio: 8, sub: `${ev.scorer ? `${ev.num} ${ev.scorer}   ` : ''}${ev.score[0]}:${ev.score[1]}` });
+      if (!S.celeb) crowd.write(ev.team === 0 ? 'GOOOL' : 'JADNO', ev.team === 0 ? '#ffffff' : '#f2f2f2', ev.team === 0 ? '#c4101c' : '#15151b', 8);
       if (!busy) {
         S.gside = { team: ev.team, t: 0, dur: 6.5 };
-        fx.lightFlare(); fx.lightFlare(); fx.flashes(1.2); fx.confetti(2.4); fx.volley(2, 0.8);
+        for (let k = 0; k < (ev.team === 0 ? 4 : 2); k++) fx.lightFlare(); fx.flashes(1.6); fx.confetti(2.6, true); fx.volley(3, 0.8); fx.mines(3); fx.goalLight(ev.team);
         boards.setHype(`GOOOL! ${TEAMS[ev.team]}`, TCOL[ev.team]); S.hypeT = 6;
       }
     } else if ((ev.type === 'nearmiss' || ev.type === 'save') && !busy) S.ooh = 1.7;
+    else if (ev.type === 'kickoff' && !busy) { S.koN = (S.koN || 0) + 1; crowd.write(['MAU MAU', 'DERBI', 'IDEMO', 'JADNICI', '7 7 7 7'][S.koN % 5], '#ffffff', '#c4101c', 7); }
+    else if (ev.type === 'end') { screen.show(view, ev.team < 0 ? 'NEREŠENO' : `${TEAMS[ev.team]}!`, { color: ev.team < 0 ? '#c8d6ff' : TCOL[ev.team], hold: 5, prio: 2, sub: `KRAJ DERBIJA  ${ev.score[0]}:${ev.score[1]}` }); if (!busy) crowd.write(ev.team === 1 ? 'SRAMOTA' : 'KRAJ', '#ffffff', '#c4101c', 8); }
     for (const f of S.listeners) { try { f(ev); } catch (e) { /* a listener's fault is not the stadium's */ } }
   });
   S.listeners = [];
@@ -114,6 +124,7 @@ export function buildStadium(scene) {
     if (m >= 9 && seat >= 0) { match.redCard(seatAngleLocal(view, seat)); S.whistleAt = S.t + 1.8; }
     if (m >= 15) S.waveAt = S.t + 3.2;
     if (label) boards.setHype(label, '#ff5040'), S.hypeT = 6;
+    crowd.write(`+${Math.round(m)}`, '#ffd23a', '#7a0a12', 5);
   }
   function startWave(dur = 9) { S.wave = { t: 0, dur, a0: Math.PI }; }  // it starts behind the far goal's right and runs round
   function celebrate(view, seat, big) {
@@ -121,7 +132,7 @@ export function buildStadium(scene) {
     S.celeb = { t: 0, dur: big ? 14 : 12, seat, done: new Set() };
     screen.show(view, `${big ? 'ŠAMPION' : 'POBEDNIK'}: ${name}`, { color: colorOf(view, seat), hold: 11.5, prio: 9, sub: big ? 'KRAJ MEČA' : 'KRAJ KOLA', bg: '#2a1a04', cam: true });
     boards.setHype(`${name} ★ ${big ? 'ŠAMPION' : 'POBEDNIK'} ★`, '#ffd23a', '#1a0e30'); S.hypeT = 12;
-    match.stare(7, 2.6);
+    match.stare(7, 2.6); crowd.write(name, '#1a0e30', '#ffd23a', big ? 13 : 11);
     fx.fade(1); S.fadeT = 0;
   }
   // the show's shape: a burst at the start, a peak in the middle, a wind-down
@@ -170,6 +181,7 @@ export function buildStadium(scene) {
           // the hunt: a clap on every card shown, a slow climb, the stands start losing it
           S.hunt = eaten; S.huntSeat = seat; S.beat = S.t; S.clapK = 1;
           if (eaten >= 2) screen.show(view, `${nameOf(view, seat)} ${DIAMOND} ×${eaten}`, { color: '#ff4040', hold: 30, prio: 4, sub: eaten >= 12 ? 'GDE JE KARO?!' : eaten >= 6 ? 'TRAŽI KARO...' : '', cam: eaten >= 6 });
+          if (eaten === 6) crowd.write('KARO?', '#ff3b3b', '#f4f4f6', 9);
           if (eaten === 6 || eaten === 10) { boards.setHype('KARO? KARO? KARO?', '#ff4040'); S.hypeT = 40; }
           if (eaten >= 9 && eaten % 3 === 0) { fx.lightFlare(); fx.flashes(1); }
           if (eaten >= 9 && !pen.stared) { pen.stared = true; match.stare(4, 4); }
@@ -235,7 +247,7 @@ export function buildStadium(scene) {
   function update(dt, view) {
     const t0 = typeof performance !== 'undefined' ? performance.now() : 0;
     if (!(dt >= 0)) dt = 1 / 60; dt = Math.min(dt, 0.1);
-    S.t += dt; if (bowl.clouds) bowl.clouds.rotation.y += dt * 0.006; // the cloud banks drift
+    S.t += dt; bowl.turf.uTime.value = S.t;
     // what the crowd wants now
     let target = REST;
     if (S.stack > 0) target = Math.max(target, REST + 0.12 * S.stack);
@@ -278,7 +290,7 @@ export function buildStadium(scene) {
     bowl.beamMat.uniforms.uI.value = beam; bowl.beamMat.uniforms.uT.value = S.t;
     // the crowd's and the players' shaders copy the fog by hand: keep them in step with whatever the look sets on the scene
     const fg = scene.fog;
-    if (fg) for (const u of [crowd.uniforms, match.uniforms]) { u.fogColor.value = fg.color; u.fogNear.value = fg.near; u.fogFar.value = fg.far; }
+    if (fg) for (const u of [crowd.uniforms, match.uniforms]) { if (!u.fogColor) continue; u.fogColor.value = fg.color; u.fogNear.value = fg.near; u.fogFar.value = fg.far; }
     const fl = fx.S.flash;
     bowl.stands.material.emissive.setRGB(fx.S.flashCol.r * fl * 0.045, fx.S.flashCol.g * fl * 0.045, fx.S.flashCol.b * fl * 0.045);
     // confetti and smoke fade off after a new round starts
@@ -293,7 +305,7 @@ export function buildStadium(scene) {
       cam.getWorldDirection(_e1); _e1.transformDirection(_inv);
       match.setEye(E0.x, E0.z, Math.atan2(_e1.x, _e1.z), heads);
     }
-    match.update(dt);
+    match.update(dt); crowd.update(dt);
     // the stands follow the football: the scoring end up and waving, the other slumped; a near miss is an "ooh"; heads follow the ball
     {
       const g = S.gside; let up0 = 0, up1 = 0, dn0 = 0, dn1 = 0;
@@ -307,8 +319,9 @@ export function buildStadium(scene) {
       const b = match.ball, nearGoal = clamp((Math.abs(b.z) - (P.L - 30)) / 24, 0, 1);
       U.uBall.value.set(b.x, b.z, 0.3 + 0.55 * nearGoal);
     }
-    for (let i = 0; i < 2; i++) { const bl = match.S.bulge[i]; bowl.nets[i].scale.set(1 + 0.1 * bl, 1 + 0.12 * bl, 1 + 0.9 * bl); }
-    screen.setMatch(match.S.score, 1 + (Math.floor(match.S.t / 2) % 90), false);
+    { const nt = match.S.net; for (let i = 0; i < 2; i++) bowl.netHit(i, i === nt.i ? nt.x : 0, i === nt.i ? nt.y : 1, i === nt.i ? match.S.t - nt.t : -1); }
+    screen.setMatch(match.S.score, match.minute(), false);
+    if (match.ball.hot > 0.05 && match.ball.mode !== 'lead' && match.ball.mode !== 'own') fx.trail(match.ball.x, match.ball.y, match.ball.z, match.ball.hot, dt);
     fx.update(dt, ex);
     screen.update(dt, view, ex);
     boards.update(dt, ex, S.t);
@@ -326,6 +339,6 @@ export function buildStadium(scene) {
     hold(x) { S.held = x == null || isNaN(x) ? null : clamp(x, 0, 1); },
     excite: () => S.ex,
     cost: () => S.cost,
-    parts: { bowl, crowd, match, screen, boards, fx, S },
+    parts: { bowl, crowd, match, screen, boards, fx, S }, off() { offQ(); },
   };
 }

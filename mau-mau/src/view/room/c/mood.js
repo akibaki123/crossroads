@@ -7,8 +7,8 @@ import { PI } from './util.js';
 export function build(THREE, kit) {
   const look = {
     bg: 0x140c08, fog: [0x2a1a10, 10, 40],
-    hemi: [0xffdcb0, 0x7a4a30, 0.75], key: [0xffd49a, 1.35], rim: [0x9ab4e8, 0.5], side: [0xffbc84, 0.45],
-    fill: [0xffd8b8, 4.5], pool: [0xffc280, 7, 1.7],
+    hemi: [0xffe6c8, 0x7a4a30, 0.55], key: [0xffdcac, 4.3], rim: [0x9ab4e8, 0.6], side: [0xffbc84, 0.25],
+    fill: [0xffe2c8, 2.1], pool: [0xffcf98, 0.7, 1.7],
     motes: true, vig: [72, 42, 34], exposure: 1.0,
   };
   const lights = new THREE.Group(); lights.name = 'mood_lights';

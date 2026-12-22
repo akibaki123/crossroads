@@ -16,7 +16,7 @@
 // pinning them. solveRightHand() is pure math in camera space (Node runs it in test/hands-check.mjs).
 
 import * as THREE from 'three';
-import { LiveHand, ArmSkin, poseOf, handBones, handPoint, newBones } from './youarm.js';
+import { LiveHand, MySleeve, Watch, poseOf, handBones, handPoint, newBones } from './youarm.js';
 import { spring } from './gfx.js';
 import { CARD_W, CARD_H, MAX_WRIST, TABLE_Y, TABLE_R } from './rig.js';
 
@@ -38,7 +38,7 @@ export const RH = {
   pileBox: [50, 40], pileNear: 150, // px at 1280x720: the pile's top card (half sizes); 'the cursor is at the pile'
 };
 // the painted light (camera space): from above, a little left and toward you, so the shadow side is low and right
-const LIGHT = new V(-0.4, 0.78, 0.48).normalize();
+export const LIGHT = new V(-0.4, 0.78, 0.48).normalize();
 const SHOULDER_PX = 40; // (the checks) nothing of the shoulder end may show within this of the frame
 
 // ------------------------------------------------------------------------------------------------
@@ -175,7 +175,11 @@ export function solveRightHand(ndc0, cf, q = {}, out = {}) {
 
 // ------------------------------------------------------------------------------------------------
 const DOWN_HAND = { back: 0.06, up: 0.012 }; // (the down round) the left hand on his stack: the wrist this far behind its top, the palm this far over it (m)
-const _dt = new V();
+// (the looks round, 22 Dec: "the hand must hold few cards as a hand holds few cards") his left hand on his cards: which way its fingers go behind them (radians up from
+// level), how far in past the first card's left edge his thumb's pad lies (m), how high on it (of its height, from its middle), how far
+// the hand leans away behind them
+const FAN_HAND = { turn: 0.55, in: 0.004, up: -0.065, lean: 0.16 };
+const _dt = new V(), _wf = new V();
 const _m = new THREE.Matrix4(), _w = new V(), _g = new V(), _zl = new V(), _yl = new V(), _xl = new V(), _el = new V(), _sl = new V();
 export class YouHands {
   constructor(view, overlay, scene) {
@@ -201,30 +205,20 @@ export class YouHands {
   }
   // his sleeve and skin (his own character's): the sleeve in his shirt's colour lifted toward white, a
   // paler cuff, then skin. sleeveFrac: how much of the arm his clothes cover (1 = to the wrist)
-  setLook(skin, sleeve, sleeveFrac = 1, fab = 1) {
-    for (const o of [this.armR, this.armL, this.handR && this.handRL, this.handLL]) if (o && o.mesh) { this.group.remove(o.mesh); o.mesh.geometry.dispose(); o.mesh.material.dispose(); }
-    const sc = new THREE.Color(sleeve), white = new THREE.Color(0xffffff);
-    this.skin = skin;
-    const sl = sc.clone().lerp(white, 0.2), cuff = sc.clone().lerp(white, 0.62); // (polish round: less washed out, it was a big pale sleeve)
-    // (a short-sleeved character's own arm wears its sleeve pushed up the forearm: he sees a cuff either way)
-    const long = sleeveFrac >= 0.9, se = long ? 1.9 : 1.5;
-    // (fix round) a short-sleeved arm wears a watch: a leather strap at the wrist, its face on the back of the
-    // wrist, so the wrist reads as finished where it goes into the hand (a long sleeve has its cuff there)
-    const strap = new THREE.Color(0x3a2618), dial = new THREE.Color(0x20242c), rim = new THREE.Color(0xd8b45a);
-    const W0 = 1.835, W1 = 1.9;
-    const watch = long ? {} : {
-      extraS: [W0, W0 + 0.003, W1 - 0.003, W1],
-      paint: (s, u) => (s > W0 + 0.001 && s < W1 - 0.001 ? (Math.abs(u - 0.25) < 0.05 ? dial : Math.abs(u - 0.25) < 0.072 ? rim : strap) : null),
-      bump: (s) => (s > W0 + 0.001 && s < W1 - 0.001 ? 1.07 : 1),
-    };
-    const arm = (o) => { const a = new ArmSkin({ rSh: RH.rSh, rEl: RH.rEl, rWr: RH.rWr, sleeveEnd: se, sleeve: sl, cuff, skin, cloth: long ? 0.17 : 0.13, fab, fabK: 2.3, fadeSh: 0.42, ...o }); this.group.add(a.mesh); return a; };
-    this.armR = arm({ sides: 18, ...watch });
-    this.armL = arm({ sides: 14, from: 0.9 });
-    this.handRL = new LiveHand(-1, skin, RH.scale, 1); this.handR = this.handRL.mesh; this.handR.userData.shape = 'open'; this.group.add(this.handR);
-    this.handRL.mesh.material.emissive = new THREE.Color(skin).multiplyScalar(0.2); // (polish round: his hand is lit from the room's side, so it gets a little of its own warmth back)
-    this.handLL = new LiveHand(1, skin, RH.scale, 1); this.handL = this.handLL.mesh; this.handLL.toward('fanYou', 0, 0).apply(); this.group.add(this.handL);
-    this.handLL.mesh.material.emissive = new THREE.Color(skin).multiplyScalar(0.2);
-    this.thumbL = this.handLL.point('thumb', new V()); this.shadedL = false;
+  setLook(skin, sleeve, sleeveFrac = 1, fab = 1, who = null) {
+    for (const o of [this.armR, this.armL, this.handR && this.handRL, this.handLL, this.watch]) if (o && o.mesh) { this.group.remove(o.mesh); o.mesh.geometry.dispose(); o.mesh.material.dispose(); }
+    const sc = new THREE.Color(sleeve), white = new THREE.Color(0xffffff); this.skin = skin;
+    const sl = sc.clone().lerp(white, 0.14), cuff = sc.clone().lerp(white, 0.5); // (polish round: less washed out, it was a big pale sleeve)
+    // (a short-sleeved character's own arm wears its sleeve pushed up the forearm: he sees a cuff either way, and a watch finishes the bare wrist)
+    const long = sleeveFrac >= 0.9, se = long ? 1.875 : 1.5;
+    const arm = (o) => { const a = new MySleeve({ rSh: RH.rSh, rEl: RH.rEl, rWr: RH.rWr, sleeveEnd: se, sleeve: sl, cuff, skin, cloth: long ? 0.17 : 0.14, fab, fabK: 2.3, fadeSh: 0.42, ...o }); this.group.add(a.mesh); return a; };
+    this.armR = arm({ sides: 20 });
+    this.armL = arm({ sides: 16, from: 0.9, seed: 2 });
+    this.watch = long ? null : new Watch(RH.scale); if (this.watch) this.group.add(this.watch.mesh);
+    const glow = new THREE.Color(skin).multiplyScalar(0.1); // (his hand is lit from the room's side, so it gets a little of its own warmth back)
+    this.handRL = new LiveHand(-1, skin, RH.scale, 1, who); this.handR = this.handRL.mesh; this.handR.userData.shape = 'open'; this.handR.material.emissive = glow; this.group.add(this.handR);
+    this.handLL = new LiveHand(1, skin, RH.scale, 1, who); this.handL = this.handLL.mesh; this.handL.material.emissive = glow; this.handLL.toward('fanYou', 0, 0).apply(); this.group.add(this.handL);
+    this.thumbL = this.handLL.padPoint(new V()); this.leftShape = 'fanYou';
   }
   point(target) { this.pointT = this.T; this.target = target; }
   // his keys, performed by his own hand (the fun round): 'insult' (1, a wagged finger), 'laugh' (2, the hand
@@ -265,7 +259,7 @@ export class YouHands {
     const gm = this.gimmick && this.gimmick.live ? this.gimmick : null; if (gm && gm.shape) shape = gm.shape; // (the gimmicks round: a prop gimmick has his hand: gimmicks.js)
     this.shape = shape; this.handR.userData.shape = shape;
     const H = this.handRL;
-    H.toward(shape, dt, 22).apply();
+    H.toward(shape, dt, 22).solve();
     const ke = 1 - Math.exp(-dt * 22);
     this.pw += ((shape === 'pinch' ? 1 : 0) - this.pw) * ke; this.ptw += ((shape === 'point' ? 1 : 0) - this.ptw) * ke;
     spring(this.thrust, jab ? (this.T - this.pointT < 0.22 ? 1 : 0.4) : 0, 260, 18, dt);
@@ -285,7 +279,7 @@ export class YouHands {
     if (fl && ft <= fl.dur) { if (fl.kind === 'sign') this.signOver(o, fl, ft, cam, cf); else this.flourish(o, fl.kind, ft, fl.dur); }
     if (gm) gm.handOver(o, this, cam, cf);
     this.armR.set(o.S, o.E, o.W, o.X, o.Y); this.armR.shade(LIGHT.x, LIGHT.y, LIGHT.z);
-    H.shade(LIGHT.dot(o.X), LIGHT.dot(o.Y), LIGHT.dot(o.Z));
+    H.wrist(o.E, o.W, o.X, o.Y, o.Z).apply(); if (this.watch) { this.watch.set(o.W, _wf.subVectors(o.W, o.E).normalize(), o.X, o.Y); this.watch.mesh.visible = inside; }
     this.handR.matrix.makeBasis(o.X, o.Y, o.Z).setPosition(o.W); this.handR.matrixWorldNeedsUpdate = true;
     this.handR.visible = this.armR.mesh.visible = inside;
     // the pinch point (a carried card hangs from it: handui.js puts the card 12 mm behind pinchCam)
@@ -304,8 +298,9 @@ export class YouHands {
     // ---- the left hand: holds the fan from below at its left end, the thumb in front on the first card
     const L = hand.leftGrip;
     const dTop = !(L && hand.cards.length > 0) && v.flow && v.flow.mineDown && v.flow.mineDown() ? v.flow.downTop(v.you, _dt) : null;
-    if (dTop) { // (the down round) his cards lie face down in front of him: his left hand rests flat on them (a guard against a snatch)
-      if (this.leftShape !== 'flat') { this.leftShape = 'flat'; this.shadedL = false; }
+    if (dTop && this.leftTo) this.leftFree(dt, cam);
+    else if (dTop) { // (the down round) his cards lie face down in front of him: his left hand rests flat on them (a guard against a snatch)
+      if (this.leftShape !== 'flat') { this.leftShape = 'flat'; }
       this.handLL.toward('flat', dt, 14).apply();
       cam.matrixWorldInverse.copy(cam.matrixWorld).invert();
       const P = dTop.applyMatrix4(cam.matrixWorldInverse);
@@ -318,20 +313,19 @@ export class YouHands {
       const W = _w.copy(P).addScaledVector(Z, -DOWN_HAND.back).addScaledVector(Y, DOWN_HAND.up + br);
       this.handL.matrix.makeBasis(X, Y, Z).setPosition(W); this.handL.matrixWorldNeedsUpdate = true;
       const E = _el.set(0, 0, 0).addScaledVector(Z, -0.85).addScaledVector(Y, -0.3).addScaledVector(X, 0.35).normalize().multiplyScalar(RH.fore).add(W), S = _sl.set(-0.1, -0.25, 0.12).add(E);
-      this.armL.set(S, E, W, X, Y); this.armL.shade(LIGHT.x, LIGHT.y, LIGHT.z); if (!this.shadedL) { this.handLL.shade(LIGHT.dot(X), LIGHT.dot(Y), LIGHT.dot(Z)); this.shadedL = true; }
+      this.armL.set(S, E, W, X, Y); this.armL.shade(LIGHT.x, LIGHT.y, LIGHT.z); this.handLL.wrist(E, W, X, Y, Z).apply();
       this.handL.visible = this.armL.mesh.visible = true;
     } else if (L && hand.cards.length > 0) {
-      if (this.leftShape === 'flat') { this.leftShape = 'fanYou'; this.handLL.toward('fanYou', 0, 0).apply(); this.shadedL = false; }
+      if (this.leftShape !== 'fanYou') { this.leftShape = 'fanYou'; this.handLL.toward('fanYou', 0, 0).apply(); }
       const br = 0.003 * Math.sin(this.T * 1.6);
-      const Z = _zl.set(0.9, 0.4, -0.16).normalize(), Y = _yl.set(0, -0.2, -0.98); Y.addScaledVector(Z, -Y.dot(Z)).normalize();
+      const F = globalThis.__LF || FAN_HAND, Z = _zl.set(Math.cos(F.turn), Math.sin(F.turn), -F.lean).normalize(), Y = _yl.set(0, -0.1, -0.99); Y.addScaledVector(Z, -Y.dot(Z)).normalize();
       const X = _xl.crossVectors(Y, Z).normalize(); Y.crossVectors(Z, X).normalize();
-      // the thumb's pad on the face of the first card, low and left on it, clear of its corner (the fan round, 19 Dec: at
-      // 0.22 W in and 0.3 H up it lay on the first card's suit and the foot of its rank)
-      const th = this.thumbL;
-      const kc = hand.leftK || 1, W = _w.set(L.x - CARD_W * (kc * 0.47 + 0.05), L.y + CARD_H * kc * 0.2 + br, L.z - 0.035 + 0.007).addScaledVector(X, -th.x).addScaledVector(Y, -th.y).addScaledVector(Z, -th.z);
+      // the thumb's pad on the face of the first card, FAN_HAND.in past its left edge and .up its height over its middle: beside its corner, never on it (the fan
+      // round, 19 Dec: at 0.22 W in and 0.3 H up it lay on the first card's suit and the foot of its rank)
+      const th = this.thumbL, kc = hand.leftK || 1, many = sm(5, 15, hand.cards.length), W = _w.set(L.x - CARD_W * kc * 0.55 + F.in * (1 - many), L.y + CARD_H * kc * (0.16 + F.up - 0.12 * many) + br, L.z - 0.035 + 0.0015).addScaledVector(X, -th.x).addScaledVector(Y, -th.y).addScaledVector(Z, -th.z);
       this.handL.matrix.makeBasis(X, Y, Z).setPosition(W); this.handL.matrixWorldNeedsUpdate = true;
       const E = _el.set(-0.62, -0.75, 0.25).normalize().multiplyScalar(RH.fore).add(W), S = _sl.set(-0.1, -0.25, 0.12).add(E);
-      this.armL.set(S, E, W, X, Y); this.armL.shade(LIGHT.x, LIGHT.y, LIGHT.z); if (!this.shadedL) { this.handLL.shade(LIGHT.dot(X), LIGHT.dot(Y), LIGHT.dot(Z)); this.shadedL = true; }
+      this.armL.set(S, E, W, X, Y); this.armL.shade(LIGHT.x, LIGHT.y, LIGHT.z); this.handLL.wrist(E, W, X, Y, Z).apply();
       this.handL.visible = this.armL.mesh.visible = true;
     } else this.handL.visible = this.armL.mesh.visible = false;
   }
@@ -451,6 +445,21 @@ YouHands.prototype.flourish = function (o, kind, t, dur) {
   _fq2.slerpQuaternions(_fI.identity(), _fq, 0.5); o.E.sub(F).applyQuaternion(_fq2).add(F);
   o.X.applyQuaternion(_fq); o.Y.applyQuaternion(_fq); o.Z.applyQuaternion(_fq);
   o.E.add(_fo); o.W.add(_fo); o.F.add(_fo);
+};
+// HIS LEFT HAND FREE (the looks round, 22 Dec; for the joint round, not used in play yet): while his cards lie face down, view.youHands.leftTo =
+// { x, y (where its point goes on the screen, ndc), shape (a pose's name) or pose (18 numbers), pinch (0..1: the pinch point goes there, else the index's tip),
+// rate } moves it as the right hand moves: the same solve, seen in a mirror, its fingertip exactly there. null: back to resting on his cards.
+const _mf = { n: new V(), C: new V(), pile: { x: 0, y: 0 } }, _ml = {}, _mq = { tip: new V(), pinch: 0, point: 0 }, _m1 = new V(), _m2 = new V(), _mc = new THREE.Vector2();
+YouHands.prototype.leftFree = function (dt, cam) {
+  const L = this.leftTo, H = this.handLL, c = this.cf; void cam; this.leftShape = 'free';
+  if (L.pose) H.towardPose(L.pose, dt, L.rate ?? 18); else H.toward(L.shape || 'open', dt, L.rate ?? 18); H.solve();
+  _mf.tanH = c.tanH; _mf.aspect = c.aspect; _mf.n.copy(c.n); _mf.n.x *= -1; _mf.C.copy(c.C); _mf.C.x *= -1; _mf.pile.x = -c.pile.x; _mf.pile.y = c.pile.y;
+  this.lp = (this.lp ?? 0) + ((L.pinch || 0) - (this.lp ?? 0)) * (1 - Math.exp(-dt * 18));
+  handPoint(H.bones, 'index', H.k, _m1); handPoint(H.bones, 'pinch', H.k, _m2); _mq.tip.lerpVectors(_m1, _m2, this.lp); _mq.pinch = this.lp; _mq.point = L.shape === 'point' ? 1 : 0;
+  const o = solveRightHand(_mc.set(-L.x, L.y), _mf, _mq, _ml);
+  for (const k of ['S', 'E', 'W', 'F', 'Y', 'Z']) o[k].x *= -1; o.X.crossVectors(o.Y, o.Z).normalize();
+  H.wrist(o.E, o.W, o.X, o.Y, o.Z).apply(); this.handL.matrix.makeBasis(o.X, o.Y, o.Z).setPosition(o.W); this.handL.matrixWorldNeedsUpdate = true;
+  this.armL.set(o.S, o.E, o.W, o.X, o.Y); this.armL.shade(LIGHT.x, LIGHT.y, LIGHT.z); this.handL.visible = this.armL.mesh.visible = true; this.leftOut = o;
 };
 // (kept for the checks that import it)
 export { SHOULDER_PX, handBones, handPoint, newBones, poseOf };

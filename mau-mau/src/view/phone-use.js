@@ -18,16 +18,14 @@
 //     (the 'up' act's typing, never the letters), its screen a glow of the app, not what is on it; the flash; the buzz and the text arriving.
 //   - the switched-off phone: a quick click still wakes it with its battery alert (his 18 Dec 00:03); held up, it shows only that.
 import * as THREE from 'three';
+import { glowTex } from './gfx.js';
 import { phoneUI, phoneKey, phoneStep, paintUI, paintRest, paintGlow, SNAKE, textOf } from './phone-apps.js';
 import { paintPhone, paintMsgs } from './phone-screen.js';
 import { PHONE_KIND, phoneFace } from './thing-looks.js';
 import { MESSAGES, msgText } from './gimmicks.js';
-// a white soft dot (table-set.js softTex is black: it only gives alpha to its own shaders, so an additive sprite of it shows nothing)
-let DOT = null;
 // a ring (a phone ringing: the light round it reads from across the table, the text off)
 let RING = null;
 const ringTex = () => { if (RING) return RING; const n = 64, d = new Uint8Array(n * n * 4); for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const r = Math.hypot(x - n / 2 + 0.5, y - n / 2 + 0.5) / (n / 2), al = Math.max(0, 1 - Math.abs(r - 0.78) / 0.14) ** 1.5 + 0.35 * Math.max(0, 1 - r) ** 2, i = (y * n + x) * 4; d[i] = d[i + 1] = d[i + 2] = 255; d[i + 3] = Math.round(255 * Math.min(1, al)); } RING = new THREE.DataTexture(d, n, n); RING.needsUpdate = true; return RING; };
-const softTex = () => { if (DOT) return DOT; const n = 32, d = new Uint8Array(n * n * 4); for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const r = Math.hypot(x - n / 2 + 0.5, y - n / 2 + 0.5) / (n / 2), al = Math.max(0, 1 - r) ** 2, i = (y * n + x) * 4; d[i] = d[i + 1] = d[i + 2] = 255; d[i + 3] = Math.round(255 * al); } DOT = new THREE.DataTexture(d, n, n); DOT.needsUpdate = true; return DOT; };
 import { GRIPS } from './grips.js';
 import { PROP_ACTS } from './acts.js';
 import { CLOTH_Y } from '../things/table.js';
@@ -186,7 +184,7 @@ export const phoneMethods = {
     const v = this.v; let p;
     if (mine && this.gm && this.gm.cur && this.gm.cur.e === T.e && this.gm.cur.mini) { const w = this.heldWorld(this.gm.cur, {}); p = new V(w.x, w.y + 0.04, w.z); }
     else p = T.e.group.getWorldPosition(new V()).add(_a.set(0, 0.03, 0));
-    const f = this._phFlash || (this._phFlash = (() => { if (!v.scene) return null; const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: softTex(), color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, toneMapped: false, fog: false })); sp.renderOrder = 30; sp.visible = false; v.scene.add(sp); return sp; })());
+    const f = this._phFlash || (this._phFlash = (() => { if (!v.scene) return null; const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, toneMapped: false, fog: false })); sp.renderOrder = 30; sp.visible = false; v.scene.add(sp); return sp; })());
     if (f) { f.position.copy(p); f.visible = true; f.t = 0; f.mine = !!mine; }
     this.sfx('gl_shutter', { gain: 0.8, pan: this.panOf(by) });
     if (!mine) { const a = v.actors[by]; void a; }
@@ -258,7 +256,7 @@ export const phoneMethods = {
       const T = this.list[id], P = T.ph; if (!P) continue;
       const a = P.up && T.by >= 0 && T.by !== this.v.you ? this.v.actors[T.by] : null, k = a ? 1 : 0;
       P.glowK = (P.glowK || 0) + (k - (P.glowK || 0)) * Math.min(1, dt * 6);
-      if (!P.glow && P.glowK > 0.02 && this.v.scene) { P.glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: softTex(), color: P.up === 'zmija' ? 0x7aff9a : 0xa8c8ff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, fog: false, opacity: 0 })); P.glow.renderOrder = 7; this.v.scene.add(P.glow); }
+      if (!P.glow && P.glowK > 0.02 && this.v.scene) { P.glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: P.up === 'zmija' ? 0x7aff9a : 0xa8c8ff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, fog: false, opacity: 0 })); P.glow.renderOrder = 7; this.v.scene.add(P.glow); }
       if (!P.glow) continue;
       P.glow.visible = P.glowK > 0.02; if (!P.glow.visible) continue;
       const hold = a || this.v.actors[P.upBy]; if (!hold) { P.glow.visible = false; continue; }

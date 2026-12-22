@@ -6,6 +6,7 @@
 // built once; nothing here is called per frame except the spring.
 
 import * as THREE from 'three';
+import { MAT, kind } from './mats.js';
 
 const M = new THREE.Matrix4(), N3 = new THREE.Matrix3(), Q = new THREE.Quaternion(), E = new THREE.Euler();
 const P = new THREE.Vector3(), S = new THREE.Vector3(), V = new THREE.Vector3(), C = new THREE.Color(), C2 = new THREE.Color();
@@ -13,9 +14,10 @@ const P = new THREE.Vector3(), S = new THREE.Vector3(), V = new THREE.Vector3(),
 const toColor = (c, out) => (c && c.isColor ? out.copy(c) : out.set(c));
 
 export class Mesher {
-  constructor() { this.pos = []; this.nor = []; this.col = []; this.uv = []; this.idx = []; this.n = 0; this.si = []; this.sw = []; this.skinned = false; }
+  constructor() { this.pos = []; this.nor = []; this.col = []; this.uv = []; this.idx = []; this.n = 0; this.si = []; this.sw = []; this.mt = []; this.skinned = false; }
   // add any three.js geometry. o: x y z (centre), rx ry rz (radians, applied Z then X then Y),
   // sx sy sz, color, color2 (top colour: the colour runs bottom -> top), grad (0..1: how much darker the bottom is)
+  // o.mat: what this part is made of ('wood', 'metal', ...: mats.js KINDS); left out, the mesh's material decides
   // mau mau: o.bone (one bone index for every vertex) or o.skin(x, y, z) -> [boneA, boneB, weightOfB] (a skinned body)
   add(geo, o = {}) {
     const { x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1, color = 0xffffff, color2 = null, grad = 0.28 } = o;
@@ -26,8 +28,9 @@ export class Mesher {
     const y0 = geo.boundingBox.min.y, y1 = geo.boundingBox.max.y, span = Math.max(1e-6, y1 - y0);
     toColor(color, C); toColor(color2 || color, C2);
     if (o.skin || o.bone !== undefined) this.skinned = true;
+    const mt = o.mat ? MAT[o.mat] || 0 : 0; if (mt) this.mixed = true;
     for (let i = 0; i < pa.count; i++) {
-      V.fromBufferAttribute(pa, i); const t = (V.y - y0) / span; V.applyMatrix4(M);
+      this.mt.push(mt); V.fromBufferAttribute(pa, i); const t = (V.y - y0) / span; V.applyMatrix4(M);
       this.pos.push(V.x, V.y, V.z);
       if (o.skin) { const s = o.skin(V.x, V.y, V.z); this.si.push(s[0], s[1], 0, 0); this.sw.push(1 - s[2], s[2], 0, 0); }
       else { this.si.push(o.bone || 0, 0, 0, 0); this.sw.push(1, 0, 0, 0); }
@@ -62,6 +65,7 @@ export class Mesher {
     g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
+    if (this.mixed) g.setAttribute('aMat', new THREE.Float32BufferAttribute(this.mt, 1));
     if (this.skinned) {
       g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(this.si, 4));
       g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(this.sw, 4));
@@ -91,7 +95,8 @@ export function canvasTex(w, h, draw, opts = {}) {
   return t;
 }
 
-export const lambert = (o = {}) => new THREE.MeshLambertMaterial({ vertexColors: true, ...o });
+// a lit material with vertex colours; o.kind: what it is made of (mats.js; left out: matte)
+export const lambert = ({ kind: k, ...o } = {}) => { const m = new THREE.MeshLambertMaterial({ vertexColors: true, ...o }); return k ? kind(m, k) : m; };
 export const basic = (o = {}) => new THREE.MeshBasicMaterial({ vertexColors: true, ...o });
 
 // tiny seeded random for decorations (so every visit builds the same room)
@@ -108,6 +113,15 @@ export function spring(s, target, k, c, dt) {
   return s.x;
 }
 export const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+// a soft WHITE dot for glows (additive sprites: the sprite's own colour tints it). table-set.js softTex is black with alpha: right for a shadow, but
+// black added to a picture is nothing, so every glow drawn with it was invisible. No canvas, so Node builds it too.
+let GLOW = null;
+export function glowTex() {
+  if (GLOW) return GLOW;
+  const n = 64, d = new Uint8Array(n * n * 4);
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const r = Math.min(1, Math.hypot(x - n / 2 + 0.5, y - n / 2 + 0.5) / (n / 2)), a = (1 - r) ** 2 * (1 + 2 * r), i = (y * n + x) * 4; d[i] = d[i + 1] = d[i + 2] = 255; d[i + 3] = Math.round(255 * a); }
+  GLOW = markShared(new THREE.DataTexture(d, n, n)); GLOW.magFilter = GLOW.minFilter = THREE.LinearFilter; GLOW.needsUpdate = true; return GLOW;
+}
 export const lerp = (a, b, t) => a + (b - a) * t;
 export const damp = (cur, target, rate, dt) => cur + (target - cur) * (1 - Math.exp(-rate * dt));
 export const smoothstep = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };

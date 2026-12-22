@@ -22,9 +22,8 @@
 // `wait` seconds behind its real clock (at most 150 ms, only while a friend is connected), so every
 // intent is judged in the order it was made: the host has no head start.
 import * as E from '../engine.js';
-import { homes } from '../things/table.js';
 
-export const PROTO = 13; // 13: the chips round (the bowl is a thing: its act 'eat', things.bowl.left in the snapshot, a seed prop's `left`; 21 Dec); 12: the drunk-high round (the snapshot's seats[s].dk, the pool with OUT / DEAD; events 'drunk' { seat, act }; an OUT or DEAD seat's intents refused 'out'; 21 Dec); 11: the phone round (the phones are things: their acts up { on, app, typing }, text { to, body }, snap; the snapshot's things[id].up, typ and a lit phone's box; the old prop phone and snapshot phones gone; 21 Dec); 10: the drinks (a thing's 'pour' { on, into, at } and 'raise' { on, target }, the rakija bottle, the levels lv, pour, drink, raise and spills in the snapshot, events 'thingspill' and act 'cheers'; 21 Dec); 9: the table-life round (the spinner, the coins and the lighters are things: their ids, the acts spin / flick { on } and toss { from, to } with its side and k, a put's side, the snapshot's things[id].side; 21 Dec); 8: the glass fix (a thing's 'drink' { on }, a throw's 'fall', the snapshot's things[id].dr, a 'no' carries its act; 20 Dec); 7: the things (intent `thing`, its `no`, the things' places on the unordered channel `tp`; the things round, 20 Dec); // 2: a hand over a person carries his seat (`to`), not a point of the sender's own picture (the hands round, 18 Dec); 3: the beers (`no`, prop g 'beer'); 4: the phones (a grab shown only once the host takes it, `no` for g 'phone', snapshot `phones`); 5: cards laid face down (the down round: intents down/up, events down/up/flight); 6: the phones and the cards face down together
+export const PROTO = 14; // 14: the swarm (a phone's home moved, seats change hands in the engine; an older page would show things elsewhere; 22 Dec); 13: the chips round (the bowl is a thing: its act 'eat', things.bowl.left in the snapshot, a seed prop's `left`; 21 Dec); 12: the drunk-high round (the snapshot's seats[s].dk, the pool with OUT / DEAD; events 'drunk' { seat, act }; an OUT or DEAD seat's intents refused 'out'; 21 Dec); 11: the phone round (the phones are things: their acts up { on, app, typing }, text { to, body }, snap; the snapshot's things[id].up, typ and a lit phone's box; the old prop phone and snapshot phones gone; 21 Dec); 10: the drinks (a thing's 'pour' { on, into, at } and 'raise' { on, target }, the rakija bottle, the levels lv, pour, drink, raise and spills in the snapshot, events 'thingspill' and act 'cheers'; 21 Dec); 9: the table-life round (the spinner, the coins and the lighters are things: their ids, the acts spin / flick { on } and toss { from, to } with its side and k, a put's side, the snapshot's things[id].side; 21 Dec); 8: the glass fix (a thing's 'drink' { on }, a throw's 'fall', the snapshot's things[id].dr, a 'no' carries its act; 20 Dec); 7: the things (intent `thing`, its `no`, the things' places on the unordered channel `tp`; the things round, 20 Dec); // 2: a hand over a person carries his seat (`to`), not a point of the sender's own picture (the hands round, 18 Dec); 3: the beers (`no`, prop g 'beer'); 4: the phones (a grab shown only once the host takes it, `no` for g 'phone', snapshot `phones`); 5: cards laid face down (the down round: intents down/up, events down/up/flight); 6: the phones and the cards face down together
 // a right hand (CONTRACT.md "Everyone's right hand, online"): cleaned on the way in, never a card's face
 const WHERE = new Set(['fan', 'table', 'deck', 'air', 'free']), SHAPE = new Set(['open', 'pinch', 'point']);
 const fin = (v, lo, hi) => (Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : 0);
@@ -111,6 +110,12 @@ export function createRunner({ game, bots = null, wait = () => 0 }) {
       }
     }
   }
+  // (the code round, 22 Dec) the seat changes hands: what is still on its way for it is dropped, but for the cards a person who just left had played already
+  const GAME = new Set(['play', 'draw', 'pass', 'suit', 'cut', 'lastcard', 'accuse']);
+  R.forget = (seat, keepGame = false) => {
+    R.q = R.q.filter((x) => x.seat !== seat || (keepGame && !x.intent.carried && !x.later && GAME.has(x.intent.type)));
+    R.flights = R.flights.filter((f) => f.seat !== seat); for (let i = held.length - 1; i >= 0; i--) if (held[i].seat === seat) held.splice(i, 1);
+  };
   R.nextTime = () => (R.q.length ? Math.min(...R.q.map((x) => x.at)) : null);
   R.tick = (realNow) => {
     const out = [];
@@ -192,13 +197,14 @@ export function createHost({ runner, hostSeat = 0, now, castName = (c) => c, onC
       if (!cast) cast = g.seats[seat].cast;
       const swap = g.seats.find((S) => S.seat !== seat && S.cast === cast); // a bot elsewhere wore it: it takes the old one
       if (swap) E.setSeat(g, swap.seat, { cast: g.seats[seat].cast, name: castName(g.seats[seat].cast) });
+      runner.forget(seat); const let0 = E.vacate(g, seat, { sober: true });   // (the bot's card in the air, its timed drink, its call: none of it is his)
       f.seat = seat; f.cast = cast;
       E.setSeat(g, seat, { name: f.name, cast, human: true, connected: true }); // he takes the bot's seat and its hand at once
       if (runner.bots) runner.bots.setSeats(botSeats());
       f.link.sendCtl({ t: 'seat', you: seat, table: tableOf(g) });
       const ev = { type: 'join', t: g.now, seat, name: f.name, cast };
       g.log.push(ev);
-      announce([ev]); sendTable();
+      announce([...let0, ev]); sendTable();
       f.link.sendCtl({ t: 'state', snap: snapFor(seat), events: [] });
       H.notes.push(`${f.name} took ${castName(cast)}'s seat`);
       if (H.onChange) H.onChange();
@@ -247,11 +253,11 @@ export function createHost({ runner, hostSeat = 0, now, castName = (c) => c, onC
     if (f.seat >= 0) {
       const seat = f.seat; f.seat = -1;
       E.setSeat(g, seat, { human: false, name: castName(g.seats[seat].cast), connected: true }); // a bot plays on with his hand
-      for (const [id, T] of Object.entries(g.things || {})) if (T.by === seat) { const h = homes(g.n)[id] || [0, 0]; runner.push(seat, { type: 'thing', act: 'put', id, at: [h[0], 0.742, h[1]] }, now()); } // (what he held goes back to its own place: a bot never holds a thing)
+      runner.forget(seat, true); const let0 = E.vacate(g, seat);   // (what he held goes down where it stood, his card and his arm go back: a bot never holds a thing. Straight in the engine: an intent could be refused, and was)
       if (runner.bots) runner.bots.setSeats(botSeats());
       const ev = { type: 'leave', t: g.now, seat, name: f.name };
       g.log.push(ev);
-      announce([ev]); sendTable();
+      announce([...let0, ev]); sendTable();
       H.notes.push(`${f.name} left · a bot plays the seat`);
       if (H.onChange) H.onChange();
     }
