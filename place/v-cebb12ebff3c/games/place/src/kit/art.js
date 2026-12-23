@@ -24,6 +24,7 @@ export function createArt([size, tall] = SHEET) {
 // letters: big, heavy, a little crooked, with an edge
 export const FONT = '"Arial Black", "Archivo Black", Impact, "Segoe UI Black", system-ui, sans-serif';
 export function word(x, t, cx, cy, size, col, o = {}) {
-  x.save(); x.translate(cx, cy); x.rotate(o.rot || 0); x.font = `${o.style || ''} ${o.weight || 900} ${size}px ${o.font || FONT}`; x.textAlign = o.align || 'center'; x.textBaseline = 'middle'; const w = x.measureText(t).width; if (o.fit && w > o.fit) x.scale(o.fit / w, 1);
-  if (o.edge) { x.lineJoin = 'round'; x.lineWidth = o.lw || size * 0.16; x.strokeStyle = o.edge; x.strokeText(t, 0, 0); } x.fillStyle = col; x.fillText(t, 0, 0); x.restore();
+  x.save(); x.translate(cx, cy); x.rotate(o.rot || 0); x.font = `${o.style || ''} ${o.weight || 900} ${size}px ${o.font || FONT}`; x.textAlign = o.align || 'center'; x.textBaseline = 'middle'; const P = o.half ? t.split('|') : [t], gap = x.measureText(' ').width / 2, W = P.map((q) => x.measureText(q).width), w = W.reduce((n, q) => n + q, gap * (P.length - 1)); if (o.fit && w > o.fit) x.scale(o.fit / w, 1);
+  const each = (f) => { if (P.length < 2) { f(t, 0); return; } x.textAlign = 'left'; let u = -w * ({ left: 0, center: 0.5, right: 1 }[o.align || 'center']); P.forEach((q, i) => { f(q, u); u += W[i] + gap; }); };   // (half: 'MAMU|TI', half a space there)
+  if (o.edge) { x.lineJoin = 'round'; x.lineWidth = o.lw || size * 0.16; x.strokeStyle = o.edge; each((q, u) => x.strokeText(q, u, 0)); } x.fillStyle = col; each((q, u) => x.fillText(q, u, 0)); x.restore();
 }

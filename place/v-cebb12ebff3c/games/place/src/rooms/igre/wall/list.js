@@ -24,4 +24,4 @@ export const PLACES = [
   { id: 'train', name: ['Noćni voz', 'The night train'], loud: by(TRAIN.LAND + TRAIN.TUN, TRAIN.LAND - 1, TRAIN.LAND + TRAIN.TUN + 1.2) },
   { id: 'moon', name: ['Blizak mesec', 'The near moon'], loud: by(MOON.EVERY, MOON.FROM - 1, MOON.FROM + MOON.LEN) },
   { id: 'giant', name: ['Soba diva', "The giant's room"], loud: by(GIANT.EVERY, GIANT.WAKE - 1, GIANT.SLEEP) },
-].slice(0, 3);   // (the other three come with the next push)
+].slice(0, 3);   // (the other three: the next push)

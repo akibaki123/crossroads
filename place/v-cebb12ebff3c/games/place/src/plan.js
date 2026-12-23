@@ -5,6 +5,7 @@
 
 export const WALL = 0.2;            // how thick a wall is: two rooms' floors are this far apart at a door
 export const BODY = 0.24;           // a person's radius
+export const EYE = { out: 0.13, down: 0.1, near: 0.1 };   // m: how far before his middle his eyes are, how much further when he looks straight down, how near they may come to anything (the camera cuts at 0.045, its picture's corners at 0.075)
 const PI = Math.PI, FACE = { s: 0, e: PI / 2, n: PI, w: -PI / 2 };
 export const wrap = (a) => { a = (a + PI) % (2 * PI); return (a < 0 ? a + 2 * PI : a) - PI; };
 const eq = (a, b) => Math.abs(a - b) < 1e-6;
@@ -27,6 +28,7 @@ export function planHouse(map, rooms) {
     for (const n in S.doors) { const d = S.doors[n], p = out(r, d.at[0], d.at[1]); r.doors[n] = { name: n, room: id, ...d, x: p[0], z: p[1], y: r.y + (d.y ?? floorIn(S, d.at[0], d.at[1]) ?? 0), yaw: wrap(FACE[d.face] + r.yaw), w: d.w || 1, h: d.h || 2.05, kind: d.kind || 'door', to: null }; }
     if (line.on) { const [aid, an] = line.on.split('.'), d = r.doors[line.by || 'in']; d.to = aid; d.toDoor = an; }
     for (const s of S.solids || []) { const b = box(r, s); r.solids.push(Object.assign([...b, r.y + (s[4] ?? 2.5), r.y + (s[5] ?? 0)], { shut: s[6] })); }
+    r.bends = (S.bends || []).map(([x, z, nx, nz, more, eye]) => { const q = out(r, x, z), n = turnDir(r, nx, nz); return [q[0], q[1], n[0], n[1], more, eye]; });
     r.apart = (S.apart || []).map((b) => box(r, b));   // (where no guest walks or stands: something swings there)
     r.dark = S.dark ? box(r, S.dark) : null;   // (a piece of the room where no light comes: people go dark there too)
     for (const s of S.rounds || []) { const p = out(r, s[0], s[1]); r.rounds.push([p[0], p[1], s[2], r.y + (s[3] ?? 1)]); }
@@ -88,9 +90,10 @@ export function floorAt(H, x, z, stepped = false, hint = null) {
 }
 
 // a person's circle pushed out of walls, furniture and shut doors. shut(door) -> true: that door is in the way. Changes p, says what it touched
-export function push(H, p, rad = BODY, shut = null) {
+// eye: p is not his feet but his eyes, this high: what ends under them or begins over them is not in their way
+export function push(H, p, rad = BODY, shut = null, eye = null) {
   let hit = null;
-  for (let it = 0; it < 4; it++) {
+  for (let it = 0; it < 6; it++) {   // (between a thing and a wall where he doesn't fit, the wall has the last word)
     let moved = false;
     for (const r of H.rooms.values()) {
       if (!near(r, p, 1.2)) continue;
@@ -106,19 +109,21 @@ export function push(H, p, rad = BODY, shut = null) {
         if (flat) { const t = rad - side; if (t > 1e-6) { p.x += w.nx * t; p.z += w.nz * t; moved = true; hit = w; } }
         else if (d > 1e-6 && side >= 0) { p.x += dx / d * (rad - d); p.z += dz / d * (rad - d); moved = true; hit = w; }
       }
-      for (const s of r.solids) {
-        const cx = Math.min(s[2], Math.max(s[0], p.x)), cz = Math.min(s[3], Math.max(s[1], p.z)); let dx = p.x - cx, dz = p.z - cz; const d = Math.hypot(dx, dz);
+      for (const b of r.bends) { if (!within(r, p)) break; const d = (p.x - b[0]) * b[2] + (p.z - b[1]) * b[3], t = (eye == null ? rad + b[4] : b[5]) - d; if (t > 1e-6) { p.x += b[2] * t; p.z += b[3] * t; moved = true; hit = b; } }   // (a wall that is bent: straight pieces one after another, every one of them leaves the whole room on its good side)
+      if (it > 3) continue; for (const s of r.solids) {
+        if (eye != null && (s[4] < eye - rad || s[5] > eye + rad)) continue; const cx = Math.min(s[2], Math.max(s[0], p.x)), cz = Math.min(s[3], Math.max(s[1], p.z)); let dx = p.x - cx, dz = p.z - cz; const d = Math.hypot(dx, dz);
         if (d >= rad) continue;
         if (d > 1e-6) { p.x += dx / d * (rad - d); p.z += dz / d * (rad - d); }
         else { const a = [p.x - s[0], s[2] - p.x, p.z - s[1], s[3] - p.z], m = a.indexOf(Math.min(...a)); if (m === 0) p.x = s[0] - rad; else if (m === 1) p.x = s[2] + rad; else if (m === 2) p.z = s[1] - rad; else p.z = s[3] + rad; }
         moved = true; hit = s;
       }
-      for (const L of r.swing ? [r.rounds, r.swing] : [r.rounds]) for (const s of L) { /* swing: posts of something that moves, rooms/arcade/gore.js */ const dx = p.x - s[0], dz = p.z - s[1], d = Math.hypot(dx, dz) || 1e-6, m = s[2] + rad; if (d < m) { p.x += dx / d * (m - d); p.z += dz / d * (m - d); moved = true; hit = s; } }
+      for (const L of r.swing ? [r.rounds, r.swing] : [r.rounds]) for (const s of L) { /* swing: posts of something that moves, rooms/arcade/gore.js */ if (eye != null && s[3] < eye - rad) continue; const dx = p.x - s[0], dz = p.z - s[1], d = Math.hypot(dx, dz) || 1e-6, m = s[2] + rad; if (d < m) { p.x += dx / d * (m - d); p.z += dz / d * (m - d); moved = true; hit = s; } }
     }
     if (!moved) break;
   }
   return hit;
 }
+const within = (r, p) => near(r, p, 0.12);
 const near = (r, p, m) => { const b = r.bound || (r.bound = r.floors.reduce((a, f) => [Math.min(a[0], f.r[0]), Math.min(a[1], f.r[1]), Math.max(a[2], f.r[2]), Math.max(a[3], f.r[3])], [1e9, 1e9, -1e9, -1e9])); return p.x > b[0] - m && p.x < b[2] + m && p.z > b[1] - m && p.z < b[3] + m; };
 
 // half the picture's width as an angle round the eye, on the floor plan (what `seen` wants). Looking down or up the picture's corners reach far wider than its middle, up to all round

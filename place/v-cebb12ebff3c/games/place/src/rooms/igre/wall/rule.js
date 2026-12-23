@@ -1,9 +1,9 @@
-// WHAT THE GLASS SHOWS, for everybody the same: one small state (state.igre.wall), pure. Which picture, or a shuffle of them, or a film from YouTube over it; and where the remote is.
-// Everything that comes is the remote's: door.act('igre/remote', { k, at? }). at: which of SPOTS he has it at.
+// WHAT THE GLASS SHOWS, for everybody the same: one small state (state.igre.wall), pure. Which picture, or a shuffle of them, or a film from YouTube over it; and who has the remote in his hand.
+// Everything that comes is the remote's: door.act('igre/remote', { k }).
 import { PLACES } from './list.js';
 export const WALL = { PER: 210, QUIET: 40, WAIT: 14, STEP: 10 };   // s: how often the shuffle changes, how long it waits for a quiet moment at most; how long a film waits for the first page that has it running
 const N = PLACES.length, num = (v, a, b, d = 0) => (Number.isFinite(+v) ? Math.min(b, Math.max(a, +v)) : d), mix = (a, b) => { let h = Math.imul((a | 0) ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul((b | 0) + 0x7f4a7c15, 0xc2b2ae35); h ^= h >>> 13; h = Math.imul(h, 0x27d4eb2f); return ((h ^ (h >>> 15)) >>> 0) / 4294967296; };
-export const start = () => ({ p: 0, sh: null, by: null, at: 0, tv: null, n: 0, bad: null });
+export const start = () => ({ p: 0, sh: null, by: null, tv: null, n: 0, bad: null });
 // THE SHUFFLE: the same row on every screen, worked out from where it began. All of them come before any comes twice
 export function row(sh, k) { let last = sh.p, L = []; for (let b = 0; b <= Math.floor(k / N); b++) { L = [...Array(N).keys()].map((i) => [mix(sh.s + b * 101, i), i]).sort((x, y) => x[0] - y[0]).map((q) => q[1]); if (L[0] === last) L.push(L.shift()); last = L[N - 1]; } return L[k % N]; }
 // when the k-th change is: at its time, or as soon after it as nothing is happening in the picture that goes and in the one that comes
@@ -16,7 +16,7 @@ export const where = (tv, t) => (tv.on && tv.t0 != null ? Math.max(0, tv.a + t -
 export const over = (tv, t) => !!(tv.d > 0 && !tv.live && tv.on && tv.t0 != null && where(tv, t) > tv.d + 1.5);
 const ID = /^[\w-]{11}$/;
 export function rule(s, m, who, t) {
-  if (!m) return; const V = s.tv; if (m.at != null) s.at = num(m.at, 0, 99) | 0;
+  if (!m) return; const V = s.tv;
   switch (m.k) {
     case 'tap': s.by = who; return;                                                       // (he takes it)
     case 'lay': if (s.by === who) s.by = null; return;                                       // (and puts it down)

@@ -73,6 +73,9 @@ export class Walker extends Person {
       if (this.me) { for (const i of [3, 4, 5, 6, 7]) B2[i].matrixWorld.copy(this.bw[2]).multiply(_t.makeTranslation(0, b.B.neckBase.y - 0.05, b.B.neckBase.z)).multiply(_s.makeScale(0, 0, 0)); }
       for (const q of B2) q.matrixWorldNeedsUpdate = false;
     }
+    // (lying back he sees his legs and nothing else of himself: trunk, arms, hands and buttons are where his eyes look through)
+    if (this.me && !!this.legsOnly !== !!this.wasLegs) { this.wasLegs = !!this.legsOnly; for (const o of this.root.children) if (o !== this.body && o !== this.shadow && o !== this.shadow2) { if (this.wasLegs) { o.userData.kept = o.visible; o.visible = false; } } }
+    if (this.me && this.legsOnly) { for (const o of this.root.children) if (o !== this.body && o !== this.shadow && o !== this.shadow2) o.visible = false; if (this.bones2) for (let i = 0; i < BONES; i++) this.bones2[i].matrixWorld.copy(this.bw[0]).multiply(_s.makeScale(0, 0, 0)); }
     if (this.me) this.body.visible = b.kneel < 0.2 && !this.bare;   // (bent over the bowl his own shoulders are in his eyes: only his hands are seen)
     this.held.draw(this, b.hold && b.sit < 0.3 && b.lie < 0.2 ? b.hold : null, dt);
     const lit = 1 - b.sit * 0.6; this.shadow.position.set((b.legs[0].x + b.legs[1].x) / 2, o.y + 0.012, (b.legs[0].z + b.legs[1].z) / 2); this.shadow.rotation.set(-PI / 2, b.yaw, 0); this.shadow.scale.set(0.72 + 0.2 * b.lie, 0.66 + 1.1 * b.lie, 1); if (b.felled) { const q = b.felled, k = q.k; this.shadow.position.x += q.dir[0] * 0.8 * k; this.shadow.position.z += q.dir[1] * 0.8 * k; this.shadow.rotation.y = Math.atan2(q.dir[0], q.dir[1]); this.shadow.scale.y += 1.2 * k; } this.shadow.material.opacity = 0.62 * lit; this.shadow.visible = !(this.light && b.sit > 0.9);

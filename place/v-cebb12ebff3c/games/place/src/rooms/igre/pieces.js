@@ -39,10 +39,13 @@ export const solids = [
   [SOFA.x0, SOFA.z0, SOFA.x1, SOFA.z1, SOFA.y + SOFA.seat, SOFA.y],
   [HIGH.x0 - 0.08, HIGH.z0 - 0.1, HIGH.x1, BACK, HIGH.y + HIGH.seat, 0],
   [BERTH.x0, BERTH.z0, HALF, BERTH.z1, BERTH.y, DOWN.ring], [3.26, BERTH.z1, HALF, 1.9, 1.7, DOWN.ring], [UP[0] - 0.06, UP[1], UP[0], BACK, 0.9, DOWN.door], [3.26, -2.72, HALF, BERTH.z0, 1.7, DOWN.ring],                 // the berth, the books either side of it
-  [-HALF, FRONT, HALF, -3.6, 2.7, -0.4], [-HALF, -3.6, -2.55, -3.12, 2.4, -0.4], [2.55, -3.6, HALF, -3.12, 2.4, -0.4], [-HALF, -3.12, -3.2, -2.75, 2, -0.4], [3.2, -3.12, HALF, -2.75, 2, -0.4],   // the glass, bent
+  [-HALF, FRONT, HALF, -3.7, 2.7, -0.4], [-HALF, -3.7, -2.7, -3.25, 2.4, -0.4], [2.7, -3.7, HALF, -3.25, 2.4, -0.4], [-HALF, -3.25, -3.3, -2.92, 2, -0.4], [3.3, -3.25, HALF, -2.92, 2, -0.4],   // behind the glass (what holds one back from it: bends)
   [-HALF, -1.3, -3.12, 1.4, DOWN.ring + 0.4, DOWN.ring],                                                                                                               // the low bench along the left wall
   [GAMES.x - GAMES.w / 2, BACK - GAMES.d, GAMES.x + GAMES.w / 2, BACK, GAMES.h],
+  [-HALF, 1.5, -2.84, ARCH + 0.06, 2.3, 2.2], [2.9, 1.7, HALF, ARCH + 0.06, 2.3, 2.2],                                                                                             // where the vault comes down too low for a tall one's head
 ];
+// THE GLASS AND THE VAULT'S SIDES as what holds one back: [x, z, which way is in (nx nz), how much further off than a wall one stays, how near his eyes may come]: 24 straight pieces along the bend, so one slides along it
+export const bends = []; { const N = 24, S = 1.02; for (let i = 0; i <= N; i++) { const x = (i / N * 2 - 1) * HALF, d = 2 * S * x / HALF ** 2, l = Math.hypot(d, 1); bends.push([x, glass(x), -d / l, 1 / l, 0.14, 0.22]); } bends.push([-HALF, 0, 1, 0, 0, 0.24], [HALF, 0, -1, 0, 0, 0.24]); }
 export const rounds = [[FIRE.x, FIRE.z, FIRE.r, DOWN.ring + 0.36], [ROUND.x, ROUND.z, ROUND.r - 0.04, DOWN.ring + 0.34], [PIPE.x, PIPE.z, 0.15, DOWN.ring + 0.62], [2.98, 1.56, 0.2, 0.7], [TABLES[1].at[0], TABLES[1].at[1], 0.62, DOWN.ring + 0.38]];   // the hearth, the round cushion, the nargila, the guitar, the second table with its cushions
 // a spot of a table in the room's metres, and back: [x, y over its top, z]
 export const at = (T, x, z) => { const c = Math.cos(T.turn), n = Math.sin(T.turn); return [tidy(T.at[0] + x * c + z * n), tidy(T.at[1] - x * n + z * c)]; };

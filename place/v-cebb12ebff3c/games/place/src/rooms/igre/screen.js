@@ -96,7 +96,7 @@ const LOOKS = [
   TRAIN, MOON, GIANT,
 ];
 // under YouTube: the glass gone dark, a calm glow round where the player hangs (wall/tv.js SPOT). uE: its middle x y, half its width and height
-const DARK = `vec3 place(vec3 ro, vec3 rd, vec2 g) { vec2 q = abs(g - uE.xy) - uE.zw; float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0), n = fb(g * 0.7 + vec2(uT * 0.03, -uT * 0.021)); vec3 c = mix(vec3(0.030, 0.034, 0.070), vec3(0.060, 0.030, 0.052), smoothstep(-3.0, 3.0, g.x + 1.6 * (n - 0.5))); return (c * (0.35 + 0.9 * n) * exp(-max(d, 0.0) * 0.55) + vec3(0.10, 0.11, 0.20) * exp(-max(d, 0.0) * 5.5) * 0.55) * (1.0 + 0.06 * sin(uT * 0.5)); }`;
+const DARK = `vec3 place(vec3 ro, vec3 rd, vec2 g) { vec2 q = abs(g - uE.xy) - uE.zw; float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0), n = fb(g * 0.7 + vec2(uT * 0.03, -uT * 0.021)); vec3 c = mix(vec3(0.030, 0.034, 0.070), vec3(0.060, 0.030, 0.052), smoothstep(-3.0, 3.0, g.x + 1.6 * (n - 0.5))); return (c * (0.35 + 0.9 * n) * exp(-max(d, 0.0) * 0.55) + vec3(0.10, 0.11, 0.20) * exp(-max(d, 0.0) * 5.5) * 0.55) * 0.55 * (1.0 + 0.06 * sin(uT * 0.5)); }`;
 export const PLACES = LIST.map((q) => ({ ...q, ...LOOKS.find((l) => l.id === q.id) })), TV = PLACES.length;
 PLACES.push({ id: 'tv', way: 6, glsl: DARK, dark: true, ev: () => SPOT4, light(t) { const a = 0.5 + 0.5 * Math.sin(t * 0.23), b = 0.5 + 0.5 * Math.sin(t * 0.17 + 2); return [[0.13 + 0.03 * a, 0.14 + 0.03 * a, 0.27 + 0.05 * a], [0.17 + 0.03 * b, 0.13 + 0.02 * b, 0.24 + 0.05 * b]]; } });
 const SPOT4 = [0, 1.45, 2, 1.1]; export const spotOf = (x, y, w, h) => { SPOT4[0] = x; SPOT4[1] = y; SPOT4[2] = w; SPOT4[3] = h; };
