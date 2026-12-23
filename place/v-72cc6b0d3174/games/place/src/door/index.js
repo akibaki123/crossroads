@@ -7,6 +7,8 @@ import { GAMES } from './games.js';
 import { claim, left, locksOf } from './self.js';
 import { createMatches } from './match.js';
 import { createTurns } from './turns.js';
+import { openGuest } from './opener.js';
+import { evening } from './evening.js';
 import { keepFiles, build } from './build.js';
 
 export { GAMES };
@@ -23,7 +25,7 @@ export function openDoor({ layer, params = new URLSearchParams(location.search),
   const lines = blocked ? noLines() : local && params.get('net') === 'bc' ? bcLines(test) : peerLines({ sig: local ? Number(params.get('sig')) || 0 : 0 });
   // THE LINK: a house has a name of its own, kept in this browser, so his link is always the same one
   const code = (() => { const c = String(params.get('room') || '').toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 24); if (c.length >= 3) return c; let m = get(localStorage, 'room'); if (!m) { m = rand(8); put(localStorage, 'room', m); } return m; })();
-  const link = (() => { const u = new URL(location.origin + location.pathname); u.searchParams.set('room', code); for (const k of ['net', 'delay', 'jitter', 'loss', 'sig']) if (local && params.has(k)) u.searchParams.set(k, params.get(k)); return u.href; })();
+  const link = (() => { const u = new URL(location.origin + location.pathname); u.searchParams.set('room', code); for (const k of ['net', 'delay', 'jitter', 'loss', 'sig']) if (local && params.has(k)) u.searchParams.set(k, params.get(k)); if (params.has('pcroom')) u.searchParams.set('pcroom', '1'); return u.href; })();
   // WHO HE IS in this tab, kept over a refresh. A copied tab copies it too: the lock says whether the other one still lives
   const me = { id: get(sessionStorage, 'id') || rand(12), name: '', person: 'zoki' };
   const SELF = { tab: { get: (k) => get(sessionStorage, k), set: (k, v) => put(sessionStorage, k, v) }, own: { get: (k) => get(localStorage, k), set: (k, v) => put(localStorage, k, v) }, lock: locksOf(navigator.locks), rand: () => rand(12), wait: (ms) => new Promise((r) => setTimeout(r, ms)), now: () => Date.now() };
@@ -33,7 +35,7 @@ export function openDoor({ layer, params = new URLSearchParams(location.search),
   let saved = null; try { const m = history.state && history.state.placeTable; if (m && nav === 'reload' && Date.now() - m.at < 120000) saved = m; else if (history.state && history.state.placeTable) history.replaceState({ ...history.state, placeTable: null }, ''); } catch { /* none */ }
 
   const words = (sr, en) => (get(localStorage, 'lang') === 'en' ? en : sr); // (the house keeps his language there)
-  if (local && params.has('fakepc')) GAMES.midlane = { ...GAMES.midlane, url: '../place/test/fake-midlane/', soon: false }; // (a stand-in that speaks the whole agreement: tests only)
+  if (local && params.has('fakepc')) GAMES.midlane = { ...GAMES.midlane, url: '../place/test/fake-midlane/', soon: false }; if (local && params.has('fakepc')) for (const G of Object.values(GAMES)) if (G.fake) G.stand = G.fake; // (a stand-in that speaks the whole agreement: tests only)
   let R = null, vol = 1, pose = null, cur = null, nearId = null, nearAt = 0, busyShow = 0, backAt = 0;
   // WHICH PAGES STAY. A page once open stays open, frozen, for the whole evening: he sits down to it at once. All eight on a PC with a card of its own; fewer where memory is short, the one untouched
   // longest going first. The rest load by themselves while he walks, the card table first, then the nearest machine
@@ -131,12 +133,20 @@ export function openDoor({ layer, params = new URLSearchParams(location.search),
     X.wake(B); C.on = true; X.opacity(B, C.k);
   }
   function wantUp(why) { // he wants to get up: the mouse is the room's again at once, the game's last picture stays until the house is there
-    if (!cur || cur.up) return; const C = cur; C.up = why; const S = C.B && C.B.seat; if (S) { S.hush(true); if (C.B.G.watch) S.shoot(PIC.W, PIC.H, PIC.Q).then((b) => b && shown(C.u.id, new Blob([b], { type: 'image/jpeg' }))); }
+    if (!cur || cur.up) return; const C = cur; C.up = why; if (C.E) C.E.close(); const S = C.B && C.B.seat; if (S) { S.hush(true); if (C.B.G.watch) S.shoot(PIC.W, PIC.H, PIC.Q).then((b) => b && shown(C.u.id, new Blob([b], { type: 'image/jpeg' }))); }
     X.take(C.B, why !== 'lost'); emit('up', { why, use: C.u.id });
   }
   // a table that waits for him is laid for who he is and for how many are in the house: said when that changes
-  const W = createMatches({ room: () => R, me, now, until, strong, sitting: (key) => door.sitting(key), emit, drop: (B) => gone(B), won: (B, d) => R.act(B.key.replace(/[^/]*$/, 'wall'), { k: 'won', id: `${(R.get('match:' + B.key) || {}).join || ''}:${Math.round(d.clock || 0)}`, winner: d.winner, score: d.score, names: ((B.seats && B.seats.who) || []).filter((q) => q.human && q.team === d.winner).map((q) => q.name) }), lost: (B) => { if (cur && cur.B === B) { emit('word', { text: words('Ne mogu da uđem u partiju.', 'I can\'t get into the match.'), why: 'table' }); wantUp('lost'); } } });   // (matches nobody owns: match.js)
-  let whoWas = '';
+  const W = createMatches({ room: () => R, me, now, until, strong, sitting: (key) => door.sitting(key), emit, drop: (B) => gone(B), won: (B, d) => R.act(B.key.replace(/[^/]*$/, 'wall'), { k: 'won', id: `${(R.get('match:' + B.key) || {}).join || ''}:${Math.round(d.clock || 0)}`, winner: d.winner, score: d.score, names: ((B.seats && B.seats.who) || []).filter((q) => q.human && !q.away && q.team === d.winner).map((q) => q.name) }), lost: (B, why) => { if (cur && cur.B === B) { emit('word', { text: why === 'version' ? words('Ostali imaju drugu verziju. Osveži stranicu (F5).', 'The others have another version. Refresh the page (F5).') : why === 'cannot' ? words('Ova igra ne radi u ovom pregledaču.', 'This game doesn\'t work in this browser.') : words('Ne mogu da uđem u partiju.', 'I can\'t get into the match.'), why: 'table' }); wantUp('lost'); } } });   // (matches nobody owns: match.js)
+  // a game with an opener of its own: it is heavy, so every page that nobody else needs is let go first, his own match too (he left it for this)
+  function guest(C, G, room) {
+    for (const B of [...X.boxes.values()]) if (!(B.runs && others(B.key))) { tried.delete(B.key); gone(B); }
+    const ev = evening(), key = 'ride:' + me.id, mine = () => cur === C && !C.up; R.fact(key, { s: 'load', d: 0 }, { tie: true });
+    C.E = openGuest({ G, base: new URL(G.url, new URL('../../', import.meta.url)), track: ev.track, name: R.me.name, on: {
+      open() { if (mine()) emit('let go', { use: C.u.id }); }, close(why) { if (why) emit('word', { text: words('Igra nije stigla. Probaj opet.', 'The game didn\'t come. Try again.'), why: 'table' }); if (mine()) wantUp('game'); }, tab() { if (mine()) wantUp('tab'); },
+      ride(d) { if (mine()) R.fact(key, d, { tie: true }); } } });
+  }
+  const warmed = new Set(); let whoWas = '';
   function whoNow() { const k = R ? me.name + me.person + Math.min(6, Math.max(4, R.people.size + 1)) : ''; if (!k || k === whoWas) return; whoWas = k; for (const B of X.boxes.values()) if (B.G.table && !B.G.match && B.seat && !B.runs && !(cur && cur.B === B)) B.seat.emit('who', {}); }
   function tidy() {
     whoNow(); W.tick(cur);
@@ -166,7 +176,7 @@ export function openDoor({ layer, params = new URLSearchParams(location.search),
     return { near, all };
   }
   function pictures() {
-    const C = cur; if (!C || !C.on || C.up || !C.B.G.watch || shooting || !C.B.seat || C.B.state !== 'awake') return; const t = now(), w = watchers(), close = w.near && t - nearShot >= PIC.EVERY - 0.01, far = w.all && t - farShot >= PIC.FAR; if (!close && !far) return;
+    const C = cur; if (!C || !C.on || C.up || !C.B || !C.B.G.watch || shooting || !C.B.seat || C.B.state !== 'awake') return; const t = now(), w = watchers(), close = w.near && t - nearShot >= PIC.EVERY - 0.01, far = w.all && t - farShot >= PIC.FAR; if (!close && !far) return;
     const mask = far ? w.all : w.near; if (close) nearShot = t; if (far) farShot = t; shooting = true;
     C.B.seat.shoot(PIC.W, PIC.H, PIC.Q).then((b) => { shooting = false; if (b) pn.made++; if (b && cur === C && R.picture(mask, b)) pn.sent++; }); pn.asked++; setTimeout(() => { shooting = false; }, 1500);
   }
@@ -192,7 +202,7 @@ export function openDoor({ layer, params = new URLSearchParams(location.search),
       await self; me.name = name; me.person = person;
       R = createRoom({ lines, code, me, now, snapshot, build: build.at, log: (...a) => { if (params.has('log')) console.info('[room]', ...a); }, emit: (n, d) => {
         if (n === 'pic') picIn(d); else if (n === 'ev') { if (d.name === 'match') { const B = d.data && X.boxes.get(d.data.key); if (!(B && B.inn)) emit('match', d.data); } else if (d.name === 'big') emit('big', { id: d.id, ...d.data }); else emit(d.name, { id: d.id, ...d.data }); }
-        else if (n === 'unseated') { if (cur) wantUp('lost'); } else if (n === 'no') emit('word', { text: d.why === 'full' ? words('Unutra je puno. Ovde si sam.', 'It is full inside. You are alone here.') : d.old === 'him' ? words('Drug ima staru verziju. Neka osveži stranicu (F5).', 'Your friend has an old version. He should refresh (F5).') : words('Izašla je nova verzija. Osveži stranicu (F5).', 'There is a new version. Refresh the page (F5).'), why: d.why });
+        else if (n === 'unseated') { if (cur) wantUp('lost'); } else if (n === 'no') emit('word', { text: d.why === 'full' ? words('Unutra je puno. Ovde si sam.', 'It is full inside. You are alone here.') : d.old === 'him' ? words('Negde je još otvorena stara verzija, kod druga ili u drugom tabu. Neka se osveži (F5).', 'An old version is still open, at a friend\'s or in another tab. It needs a refresh (F5).') : words('Izašla je nova verzija. Osveži stranicu (F5).', 'There is a new version. Refresh the page (F5).'), why: d.why });
         else { if (n === 'use' && d.use == null && screens.has(d.was)) screens.get(d.was).at = -99; emit(n, d); }
       } });
       Object.defineProperty(me, 'slot', { configurable: true, get: () => R.me.slot }); me.name = R.me.name; R.start(); awayNow(); if (saved) reopen(); return door;
@@ -219,22 +229,29 @@ export function openDoor({ layer, params = new URLSearchParams(location.search),
     // from a PC's desktop: the game he clicked comes over the monitor. One page for a game, whichever PC he sits at; a match (games.js) is one for the whole room
     play(id) {
       const C = cur, G = GAMES[id]; if (!C || !G || C.up || C.B) return false; const room = C.u.id.slice(0, C.u.id.lastIndexOf('/')), key = `${room}/${id}`; C.game = id; if (R) R.fact('at:' + me.id, key, { tie: true }); C.t0 = now(); C.k = 0; C.begun = C.on = false; busyShow = 0;
+      if (G.opener) { guest(C, G, room); return true; }
       const B = C.B = open({ ...C.u, game: id, table: key }); B.want = true; T.hurry(B); for (const o of [...X.boxes.values()]) if (o !== B && o.state === 'loading' && !o.hereAt && !o.runs) { tried.delete(o.key); gone(o); }
       if (G.match) { W.who(B, C.u.pc); X.wake(B); W.to(B, C.u.pc); } else if (G.table) { X.wake(B); toTable(B, { ...C.u, game: id, table: key }); } return true;
     },
+    // only the file of its page, into the browser's own store: nothing runs yet
+    warm(id) { const G = GAMES[id]; if (!G || warmed.has(id)) return; warmed.add(id); try { fetch(new URL(G.url, new URL('../../', import.meta.url)), { priority: 'low' }).then((r) => r.arrayBuffer()).catch(() => warmed.delete(id)); } catch { /* it comes when he clicks */ } },
+    // he is about to click it: it loads already, unseen (not where memory is short)
+    fetch(id) { const C = cur, G = GAMES[id]; if (!C || C.B || C.up || !G || strong < 1 || params.has('nowarm') || X.boxes.size >= KEEP) return; const room = C.u.id.slice(0, C.u.id.lastIndexOf('/')); open({ ...C.u, game: id, table: `${room}/${id}` }); },
     running: (id, room) => { const B = X.boxes.get(`${room}/${id}`); return !!(B && B.inn && B.state !== 'dead'); },   // is his own page of it still in a match
     match: (key) => W.get(key),   // a match as it stands, for the room (match.js), or null
+    ride: (id) => (R ? R.get('ride:' + id) || null : null),   // somebody in such a game (opener.js): { s: 'load' | 'ride' | 'pause' | 'done', d how far (0..1), t his time }
+    rest: (key) => W.rest(key),   // who sits there and waits for a turn, or watches
     inMatch: (key) => (R ? W.members(key) : []),
     stand() {
-      const C = cur; if (!C) return; cur = null; busyShow = 0; if (R) R.stand(); if (C.game && R) R.fact('at:' + me.id, null); const B = C.B; if (!B) { return; }
+      const C = cur; if (!C) return; cur = null; busyShow = 0; if (C.E) { C.E.close(); if (R) R.fact('ride:' + me.id, null); } if (R) R.stand(); if (C.game && R) R.fact('at:' + me.id, null); const B = C.B; if (!B) { return; }
       if (!C.up && C.begun) { if (B.seat) B.seat.hush(true); X.take(B, true); }
       B.trip = null; B.knocked = null; B.leftAt = now(); X.opacity(B, 0); if (B.G.table && B.seat && (B.runs || B.role)) { B.seat.emit('leave', {}); if (!B.runs) B.role = null; }
       if (B.sc && B.started) { if (scT) { clearTimeout(scT); scT = 0; } scAt = -9; const s = B.sc; if (s) scoreOut(B, C.u); }
       X.freeze(B); if (B.seat) B.seat.hush(false);
     },
-    get game() { if (!cur || !cur.B) return null; const s = now() - cur.t0; return { use: cur.u.id, ready: ready(), late: s, note: ready() || s < 8 ? '' : cur.B.G.name }; }, // (meanwhile he looks at the thing itself: the machine's glass, the table)
-    show(k) { const C = cur; if (!C || !C.B) return; C.k = k; if (!ready()) return; busyShow = k; if (k > 0 && !C.up) begin(C); if (C.on) X.opacity(C.B, k); },
-    get busy() { return !!cur && !cur.up && cur.on === true && busyShow >= 1 && cur.B.shown >= 1; },
+    get game() { if (cur && cur.E) return { use: cur.u.id, ready: cur.E.open, late: now() - cur.t0, note: '' }; if (!cur || !cur.B) return null; const s = now() - cur.t0; return { use: cur.u.id, ready: ready(), late: s, note: ready() || s < 8 ? '' : cur.B.G.name }; }, // (meanwhile he looks at the thing itself: the machine's glass, the table)
+    show(k) { const C = cur; if (C && C.E) { C.k = k; if (C.E.open) { C.on = true; busyShow = k; } return; } if (!C || !C.B) return; C.k = k; if (!ready()) return; busyShow = k; if (k > 0 && !C.up) begin(C); if (C.on) X.opacity(C.B, k); },
+    get busy() { return !!cur && !cur.up && cur.on === true && busyShow >= 1 && (cur.E ? cur.E.open && !cur.E.over : cur.B.shown >= 1); },
     idle(...makes) { chores.push(...makes); chore(); },
     volume(v) { vol = v; X.volume(v); },
     screen(id) { const S = screens.get(id); return S ? { img: S.img, n: S.n, live: now() - S.at < 8 } : null; },

@@ -6,6 +6,8 @@
 //   pc       it runs on the PCs: an icon on every one of the eleven desktops (`icon`: a file in src/pics, else a tile of its colour with its first letter). `place` 0 to 9, 10 watches
 //   match    with table: five against five that nobody owns; every page in it lets new ones in (match.js, README.md "A game on the PCs")
 //   soon     its page isn't in the repo yet: no icon, nothing is loaded or published
+//   opener   not one of ours: its own script opens it (`global` is what that script leaves in the window), door/opener.js. The desktop asks first. `room`: the file in rooms/pc with what the room has for it
+//   closed   its page is here and works in the house, but Akiman hasn't said it may be public: scripts/public-bundle.mjs leaves its page, this line, its icon and its `files` (in src/) out. Take the word out on his yes only
 //   again    (a table) how many seconds the ones left wait for the one who ran it before they get a new one (9: he may only be refreshing, and brings his table back)
 //   lock     it takes the mouse for itself (the browser's mouse lock)
 export const GAMES = {
@@ -17,5 +19,7 @@ export const GAMES = {
   'elsewhere': { url: '../pinball-n4/', name: 'ELSEWHERE', color: '#a06bff', watch: true },
   'magnetar': { url: '../pinball-fable/', name: 'MAGNETAR', color: '#ff4fd8', watch: true },
   'mau-mau': { url: '../mau-mau/', name: 'MAU MAU', color: '#cf2a1c', table: true },
+  'midlane': { url: '../midlane/', name: 'MIDLANE', color: '#7a5cff', pc: true, match: true, table: true, watch: true },
+  'tire': { url: '../tire/', name: 'TIRE', color: '#f5c431', icon: 'tire.svg', pc: true, opener: 'tire-pc.js', global: 'TirePC', fake: '../place/test/fake-tire.html', room: 'tire.js' },
   'crossroads': { url: '../air-hockey/', name: 'VAZDUŠNI HOKEJ', color: '#6ad0ff', table: true, lock: true, again: 1.5 },
 };

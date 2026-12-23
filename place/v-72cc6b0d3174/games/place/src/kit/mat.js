@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 
 export const MAT = { paint: 0, wood: 1, boards: 2, lino: 3, plaster: 4, brick: 5, tile: 6, metal: 7, chrome: 7, cloth: 8, carpet: 9, lacquer: 10, concrete: 11, dado: 12, art: 13, glow: 20, artglow: 21 };
-export const LAMPS = 12, PULSE = 24;
+export const LAMPS = 12, PULSE = 36;
 
 // (the bulbs hang from nails at -4.35, -1.95, 2.0, 4.35 of the first room's x: between them they whip)
 const WHIP = 'float cr = cos(uWarnR), sr = sin(uWarnR); vec2 q = w.xz - uShO; float lx = q.x * cr - q.y * sr, lz = q.x * sr + q.y * cr, wy = w.y; if (wy > 2.0 && wy < 2.4 && lz > -1.25 && lz < -0.7 && abs(lx) < 4.35) { float a = lx < -1.95 ? (lx + 4.35) / 2.4 : lx < 2.0 ? (lx + 1.95) / 3.95 : (lx - 2.0) / 2.35, s = sin(a * 3.14159) * uGar.x; float b = sin(uGar.y + lx * 2.1) + 0.5 * sin(uGar.y * 1.7 - lx * 3.0), d = cos(uGar.y * 0.83 + lx * 1.4); w.y += s * b * 0.6; w.x += s * d * sr; w.z += s * d * cr; }', WILD = WHIP + ' if (lz < -1.2 && lz > -2.7 && wy > 0.03) { float k = floor((lx + 3.77) / 1.09); if (k > -0.5 && k < 6.5) w.y += uHop[int(k + 0.5)] * (1.0 + 0.5 * sin(k * 5.0) * (lz + 1.9)); }';

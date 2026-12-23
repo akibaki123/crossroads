@@ -1,0 +1,45 @@
+// What the PC room says about the match: the big screen over the boss (score, clock, towers, who is dead, a kill with both names, who won) and the board of wins. Pictures only, on canvases.
+import { word } from '../../kit/art.js';
+export const SW = 1408, SH = 512; const RED = '#ff3a4e', BLUE = '#4a90ff', COL = [RED, BLUE], NAME = ['CRVENI', 'PLAVI'];
+const mmss = (s) => `${s < 0 ? '-' : ''}${Math.floor(Math.abs(s) / 60)}:${String(Math.floor(Math.abs(s)) % 60).padStart(2, '0')}`;
+export function paintScreen(x, m, ev, t, idle) { // m: the match (door.match) or null; ev: { what, ... , at } the last big thing, while it shows
+  const g = x.createLinearGradient(0, 0, SW, 0); g.addColorStop(0, '#2c060e'); g.addColorStop(0.5, '#08070e'); g.addColorStop(1, '#061438'); x.fillStyle = g; x.fillRect(0, 0, SW, SH);
+  if (!m) { word(x, 'IGRAONICA', 430, SH * 0.36, 128, '#c86aff', { fit: 780 }); word(x, 'SLOBODNIH MESTA', 430, SH * 0.68, 66, '#fff', { fit: 740 }); word(x, String(idle.free), 1130, SH * 0.53, 330, idle.free ? '#7dffa8' : RED, { fit: 440 }); return; }
+  if (ev && ev.what === 'end' && m.who && m.who.length === 2) { const w = ev.winner === 1 ? 1 : 0, sc = ev.score || m.score, q = side(m, w); x.fillStyle = w ? '#0a2a7a' : '#7a0a1c'; x.globalAlpha = 0.75 + 0.2 * Math.sin(t * 5); x.fillRect(0, 0, SW, SH); x.globalAlpha = 1; word(x, 'POBEDA', SW / 2, 110, 120, '#ffd23a', { fit: 900 }); word(x, q.name || NAME[w], SW / 2, 290, 210, '#fff', { fit: 1240 }); word(x, `${sc[0]} : ${sc[1]}`, SW / 2, 444, 90, '#fff', { fit: 600 }); return; }
+  if (ev && ev.what === 'end') { const w = ev.winner === 1 ? 1 : 0, sc = ev.score || m.score; x.fillStyle = w ? '#0a2a7a' : '#7a0a1c'; x.globalAlpha = 0.75 + 0.2 * Math.sin(t * 5); x.fillRect(0, 0, SW, SH); x.globalAlpha = 1; word(x, NAME[w], 400, 170, 170, '#fff', { fit: 700 }); word(x, 'POBEDILI', 400, 350, 116, '#fff', { fit: 680 }); word(x, `${sc[0]}:${sc[1]}`, 1070, 262, 290, '#fff', { fit: 600 }); return; }
+  if (m.who && m.who.length === 2) { duel(x, m, ev, t, idle.rest || []); return; }
+  const big = ev && ev.what !== 'end', sy = big ? 140 : 272, sh = big ? 230 : 400; word(x, String(m.score[0]), 158, sy, sh, RED, { fit: 286 }); word(x, String(m.score[1]), SW - 158, sy, sh, BLUE, { fit: 286 }); word(x, m.state === 'pick' ? 'BIRANJE' : m.state === 'paused' ? 'PAUZA' : m.state === 'over' ? 'KRAJ' : mmss(m.clock), SW / 2, 82, 100, '#fff', { fit: 300 });
+  if (m.towers) for (const s of [0, 1]) { word(x, String(m.towers[s]), SW / 2 + (s ? 225 : -225), 84, 66, COL[s], {}); x.fillStyle = COL[s]; const cx = SW / 2 + (s ? 284 : -284); x.fillRect(cx - 11, 68, 22, 38); x.fillRect(cx - 17, 58, 34, 13); }
+  if (!big) for (const q of m.who || []) { const s = q.team === 1 ? 1 : 0, i = (q.place ?? 0) % 5, y = 186 + i * 66, dead = q.dead > 0, L = s ? SW / 2 + 6 : 312, w = SW / 2 - 318; x.fillStyle = dead ? 'rgba(255,255,255,.05)' : s ? 'rgba(74,144,255,.24)' : 'rgba(255,58,78,.24)'; x.fillRect(L, y - 30, w, 61); word(x, q.name || q.hero || '', s ? L + w - 12 : L + 12, y, 52, dead ? '#7a7a84' : '#fff', { align: s ? 'right' : 'left', fit: 240, weight: q.human ? 900 : 600 }); word(x, dead ? String(q.dead) : `${q.k ?? 0}/${q.d ?? 0}/${q.a ?? 0}`, s ? L + 64 : L + w - 64, y, 40, dead ? '#ff9a3a' : '#e8ecf2', { fit: 112 }); }
+  if (big) band(x, m, ev, t);
+}
+const side = (m, s) => (m.who || []).find((q) => q.team === s) || {};
+// one against one (Midlane): both names across the wall, and under them whose turn is next
+function duel(x, m, ev, t, rest) {
+  word(x, m.state === 'pick' ? 'BIRANJE' : m.state === 'paused' ? 'PAUZA' : m.state === 'over' ? 'KRAJ' : mmss(m.clock), SW / 2, 62, 92, '#fff', { fit: 320 });
+  for (const s of [0, 1]) {
+    const q = side(m, s), dead = q.dead > 0, bot = !q.human || q.away, d = s ? 1 : -1, cx = SW / 2 + d * 262; word(x, String(m.score[s]), SW / 2 + d * 590, 190, 290, COL[s], { fit: 210 }); if (m.towers) { const tx = SW / 2 + d * 250; x.fillStyle = m.towers[s] ? COL[s] : '#4a4a54'; x.fillRect(tx - 13, 44, 26, 44); x.fillRect(tx - 20, 32, 40, 15); }
+    word(x, q.human ? q.name : 'BOT', cx, 164, 112, dead ? '#7a7a84' : bot ? '#b8b4c8' : '#fff', { fit: 440 }); word(x, q.human && q.away ? 'IGRA BOT' : q.hero || '', cx, 238, 42, dead ? '#7a7a84' : COL[s], { fit: 420 });
+    if (m.state !== 'pick') word(x, dead ? String(q.dead) : `${q.k ?? 0} / ${q.d ?? 0} / ${q.a ?? 0}`, cx, 294, dead ? 72 : 54, dead ? '#ff9a3a' : '#e8ecf2', { fit: 400 });
+  }
+  x.fillStyle = '#fff'; x.globalAlpha = 0.25; x.fillRect(SW / 2 - 2, 124, 4, 196); x.globalAlpha = 1;
+  if (ev && ev.what !== 'end') { band(x, m, ev, t, 318); return; }
+  const wait = rest.filter((q) => q.n), look = rest.length - wait.length; x.fillStyle = 'rgba(0,0,0,.55)'; x.fillRect(0, 332, SW, 180);
+  if (wait.length) { word(x, 'SLEDEĆI', 40, 380, 60, '#ffd23a', { align: 'left', fit: 300 }); word(x, wait[0].name, 360, 380, 78, '#fff', { align: 'left', fit: 440 }); word(x, wait.slice(1, 4).map((q) => q.name).join(', '), SW - 40, 380, 46, '#b8b4c8', { align: 'right', fit: 520 }); }
+  else word(x, (m.who.some((q) => !q.human || q.away) ? 'IMA MESTA: SEDI I IGRAJ' : 'SEDI I ČEKAJ RED') + (look ? `   (gleda ${look})` : ''), SW / 2, 380, 58, '#7dffa8', { fit: 1300 });
+}
+function band(x, m, ev, t, Y = 386) {   // (the boss's chair stands before the middle of the lowest quarter)
+  { const u = Math.min(1, Math.max(0.05, (t - ev.at) / 0.18)); x.save(); x.translate(SW / 2, Y); x.scale(1, u); x.fillStyle = '#0a0a10'; x.fillRect(-SW / 2, -92, SW, 184); x.fillStyle = COL[ev.what === 'kill' ? (ev.who ? ev.who.team : 1 - (ev.whom ? ev.whom.team : 0)) : 1 - ev.team] || '#fff'; x.fillRect(-SW / 2, -92, SW, 10); x.fillRect(-SW / 2, 82, SW, 10);
+    if (ev.what === 'kill') { const a = ev.who, b = ev.whom || {}; if (a) word(x, a.name || a.hero, -360, 4, 104, COL[a.team] || '#fff', { fit: 560 }); word(x, b.name || b.hero || '', a ? 360 : 70, 4, 104, COL[b.team] || '#fff', { fit: 560 }); skull(x, a ? 0 : -330, 2, 58); } else word(x, 'KULA PALA', 0, 4, 120, COL[1 - ev.team] || '#fff', { fit: 900 }); x.restore(); }
+}
+// the little signs that stand on the monitors: who plays, who is next, who only looks. One picture of all of them, a row each
+export const SIGNS = ['CRVENI IGRA', 'PLAVI IGRA', 'SLEDEĆI', '2. U REDU', '3. U REDU', '4. U REDU', '5. U REDU', 'ČEKA', 'GLEDA'], GW = 384, GH = 72;
+export function paintSigns(x) { SIGNS.forEach((s, i) => { const y = i * GH, c = i < 2 ? COL[i] : i === 2 ? '#ffd23a' : i === 8 ? '#5a5670' : '#8a7430'; x.fillStyle = c; x.fillRect(0, y, GW, GH); if (i > 2) { x.fillStyle = '#14121c'; x.fillRect(5, y + 5, GW - 10, GH - 10); } word(x, s.replace(/^(CRVENI|PLAVI) /, ''), GW / 2, y + GH / 2 + 2, 52, i === 2 ? '#1a1206' : i > 2 ? (i === 8 ? '#b8b4c8' : '#ffd23a') : '#fff', { fit: GW - 40 }); }); }
+// which one stands on the monitor of who sits at use u: the players by the side they really play (the game may put a red chair on blue), -1 none
+export function signOf(m, rest, id) { if (!m || !id) return -1; const w = (m.who || []).find((q) => q.id === id); if (w) return w.away ? -1 : w.team === 1 ? 1 : 0; const r = rest.find((q) => q.id === id); return !r ? -1 : r.n ? Math.min(7, 1 + r.n) : 8; }
+function skull(x, X, Y, r) { x.save(); x.translate(X, Y); x.fillStyle = '#fff'; x.beginPath(); x.arc(0, -r * 0.18, r * 0.78, 0, 7); x.fill(); x.fillRect(-r * 0.42, r * 0.3, r * 0.84, r * 0.5); x.fillStyle = '#0a0a10'; for (const s of [-1, 1]) { x.beginPath(); x.arc(s * r * 0.32, -r * 0.12, r * 0.22, 0, 7); x.fill(); } for (const s of [-0.2, 0, 0.2]) x.fillRect(r * s - 2, r * 0.45, 4, r * 0.35); x.restore(); }
+export const BW = 420, BH = 560; export function paintWins(x, S, flash) { x.fillStyle = '#0c0a14'; x.fillRect(0, 0, BW, BH); x.strokeStyle = '#c86aff'; x.lineWidth = 6; x.strokeRect(9, 9, BW - 18, BH - 18); word(x, 'POBEDE', BW / 2, 56, 54, '#ffd23a', { fit: 340 });
+  S.top.forEach((q, i) => { const y = 122 + i * 50, hot = flash && S.last && S.last.names.some((n) => n.toLowerCase() === q.name.toLowerCase()); if (hot) { x.fillStyle = COL[S.last.winner]; x.globalAlpha = 0.4; x.fillRect(22, y - 23, BW - 44, 46); x.globalAlpha = 1; } word(x, q.name, 38, y, 33, q.bot ? '#8a86a0' : '#fff', { align: 'left', fit: 250 }); word(x, String(q.n), BW - 38, y, 36, q.bot ? '#8a86a0' : '#ffd23a', { align: 'right', fit: 100 }); });
+  word(x, 'VEČERAS', BW / 2, 480, 22, '#8a86a0', {}); word(x, String(S.side[0]), BW / 2 - 70, 518, 54, RED, { fit: 110 }); word(x, ':', BW / 2, 514, 44, '#fff', {}); word(x, String(S.side[1]), BW / 2 + 70, 518, 54, BLUE, { fit: 110 }); }
+// whose half of the room stays lit at the end: 0 red's, 1 blue's, 2 both. One against one it goes by the chairs they sit in, which needn't be the side they played
+export function halfOf(win, m) { const W = m && m.who; if (!W || W.length !== 2) return win; const at = (t) => { const q = W.find((x) => x.team === t); return q && q.human && q.place != null ? (q.place > 4 ? 1 : 0) : null; }, a = at(win), b = at(1 - win); return a == null ? (b == null ? win : 1 - b) : a === b ? 2 : a; }

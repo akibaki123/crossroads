@@ -32,7 +32,11 @@ const turn = (a, b, u) => { let d = (b - a) % (2 * Math.PI); if (d > Math.PI) d 
 export function createRoom({ lines, code, me, now, snapshot = () => null, emit = () => {}, log = () => {}, build = 0 }) {
   const R = { me: { id: me.id, slot: 0, name: clean(me.name, 'Neko'), person: me.person, use: null, away: false, n: 1 }, mode: 'off', gen: 0, people: new Map(), facts: new Map(), clock: 0, stats: { up: 0 } };
   R.people.set(me.id, R.me);
-  const idOf = (gen) => `place-${code}-${((gen % NAMES) + NAMES) % NAMES}`, all = () => [...Array(NAMES).keys()].map((k) => `place-${code}-${k}`);
+  // THE NAMES a house is found under. Pages of another build can't share a house: whoever is refused by one opens a house of his own build under names of its own (tag), instead of standing in a dead room
+  // (Akiman, 23 Dec 19:07: "nothing works in that link", an older page of his was still open). Everybody who comes looks under both, so those of one build always meet. Refused because it is full: alone, under his own.
+  const own = build ? 'b' + Math.floor(build).toString(36) : 'v' + V; let tag = '', solo = false;
+  const names = (g) => [...Array(NAMES).keys()].map((k) => `place-${code}-${g ? g + '-' : ''}${k}`), idOf = (gen) => names(tag)[((gen % NAMES) + NAMES) % NAMES], all = () => (solo ? names(tag) : build || tag ? [...names(''), ...names(own)] : names(''));
+  const same = (iam) => iam.v === V && (iam.b || 0) === build;
   let order = 1, actN = 0;           // the keeper's counts: who came when, what happened when
   let door = null;                   // the keeper's open name
   let friends = [];                  // the keeper's: { link, id | null, seen, gone }
@@ -83,7 +87,7 @@ export function createRoom({ lines, code, me, now, snapshot = () => null, emit =
     link.onCtl = (m) => { f.quiet = 0; if (!f.gone && R.mode === 'keeper' && m && typeof m === 'object') fromFriend(f, m); };
     link.onRt = (d) => { f.quiet = 0; if (!f.gone && f.id && R.mode === 'keeper') quickFrom(f, d); };
     link.onClose = () => part(f, false);
-    link.sendCtl({ t: 'iam', v: V, b: build, gen: R.gen, n: R.people.size });
+    link.sendCtl({ t: 'iam', v: V, b: build, gen: R.gen, n: R.people.size, s: tag });
   }
   function part(f, said) { // a line of the keeper's is gone; said: he said goodbye himself
     if (f.gone) return; f.gone = true; friends = friends.filter((x) => x !== f); if (!f.id || R.mode !== 'keeper') return;
@@ -165,7 +169,7 @@ export function createRoom({ lines, code, me, now, snapshot = () => null, emit =
       if (m.state != null) emit('state', m.state);
       for (const x of later.splice(0)) tell(x); for (const [k, r] of asks) tell({ t: 'sit', use: r.use, q: k });
       sentAt = -9; log('guest', m.gen); emit('keeper', { id: m.keeper }); emit('line', { on: true });
-    } else if (m.t === 'no') { link0(U); R.mode = 'off'; emit('no', { why: m.why, ...(m.why === 'version' ? { old: (m.b || 0) < build ? 'him' : 'me' } : {}) }); }
+    } else if (m.t === 'no') { link0(U); if (m.why === 'full') { solo = true; tag = 'f' + me.id.toLowerCase().replace(/[^a-z0-9]/g, ''); } else tag = own; R.gen = 0; look(); emit('no', { why: m.why, ...(m.why === 'version' ? { old: (m.b || 0) < build ? 'him' : 'me' } : {}) }); }
     else if (!U.in) return;
     else if (m.t === 'p') setPeople(m.people);
     else if (m.t === 'sat') { const r = asks.get(m.q); if (r) { asks.delete(m.q); r.done({ ok: m.ok, why: m.why }); } else if (!m.ok) { emit('unseated', {}); } }
@@ -202,7 +206,7 @@ export function createRoom({ lines, code, me, now, snapshot = () => null, emit =
   function best(found, minGen) { return new Promise((resolve) => {
     if (!found.length) { resolve(null); return; }
     const L = []; let left = found.length; const t0 = now(); let done = false;
-    const end = () => { if (done) return; done = true; L.sort((a, b) => b.iam.n - a.iam.n || b.iam.gen - a.iam.gen); const B = L[0] || null; for (const x of found) if (!B || x.link !== B.link) { x.link.onClose = null; x.link.onCtl = () => {}; x.link.close(); } resolve(B); };
+    const end = () => { if (done) return; done = true; L.sort((a, b) => same(b.iam) - same(a.iam) || b.iam.n - a.iam.n || b.iam.gen - a.iam.gen); const B = L[0] || null; for (const x of found) if (!B || x.link !== B.link) { x.link.onClose = null; x.link.onCtl = () => {}; x.link.close(); } resolve(B); };
     R.waits = (R.waits || []).filter((w) => !w()); R.waits.push(() => { if (done) return true; if (now() - t0 > 4) { end(); return true; } return false; });
     for (const x of found) { x.link.onClose = () => { if (--left <= 0) end(); }; x.link.onCtl = (m) => { if (m && m.t === 'iam') { if (m.v !== V || m.gen >= minGen) L.push({ link: x.link, iam: m }); if (--left <= 0) end(); } }; }
   }); }
@@ -211,8 +215,9 @@ export function createRoom({ lines, code, me, now, snapshot = () => null, emit =
     if (busy) return; busy = now() || 1e-9; const mode = R.mode;
     try {
       if (mode === 'looking') {
-        const B = await knock(all(), 0); if (R.mode !== mode) { if (B) B.link.close(); return; }
-        if (B) { follow(B.link, B.iam); await settled(); return; }
+        let B = await knock(all(), 0); if (R.mode !== mode) { if (B) B.link.close(); return; }
+        if (B && tag && !same(B.iam)) { B.link.onClose = null; B.link.close(); B = null; }   // (the old one again: he has been there)
+        if (B) { if (same(B.iam)) tag = B.iam.s || ''; follow(B.link, B.iam); await settled(); return; }
         const gen = taken > 1 ? R.gen + taken : Math.max(1, R.gen); // (a name held by a page that died without a word: the next one)
         try { const h = await lines.open(idOf(gen), { onLink: hear }); if (R.mode !== mode) { h.close(); return; } keep(gen, h); } catch (err) { if (err.message === 'taken') taken++; else throw err; }
       } else if (mode === 'lost') {
@@ -221,7 +226,7 @@ export function createRoom({ lines, code, me, now, snapshot = () => null, emit =
         if (now() >= L.claimAt) { L.tries++; const gen = R.gen + 1 + L.rank + (L.tries > 3 ? L.tries - 3 : 0); try { const h = await lines.open(idOf(gen), { onLink: hear }); if (R.mode !== mode) { h.close(); return; } keep(gen, h); } catch (err) { if (err.message !== 'taken') throw err; } }
       } else if (mode === 'keeper') { // is there another house under this link? (two halves of a broken line): the smaller one goes over
         const ids = all().filter((x) => x !== idOf(R.gen)), B = await knock(ids, 0); if (!B) return; const n = R.people.size - absent.size;
-        if (R.mode === 'keeper' && B.iam.v === V && (B.iam.n > n || (B.iam.n === n && B.iam.gen > R.gen))) { log('two houses: I go over'); for (const f of friends) { f.gone = true; f.link.sendCtl({ t: 'over', go: true }); } const d = door, fs = friends, t0 = now(); friends = []; absent.clear(); door = null; R.waits.push(() => { if (now() - t0 < 0.8) return false; for (const f of fs) f.link.close(); d.close(); return true; }); R.mode = 'looking'; follow(B.link, B.iam); await settled(); } else B.link.close();
+        if (R.mode === 'keeper' && same(B.iam) && (B.iam.n > n || (B.iam.n === n && B.iam.gen > R.gen))) { log('two houses: I go over'); for (const f of friends) { f.gone = true; f.link.sendCtl({ t: 'over', go: true }); } const d = door, fs = friends, t0 = now(); friends = []; absent.clear(); door = null; R.waits.push(() => { if (now() - t0 < 0.8) return false; for (const f of fs) f.link.close(); d.close(); return true; }); R.mode = 'looking'; follow(B.link, B.iam); await settled(); } else B.link.close();
       }
     } catch (err) { log('net', err && err.message); R.stats.err = err && err.message; if (/browser/.test(R.stats.err)) { lines = NONE; } }
     finally { busy = 0; knockAt = now() + T.AGAIN; }
@@ -291,7 +296,7 @@ export function createRoom({ lines, code, me, now, snapshot = () => null, emit =
       for (const f of [...friends]) { if (f.id && f.quiet > (lines.quiet || T.QUIET)) { part(f, false); f.link.close(); } else if (!f.id && f.quiet > 20) { f.gone = true; friends = friends.filter((x) => x !== f); f.link.close(); } }
       for (const [id, s] of absent) if (t - s > T.STAY) goneFor(id);
       for (const [key, s] of ghosts) if (t - s > T.GHOST) { ghosts.delete(key); setFact(key, null, null); say({ t: 'fact', key, v: null, by: null }); }
-      const P = R.probeAt || (R.probeAt = []); if (P.length && t >= P[0]) { P.shift(); step(); probed = t; } else if (!friends.length && R.gen > 1 && t - probed > 25) { probed = t; step(); }
+      const P = R.probeAt || (R.probeAt = []); if (P.length && t >= P[0]) { P.shift(); step(); probed = t; } else if (!friends.length && (R.gen > 1 || tag) && !solo && t - probed > 25) { probed = t; step(); }
     } else if ((R.mode === 'looking' || R.mode === 'lost') && !busy && (t >= knockAt || (R.mode === 'lost' && t >= R.lost.claimAt && R.lost.tries === 0))) step();
   };
   R.debug = () => ({ mode: R.mode, gen: R.gen, people: R.list().map(row), friends: friends.length, facts: [...R.facts].map(([k, F]) => [k, F.v, F.by]), err: R.stats.err, rtt: up ? up.rtt : 0, late: Object.fromEntries([...tracks].map(([k, t]) => [k, t.C.late])) });

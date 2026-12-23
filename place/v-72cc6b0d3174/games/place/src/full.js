@@ -7,5 +7,7 @@ export async function full() { // -> what came of it
   if (no || !document.documentElement.requestFullscreen) return 'no'; try { if (!document.fullscreenElement) { await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); ours = true; } } catch { return 'refused'; }
   try { if (navigator.keyboard && navigator.keyboard.lock) { await navigator.keyboard.lock(['KeyW']); return 'locked'; } } catch { /* the key stays the browser's */ } return 'full';
 }
+// in a game Esc is the game's (its settings, its pause); at the desktop it lets go of full screen and the mouse as ever. Held down it always does
+export function gameKeys(on) { if (ours && navigator.keyboard && navigator.keyboard.lock) navigator.keyboard.lock(on ? ['KeyW', 'Escape'] : ['KeyW']).catch(() => {}); }
 export function small() { off(); if (ours) { ours = false; if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); } }
 export const fullState = () => ({ ours, no });
