@@ -1,0 +1,4 @@
+// THE TRACK OF THE EVENING: one number for the whole house, worked out by every page from the date, so nobody has to send it: who comes later, or refreshes, has the same one. An evening runs till six in the
+// morning by Belgrade's clock, wherever a friend's computer thinks it is.
+export const DAWN = 6; const zone = (() => { try { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Belgrade', year: 'numeric', month: '2-digit', day: '2-digit' }); } catch { return null; } })();
+export function evening(ms = Date.now()) { const d = new Date(ms - DAWN * 3600000), day = zone ? zone.format(d) : d.toISOString().slice(0, 10); let h = 2166136261; for (const c of day) h = Math.imul(h ^ c.charCodeAt(0), 16777619); h ^= h >>> 15; h = Math.imul(h, 2246822519); h ^= h >>> 13; return { day, track: 1 + (h >>> 0) % 99999 }; }   // (five digits at most: it is read out loud)
