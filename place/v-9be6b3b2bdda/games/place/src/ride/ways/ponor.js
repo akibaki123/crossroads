@@ -15,7 +15,8 @@ export const ponor = {
   tilt: [[4.95, 1], [6.35, 0.6]], bank: 0.1,
   arms: [[0.15, 0], [0.6, 1], [60, 1]], howl: [[0.3, 7.0], [12.9, 14.6], [15.5, 17]],   // (an act may say it itself)
   acts: [{ name: 'rise', make: (o) => rise({ ...o, S: ponor.things.find((q) => q.kind === 'sleeper'), sea: SEA }) }, { name: 'storm', make: () => storm() }, { name: 'row', make: () => row(), soft: 0.12 }, { name: 'deep', make: () => deep() }, { name: 'climb', make: () => climb({ crater: ponor.things.find((q) => q.kind === 'crater') }) }],
-  hits: [[1.1, 'gold', 0.8], [2.6, 'cyan'], [4.05, 'magenta'], [5.5, 'lime'], [7.1, 'violet', 0.8]],
+  hits: [[1.1, 'gold', 0.8, 1], [2.6, 'cyan'], [4.05, 'magenta'], [5.5, 'lime'], [7.1, 'violet', 0.8]],
+  rails: [[5.6, 7.45]],                                      // when he is on rails (s of the fall); an act says it from its own start (`rails`, `chain`: pulled up a hill)
   loose: {
     slipper: { ahead: [[0, 0], [1.2, 0.6], [2.2, 1.0], [4.5, 1.2], [5.4, 8]], side: [[0, 0], [1.2, -0.1]], lift: [[0, 0], [2.2, 0.12]], spin: [0.55, 0.4, 0.3] },   // beside him all the way down
   },
