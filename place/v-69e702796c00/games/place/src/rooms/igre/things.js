@@ -1,7 +1,7 @@
 // What lies about in the cosy room: rugs, green things, the guitar, the nargila, coats and slippers, the cat, the shelf of board games. Each in its own frame, or where `about` puts it.
 import * as THREE from 'three';
 import { cushion } from './nest.js';
-import { DOWN, SOFA, HIGH, ROUND, GAMES, BACK, vault } from './pieces.js';
+import { PIPE, DOWN, SOFA, HIGH, ROUND, GAMES, BACK, vault } from './pieces.js';
 const PI = Math.PI, rnd = (s) => () => (s = (s * 16807) % 2147483647) / 2147483647;
 // a woven rug: bands and diamonds, fringe at its ends; w along x
 export function kilim(p, w, d, C = [0x8a2a24, 0xd8b068, 0x2a4a5a, 0xb85a30]) { p.box(w, 0.008, d, { y: 0.004, color: C[0], mat: 'carpet', fine: 0.15 }); for (const s of [-1, 1]) { p.box(0.05, 0.002, d, { x: s * (w / 2 - 0.09), y: 0.009, color: C[1], mat: 'carpet' }); p.box(0.035, 0.002, d, { x: s * (w / 2 - 0.16), y: 0.009, color: C[2], mat: 'carpet' }); for (let i = 0; i < Math.floor(d / 0.06); i++) p.flat(0.055, 0.014, { rx: -PI / 2, x: s * (w / 2 + 0.026), y: 0.004, z: -d / 2 + 0.03 + i * 0.06, color: 0xe8dcc0, mat: 'cloth' }); } const n = Math.max(1, Math.round((w - 0.5) / 0.42)); for (let i = 0; i < n; i++) for (const [q, c, e] of [[0.13, C[1], 0.0095], [0.095, C[2], 0.0115], [0.05, C[3], 0.0135]]) p.box(q * 1.414, 0.001, q * 1.414, { x: (i - (n - 1) / 2) * 0.42, y: e, ry: PI / 4, color: c, mat: 'carpet' }); }
@@ -52,7 +52,7 @@ export function about(p) {
   p.at(1.35, 0, 2.62); kilim(p, 2.2, 0.72, [0x7a2a24, 0xe0c080, 0x2a4a5a, 0xc87038]); p.end();
   // by the fire: a sheepskin
   { const g = new THREE.CircleGeometry(0.52, 22), a = g.attributes.position; for (let i = 1; i < a.count; i++) { const t = Math.atan2(a.getY(i), a.getX(i)), k = 1 + 0.13 * Math.sin(t * 3 + 1) + 0.07 * Math.sin(t * 7); a.setXY(i, a.getX(i) * k * 0.86, a.getY(i) * k * 1.1); } p.add(g, { x: -1.78, y: DOWN.ring + 0.012, z: 0.34, rx: -PI / 2, rz: 0.5, color: 0xe8dcc8, mat: 'carpet' }); }
-  p.at(0.6, DOWN.ring, -2.44); nargila(p); p.end(); p.at(2.98, DOWN.step, 1.56, -2.0); guitar(p); p.end();
+  p.at(PIPE.x, DOWN.ring, PIPE.z); nargila(p); p.end(); p.at(2.98, DOWN.step, 1.56, -2.0); guitar(p); p.end();
   // a little table at the sofa's end: a lamp's worth of nothing, mandarins, two mugs, a book on its face on the sofa
   p.at(1.2, DOWN.ring, 1.16); p.cyl(0.19, 0.19, 0.024, 22, { y: 0.44, color: 0x7a4a24, mat: 'wood', gloss: 0.6 }); p.cyl(0.02, 0.03, 0.42, 8, { y: 0.22, color: 0x24150d, mat: 'metal' }); p.cyl(0.12, 0.13, 0.015, 18, { y: 0.008, color: 0x24150d, mat: 'metal' }); p.at(-0.05, 0.452, -0.05); mandarins(p); p.end(); p.at(0.1, 0.452, 0.08); mug(p, 0x2f6a70); p.end(); p.end();
   p.at(-1.05, SOFA.y + SOFA.seat + 0.045, 1.12, 0.6); open(p, 0x8a2f34); p.end(); p.at(-1.9, HIGH.y + HIGH.seat + 0.05, 2.95, -0.5); open(p, 0x2a4a5a); p.end();
