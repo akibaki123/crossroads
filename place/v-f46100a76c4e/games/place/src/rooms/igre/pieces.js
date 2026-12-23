@@ -21,8 +21,9 @@ export const GAMES = { x: 0.62, w: 1.36, h: 1.92, d: 0.34, box: [0.98, 1.13] }; 
 // THE TABLES. One line each: where its middle stands, how it is turned (any angle), the floor its people sit on, which game lies on it (index.js BOARDS), what it looks like (build.js). regulars: its
 // bots sit there also when nobody plays. tuck: its cushions are pushed under it, this far from its middle, till somebody sits on them. ups: where one gets up to, for a seat with no room behind it. box: it is bare until somebody
 // brings its game from the shelf. A second one needs nothing else: its state, its seats and its people are its own
+const T0 = /[?&]toranj/.test((globalThis.location && location.search) || '');   // (?toranj: the tower stands on the table in the hollow, for a try)
 export const TABLES = [
-  { id: 'a', game: 'bezi', at: NEST, turn: 0, floor: DOWN.hollow, kind: 'hollow', regulars: true, out: 1.42 },
+  { id: 'a', game: T0 ? 'toranj' : 'bezi', at: NEST, turn: 0, floor: DOWN.hollow, kind: 'hollow', regulars: !T0, out: 1.42 },
   { id: 'b', game: 'bezi', at: [-2.72, -2.28], turn: Math.PI / 4, floor: DOWN.ring, kind: 'low', regulars: false, box: true, out: 1.2, tuck: 0.38, ups: { 0: [-1.7, -1.5], 1: [-2.86, -1.4], 2: [-1.95, -3.12], 3: [-1.72, -2.98] } },
 ];
 const [cx, cz] = NEST, P = PIT, tidy = (v) => Math.round(v * 1e5) / 1e5;

@@ -2,6 +2,7 @@
 // round it places to lie (lie.js), a fire under a hood, a wall of books, a shelf of board games. Which game lies on the table: BOARD below (boards/<name>/). The table, the hands and the
 // cheating: table/. Every number of the room: pieces.js. A new board: README "Add a board game".
 import BOARD from './boards/bezi/index.js';
+import TOWER, { R as TOWER_RULE } from './boards/toranj/index.js';
 import { tableRule } from './table/rule.js';
 import { SEATS, TABLE } from './table/seats.js';
 import { PIT, DOWN, GAMES, SOFA, DOOR, BACK, TABLES, at, floors, solids, rounds, lamps } from './pieces.js';
@@ -9,7 +10,7 @@ const SCENES = 3;   // screen.js PLACES
 import { LIES } from './lie.js';
 export { PIT };
 // the boards there are, by name, each with its rule
-export const BOARDS = { bezi: { G: BOARD, R: tableRule(BOARD) } };
+export const BOARDS = { bezi: { G: BOARD, R: tableRule(BOARD) }, toranj: { G: TOWER, R: TOWER_RULE } };
 const ofTable = (use) => (use.length === 2 ? TABLES.find((T) => T.id === use[0]) : null);
 const PI = Math.PI;
 // WHERE THE RIDE'S PEOPLE WAKE: side by side on the left of the deep sofa, under the blanket that always lies there, the screen before them. [x, z] of each in the room's own metres, y the floor the
