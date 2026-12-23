@@ -62,16 +62,16 @@ export function seatPlay({ SEAT, SAVED, E, ses, settings, view, endTable, makeSe
   // the table's radio, for the ones who walk by and for the big one on the counter, which keeps quiet for whoever sits here while this one plays
   let radWas = '', radAt = 0; setInterval(() => { const q = ses.mode === 'host' ? ses.g : ses.snap, r = q && q.radio; if (!r) return; const V = view, R = V && V.gimmicks && V.gimmicks._radio, L = R && R.list, s = r.on && L && L.length ? L[r.st % L.length] : null, d = { on: r.on ? 1 : 0, st: r.st, vol: r.vol, url: s ? s.url : null, name: s ? s.name : '' }, j = JSON.stringify(d); if (j === radWas && performance.now() - radAt < 5000) return; radWas = j; radAt = performance.now(); SEAT.say('radio', d); }, 120);
   // how many cards somebody ate in one go, from the game's own log (`eaten` in 'draw' and 'paid'); said once, when it is over. People only
-  let G0 = null, seen = null; const eat = new Map(), over = (s) => { const e = eat.get(s); eat.delete(s); if (e && e.n >= 3) SEAT.say('ate', { name: e.name, n: e.n }); };
+  let G0 = null, seen = null; const eat = new Map(), over = (s) => { const e = eat.get(s); eat.delete(s); if (e && e.n >= 3) SEAT.say('ate', { name: e.name, n: e.n, ...(e.k === 'seven' ? { s: 1 } : {}) }); };   // (s: all of them for sevens)
   setInterval(() => {
     if (ses.mode !== 'host' || !ses.g) return; const g = ses.g, L = g.log; if (g !== G0) { G0 = g; seen = L[L.length - 1] || null; eat.clear(); return; }
     let i = L.length; while (i > 0 && L[i - 1] !== seen) i--; if (!L.length) return;
-    for (; i < L.length; i++) { const ev = L[i], S = ev.seat != null && g.seats[ev.seat]; if (!S || !(ev.eaten > 0)) continue; const e = eat.get(ev.seat); if (e && ev.eaten < e.n) over(ev.seat); if (S.human) eat.set(ev.seat, { name: S.name, n: ev.eaten, t: g.now }); if (ev.type === 'paid') over(ev.seat); }
+    for (; i < L.length; i++) { const ev = L[i], S = ev.seat != null && g.seats[ev.seat]; if (!S || !(ev.eaten > 0)) continue; const e = eat.get(ev.seat); if (e && (ev.eaten < e.n || ev.kind !== e.k)) over(ev.seat); if (S.human) eat.set(ev.seat, { name: S.name, n: ev.eaten, k: ev.kind, t: g.now }); if (ev.type === 'paid') over(ev.seat); }
     seen = L[L.length - 1]; for (const [s, e] of eat) if (g.now - e.t > 9) over(s);                       // (an ace's hunt has no 'paid')
   }, 400);
   // it changed the board: said over the table, never over something the game itself is saying there
   let recT = 0; SEAT.on('record', (o) => {
-    const b = document.getElementById('banner'); if (!b || !b.classList.contains('off')) return; banner(`${o.name}: ${o.n}`, tr(o.place === 1 ? 'NOVI REKORD U VUČI' : 'NA TABLI REKORDA'));
+    const b = document.getElementById('banner'); if (!b || !b.classList.contains('off')) return; banner(`${o.name}: ${o.n}`, tr(o.place === 1 ? (o.s ? 'NOVI REKORD NA SEDMICE' : 'NOVI REKORD U VUČI') : 'NA TABLI REKORDA'));
     const mine = b.textContent; clearTimeout(recT); recT = setTimeout(() => { if (b.textContent === mine) hideBanner(); }, 4200);
   });
   SEAT.game({ manual: true });

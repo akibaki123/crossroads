@@ -8,6 +8,7 @@ import { claim, left, locksOf } from './self.js';
 import { createMatches, MATCH } from './match.js';
 import { createTurns } from './turns.js';
 import { openGuest } from './opener.js';
+import { PICK } from './choice.js';
 import { evening } from './evening.js';
 import { keepFiles, build } from './build.js';
 
@@ -77,7 +78,7 @@ export function openDoor({ layer, params = new URLSearchParams(location.search),
     else if (type === 'live') { B.live = true; B.liveAt = performance.now(); }                       // (a table: the cards are on it)
     else if (type === 'table') { if (B.runs) { B.join = d.join; R.fact('table:' + B.key, { join: d.join, place: B.place }, { tie: true }); } }
     else if (type === 'seats') { if (B.runs) seatsOut(B, d); }
-    else if (type === 'ate') { if (B.runs && B.useId) R.act(B.useId.replace(/[^/]*$/, 'vuce'), { k: 'ate', name: String(d.name || '').slice(0, 14), n: d.n | 0 }); }   // (somebody at this table ate that many cards in one go: the board on the wall, rooms/cards/vuce.js)
+    else if (type === 'ate') { if (B.runs && B.useId) R.act(B.useId.replace(/[^/]*$/, 'vuce'), { k: 'ate', name: String(d.name || '').slice(0, 14), n: d.n | 0, ...(d.s ? { s: 1 } : {}) }); }   // (somebody at this table ate that many cards in one go: the board on the wall, rooms/cards/vuce.js)
     else if (type === 'moves') { if (B.runs) { B.moves = d; B.movesAt = now(); if (R.people.size > 1) R.stream(B.key, d); } }   // (a table where things move: a few numbers of it, many times a second, for those who stand round it)
     else if (type === 'goal') { if (B.runs) R.ev('goal', { use: B.key, ...d }); }
     else if (type === 'won') { if (B.runs) R.act(B.key, { k: 'won', name: String(d.name || '').slice(0, 14), human: d.human ? 1 : 0, n: d.n | 0, game: d.game | 0 }); }
@@ -149,7 +150,7 @@ export function openDoor({ layer, params = new URLSearchParams(location.search),
   function guest(C, G, room) {
     for (const B of [...X.boxes.values()]) if (!(B.runs && others(B.key)) && !(B.inn && strong)) { tried.delete(B.key); gone(B); }
     const ev = evening(), key = 'ride:' + me.id, mine = () => cur === C && !C.up; R.fact(key, { s: 'load', d: 0 }, { tie: true });
-    C.E = openGuest({ G, base: new URL(G.url, new URL('../../', import.meta.url)), track: ev.track, name: R.me.name, on: {
+    C.E = openGuest({ G, base: new URL(G.url, new URL('../../', import.meta.url)), track: ev.track, more: PICK.tire, name: R.me.name, on: {
       open() { if (mine()) emit('let go', { use: C.u.id }); }, close(why) { if (why) emit('word', { text: words('Igra nije stigla. Probaj opet.', 'The game didn\'t come. Try again.'), why: 'table' }); if (mine()) wantUp('game'); }, tab() { if (mine()) wantUp('tab'); },
       ride(d) { if (mine()) R.fact(key, d, { tie: true }); } } });
   }

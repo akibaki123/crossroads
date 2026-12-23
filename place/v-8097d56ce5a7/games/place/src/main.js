@@ -80,7 +80,7 @@ function shoved(u, m) {
 const canShake = (u) => u.kind === 'machine' && takenBy(u) && reaches(u, walk.x, walk.z) && state[u.room].shake && shake.can(state[u.room].shake, door.me && door.me.id, door.now());
 door.on('state', (s) => { if (s) for (const k in s) if (state[k]) { for (const q in state[k]) delete state[k][q]; Object.assign(state[k], s[k]); } setTimeout(bringKept, 300); });
 // records outlive the evening: each browser keeps what a room says is worth keeping (`keep` in the room), and brings it along when it comes in
-function keepRoom(R, K, m) { const v = K.get(state[R]); if (v) store.set('keep/' + R, v); if (R === 'cards' && m.msg.k === 'ate') { const L = state[R].vuce.last; if (L && L.t === m.t) { say(t('record', { n: L.name, c: L.n, p: L.place })); if (door.tell) door.tell('record', L); } } }
+function keepRoom(R, K, m) { const v = K.get(state[R]); if (v) store.set('keep/' + R, v); if (R === 'cards' && m.msg.k === 'ate') { const V = state[R].vuce, S7 = V.sed && V.sed.last && V.sed.last.t === m.t ? { ...V.sed.last, s: 1 } : null, L = S7 || (V.last && V.last.t === m.t ? V.last : null); if (L) { say(t(L.s ? 'record7' : 'record', { n: L.name, c: L.n, p: L.place })); if (door.tell) door.tell('record', L); } } }
 function bringKept() { for (const [id, r] of H.rooms) { const K = r.def.keep, v = K && store.get('keep/' + id, null); if (v && JSON.stringify(K.get(state[id])) !== JSON.stringify(v)) door.act(id + '/' + K.use, v); } }
 door.on('sign', ({ id, g }) => { crowd.sign(id, g); const o = door.at(id, 0); if (o) snd.sign(o.x, o.z, g); });
 door.on('join', ({ id }) => { const p = byId(id); if (p && door.me && id !== door.me.id) say(t('joined', { n: p.name })); });

@@ -21,6 +21,6 @@ export default {
     { at: [1.78, 2.42, -0.62], color: 0xffd8a0, power: 0.5, soft: 0.06, size: 0.05 },              // the little lamp over the records
   ],
   state: () => ({ lamp: 0, vuce: vuce.start() }), rule(s, use, m, who, t) { if (use === 'lamp') s.lamp++; else if (use === 'vuce') vuce.rule(s.vuce, m, t); },
-  keep: { use: 'vuce', get: (s) => { const top = vuce.people(s.vuce); return top.length ? { k: 'mine', top } : null; } },   // what each browser remembers of this room, and tells the house when it comes in
+  keep: { use: 'vuce', get: (s) => { const top = vuce.people(s.vuce), sed = s.vuce.sed ? vuce.people(s.vuce.sed) : []; return top.length || sed.length ? { k: 'mine', top, ...(sed.length ? { sed } : {}) } : null; } },   // what each browser remembers of this room, and tells the house when it comes in
   build: () => import('./build.js'),
 };

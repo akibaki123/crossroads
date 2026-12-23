@@ -26,7 +26,7 @@ window.TirePC = (() => {
       if (over || frame) return; box.textContent = ''; call(o.onOpen);
       frame = document.createElement('iframe'); frame.title = 'Tire'; frame.allow = 'autoplay *; fullscreen *; focus-without-user-activation *'; if (o.sandbox !== false && location.protocol !== 'file:') frame.setAttribute('sandbox', 'allow-scripts allow-pointer-lock');   // (closed off, the browser can run Tire beside this page instead of inside it: this page doesn't freeze while Tire loads)
       frame.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;border:0';
-      const u = new URL(o.url || 'index.html', BASE); u.hash = 'track=' + (o.track || 51) + (o.stretch ? '&stretch=' + o.stretch : '') + '&bar=1&name=' + encodeURIComponent(o.name || '');
+      const u = new URL(o.url || 'index.html', BASE); u.hash = 'track=' + (o.track || 51) + (o.stretch ? '&stretch=' + o.stretch : '') + (o.area ? '&area=' + o.area : '') + '&bar=1&name=' + encodeURIComponent(o.name || '');
       frame.src = u.href; box.append(frame, leave); focusIt();
     }
     if (document.pointerLockElement) document.exitPointerLock();
