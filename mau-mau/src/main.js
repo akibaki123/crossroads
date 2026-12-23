@@ -77,7 +77,8 @@ async function loadView() {
   const [li, au] = await Promise.all([import('./lines.js').catch(() => null), import('./audio.js').catch(() => null), viewMod.preparePlace ? viewMod.preparePlace(curPlace()) : null]);   // (together; and the room's versions before the room is built, or it was built twice)
   lines = li; try { if (au) audio = au.createAudio(); } catch { /* not there */ }
   if (params.get('things') === 'glb' && viewMod.loadGlbLooks) { try { console.info('[things] .glb looks:', (await viewMod.loadGlbLooks()).join(', ')); } catch (err) { console.warn('[things] the .glb looks did not load:', err); } } // (the things round's swap proof)
-  view = viewMod.createView(canvas, { onIntent: (i) => sendIntent(i), lines, audio, film: FILM, place: curPlace(), roomPicks: loadPicks(), onRoomPicks: (p) => { savePicks(p); if (ses.host && view.placeId === 'soba' && view.place.effective) ses.host.sendRoom(picksLine(view.place.effective())); } });
+  const vo = { onIntent: (i) => sendIntent(i), lines, audio, film: FILM, place: curPlace(), roomPicks: loadPicks(), onRoomPicks: (p) => { savePicks(p); if (ses.host && view.placeId === 'soba' && view.place.effective) ses.host.sendRoom(picksLine(view.place.effective())); } };
+  view = SEAT && viewMod.viewSteps ? await SEAT.slices(viewMod.viewSteps(canvas, vo)) : viewMod.createView(canvas, vo);
   setupLab();
   // the clock his own plays are timed by (the host's real clock; a friend's estimate of it): a bot's swipe touches the pile on his
   // screen at the moment the engine counts it (flow.lateBy, the mpfix round)
@@ -266,7 +267,7 @@ function makeSeats(n, myCast, myName, seed) {
   return [{ name: myName || castName(myCast), cast: myCast, human: true }, ...others.slice(0, n - 1).map((c) => ({ name: castName(c), cast: c, human: false }))];
 }
 function newTable(mode) {
-  const seed = (Math.random() * 4294967296) >>> 0;
+  const seed = ses.stands ? ses.stands.seed : (Math.random() * 4294967296) >>> 0, standing = !!ses.stands; ses.stands = null; // (the place: the table he sits down to is already there: seat-play.js)
   const n = Math.max(2, Math.min(6, Number(settings.seats) || 4));
   const g = E.createGame({ seats: makeSeats(n, settings.cast, settings.name, seed), uletanje: settings.uletanje, scoring: settings.scoring, target: settings.target, seed, now: realNow() });
   { const R = menuRadio(false); if (R && R.on && g.radio) g.radio = { on: 1, st: R.st, vol: R.vol }; } // (the radio he put on in the menu plays on at the table: the table's radio starts as it is)
@@ -274,7 +275,7 @@ function newTable(mode) {
   ses.g = g; ses.me = 0; ses.mode = mode; ses.ended = false; ses.snap = null; ses.place = null; ses.roomPicks = null; ses.hostFrame = null; ses.fstep = -1; for (const w of ['S', 'N']) { FSTATE[w].step = -1; FSTATE[w].host = null; }
   ses.bots = createBots(g, { seats: [...Array(n).keys()].filter((s) => s !== 0), seed: seed ^ 0x51ed });
   ses.runner = createRunner({ game: g, bots: ses.bots, wait: () => (ses.host ? ses.host.wait() : 0) });
-  setTable(tableOf(g), true); newWorld(n);
+  setTable(tableOf(g), !standing); newWorld(n);
   deliver([], E.snapshotFor(g, 0));
 }
 function startSolo() { closeMenu(); newTable('solo'); showHud(); }
@@ -312,7 +313,7 @@ async function startHost(old = null) {
     ses.tableHandle = tbl;
     const u = keepTest(new URL(location.origin + location.pathname)); u.searchParams.set('join', tbl.id);
     ses.link = u.href;
-    window.addEventListener('pagehide', () => { saveTable(); ses.host.close(); tbl.close(); });
+    { const H = ses.host; window.addEventListener('pagehide', () => { if (ses.host !== H) return; saveTable(); H.close(); tbl.close(); }); if (ses.host !== H) { tbl.close(); return; } }
     if (SEAT) SEAT.say('table', { join: tbl.id });
     saveTable(); showLobby(); if (!ses.host.lobby) showHud();
   } catch (err) { ses.hostError = err; showLobby(); }
@@ -329,6 +330,11 @@ function saveTable() {
     const keep = SEAT ? (o) => SEAT.say('save', o.mm) : (o) => history.replaceState(o, '');
     keep({ mm: { at: Date.now(), now: realNow(), g: { ...ses.g, log: ses.g.log.slice(-120), out: null }, kept, id: ses.tableHandle.id, link: ses.link, lobby: ses.host.lobby, place: ses.host.place } });
   } catch (err) { console.warn('[online] the table was not saved for a refresh:', err && err.message); }
+}
+// (the place) his table is over but the page stays, ready for the next one: he may host again or sit down at a friend's
+function endTable() {
+  if (ses.host) { try { ses.host.close(); } catch { /* gone */ } } if (ses.tableHandle) { try { ses.tableHandle.close(); } catch { /* gone */ } }
+  ses.host = ses.tableHandle = ses.runner = ses.bots = ses.g = ses.world = null; ses.link = ''; ses.snap = null; ses.me = 0; ses.ended = false; ses.wantNew = false; ses.mode = 'menu'; hud.classList.add('off'); $('end').classList.add('off'); menu.classList.remove('off'); if (view && view.setThingsWorld) view.setThingsWorld(null);
 }
 function forgetTable() { ses.gone = true; try { history.replaceState(null, ''); } catch { /* */ } }
 function oldTable(m) {
@@ -399,7 +405,7 @@ function holdSeat(tok) {
 }
 async function loadSeat(id) {
   ses.seatId = id; const t = Date.now(), L = Object.values(readSeats(id).seats).filter((x) => t - x.at < 6 * 3600000).sort((x, y) => y.at - x.at);
-  const again = (performance.getEntriesByType('navigation')[0] || {}).type === 'reload';
+  const again = !!SEAT || (performance.getEntriesByType('navigation')[0] || {}).type === 'reload'; // (from the place: this page is a new one after his refresh)
   for (let k = 0; k < (again ? 4 : 1); k++) { for (const x of L) if (await holdSeat(x.tok)) return x; if (L.length && again) await new Promise((res) => setTimeout(res, 250)); } // (refreshed: the page before may take a moment to go)
   return null;
 }
@@ -1420,11 +1426,13 @@ function frame() {
   try { frameWork(); } catch (err) { const m = String(err && err.stack || err); if (m !== frameErr) { frameErr = m; console.error('[frame]', err); } }
 }
 function frameWork() {
+  if (SEAT && ses.mode === 'menu') { last = realNow(); return; } // (in the place there is no menu to draw)
   const t = realNow(), gap = t - last; let dt = Math.max(0, Math.min(CATCH_UP, gap));
   if (ses.mode !== 'film') tickTable(); // (after a gap its events are the backlog: awayNow() still holds, so they go to the snapshot only)
   const away = AWAY.begin(gap, document.hidden);
   if (snaps() && (away || ses.stale) && ses.snap) { ses.stale = false; view.snapTo(ses.snap); dt = 0; ses.snapped = (ses.snapped || 0) + 1; }
   ses.stale = false;
+  if (SEAT && t < (ses.easyTill || 0)) dt = Math.min(dt, STEP); // (the first seconds at the table in the place: the page's code runs cold, and catching up on slow frames made each one slower still)
   last = t;
   if (QUAL) QUAL.frame(gap, ses.mode !== 'film' && ses.mode !== 'menu' && !document.hidden);
   updateHud();
@@ -1512,7 +1520,7 @@ await Promise.all([loadView(), params.has('join') ? null : loadRapier()]); // (a
 view.sinceFrame = () => Math.max(0, Math.min(1, realNow() - last));
 window.__mm = { radio: MENU_RADIO, menuRadio, snapGap: () => snapGap(), help: HELP, pointLinger: (sec) => { POINT_LINGER = sec; }, ses, E, view: () => view, snap: () => ses.snap, sendIntent, deliver, sound: () => sound, setPointing, openWheel, closeWheel, leanWheel, INSULTS, SIGNS, pauseToggle, pauseInfo, pauseMenu };
 if (FILM) { if (params.has('warm') && view.warm) view.warm({ seats: Number(params.get('seats')) || 4 }); setupFilm(); } // (?film&warm: test/hitch-page.mjs)
-else if (SEAT) (await import('./seat-play.js')).seatPlay({ SEAT, SAVED, E, ses, settings, view: () => view, menu, closeMenu, showHud, hideBanner, startHost, startFriend, banner, tr, early: (id) => { if (id) early = knock(id, 1); else if (early) { const K = early; K.p.then((L) => { K.link = L; }, () => { K.link = { closed: true }; }); return K; } return early; }, noEarly: () => { const K = early; early = null; if (K) K.p.then((L) => L.close(), () => {}); }, setMenuPanel, tryNewGame, onWarm: () => view && view.warm && view.warm({ seats: 6 }) });
+else if (SEAT) (await import('./seat-play.js')).seatPlay({ SEAT, SAVED, E, ses, settings, menu, closeMenu, showHud, hideBanner, startHost, startFriend, banner, tr, early: (id) => { if (id) early = knock(id, 1); else if (early) { const K = early; K.p.then((L) => { K.link = L; }, () => { K.link = { closed: true }; }); return K; } return early; }, noEarly: () => { const K = early; early = null; if (K) K.p.then((L) => L.close(), () => {}); }, setMenuPanel, tryNewGame, endTable, makeSeats, curPlace, realNow, phys: () => RAPIER, view });
 else if (params.has('join')) startFriend(params.get('join'));
 else if (SAVED) startHost(SAVED);
 else if (params.has('host') && !onlineBlockedHere()) { showMenu(); startHost(); }

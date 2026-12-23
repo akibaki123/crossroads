@@ -12,12 +12,14 @@
   let P = null; try { P = window.parent !== window ? window.parent.PLACE : null; } catch { return; } // (a page of another origin holds this frame: not ours)
   if (!P || !P.heard) return;
   const me = window.frameElement, tell = (type, data) => { try { P.heard(me, type, data || {}); } catch (err) { console.warn('[seat]', err); } };
+  const src = document.currentScript && document.currentScript.src, wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  let holding = false; // (its frames wait: something is being made ready)
   let frozen = false, frames = 0, readyIn = -1, G = null, shot = null, vol = 1;
 
   // ---- the picture stands still: a frame asked for while frozen comes when the game wakes
   const raf = window.requestAnimationFrame.bind(window), caf = window.cancelAnimationFrame.bind(window), held = new Map(), real = new Map(); let id = 0;
-  const ask = (k, fn) => real.set(k, raf((t) => { real.delete(k); if (frozen) { held.set(k, fn); return; } frames++; try { fn(t); } finally { drawn(); } }));
-  window.requestAnimationFrame = (fn) => { const k = ++id; if (frozen) held.set(k, fn); else ask(k, fn); return k; };
+  const ask = (k, fn) => real.set(k, raf((t) => { real.delete(k); if (frozen || holding) { held.set(k, fn); return; } frames++; try { fn(t); } finally { drawn(); } }));
+  window.requestAnimationFrame = (fn) => { const k = ++id; if (frozen || holding) held.set(k, fn); else ask(k, fn); return k; };
   window.cancelAnimationFrame = (k) => { held.delete(k); if (real.has(k)) { caf(real.get(k)); real.delete(k); } };
 
   // ---- the sound: one knob for the whole game, and silence while frozen. A context the game itself had stopped stays stopped
@@ -41,6 +43,13 @@
 
   const gls = new Set(), gc = HTMLCanvasElement.prototype.getContext; // (the pictures it draws with the graphics card)
   HTMLCanvasElement.prototype.getContext = function (k, ...a) { const g = gc.call(this, k, ...a); if (g && /^webgl/.test(k)) gls.add(g); return g; };
+
+  // the shaders it has asked for and that are still being built
+  const making = new Map(), W2 = window.WebGL2RenderingContext && window.WebGL2RenderingContext.prototype, link = W2 && W2.linkProgram;
+  if (link) W2.linkProgram = function (p) { if (!SEAT.isReady) { if (!making.has(this)) making.set(this, new Set()); making.get(this).add(p); } return link.call(this, p); };
+  async function built() { // asked, never waited on: the page goes on while the card's driver works
+    const t0 = performance.now(); for (const [gl, S] of making) { const x = gl.getExtension('KHR_parallel_shader_compile'); if (x) for (const p of S) while (gl.isProgram(p) && !gl.getProgramParameter(p, x.COMPLETION_STATUS_KHR) && performance.now() - t0 < 30000) await wait(12); S.clear(); }
+  }
 
   // ---- the keyboard: Tab is the place's (he gets up), before anything in the game sees it. Everything else is the game's
   for (const t of ['keydown', 'keyup']) window.addEventListener(t, (e) => { if (e.code !== 'Tab' || e.altKey || e.ctrlKey || e.metaKey) return; e.preventDefault(); e.stopImmediatePropagation(); if (t === 'keydown' && !e.repeat) SEAT.up('tab'); }, true);
@@ -79,6 +88,15 @@
     say: (type, data) => tell(type, data),
     up: (why = 'game') => tell('up', { why }),
     on(name, fn) { (on[name] = on[name] || []).push(fn); },
+    // ---- making itself ready without the room standing still. rest(ms): between two steps of its building, ms = about how long the next one takes on a middling machine; the place says when to go on
+    // (between two frames of the room; a long one when nobody is moving; at once when he is sitting down to it)
+    rest: (ms = 8) => (P.rest ? P.rest(me, ms) : Promise.resolve()),
+    get hurry() { return !P.now || P.now(me); }, // (he is sitting there waiting: nothing extra, straight on)
+    async slices(gen) { let t = performance.now(); for (;;) { const q = gen.next(); if (q.done) return q.value; if (!SEAT.hurry || performance.now() - t > 60) { await SEAT.rest(q.value || 8); t = performance.now(); } } }, // (a builder written as a generator: each yield says how long the next step is)
+    built, hold(b) { holding = b; if (!b && !frozen) { const L = [...held]; held.clear(); for (const [k, fn] of L) ask(k, fn); } },
+    prepare: () => import(new URL('ahead.js', src)).then((m) => m.prepare()).catch((err) => console.warn('[seat]', err)),
+    shaders: (...a) => import(new URL('ahead.js', src)).then((m) => m.shaders(...a)).catch((err) => console.warn('[seat]', err)),
+    ahead: (...a) => import(new URL('ahead.js', src)).then((m) => m.ahead(...a)).catch((err) => console.warn('[seat]', err)),
     // ---- what the place calls
     hush(on) { quiet = on; if (!on) window.dispatchEvent(new Event('blur')); }, // (the keys he still held are let go too)
     emit(name, data) { for (const fn of on[name] || []) try { fn(data); } catch (err) { console.error('[seat]', name, err); } },
@@ -87,7 +105,7 @@
       for (const c of ctxs) if (c.state !== 'closed') { if (frozen) suspend.call(c); else if (c.seatOn) resume.call(c); }
       for (const m of media) { if (frozen) { if (!m.paused) { m.seatHeld = true; m.pause(); } } else if (m.seatHeld) { m.seatHeld = false; play.call(m).catch(() => {}); } }
       SEAT.emit(frozen ? 'freeze' : 'wake');
-      if (!frozen) { const L = [...held]; held.clear(); for (const [k, fn] of L) ask(k, fn); }
+      if (!frozen && !holding) { const L = [...held]; held.clear(); for (const [k, fn] of L) ask(k, fn); }
     },
     end() { for (const c of ctxs) try { AC.prototype.close.call(c); } catch { /* closed */ } for (const g of gls) try { g.getExtension('WEBGL_lose_context').loseContext(); } catch { /* none */ } gls.clear(); }, // (thrown away: the graphics card's memory is given back now, not when the browser gets round to it)
     volume(v) { vol = Math.max(0, Math.min(1, v)); for (const c of ctxs) { const g = outs.get(c); if (g) g.gain.setTargetAtTime(vol, c.currentTime, 0.03); } for (const m of media) V.set.call(m, (m.seatVol ?? 1) * vol); },

@@ -35,7 +35,8 @@ export function softTex() {
 // ------------------------------------------------------------------------------------------------
 // where things stand, for the people who use them (social.js: a seed from the bowl), set by buildTableSet
 export const SPOTS = { tray: null, seedBowl: null, ember: null, gim: null, shots: {}, items: {} };
-export function buildTableSet(root, n, you) {
+export function buildTableSet(root, n, you) { const g = tableSetSteps(root, n, you); let q; while (!(q = g.next()).done); return q.value; }
+export function* tableSetSteps(root, n, you) { // (a step at a time inside the place: shared/seat.js)
   const own = []; // geometries and materials to free
   const keep = (o) => { own.push(o); return o; };
   // (the shared round, 17 Dec) the frame the props are built in is the ANCHOR's: ya/tx/tz/rx/rz are set to the angle of the place a prop stands at
@@ -271,8 +272,8 @@ export function buildTableSet(root, n, you) {
       case 'cc': seatCoin(0, rho); break;
       case 'scen': scenery(it.pick, 0, rho, 0.35 * (it.s + 1)); break;
       case 'weed': weed(0, rho, 0); crumbs(0, rho, 0.22, 2); break;
-      case 'ash': ashtray(0, rho, 1); crumbs(0, rho, 0.18, 2); break;
-      case 'bowl': chipsBag(-0.06, rho); SPOTS.seedBowl = null; crumbs(0, rho, 0.3, 3); break;
+      case 'ash': yield 35; ashtray(0, rho, 1); crumbs(0, rho, 0.18, 2); break;
+      case 'bowl': yield 20; chipsBag(-0.06, rho); SPOTS.seedBowl = null; crumbs(0, rho, 0.3, 3); break;
       case 'chips': chips(0, rho); break;
       case 'bottleA': case 'bottleB': { const p = homeXZ(it.kind) || at(0, rho), a = it.kind === 'bottleA'; mat(p, a); const q = [p[0] + rx * (a ? 0.052 : -0.05) - tx * 0.03, p[1] + rz * (a ? 0.052 : -0.05) - tz * 0.03]; rings.push([q[0], q[1], 0.037, 0.8, a ? 0.4 : 2.6]); break; }   // (its mat lies where the bottle stands at home, src/things/table.js homes)
       case 'chipBlue': case 'chipRed': looseChip(it.kind, 0, rho); break;
@@ -281,7 +282,7 @@ export function buildTableSet(root, n, you) {
   }
   setAnchor(VYA);
   // ---------------------------------------------------------------- the meshes: one for what stays put, one for each prop that moves (its own material, so a hover can glow it)
-  { const m = new THREE.Mesh(keep(B.build()), keep(tableMat())); m.name = 'props'; root.add(m); }
+  yield 25; { const m = new THREE.Mesh(keep(B.build()), keep(tableMat())); m.name = 'props'; root.add(m); } yield 15;
   // (the joint round) the tray: a group at its home, one material (so a hover glows it all), a soft shadow that goes with it
   if (SPOTS.tray && !SPOTS.tray.group) {
     const T = SPOTS.tray, grp = T.group = new THREE.Group(), mat = T.mat = keep(tableMat()); grp.name = 'tray';

@@ -21,12 +21,13 @@ const COLS = 11, ROWS = 6, SC = 1.25, TW = CW * SC, TH = CH * SC;   // (SC: atla
 export const faceIndex = (c) => (!c || !c.rank ? -1 : c.rank === 'JK' || c.suit === 'X' ? JOKER : SUITS.indexOf(c.suit) * 13 + RANKS.indexOf(c.rank));
 
 let ATLAS = null;
-export function cardAtlas() {
+export function cardAtlas() { const g = atlasSteps(); let q; while (!(q = g.next()).done); return q.value; }
+export function* atlasSteps() { // (a step at a time inside the place: shared/seat.js)
   if (ATLAS) return ATLAS;
   const c = document.createElement('canvas'); c.width = COLS * TW; c.height = ROWS * TH;
   const x = c.getContext('2d');
   const at = (i, f) => { x.save(); x.translate((i % COLS) * TW, Math.floor(i / COLS) * TH); x.scale(SC, SC); x.beginPath(); x.rect(0, 0, CW, CH); x.clip(); f(); x.restore(); };
-  for (let si = 0; si < 4; si++) for (let ri = 0; ri < 13; ri++) at(si * 13 + ri, () => drawFace(x, RANKS[ri], SUITS[si]));
+  for (let si = 0; si < 4; si++) for (let ri = 0; ri < 13; ri++) { if (ri % 5 === 0) yield 10; at(si * 13 + ri, () => drawFace(x, RANKS[ri], SUITS[si])); }
   at(JOKER, () => drawJoker(x)); at(BACK, () => drawBack(x));
   at(EDGE, () => { x.fillStyle = '#efe8d6'; x.fillRect(0, 0, CW, CH); });
   at(BLANK, () => drawBlank(x));

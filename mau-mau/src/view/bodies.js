@@ -36,11 +36,13 @@ export function lookOf(id) { return LOOK[id] || LOOK.zoki; }
 // It is sculpted at size 1; a bigger seat (rig.js makeBuild k) gets the same person blown up about the hips.
 const MADE = new Map(), SIZED = new Map(), at = (x, y, z) => new THREE.Matrix4().makeTranslation(x, y, z);
 export const buildOne = (spec) => { const k = spec.id + '|B'; let B = MADE.get(k); if (!B) MADE.set(k, B = makeBuild(spec, 1)); return B; };
-function made(spec, low) {
-  const id = spec.id, key = id + (low ? 'L' : ''); let R = MADE.get(key); if (R) return R;
-  const B = buildOne(spec), L = lookOf(id), skin = L.redface ? RED : spec.skin, my = faceOf(id).mY, S = headShape(id, B), T = buildTorso(id, B, L, spec, low);
-  T.clay.merge(buildHead(id, B, L, skin, spec.hair, my, low, headMap(B, S.foot).uv), T.nb.x, T.hp, T.nb.z);
-  R = { geo: markShared(T.clay.build()), feet: T.clay.feet, tex: personTex(id, B, L, skin, spec.hair, my, T.paint, low), lens: L.glasses ? markShared(lensGeo(id, B)) : null, nb: T.nb, hp: T.hp, cj: T.cj, hip: T.hip };
+function made(spec, low) { const g = bodySteps(spec, low); let q; while (!(q = g.next()).done); return q.value; }
+export function* bodySteps(spec, low = false) { // (made ahead a step at a time inside the place he walks in: shared/seat.js)
+  const id = spec.id, key = id + (low ? 'L' : ''); let R = MADE.get(key); if (R) return R; yield 35;
+  const B = buildOne(spec), L = lookOf(id), skin = L.redface ? RED : spec.skin, my = faceOf(id).mY, S = headShape(id, B), T = buildTorso(id, B, L, spec, low); yield 45;
+  const H = buildHead(id, B, L, skin, spec.hair, my, low, headMap(B, S.foot).uv); yield 12; T.clay.merge(H, T.nb.x, T.hp, T.nb.z);
+  const geo = markShared(T.clay.build()); yield 12;
+  R = { geo, feet: T.clay.feet, tex: personTex(id, B, L, skin, spec.hair, my, T.paint, low), lens: L.glasses ? markShared(lensGeo(id, B)) : null, nb: T.nb, hp: T.hp, cj: T.cj, hip: T.hip };
   MADE.set(key, R); return R;
 }
 export function buildBody(spec, B, low = false) {

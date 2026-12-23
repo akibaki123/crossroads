@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HIGH TIDE — pinball</title>
+<link rel="icon" href="data:,">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #8fd6ff; user-select: none; -webkit-user-select: none; }
+  body { font-family: "Trebuchet MS", "Segoe UI", "Gill Sans", system-ui, sans-serif; color: #fff; --ink: #1d2440; --red: #ff3b1f; --gold: #ffd23a; }
+  #game { outline: none; position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
+  body.play #game { cursor: none; }
+  .hud { position: fixed; pointer-events: none; font-weight: 900; }
+  .out { text-shadow: -2px -2px 0 var(--ink), 2px -2px 0 var(--ink), -2px 2px 0 var(--ink), 2px 2px 0 var(--ink), 0 4px 0 var(--ink); }
+  #score { left: 2vw; top: 1.4vh; font-size: min(5.4vh, 3.3vw); font-variant-numeric: tabular-nums; line-height: 1; }
+  #chain { left: 2vw; top: 7.8vh; font-size: min(3.4vh, 2.2vw); color: var(--gold); transition: opacity .2s; }
+  #balls { left: 2vw; bottom: 2vh; display: flex; gap: .7vh; } #balls i { width: 3.4vh; height: 3.4vh; border-radius: 50%; background: linear-gradient(var(--red) 38%, #fff 38% 62%, var(--red) 62%); border: .35vh solid var(--ink); box-sizing: border-box; }
+  #gifts { left: 2vw; bottom: 6.6vh; display: flex; gap: .6vh; } #gifts canvas { width: 4.2vh; height: 4.2vh; }
+  #job { right: 2vw; top: 1.6vh; text-align: right; font-size: min(2.5vh, 1.6vw); } #job .pips { display: flex; justify-content: flex-end; gap: .45vh; margin-top: .7vh; } #job .pips i { width: 1.9vh; height: 1.9vh; border-radius: 50%; background: rgba(29,36,64,.45); border: .3vh solid var(--ink); box-sizing: border-box; } #job .pips i.on { background: var(--gold); transform: scale(1.15); }
+  #title { left: 4vw; bottom: 17vh; text-align: left; font-size: min(10vh, 6.4vw); opacity: 0; line-height: 1; } #title small { display: block; font-size: .36em; color: var(--gold); margin-top: .5em; }
+  #route { left: 0; right: 0; bottom: 1.6vh; display: flex; justify-content: center; align-items: center; gap: .5vh; } #route canvas { width: 4vh; height: 4vh; } #route b { width: 1.6vh; height: .5vh; background: var(--ink); border-radius: 1vh; opacity: .7; }
+  .pop { position: fixed; left: 0; top: 0; pointer-events: none; font-weight: 900; font-size: min(3vh, 2vw); white-space: nowrap; opacity: 0; }
+  .tip { position: fixed; pointer-events: none; left: 0; top: 0; opacity: 0; transition: opacity .25s; font-weight: 900; font-size: 2.3vh; color: var(--ink); background: #fff; border: .4vh solid var(--ink); border-radius: 1.2vh; padding: .5vh 1.5vh .7vh; box-shadow: 0 .6vh 0 var(--ink); white-space: nowrap; }
+  #panel { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; text-align: center; background: linear-gradient(rgba(20,40,90,.30), rgba(20,40,90,.05) 45%, rgba(20,40,90,.45)); } #panel.off { display: none; }
+  #panel h1 { margin: 0 0 1.4vh; font-size: min(21vh, 13vw); line-height: .84; font-weight: 900; letter-spacing: -.03em; color: #fff; text-shadow: 0 .06em 0 var(--red), 0 .1em 0 var(--ink), .02em .1em 0 var(--ink), -.02em .1em 0 var(--ink); transform: rotate(-3deg); }
+  #panel .how { display: flex; gap: 2.2vh; margin: 2vh 0 3.4vh; font-weight: 800; font-size: 2.1vh; color: var(--ink); } #panel .how div { background: #fff; border: .45vh solid var(--ink); border-radius: 2vh; padding: 1vh 1.6vh 1.6vh; width: 27vh; box-shadow: 0 .8vh 0 var(--ink); line-height: 1.25; } #panel .how svg { display: block; width: 100%; } #panel .how b { display: block; font-size: 3.2vh; color: var(--red); margin-bottom: .4vh; }
+  #panel .go { font-size: 4.2vh; font-weight: 900; color: var(--ink); background: var(--gold); border: .5vh solid var(--ink); border-radius: 9vh; padding: 1.4vh 6vh 1.7vh; box-shadow: 0 1vh 0 var(--ink); animation: pu .8s ease-in-out infinite alternate; } @keyframes pu { to { transform: translateY(-.7vh); box-shadow: 0 1.7vh 0 var(--ink); } }
+  #panel .foot { margin-top: 3.2vh; font-size: 1.7vh; font-weight: 700; text-shadow: 0 1px 3px var(--ink); } #panel .big { font-size: 9vh; font-weight: 900; line-height: 1; margin: 1vh 0; } #panel .trip { display: flex; gap: .8vh; align-items: center; margin: 1.6vh 0 3vh; flex-wrap: wrap; justify-content: center; max-width: 90vw; } #panel .trip canvas { width: 6.5vh; height: 6.5vh; }
+  #stats { position: fixed; right: 1vw; bottom: 1vh; display: none; font: 12px/1.35 ui-monospace, monospace; background: rgba(0,0,0,.6); padding: 5px 9px; border-radius: 6px; pointer-events: none; white-space: pre; }
+</style>
+<script src="../../shared/seat.js"></script>
+<script type="importmap">
+{ "imports": { "three": "../../vendor/three/three.module.js", "three/addons/": "../../vendor/three/addons/" } }
+</script>
+<link rel="modulepreload" href="./src/main.js">
+<link rel="modulepreload" href="./src/sim.js">
+<link rel="modulepreload" href="./src/places.js">
+<link rel="modulepreload" href="./src/bot.js">
+<link rel="modulepreload" href="./src/view.js">
+<link rel="modulepreload" href="./src/look.js">
+<link rel="modulepreload" href="../../vendor/three/three.module.js">
+<link rel="modulepreload" href="../../vendor/three/three.core.js">
+<link rel="modulepreload" href="./src/build.js">
+<link rel="modulepreload" href="../../vendor/three/addons/utils/BufferGeometryUtils.js">
+<link rel="modulepreload" href="../../vendor/three/addons/postprocessing/EffectComposer.js">
+<link rel="modulepreload" href="../../vendor/three/addons/shaders/CopyShader.js">
+<link rel="modulepreload" href="../../vendor/three/addons/postprocessing/ShaderPass.js">
+<link rel="modulepreload" href="../../vendor/three/addons/postprocessing/Pass.js">
+<link rel="modulepreload" href="../../vendor/three/addons/postprocessing/MaskPass.js">
+<link rel="modulepreload" href="../../vendor/three/addons/postprocessing/RenderPass.js">
+<link rel="modulepreload" href="../../vendor/three/addons/postprocessing/UnrealBloomPass.js">
+<link rel="modulepreload" href="../../vendor/three/addons/shaders/LuminosityHighPassShader.js">
+<link rel="modulepreload" href="../../vendor/three/addons/postprocessing/OutputPass.js">
+<link rel="modulepreload" href="../../vendor/three/addons/shaders/OutputShader.js">
+<link rel="modulepreload" href="./src/audio.js">
+<link rel="modulepreload" href="../../shared/ahead.js">
+</head>
+<body>
+<canvas id="game" tabindex="0"></canvas>
+<div id="hud">
+<div id="score" class="hud out">0</div><div id="chain" class="hud out"></div>
+<div id="job" class="hud out"><span></span><div class="pips"></div></div>
+<div id="balls" class="hud"></div><div id="gifts" class="hud"></div><div id="route" class="hud"></div>
+</div>
+<div id="title" class="hud out"></div>
+<div id="stats"></div>
+<div id="panel"></div>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>

@@ -100,7 +100,8 @@ export function mergeGeos(parts) {
 }
 
 // ------------------------------------------------------------------------------------------------
-export function buildBowl(root) {
+export function buildBowl(root) { const g = bowlSteps(root); let q; while (!(q = g.next()).done); return q.value; }
+export function* bowlSteps(root) { // (a step at a time inside the place: shared/seat.js)
   const R = rng(7);
   const out = { mats: [], update: null };
 
@@ -135,6 +136,7 @@ export function buildBowl(root) {
     const dome = new THREE.Mesh(dg, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false })); dome.renderOrder = -10; dome.name = 'sky'; root.add(dome);
   }
 
+  yield 30;
   // ---------------------------------------------------------------- the ground: one shader draws the mown bands, the wear, the dew and the chalk (stadium-light.js turf)
   {
     const gw = P.W * 2 + 9.4, gl = P.L * 2 + 9.4, g = new THREE.PlaneGeometry(gw, gl, 1, 1);
@@ -156,6 +158,7 @@ export function buildBowl(root) {
     const blades = new THREE.Mesh(bg, bm); blades.name = 'blades'; blades.visible = !Q.low; root.add(blades); out.blades = blades;
   }
 
+  yield 30;
   // ---------------------------------------------------------------- the goals: round posts, and a net that takes the ball
   {
     const m = new Mesher(), hw = FIELD.GW, gh = FIELD.GH, nd = FIELD.ND, r = 0.075;
@@ -181,6 +184,7 @@ export function buildBowl(root) {
     out.netHit = (i, x, y, t) => { const u = out.nets[i].material.uniforms.uHit.value; u.x = x; u.y = y; if (t < 0 || t > 3) { u.z *= 0.9; u.w = 0; return; } u.z = t < 0.12 ? 1.15 * (t / 0.12) : 1.15 * Math.exp(-(t - 0.12) * 1.9) * Math.cos((t - 0.12) * 7.5); u.w = Math.exp(-t * 2); };
   }
 
+  yield 30;
   // ---------------------------------------------------------------- the stands: stepped concrete, seats, walls, roofs
   const standMesh = new Mesher(), dark = new Mesher(), wallMesh = new Mesher(), sail = new Mesher();
   const roofLamps = [], outLamps = [];
@@ -212,10 +216,10 @@ export function buildBowl(root) {
   // the stairs between the blocks: two pale steps a row with a yellow edge
   const stairs = (st, tier, half, b0, b1, h, rise) => { for (let a = -half; a < half; a += 1.1) { if (!aisleAt(st, tier, a + 0.55) || underScreen(st, tier, a + 0.55)) continue; sbox(st, standMesh, a + 0.05, a + 1.05, b0 + 0.02, b1, h, h + 0.03, 0xb8bcc6, 0); sbox(st, standMesh, a + 0.05, a + 1.05, (b0 + b1) / 2, b1, h, h + rise * 0.5, 0xa4a8b2, 0); sbox(st, standMesh, a + 0.05, a + 1.05, b0 - 0.03, b0 + 0.06, h - 0.02, h + 0.05, 0xe8c020, 0); } };
   for (const st of STANDS) {
-    const half = st.half, cols = seatCols[st.id], rowsUp = upRows(st), open = st.id === 'far';
+    yield 25; const half = st.half, cols = seatCols[st.id], rowsUp = upRows(st), open = st.id === 'far';
     // lower tier: one stepped block per row, then a seat strip per section on each tread
     for (let r = 0; r < P.low.rows; r++) {
-      const { b, h } = rowAt(st, 'low', r), b0 = b - 0.55 * P.low.d, b1 = b0 + P.low.d;
+      if (r % 4 === 3) yield 20; const { b, h } = rowAt(st, 'low', r), b0 = b - 0.55 * P.low.d, b1 = b0 + P.low.d;
       sbox(st, standMesh, -half, half, b0, b1, 0, h, 0x4a4d55, 0.5, 0x5a5e66);
       // seat backs, in coloured sections (aisles left bare)
       seatRun(st, 'low', r, half, b1, h, (a) => cols[(Math.floor((a + 200) / 5.5) + (r > 6 ? 1 : 0)) % cols.length]);
@@ -290,6 +294,7 @@ export function buildBowl(root) {
     }
   }
 
+  yield 30;
   // ---------------------------------------------------------------- the four corners
   const arcBox = (M, tier, sx, sz, rho0, rho1, h0, h1, phi0, phi1, color, grad = 0.25, color2 = null) => {
     const c = cornerC(tier), rm = (rho0 + rho1) / 2, n = Math.max(1, Math.ceil(((phi1 - phi0) * (rho1 + 1)) / 1.4));
@@ -301,6 +306,7 @@ export function buildBowl(root) {
   const HP = PI / 2;
   const cornerPal = [0x8a1d2a, 0x2e3a52, 0x445064, 0x8a1d2a, 0x2e3a52];
   for (const [sx, sz] of CORNERS) {
+    yield 40;
     const cRows = sz < 0 ? 8 : P.up.rows, open = sz < 0;
     // lower tier
     const lowFront = P.low.front - 3;
@@ -328,7 +334,7 @@ export function buildBowl(root) {
     arcBox(wallMesh, 'up', sx, sz, ubR + 0.95, ubR + 1.4, P.roofY - 0.75, P.roofY + 0.35, 0, HP, 0xd8dce6, 0.1);
     for (let k = 0; k <= 8; k++) { const a = (k / 8) * HP, [x, z] = cornerAt('up', sx, sz, ubR + 1.7, a); roofLamps.push([null, x, z, P.roofY - 0.85]); }
   }
-  const standGeo = standMesh.build();
+  yield 20; const standGeo = standMesh.build(); yield 15;
   const stands = new THREE.Mesh(standGeo, fallPatch(lambert({ color: 0x9aa0aa }))); root.add(stands);
   // the walls: concrete panels with seams and rows of lit windows (an emissive map), so a wall is never a black void
   const wallTex = canvasTex(256, 256, (x, w, h) => {
@@ -344,7 +350,7 @@ export function buildBowl(root) {
     for (const row of [30, 158]) for (let i = 0; i < 7; i++) if (r() < 0.6) { x.fillStyle = r() < 0.75 ? '#ffd490' : '#9fc4ff'; x.fillRect(i * 36 + 6, row, 22, 12); x.fillStyle = 'rgba(255,255,255,0.35)'; x.fillRect(i * 36 + 6, row, 22, 3); }
   });
   const wallMat = fallPatch(lambert({ map: wallTex, emissive: 0xffffff, emissiveMap: winTex, emissiveIntensity: 0.85 }));
-  root.add(new THREE.Mesh(wallMesh.build(), wallMat));
+  root.add(new THREE.Mesh(wallMesh.build(), wallMat)); yield 15;
   // the concourse mouths: dark, with strips of lights along them
   const concTex = canvasTex(256, 128, (x, w, h) => {
     const r = rng(47); x.fillStyle = '#0b0f1c'; x.fillRect(0, 0, w, h);
@@ -357,6 +363,7 @@ export function buildBowl(root) {
   // the sail: lit from below by the lamps under it, ribbed, brighter at its front edge
   root.add(new THREE.Mesh(sail.build(), fallPatch(lambert({ color: 0xb8bccb, emissive: 0x3a3f58 }))));
 
+  yield 30;
   // ---------------------------------------------------------------- the floodlight towers, lamps and beams
   const towerM = new Mesher(), lampM = new Mesher();
   const heads = [];

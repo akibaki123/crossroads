@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { spring } from './gfx.js';
 import { M } from './mats.js';
 import { Parts, turn, rbox, sticker, tableMat } from './table-kit.js';
-import { buildTableSet } from './table-set.js';
+import { tableSetSteps } from './table-set.js';
 import { stadiumCloth } from './table-cloth.js';
 import { TABLE_Y, TABLE_R, seatAngle, DECK } from './rig.js';
 export { gardenChair } from './table-chair.js';
@@ -16,9 +16,10 @@ import { suitPath } from './cards.js';
 
 const PI = Math.PI, TAU = PI * 2;
 
-export function buildTable(scene, n, you, angleOf = (i) => seatAngle(i, n), clothMaker = null) {
+export function buildTable(scene, n, you, angleOf = (i) => seatAngle(i, n), clothMaker = null) { const g = tableSteps(scene, n, you, angleOf, clothMaker); let q; while (!(q = g.next()).done); return q.value; }
+export function* tableSteps(scene, n, you, angleOf = (i) => seatAngle(i, n), clothMaker = null) { // (a step at a time inside the place: shared/seat.js)
   const root = new THREE.Group(); scene.add(root);
-  const set = buildTableSet(root, n, you);
+  const set = yield* tableSetSteps(root, n, you); yield 25;
   // the cloth, the legs and the shadow ring on the grass (table-cloth.js); the stains sit in your frame, clear of the pile and the deck
   {
     const ya0 = seatAngle(you, n), tx0 = Math.sin(ya0), tz0 = Math.cos(ya0), rx0 = Math.cos(ya0), rz0 = -Math.sin(ya0);
@@ -39,7 +40,7 @@ export function buildTable(scene, n, you, angleOf = (i) => seatAngle(i, n), clot
     set.freeMore = () => { for (const o of own) if (o && o.dispose) o.dispose(); };
   }
 
-  const ya = seatAngle(you, n);
+  yield 15; const ya = seatAngle(you, n);
   // (in your frame: right = (cos, -sin) of your angle; toward you = (sin, cos))
   const rx = Math.cos(ya), rz = -Math.sin(ya), tx = Math.sin(ya), tz = Math.cos(ya);
   function update(dt) { if (set.update) set.update(dt); }
@@ -57,6 +58,7 @@ export function buildTable(scene, n, you, angleOf = (i) => seatAngle(i, n), clot
   const wantPos = new THREE.Vector3(-rx * 0.33 - tx * 0.02, TABLE_Y + 0.0255, -rz * 0.33 - tz * 0.02);
   want.position.copy(wantPos); want.visible = false;
   const ws = { flip: { x: 0, v: 0 }, cur: null, shown: 0, up: { x: 0, v: 0 } };
+  yield 15;
   // ---------------------------------------------------------------- the penalty: a red tent card that sits in front of whoever owes
   const plateC = document.createElement('canvas'); plateC.width = 256; plateC.height = 160;
   const plateT = new THREE.CanvasTexture(plateC); plateT.colorSpace = THREE.SRGBColorSpace; plateT.anisotropy = 4;

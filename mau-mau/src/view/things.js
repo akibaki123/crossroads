@@ -69,13 +69,14 @@ export class Things {
   }
   get gm() { return this.v.gimmicks; }
   // ---------------------------------------------------------------------------------------------- the table was built (view.setTable): the things
-  attach() {
+  attach() { for (const s of this.attachSteps()) void s; }
+  *attachSteps() { // (a step at a time inside the place: shared/seat.js)
     this.detach();
-    const v = this.v, n = v.n; if (!n || !v.scene) return;
+    const v = this.v, n = v.n; if (!n || !v.scene) return; let k = 0;
     this.E = evenAngles(n); this.H = homes(n); this.TR = tableR(n); this.mine = null; this.press = null;
     const root = v.tableObj && v.tableObj() ? v.tableObj().root : v.scene;
     for (const id of thingIds(n)) {
-      const kind = kindOf(id), grp = lookFor(id), gy = markerY(grp, 'grip'), K = gy != null && Math.abs(gy - KINDS[kind].grip) > 1e-4 ? { ...KINDS[kind], grip: gy } : KINDS[kind];   // (a look's own grip marker says where the hand holds it)
+      if (k++ % 3 === 0) yield 14; const kind = kindOf(id), grp = lookFor(id), gy = markerY(grp, 'grip'), K = gy != null && Math.abs(gy - KINDS[kind].grip) > 1e-4 ? { ...KINDS[kind], grip: gy } : KINDS[kind];   // (a look's own grip marker says where the hand holds it)
       const e = { name: id, thing: true, kind, K, group: grp, home: { x: 0, y: CLOTH_Y, z: 0, yaw: 0 }, hit: { r: K.r + 0.012, h: K.h }, mats: grp.userData.mats || [], k: 0 };
       if (kind === 'radio') Object.assign(e, radioFace(grp), { buttons: radioButtons(grp), boost: 1 });
       root.add(grp);

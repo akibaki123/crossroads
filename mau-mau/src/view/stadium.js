@@ -19,7 +19,7 @@
 
 import * as THREE from 'three';
 import { clamp } from './gfx.js';
-import { buildBowl, P } from './stadium-bowl.js';
+import { bowlSteps, P } from './stadium-bowl.js';
 import { buildCrowd } from './stadium-crowd.js';
 import { buildMatch } from './stadium-match.js';
 import { buildScreen } from './stadium-screen.js';
@@ -34,19 +34,21 @@ const REST = 0.15;
 const DIAMOND = '{D}';
 
 const _inv = new THREE.Matrix4(), _e0 = new THREE.Vector3(), _e1 = new THREE.Vector3();
-export function buildStadium(scene) {
+export function buildStadium(scene) { const g = stadiumSteps(scene); let q; while (!(q = g.next()).done); return q.value; }
+export function* stadiumSteps(scene) { // (a step at a time inside the place: shared/seat.js)
   const root = new THREE.Group(); root.name = 'stadium'; scene.add(root);
   // a light haze: the far stands sink into it, the table stays crisp
   if (!scene.fog) scene.fog = new THREE.Fog(0x0b1020, 70, 340);
-  const bowl = buildBowl(root);
-  const crowd = buildCrowd(root, scene.fog, Q.low);
+  const bowl = yield* bowlSteps(root); yield 30;
+  const crowd = buildCrowd(root, scene.fog, Q.low); yield 45;
   const params = typeof location !== 'undefined' && location.search ? new URLSearchParams(location.search) : null;
   // every evening another match; a film or a test always the same one
   const seed = !params || params.has('film') || params.has('match') ? Number(params && params.get('match')) || 99 : (Date.now() >>> 4) & 0xfffffff;
   const match = buildMatch(root, scene.fog, P.towers, { seed, low: Q.low });
-  const screen = buildScreen(root);
-  const boards = buildBoards(root);
-  const fx = buildFx(root, crowd);
+  yield 15; const screen = buildScreen(root);
+  yield 15; const boards = buildBoards(root);
+  yield 15; const fx = buildFx(root, crowd);
+  yield 15;
   const replay = buildReplay({ root, scene, match, bowl, crowd, boards, screen });
 
   // the football's own events go to whoever listens (sound, the people's glances): see onMatch below

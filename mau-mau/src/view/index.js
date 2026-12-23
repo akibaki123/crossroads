@@ -7,13 +7,15 @@ import * as THREE from 'three';
 import { CAST, CAST_BY_ID } from './cast.js';
 import { Actor, hash } from './actor.js';
 import { Person, nameTex } from './people.js';
-import { CardSet, faceIndex, flatMatrix, FAN_C, cardAtlas } from './cards.js';
-import { buildTable } from './table.js';
+import { CardSet, faceIndex, flatMatrix, FAN_C, cardAtlas, atlasSteps } from './cards.js';
+import { tableSteps } from './table.js';
+import { bodySteps } from './bodies.js';
+import { Q } from './mats.js';
 import { HandUI } from './handui.js';
 import { Flow } from './flow.js';
 import { Reactions } from './reactions.js';
 import { Shown } from './shown.js';
-import { buildPlace } from './places.js'; // (the room round) the place around the table: the stadium or the room
+import { buildPlace, placeSteps } from './places.js'; // (the room round) the place around the table: the stadium or the room
 import { cleanPlace, seatKindOf, emptySeat, gapAngle } from '../places.js';
 import { seatGeo, seatMat } from './seat-kinds.js';
 import { Bubbles } from './bubbles.js';
@@ -55,7 +57,8 @@ export function farScale(angle, va, n) {
 // (2 or more cards); a call made on 1 card after the grace is late (no cloud: he can still be caught)
 export const cloudOn = (snap, st) => !!st && !!snap && snap.phase === 'play' && (!!st.saidLast || (!!st.saying && st.count >= 2));
 
-export function createView(canvas, opts = {}) {
+export function createView(canvas, opts = {}) { const g = viewSteps(canvas, opts); let q; while (!(q = g.next()).done); return q.value; }
+export function* viewSteps(canvas, opts = {}) { // (a step at a time inside the place he walks in: shared/seat.js)
   const onIntent = opts.onIntent || (() => {});
   // headless (the rig check times frame(dt) in Node): everything but the renderer
   const renderer = opts.headless ? null : new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: !!opts.film, powerPreference: 'high-performance' });
@@ -69,6 +72,7 @@ export function createView(canvas, opts = {}) {
   // lights, tone, fog and contact shadows: look.js (the look worker's) owns them, world and overlay
 
   let stadium = null, placeId = null, emptyChair = null; // the place around the table (view.setPlace below; view.stadium is always the current one)
+  yield* atlasSteps(); yield 15;
   const cs = new CardSet(scene, overlay);
   cardAtlas();
 
@@ -84,12 +88,12 @@ export function createView(canvas, opts = {}) {
   const look = buildLook(scene, renderer, camera, overlay); view.lookFx = look;
   // the place around the table (the room round, CONTRACT.md "Places"): chosen before the table (setTable({ place }) does it too). A place is a
   // module (places.js): its face is what the stadium always had (orient, ball, update, event, onMatch, parts) and its own look and sound.
-  view.setPlace = function (id) {
+  view.setPlace = function (id, made = null) {
     id = cleanPlace(id);
     if (stadium && placeId === id) return stadium;
     const old = held([scene, overlay]);
     if (stadium) { if (view._actsOffMatch) { view._actsOffMatch(); view._actsOffMatch = null; } if (stadium.dispose) stadium.dispose(); }
-    stadium = buildPlace(id, scene, { look, view, picks: opts.roomPicks, onPicks: opts.onRoomPicks });
+    stadium = made || buildPlace(id, scene, placeOpts);
     placeId = id; view.stadium = view.place = stadium; view.placeId = id;
     // (the cloth round) a place that dresses the table (the room's Cloth piece): a flip in the lab redresses the table that stands
     if (stadium.onChange && stadium.clothMaker) stadium.onChange((what) => { if (what === 'cloth' && table && table.setCloth) table.setCloth(stadium.clothMaker()); });
@@ -97,14 +101,16 @@ export function createView(canvas, opts = {}) {
     letGo(old, held([scene, overlay]));
     return stadium;
   };
-  view.placeId = null;
+  const placeOpts = { look, view, picks: opts.roomPicks, onPicks: opts.onRoomPicks };
+  view.placeId = null; yield 30;
   const youHands = new YouHands(view, overlay, scene); view.youHands = youHands;
   const gimmicks = new Gimmicks(view); view.gimmicks = gimmicks; const things = new Things(view); view.things = things; const roll = view.roll = new Roll(view); gimmicks.onCarryEnd = (P, c) => things.onCarryEnd(P, c); view.ear = createEar(view); view.life = createLife(view); const tipsy = new Tipsy(canvas, opts.audio); view.tipsy = tipsy; const drunkView = new DrunkView(view); view.drunkView = drunkView;   // (the drunk-high round: his own screen; everyone's bodies and the table's answers)
   tipsy.names = () => { const S = view.snap && view.snap.seats || [], nm = (k) => S[k] && S[k].name || ''; return { me: nm(view.you) || 'TI', others: S.map((_, k) => k).filter((k) => k !== view.you).map(nm) }; }; tipsy.say = (cat) => { const R = view.reactions, L = view.actors.filter((a) => a && !a.human); if (!R || !L.length) return; const a = L[Math.floor(Math.random() * L.length)]; R.say(a, cat, 1, { name: R.nameOf(view.you), force: true }, Math.random, 1); }; youHands.gimmick = gimmicks; // the props on the table that his hand plays with
   view.hand = hand;
 
   // ------------------------------------------------------------------------------------------------
-  view.setTable = function ({ seats, you, place }) {
+  view.setTable = (o) => { for (const s of view.tableSteps(o)) void s; };
+  view.tableSteps = function* ({ seats, you, place }) { // (a step at a time inside the place: shared/seat.js, seat-play.js)
     if (place != null && (cleanPlace(place) !== placeId)) view.setPlace(place);
     const old = held([scene, overlay]);
     gimmicks.cancel();
@@ -126,7 +132,7 @@ export function createView(canvas, opts = {}) {
       if (s.seat === you) { view.actors[s.seat] = null; continue; }
       const spec = specs[s.seat];
       const a = new Actor(spec, s.seat, n, hash(opts.seed || 1, s.seat), you, angles[s.seat], farScale(angles[s.seat], seatAngle(you, n), n), seatKindOf(placeId, s.seat));
-      a.name = s.name || spec.name; a.human = !!s.human;
+      a.name = s.name || spec.name; a.human = !!s.human; yield* bodySteps(spec, Q.low); yield 25;
       view.actors[s.seat] = a; view.persons[s.seat] = new Person(a, scene);
     }
     // the open seat (the room: one chair stands empty while fewer than six sit): in the gap between the last seat and seat 0, a little back from the table
@@ -139,9 +145,9 @@ export function createView(canvas, opts = {}) {
         emptyChair.matrixAutoUpdate = false; emptyChair.matrix.makeRotationY(th + PI + 0.28).setPosition(Math.sin(th) * R, 0, Math.cos(th) * R); emptyChair.matrixWorldNeedsUpdate = true; emptyChair.frustumCulled = false;
         emptyChair.userData.kind = es.kind; scene.add(emptyChair);
       } }
-    { const me = seats.find((s) => s.seat === you), sp = CAST_BY_ID[me && me.cast] || CAST[0], L = lookOf(sp.id); youHands.setLook(L.redface ? RED : sp.skin, L.sleeveCol || sp.shirt, L.sleeve ?? 1, FAB_OF[L.collar] ?? 1, sp.id); }
+    yield 15; { const me = seats.find((s) => s.seat === you), sp = CAST_BY_ID[me && me.cast] || CAST[0], L = lookOf(sp.id); youHands.setLook(L.redface ? RED : sp.skin, L.sleeveCol || sp.shirt, L.sleeve ?? 1, FAB_OF[L.collar] ?? 1, sp.id); }
     if (view.turnFx) view.turnFx.dispose(); view.turnFx = buildTurn(view, scene); if (view.cardFx) view.cardFx.dispose(); view.cardFx = buildCardFx(view, scene);
-    table = buildTable(scene, n, you, (seat) => (seat === you ? seatAngle(you, n) : angles[seat] ?? viewAngle(seat, n, you)), stadium && stadium.clothMaker ? stadium.clothMaker() : null);
+    yield 10; table = yield* tableSteps(scene, n, you, (seat) => (seat === you ? seatAngle(you, n) : angles[seat] ?? viewAngle(seat, n, you)), stadium && stadium.clothMaker ? stadium.clothMaker() : null);
     // the camera: your head
     const a = seatAngle(you, n); view.camYaw = a;
     // your head: 1.30 up, 1.55 back from the centre, looking down 22 degrees (the director's framing)
@@ -151,14 +157,14 @@ export function createView(canvas, opts = {}) {
     W.props = [a - PI * 0.4, a + PI * 0.4].map((b) => ({ x: Math.sin(b) * 0.5, z: Math.cos(b) * 0.5, r: 0.1 }));
     view.look = new THREE.Vector3(Math.sin(a) * (CAM.back - (CAM.up - TABLE_Y) / Math.tan(CAM.down)), TABLE_Y, Math.cos(a) * (CAM.back - (CAM.up - TABLE_Y) / Math.tan(CAM.down)));
     stadium.orient(a);
-    things.attach(); // (before the gimmicks: the bottles and the radio are its entries)
-    gimmicks.attach(); roll.attach();
+    yield* things.attachSteps(); yield 15; // (before the gimmicks: the bottles and the radio are its entries)
+    gimmicks.attach(); roll.attach(); yield 15;
     const oldFlow = flow;
     flow = new Flow(view, cs, hand);
     // (mpfix) his cards lying on the heap waiting for the engine's word stay there when the table is rebuilt (a friend joining or
     // leaving): the new picture lost them, they went back to his hand and then flew to the pile, hopping
     if (oldFlow) { for (const [id, p] of oldFlow.pending) flow.pending.set(id, p); flow.touchSeq = oldFlow.touchSeq || 0; }
-    reactions = new Reactions(view, flow);
+    yield 8; reactions = new Reactions(view, flow);
     shown = new Shown(view);
     view.flow = flow; view.reactions = reactions; view.pileFx = flow.fx; view.shown = shown;
     view.readable = new Readable(view, flow); // what the others do, readable from here (readable.js)
@@ -730,7 +736,7 @@ export function createView(canvas, opts = {}) {
   };
   view.onIntent = onIntent;
   view.cs = cs;
-  view.setPlace(opts.place);
+  yield 25; view.setPlace(opts.place, yield* placeSteps(cleanPlace(opts.place), scene, placeOpts));
   view.tableObj = () => table;
   return view;
 }

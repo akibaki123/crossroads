@@ -35,7 +35,7 @@ export const LATER = [
 // the first word drawn in a typeface waits for the machine to find it and every odd sign in it (half a second and more, in the middle of a card: the first
 // bubble): one line of each, with the shadow the bubbles have, drawn once and given to the card
 const FACES = ['800 30px "Trebuchet MS", system-ui, sans-serif', '900 54px "Trebuchet MS", "Arial Black", system-ui, sans-serif', '900 40px "Arial Black", Arial, sans-serif', '800 30px Arial, sans-serif', '700 30px Arial, sans-serif', '600 30px Arial, sans-serif'], SIGNS = 'AaČčĆćŽžŠšĐđ!?…▸✕♠♥♦♣+0123456789';
-function firstWords(R) {
+export function firstWords(R) {
   const c = document.createElement('canvas'), x = c.getContext('2d'); if (!x) return; c.width = 512; c.height = 64 * FACES.length;
   x.shadowColor = 'rgba(0,0,0,0.35)'; x.shadowBlur = 7; x.fillStyle = '#fff'; x.strokeStyle = '#000';
   FACES.forEach((f, i) => { x.font = f; x.measureText(SIGNS); x.fillText(SIGNS, 4, 50 + 64 * i, 500); x.strokeText(SIGNS, 4, 50 + 64 * i, 500); });
