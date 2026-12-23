@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <html lang="sr">
 <head>
-<meta name="place-build" content="1193b094cb91 1797999732512">
-<base href="v-1193b094cb91/games/place/">
+<meta name="place-build" content="3dd7e2d30008 1798005169676">
+<base href="v-3dd7e2d30008/games/place/">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Igraonica</title>
@@ -26,6 +26,7 @@
   #card label { font-weight: 900; font-size: max(14px, 1.9vh); display: block; margin-bottom: .7vh; } #name { width: 100%; box-sizing: border-box; font: 900 max(20px, 3.2vh) "Trebuchet MS", system-ui, sans-serif; padding: .3em .5em; border: .35vh solid var(--ink); border-radius: .8vh; background: #fffaf0; color: var(--ink); outline: none; } #name:focus { border-color: var(--red); }
   #who { display: grid; grid-template-columns: repeat(6, 1fr); gap: .8vh; margin: 1.8vh 0 2vh; } #who button { font: 800 max(12px, 1.6vh) "Trebuchet MS", system-ui, sans-serif; padding: .9vh 0 .8vh; border: .3vh solid transparent; border-radius: .8vh; background: #e6d2a6; color: var(--ink); cursor: pointer; border-bottom: .9vh solid var(--c); } #who button.on { background: #fff; border-color: var(--ink); border-bottom-color: var(--c); transform: translateY(-.4vh); }
   .go { width: 100%; font: 900 max(20px, 3.3vh) "Trebuchet MS", system-ui, sans-serif; color: #fff; background: var(--red); border: 0; border-radius: .9vh; padding: .45em; cursor: pointer; box-shadow: 0 .7vh 0 #6e1a14; } .go:active { transform: translateY(.4vh); box-shadow: 0 .3vh 0 #6e1a14; }
+  #flashes { margin: 1.7vh 0 -.7vh; text-align: center; font-weight: 800; font-size: max(12px, 1.6vh); opacity: .75; }
   .lang { position: absolute; right: 2vw; top: 2.4vh; font: 900 max(14px, 2vh) "Trebuchet MS", system-ui, sans-serif; background: var(--paper); color: var(--ink); border: 0; border-radius: .7vh; padding: .35em .8em; cursor: pointer; z-index: 2; }
   #menu { background: rgba(12, 7, 6, .55); } #menu .box { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(56vh, 90vw); background: var(--paper); color: var(--ink); border-radius: 1.4vh; padding: 3vh; box-shadow: 0 1.2vh 0 #7a4a26, 0 2.4vh 6vh rgba(0,0,0,.6); font-weight: 800; font-size: max(15px, 2.1vh); } #menu .row { display: flex; justify-content: space-between; align-items: center; margin: 1.7vh 0; gap: 2vh; } #menu input[type=range] { width: 55%; accent-color: var(--red); } #menu .link { display: flex; gap: 1vh; } #menu .link input { flex: 1; min-width: 0; font: 700 max(13px, 1.8vh) ui-monospace, monospace; padding: .5em; border: .25vh solid var(--ink); border-radius: .6vh; background: #fffaf0; } #menu .link button { font: 900 max(14px, 1.9vh) "Trebuchet MS", system-ui, sans-serif; border: 0; background: #2a6a5e; color: #fff; border-radius: .6vh; padding: 0 1.1em; cursor: pointer; }
   #black { position: fixed; inset: 0; z-index: 7; background: #050202; opacity: 0; pointer-events: none; }
@@ -122,6 +123,60 @@
 <link rel="modulepreload" href="./src/guests/nav.js">
 <link rel="modulepreload" href="./src/guests/look.js">
 <link rel="modulepreload" href="./src/guests/sounds.js">
+<link rel="modulepreload" href="./src/ride/index.js">
+<link rel="modulepreload" href="./src/ride/near.js">
+<link rel="modulepreload" href="./src/ride/bench.js">
+<link rel="modulepreload" href="./src/ride/shaft.js">
+<link rel="modulepreload" href="./src/ride/way.js">
+<link rel="modulepreload" href="./src/ride/mayhem.js">
+<link rel="modulepreload" href="./src/ride/clock.js">
+<link rel="modulepreload" href="./src/ride/ways.js">
+<link rel="modulepreload" href="./src/ride/ways/ponor.js">
+<link rel="modulepreload" href="./src/ride/acts/rise.js">
+<link rel="modulepreload" href="./src/ride/spine.js">
+<link rel="modulepreload" href="./src/ride/acts/storm.js">
+<link rel="modulepreload" href="./src/ride/acts/row.js">
+<link rel="modulepreload" href="./src/ride/acts/deep.js">
+<link rel="modulepreload" href="./src/ride/acts/climb.js">
+<link rel="modulepreload" href="./src/ride/nap.js">
+<link rel="modulepreload" href="./src/rooms/igre/index.js">
+<link rel="modulepreload" href="./src/rooms/igre/boards/bezi/index.js">
+<link rel="modulepreload" href="./src/rooms/igre/table/seats.js">
+<link rel="modulepreload" href="./src/rooms/igre/table/rule.js">
+<link rel="modulepreload" href="./src/rooms/igre/pieces.js">
+<link rel="modulepreload" href="./src/rooms/igre/lie.js">
+<link rel="modulepreload" href="./src/rooms/igre/build.js">
+<link rel="modulepreload" href="./src/rooms/igre/table/play.js">
+<link rel="modulepreload" href="./src/rooms/igre/table/hand.js">
+<link rel="modulepreload" href="./src/rooms/igre/table/body.js">
+<link rel="modulepreload" href="./src/rooms/igre/table/bot.js">
+<link rel="modulepreload" href="./src/rooms/igre/table/view.js">
+<link rel="modulepreload" href="./src/rooms/igre/table/sound.js">
+<link rel="modulepreload" href="./src/rooms/igre/boards/bezi/look.js">
+<link rel="modulepreload" href="./src/rooms/igre/nest.js">
+<link rel="modulepreload" href="./src/rooms/igre/things.js">
+<link rel="modulepreload" href="./src/rooms/igre/live.js">
+<link rel="modulepreload" href="./src/rooms/igre/screen.js">
+<link rel="modulepreload" href="./src/rooms/igre/lier.js">
+<link rel="modulepreload" href="./src/ride/looks/index.js">
+<link rel="modulepreload" href="./src/ride/looks/dusk/index.js">
+<link rel="modulepreload" href="./src/ride/looks/dusk/shade.js">
+<link rel="modulepreload" href="./src/ride/looks/dusk/land.js">
+<link rel="modulepreload" href="./src/ride/looks/dusk/sleeper.js">
+<link rel="modulepreload" href="./src/ride/looks/dusk/skin.js">
+<link rel="modulepreload" href="./src/ride/looks/dusk/dragon.js">
+<link rel="modulepreload" href="./src/ride/looks/dusk/shed.js">
+<link rel="modulepreload" href="./src/ride/looks/dusk/hill.js">
+<link rel="modulepreload" href="./src/ride/looks/dusk/air.js">
+<link rel="modulepreload" href="./src/ride/looks/dusk/fury.js">
+<link rel="modulepreload" href="./src/ride/looks/dusk/toys.js">
+<link rel="modulepreload" href="./src/ride/looks/dusk/maw.js">
+<link rel="modulepreload" href="./src/ride/looks/dusk/bolts.js">
+<link rel="modulepreload" href="./src/ride/looks/dusk/worlds.js">
+<link rel="modulepreload" href="./src/ride/looks/dusk/ceiling.js">
+<link rel="modulepreload" href="./src/ride/looks/dusk/track.js">
+<link rel="modulepreload" href="./src/ride/looks/plain.js">
+<link rel="modulepreload" href="./src/ride/sound.js">
 <link rel="modulepreload" href="./src/dizzy.js">
 <link rel="modulepreload" href="../mau-mau/src/view/tipsy.js">
 <link rel="modulepreload" href="../mau-mau/src/view/tipsy-fx.js">
@@ -152,7 +207,7 @@
 <canvas id="room" tabindex="0"></canvas>
 <div id="layer"></div>
 <div id="hud"><div id="dot"></div><div id="hint"></div><div id="word"></div><div id="how" class="off"></div><div id="small"><span></span><div class="bar"><i></i></div></div><div id="signs"></div></div>
-<div id="title"><h1>IGRAONICA<small></small></h1><button class="lang"></button><div id="card"><label></label><input id="name" maxlength="14" autocomplete="off" spellcheck="false"><div id="who"></div><button class="go"></button></div></div>
+<div id="title"><h1>IGRAONICA<small></small></h1><button class="lang"></button><div id="card"><label></label><input id="name" maxlength="14" autocomplete="off" spellcheck="false"><div id="who"></div><button class="go"></button><p id="flashes"></p></div></div>
 <div id="menu"><div class="box"></div></div>
 <div id="card2"><div class="box"></div></div>
 <div id="black"></div>

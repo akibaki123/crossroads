@@ -1,0 +1,11 @@
+// Balls and boxes: every thing of the way where it is and as big as it is, nothing drawn. For setting a way up, and to see what a look has to fill.
+export default async function plain({ way, THREE, add }) {
+  const mats = {}, mat = (c, glow) => mats[c] || (mats[c] = glow ? new THREE.MeshBasicMaterial({ color: c }) : new THREE.MeshLambertMaterial({ color: c })), put = (g, c, x, y, z, o = {}) => { const m = new THREE.Mesh(g, mat(c, o.glow)); m.position.set(x, y, z); if (o.s) m.scale.set(...o.s); if (o.r) m.rotation.set(...o.r); return add(m); }, moves = [], S = () => new THREE.SphereGeometry(1, 24, 14);
+  for (const q of way.d.things) { const [x, y, z] = q.at || [0, 0, 0];
+    if (q.kind === 'land') { put(new THREE.CylinderGeometry(4000, 4000, 1, 60), 0x1a5a7a, x, y - 1, z); put(new THREE.CylinderGeometry(q.r, q.r, 10, 40), 0x4a8a4a, x, y, z); }
+    if (q.kind === 'crater') { put(new THREE.CylinderGeometry(q.r, q.r, 2, 30), 0xff7a1a, x, y + 6, z, { glow: true }); put(new THREE.TorusGeometry(q.rim, 14, 8, 40), 0x5a4a4a, x, y, z, { r: [Math.PI / 2, 0, 0] }); }
+    if (q.kind === 'sleeper') { put(new THREE.TorusGeometry(q.ring, q.thick, 10, 50, 5.2), 0x7a3a5a, x, y, z, { r: [Math.PI / 2, 0, 0] }); put(new THREE.BoxGeometry(0.5, 0.4, 1), 0x9a4a6a, q.head[0], q.head[1] + q.size * 0.2, q.head[2], { s: [q.size, q.size, q.size] }); const e = put(S(), 0xffe03a, q.head[0] + q.size * 0.25, q.head[1] + q.size * 0.35, q.head[2] + q.size * 0.3, { glow: true, s: [4, 4, 4] }); moves.push((t) => e.scale.setScalar(t > q.looks ? 4 : 0.01)); }
+    if (q.kind === 'rock') put(new THREE.ConeGeometry(q.r, q.r * 1.6, 9), 0x8a7a5a, x, y - q.r * 0.8, z, { r: [Math.PI, 0, 0] });
+    if (q.kind === 'flyer') { const m = put(new THREE.BoxGeometry(1.4, 0.06, 1), 0xffa02a, 0, 0, 0, { s: [q.size, q.size, q.size] }); moves.push((t) => { const a = q.start + q.turn * t; m.position.set(x + Math.cos(a) * q.r, y, z + Math.sin(a) * q.r); m.rotation.y = -a; }); } }
+  const sky = new THREE.Color(0x9a7aa8), hi = new THREE.Color(0.6, 0.6, 0.8), lo = new THREE.Color(0.3, 0.25, 0.3); return { frame: (t) => { for (const f of moves) f(t); }, light: () => ({ sky, hi, lo, lamps: [{ dir: way.d.things[0].sun || [0, 1, 0], color: new THREE.Color(1, 0.8, 0.6), power: 1 }] }), far: 6000, free() { for (const k in mats) mats[k].dispose(); } };
+}
