@@ -1,0 +1,159 @@
+// Whose turn, and which way (the owner: "make it more obvious whos playing and in which side its going the
+// yellow chip is especially annoying going around and clipping through shit"). Nothing physical slides
+// across the cloth any more:
+//  - the player on turn stands in a follow spot (spotlight.js: a soft beam from the far roof, a pool on the cloth at
+//    his edge and on the grass under his chair, him lifted and everyone else about 15% down); his name tag grows
+//    40%, turns the old chip's yellow and gets a bar that empties with his turn clock. On your own turn the pool
+//    is at your edge.
+//  - a ring of chevrons printed on the cloth near the rim flows the way play goes (pale); from the player on turn
+//    it is bright yellow, running 3/4 of the way round and fading out smoothly. A queen: the ring flashes white, stops
+//    and runs the other way. An 8: SLEDEĆI hops over the blocked player (his tag gets a cross).
+//  - the next player's tag carries a small "SLEDEĆI" mark; a player drawing a penalty shows the +N on his tag.
+// buildTurn(view, scene) -> { update(dt), event(ev), dispose() }
+import { turnTex, oweTex, markTex } from './labels.js';
+import * as THREE from 'three';
+import { t as tr, onLang } from '../i18n.js';
+import { TABLE_Y, TABLE_R, CLOTH_TOP } from './rig.js';
+import { buildSpotlight } from './spotlight.js';
+
+const PI = Math.PI, TAU = PI * 2;
+const RUN = PI * 1.5; // how far round the table the yellow on the chevrons runs from the player on turn
+const wrap = (a) => ((a + PI) % TAU + TAU) % TAU - PI;
+
+// '#rrggbb' lightened (k > 0) or darkened (k < 0)
+// a lit plastic pill: a vertical gradient, a gloss on the top half, a dark rim and a soft drop shadow
+export function buildTurn(view, scene) {
+  const R0 = TABLE_R - 0.17, R1 = TABLE_R - 0.035;
+  // ---- the chevron ring, printed on the cloth
+  const U = { uT: { value: 0 }, uSign: { value: 1 }, uA0: { value: 0 }, uLen: { value: 0 }, uFlash: { value: 0 }, uOn: { value: 0 }, uR0: { value: R0 }, uR1: { value: R1 } };
+  const ringMat = new THREE.ShaderMaterial({
+    uniforms: U, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+    vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `
+      varying vec3 vP; uniform float uT, uSign, uA0, uLen, uFlash, uOn, uR0, uR1;
+      float wrapA(float a){ return mod(a + 3.14159265, 6.2831853) - 3.14159265; }
+      void main(){
+        float r = length(vP.xz), th = atan(vP.x, vP.z);
+        float v = (r - (uR0 + uR1) * 0.5) / ((uR1 - uR0) * 0.5);
+        float d = wrapA(th - uA0) * uSign; if (d < 0.0) d += 6.2831853;
+        // the yellow: full at the player on turn, running about 3/4 of the way round the way play goes (uLen) and fading out smoothly
+        // along it, nothing at uLen; the pale chevrons carry on after it (the owner, 17 Dec 16:31: it should not cut out so sharply)
+        float bright = uLen > 0.0 ? 1.0 - smoothstep(0.0, uLen, d) : 0.0;
+        float len = 0.12; // a chevron's length along the rim (m)
+        float sp = 0.2;   // one speed all round: a speed that changed along the ring would stretch the pattern more and more
+        float u = th * r / len * uSign - uT * sp / len;
+        // the tip leads: a chevron points the way it flows (u grows the way the pattern moves)
+        float f = fract(u + abs(v) * 0.55);
+        float chev = smoothstep(0.0, 0.06, f) * (1.0 - smoothstep(0.32, 0.4, f)) * (1.0 - smoothstep(0.82, 1.0, abs(v)));
+        // (the looks round) a soft dark edge round each: on the SOBA's cream squares the pale ones were lost
+        float g = f > 0.7 ? f - 1.0 : f, rim = smoothstep(-0.075, -0.02, g) * (1.0 - smoothstep(0.4, 0.475, g)) * (1.0 - smoothstep(0.9, 1.0, abs(v))) * (1.0 - chev);
+        vec3 pale = vec3(1.0, 0.93, 0.85), hot = vec3(1.0, 0.84, 0.16);
+        vec3 col = mix(pale, hot, bright); col = mix(col, vec3(1.0), uFlash);
+        float band = bright * 0.38 * (1.0 - smoothstep(0.85, 1.0, abs(v)));
+        float a = max(chev * mix(0.30, 1.0, bright), band) * uOn; col = mix(col, hot * 1.1, band * (1.0 - chev)); a = max(a, uFlash * 0.6 * (1.0 - smoothstep(0.8, 1.0, abs(v))));
+        // the player on turn: a solid hot arc on the rim right at his place, so the light is ON him, not beside him
+        float mark = (uLen > 0.0) ? (1.0 - smoothstep(0.16, 0.22, abs(wrapA(th - uA0)))) * (1.0 - smoothstep(0.85, 1.0, abs(v))) : 0.0;
+        a = max(a, mark * 0.95 * uOn); col = mix(col, hot * 1.15, mark);
+        float ra = rim * (1.0 - mark) * mix(0.20, 0.42, bright) * uOn * (1.0 - uFlash); col = mix(col, vec3(0.16, 0.03, 0.02), ra / max(ra + a * (1.0 - ra), 0.001)); a = ra + a * (1.0 - ra);
+        if (a < 0.01) discard;
+        gl_FragColor = vec4(col, a);
+      }`,
+  });
+  const ring = new THREE.Mesh(new THREE.RingGeometry(R0, R1, 160, 1).rotateX(-PI / 2), ringMat);
+  ring.position.y = CLOTH_TOP + 0.001; ring.renderOrder = -5; ring.frustumCulled = false; scene.add(ring);
+  // ---- the follow spot: beam, pool on the cloth, footprint on the grass, the lit person (spotlight.js)
+  const spot = buildSpotlight(view, scene);
+  // ---- tag marks: the clock bar, NEXT, the cross
+  const barBg = new THREE.Sprite(new THREE.SpriteMaterial({ color: 0x1a1206, depthTest: false, transparent: true })); barBg.renderOrder = 7;
+  const bar = new THREE.Sprite(new THREE.SpriteMaterial({ color: 0xffd23a, depthTest: false, transparent: true })); bar.renderOrder = 8;
+  scene.add(barBg, bar);
+  const next = new THREE.Sprite(new THREE.SpriteMaterial({ map: markTex(tr('SLEDEĆI ▸')), depthTest: false, transparent: true, toneMapped: false, fog: false })); next.renderOrder = 7; scene.add(next);
+  const cross = new THREE.Sprite(new THREE.SpriteMaterial({ map: markTex(tr('✕ PRESKAČE'), true), depthTest: false, transparent: true, toneMapped: false, fog: false })); cross.renderOrder = 7; scene.add(cross);
+
+  const offLang = onLang(() => { next.material.map = markTex(tr('SLEDEĆI ▸')); cross.material.map = markTex(tr('✕ PRESKAČE'), true); next.material.needsUpdate = cross.material.needsUpdate = true; });
+  const st = { a0: 0, len: 0, sign: 1, signGoal: 1, flash: 0, stop: 0, turn: -2, total: 45, tags: {} };
+  const angleOf = (seat) => { const a = view.actors[seat]; return seat === view.you || !a ? view.camYaw : a.angle; };
+  // the next player after seat in the play direction, skipping a blocked one
+  function nextOf(s, seat) {
+    const n = s.seats.length, dir = s.dir || 1;
+    let k = (seat + dir + n) % n, blocked = -1;
+    if (s.seats[k] && s.seats[k].blocked) { blocked = k; k = (k + dir + n) % n; }
+    return { k, blocked };
+  }
+  function setTag(seat, mode, text) {
+    const p = view.persons[seat], a = view.actors[seat]; if (!p || !p.tag) return;
+    const key = mode + '|' + text;
+    if (st.tags[seat] && st.tags[seat].key === key) return;
+    if (!st.tags[seat]) st.tags[seat] = { orig: p.tag.material.map, s0: p.tag.scale.clone() };
+    const T = st.tags[seat]; T.key = key;
+    if (mode === 'plain') { if (p.tag.material.map !== T.orig) p.tag.material.map.dispose(); p.tag.material.map = T.orig; p.tag.scale.copy(T.s0); }
+    else {
+      const name = a ? a.name : '';
+      const tex = mode === 'turn' ? turnTex(name + text) : oweTex(name + text);
+      if (p.tag.material.map !== T.orig) p.tag.material.map.dispose();
+      p.tag.material.map = tex; const h = T.s0.y * (mode === 'turn' ? 1.4 : 1.15); p.tag.scale.set(h * tex.userData.aspect, h, 1);
+    }
+    p.tag.material.needsUpdate = true;
+  }
+  const _v = new THREE.Vector3(), _c = new THREE.Vector3();
+  function tagPos(seat, out) { const p = view.persons[seat], a = view.actors[seat]; if (!p || !a) return null; return out.copy(a.k.hc).setY(a.k.hc.y + p.tagUp); }
+
+  function update(dt) {
+    const s = view.snap; U.uT.value += dt * (st.stop > 0 ? 0 : 1); st.stop = Math.max(0, st.stop - dt);
+    st.flash = Math.max(0, st.flash - dt * 2.2); U.uFlash.value = st.flash;
+    const play = s && s.seats && (s.phase === 'play') && s.turn >= 0;
+    U.uOn.value += ((s && s.seats && s.phase !== 'lobby' ? 1 : 0) - U.uOn.value) * Math.min(1, dt * 4);
+    let nx = null;
+    if (play) {
+      const t = s.turn; nx = nextOf(s, t); st.nextK = nx.k;
+      const a0 = angleOf(t), a1 = angleOf(nx.k), d = wrap(a1 - a0), n = s.seats.length;
+      // which way round: from him to the next one (with 2 players: by the play direction)
+      const sign = n === 2 ? (s.dir || 1) : Math.sign(d) || 1;
+      if (sign !== st.signGoal) { st.signGoal = sign; }
+      st.sign = st.signGoal;
+      const len = RUN; // the yellow runs 3/4 of the way round, fading (it no longer stops at the next player)
+      // ease the bright stretch's start and length (it slides from player to player, the short way)
+      st.a0 += wrap(a0 - st.a0) * Math.min(1, dt * 7); st.len += (len - st.len) * Math.min(1, dt * 7);
+      U.uA0.value = st.a0; U.uLen.value = st.len; U.uSign.value = st.sign;
+      // a new turn: the clock bar starts full
+      if (t !== st.turn) { st.turn = t; st.total = s.turnDeadline && s.now != null ? Math.max(5, s.turnDeadline - s.now) : 45; }
+    } else { U.uLen.value = 0; st.turn = -2; }
+    spot.update(dt);
+    // tags
+    for (const st2 of (s && s.seats) || []) {
+      const seat = st2.seat; if (seat === view.you || !view.persons[seat]) continue;
+      const on = play && seat === s.turn, owes = st2.owes && st2.owes.left > 0;
+      if (on && !owes) setTag(seat, 'turn', '');
+      else if (owes) setTag(seat, 'owes', ' +' + st2.owes.left);
+      else setTag(seat, 'plain', '');
+    }
+    // the clock bar under the tag of the one on turn
+    const tp = play && s.turn !== view.you ? tagPos(s.turn, _v) : null;
+    barBg.visible = bar.visible = !!tp && s.turnDeadline != null;
+    if (barBg.visible) {
+      const p = view.persons[s.turn], w = p.tag.scale.x * 0.9, h = p.tag.scale.y * 0.16, frac = Math.max(0, Math.min(1, (s.turnDeadline - (s.now ?? 0) - (s.pause ? 0 : view.T - (st.nowAt ?? view.T))) / st.total));
+      barBg.position.copy(tp); barBg.position.y -= p.tag.scale.y * 0.62; barBg.scale.set(w, h, 1);
+      bar.position.copy(barBg.position); bar.scale.set(w * frac, h * 0.7, 1);
+      // keep it left-anchored: shift by half the lost width along the camera's right
+      _c.setFromMatrixColumn(view.camera.matrixWorld, 0); bar.position.addScaledVector(_c, -(w - w * frac) / 2);
+    }
+    // NEXT and the cross
+    const np = nx && nx.k !== view.you ? tagPos(nx.k, _c) : null;
+    next.visible = !!np; if (np) { const p = view.persons[nx.k], h = p.tag.scale.y * 0.75; next.scale.set(h * next.material.map.userData.aspect, h, 1); next.position.copy(np); next.position.y += p.tag.scale.y * 0.85; }
+    const bp = nx && nx.blocked >= 0 && nx.blocked !== view.you ? tagPos(nx.blocked, _v) : null;
+    cross.visible = !!bp; if (bp) { const p = view.persons[nx.blocked], h = p.tag.scale.y * 0.75; cross.scale.set(h * cross.material.map.userData.aspect, h, 1); cross.position.copy(bp); cross.position.y += p.tag.scale.y * 0.85; }
+  }
+  function event(ev) {
+    if (ev.type === 'reverse') { st.flash = 1; st.stop = 0.35; }
+  }
+  function dispose() { offLang(); spot.dispose(); for (const o of [ring, barBg, bar, next, cross]) scene.remove(o); }
+  // (the online round: a friend sat down in a bot's chair, or a bot took it back: only the name over the head changes)
+  function renamed(seat, tex) {
+    const p = view.persons[seat], T = st.tags[seat]; if (!p || !p.tag) return;
+    const asp = tex.userData.aspect, plain = !T || p.tag.material.map === T.orig, old = T ? T.orig : p.tag.material.map, h = T ? T.s0.y : p.tag.scale.y;
+    if (T) { T.orig = tex; T.s0.set(h * asp, h, 1); T.key = ''; }
+    if (plain) { p.tag.material.map = tex; p.tag.scale.set(h * asp, h, 1); p.tag.material.needsUpdate = true; }
+    old.dispose();
+  }
+  return { get nextSeat() { return st.nextK; }, update, event, dispose, spot, renamed, applied() { st.nowAt = view.T; } };
+}

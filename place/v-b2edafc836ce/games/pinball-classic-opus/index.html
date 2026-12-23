@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MAMMOTH — pinball</title>
+<link rel="icon" href="data:,">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #3a1d10; user-select: none; -webkit-user-select: none; }
+  body { font-family: Anton, Impact, "Arial Black", sans-serif; color: #fff3d6; }
+  #game { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; outline: none; }
+  .pop { position: fixed; pointer-events: none; font-size: min(3vh, 2vw); color: #fff; -webkit-text-stroke: 0; text-shadow: 0 2px 0 #071c44, 0 0 6px #071c44, 0 0 2px #071c44; white-space: nowrap; transform: translate(-50%, -50%); opacity: 0; letter-spacing: .03em; }
+  .pop.big { font-size: min(5vh, 3.2vw); color: #ffc63d; }
+  .pop.go { animation: rise .95s ease-out forwards; }
+  @keyframes rise { 0% { opacity: 0; margin-top: 0; } 12% { opacity: 1; } 70% { opacity: 1; } 100% { opacity: 0; margin-top: -8vh; } }
+  #panel { position: fixed; left: 2.6vw; top: 50%; transform: translateY(-50%); width: min(23vw, 420px); min-width: 250px; box-sizing: border-box; padding: 1.6vw 1.7vw; background: #c32a25; border: 5px solid #ffe9b0; outline: 6px solid #071c44; border-radius: 14px; box-shadow: 0 16px 0 rgba(0,0,0,.28); cursor: pointer; }
+  #panel.off { display: none; }
+  #panel h1 { margin: 0; font-weight: 400; font-size: min(4.6vw, 80px); line-height: 1; color: #fff3d6; text-shadow: 0 5px 0 #5c0f10; }
+  #panel p { margin: .5em 0 1em; font: 600 min(1.05vw, 17px)/1.4 "Trebuchet MS", system-ui, sans-serif; color: #ffe9d0; }
+  #panel table { width: 100%; border-spacing: 0 5px; font: 600 min(.95vw, 15px)/1.25 "Trebuchet MS", system-ui, sans-serif; color: #fff; }
+  #panel td:first-child { font: 400 min(1.1vw, 18px)/1.2 Anton, Impact, sans-serif; color: #ffc63d; white-space: nowrap; padding-right: 1em; vertical-align: top; letter-spacing: .03em; }
+  #go { display: inline-block; margin-top: .9em; padding: .45em 1.3em .5em; font-size: min(2vw, 32px); background: #ffc63d; color: #4a0d0d; border-radius: 10px; box-shadow: 0 6px 0 #8a5a0a; }
+  #final { display: none; font-size: min(3vw, 50px); color: #ffc63d; text-shadow: 0 3px 0 #5c0f10; }
+  #vig { position: fixed; inset: 0; pointer-events: none; opacity: 0; transition: opacity 1s; background: linear-gradient(90deg, rgba(14,4,8,.72) 0%, rgba(14,4,8,.38) 17%, rgba(14,4,8,0) 32%, rgba(14,4,8,0) 68%, rgba(14,4,8,.38) 83%, rgba(14,4,8,.72) 100%); }
+  #vig.on { opacity: 1; }
+  .dmd { position: fixed; left: 1.4vw; top: 1.4vw; width: 29vw; height: 7.25vw; border: .5vw solid #c98f3c; border-radius: .5vw; box-shadow: 0 .5vw 0 rgba(0,0,0,.3); pointer-events: none; image-rendering: pixelated; }
+  #stats { display: none; position: fixed; right: 10px; bottom: 8px; font: 12px ui-monospace, monospace; background: rgba(0,0,0,.6); padding: 4px 8px; border-radius: 5px; } #stats.on { display: block; }
+  #paused { display: none; position: fixed; left: 50%; top: 45%; transform: translate(-50%, -50%); font-size: 9vh; text-shadow: 0 5px 0 #071c44; } #paused.on { display: block; }
+</style>
+<script src="../../shared/seat.js"></script>
+<script type="importmap">
+{ "imports": { "three": "../../vendor/three/three.module.js", "three/addons/": "../../vendor/three/addons/" } }
+</script>
+<link rel="modulepreload" href="./src/main.js">
+<link rel="modulepreload" href="./src/view/font.js">
+<link rel="modulepreload" href="./src/table.js">
+<link rel="modulepreload" href="./src/sim.js">
+<link rel="modulepreload" href="./src/rules.js">
+<link rel="modulepreload" href="./src/bot.js">
+<link rel="modulepreload" href="./src/view/art.js">
+<link rel="modulepreload" href="./src/view/kit.js">
+<link rel="modulepreload" href="../../vendor/three/addons/utils/BufferGeometryUtils.js">
+<link rel="modulepreload" href="../../vendor/three/three.module.js">
+<link rel="modulepreload" href="../../vendor/three/three.core.js">
+<link rel="modulepreload" href="./src/view/scene.js">
+<link rel="modulepreload" href="./src/view/display.js">
+<link rel="modulepreload" href="./src/view/hut.js">
+<link rel="modulepreload" href="./src/view/cave.js">
+<link rel="modulepreload" href="./src/view/mammoth.js">
+<link rel="modulepreload" href="./src/audio.js">
+<link rel="modulepreload" href="./src/score.js">
+<link rel="modulepreload" href="../../vendor/three/addons/postprocessing/EffectComposer.js">
+<link rel="modulepreload" href="../../vendor/three/addons/shaders/CopyShader.js">
+<link rel="modulepreload" href="../../vendor/three/addons/postprocessing/ShaderPass.js">
+<link rel="modulepreload" href="../../vendor/three/addons/postprocessing/Pass.js">
+<link rel="modulepreload" href="../../vendor/three/addons/postprocessing/MaskPass.js">
+<link rel="modulepreload" href="../../vendor/three/addons/postprocessing/RenderPass.js">
+<link rel="modulepreload" href="../../vendor/three/addons/postprocessing/UnrealBloomPass.js">
+<link rel="modulepreload" href="../../vendor/three/addons/shaders/LuminosityHighPassShader.js">
+<link rel="modulepreload" href="../../vendor/three/addons/postprocessing/OutputPass.js">
+<link rel="modulepreload" href="../../vendor/three/addons/shaders/OutputShader.js">
+<link rel="modulepreload" href="../../shared/ahead.js">
+</head>
+<body>
+<canvas id="game" tabindex="0"></canvas>
+<div id="vig"></div>
+<div id="panel">
+  <h1>MAMMOTH</h1>
+  <div id="final"></div>
+  <p>It has slept in the ice for ten thousand years. Hit what flashes.</p>
+  <table>
+    <tr><td>A / D</td><td>flippers (also Shift, arrows, mouse buttons)</td></tr>
+    <tr><td>SPACE</td><td>hold and let go: plunger</td></tr>
+    <tr><td>Q W E</td><td>nudge (or shove the mouse); too much tilts</td></tr>
+    <tr><td>C N M P</td><td>camera (three views), music, all sound, pause</td></tr>
+    <tr><td>&minus; +</td><td>volume</td></tr>
+  </table>
+  <div id="go">START</div>
+</div>
+<div id="paused">PAUSED</div>
+<div id="stats"></div>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>

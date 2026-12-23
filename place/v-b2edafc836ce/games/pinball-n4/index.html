@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ELSEWHERE — pinball</title>
+<link rel="icon" href="data:,">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #e9c58a; user-select: none; -webkit-user-select: none; font-family: "Arial Black", "Segoe UI Black", Impact, system-ui, sans-serif; color: #fff; }
+  #game { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; } body.play #game { cursor: none; }
+  .hud { position: fixed; pointer-events: none; opacity: 0; transition: opacity .3s; } body.play .hud { opacity: 1; }
+  .ink { text-shadow: 0 0 2px #120c1c, 0 .06em 0 #120c1c, .05em .05em 0 #120c1c, -.05em .05em 0 #120c1c, .05em -.05em 0 #120c1c, -.05em -.05em 0 #120c1c; }
+  #tl { left: 1.4vw; top: 1.8vh; } #score { font-size: 5.2vh; line-height: 1; font-variant-numeric: tabular-nums; } #balls { margin-top: 1.1vh; height: 2.6vh; } #mult { font-size: 4.4vh; color: #ffe600; margin-top: .6vh; }
+  #balls i { display: inline-block; width: 2.1vh; height: 2.1vh; border-radius: 50%; margin-right: .7vh; border: .35vh solid #120c1c; background: linear-gradient(#c6ff00 38%, #120c1c 38% 62%, #c6ff00 62%); }
+  #tr { right: 1.4vw; top: 1.8vh; text-align: right; background: rgba(18, 12, 28, .82); border-radius: 2vh; padding: 1.2vh 1.6vh; } #tl { background: rgba(18, 12, 28, .82); border-radius: 2vh; padding: 1.2vh 1.8vh; } #worlds em { font-style: normal; font-size: .7em; margin-right: 1vh; } #worlds b.o { border-radius: 50%; margin-right: 0; border-color: #fff; } #worlds { font-size: 4.4vh; line-height: 1; } #worlds b { display: inline-block; width: 2.9vh; height: 2.9vh; margin-right: 1vh; border: .4vh solid #120c1c; border-radius: .7vh; vertical-align: -.2vh; }
+  #stars { margin-top: 1.1vh; } #stars i { display: inline-block; width: 3.3vh; height: 3.3vh; margin-left: .5vh; background: #5d5470; clip-path: polygon(50% 0, 63% 34%, 100% 36%, 71% 59%, 81% 95%, 50% 74%, 19% 95%, 29% 59%, 0 36%, 37% 34%); } #stars i.on { background: #ffe600; opacity: 1; }
+  #pins { margin-top: 1vh; } #pins i { display: inline-block; width: 2.1vh; height: 2.1vh; border-radius: 50%; border: .5vh dashed #7d7391; margin-left: .7vh; } #pins i.on { border: .5vh solid #fff; box-shadow: 0 0 0 .3vh #120c1c, inset 0 0 0 .2vh #120c1c; }
+  #tip { left: 50%; bottom: 2.6vh; transform: translate(-50%, 2vh); font: 700 2.5vh "Trebuchet MS", system-ui, sans-serif; background: #120c1c; color: #fff; padding: 1.1vh 2.4vh; border-radius: 99vh; white-space: nowrap; opacity: 0 !important; transition: .3s; } #tip.on { opacity: 1 !important; transform: translate(-50%, 0); } #tip b { color: #ffe600; } #tip b.g { color: #5dff85; }
+  #banner { left: 50%; top: 17%; font-size: 12vh; line-height: .9; text-align: center; letter-spacing: .02em; transform: translate(-50%, -50%); opacity: 0 !important; white-space: nowrap; } #banner small { display: block; font: 700 .27em "Trebuchet MS", system-ui, sans-serif; text-shadow: none; margin: .5em auto 0; background: #120c1c; padding: .3em 1em; border-radius: 9em; width: max-content; } #banner.show { animation: bang 1.9s .6s cubic-bezier(.2, 1.4, .4, 1) both; }
+  @keyframes bang { 0% { opacity: 0; transform: translate(-50%, -50%) scale(.2); } 14% { opacity: 1; transform: translate(-50%, -50%) scale(1); } 74% { opacity: 1; transform: translate(-50%, -50%) scale(1.03); } 100% { opacity: 0; transform: translate(-50%, -70%) scale(1.03); } }
+  #banner.show { opacity: 1 !important; }
+  .pop { position: fixed; left: 0; top: 0; pointer-events: none; font-size: 3.4vh; opacity: 0; white-space: nowrap; text-shadow: .06em .06em 0 #120c1c, -.06em .06em 0 #120c1c, .06em -.06em 0 #120c1c, -.06em -.06em 0 #120c1c, 0 .1em 0 #120c1c; }
+  #panel { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 5vh 0 6vh; box-sizing: border-box; } #panel.off { display: none; }
+  #title { font-size: min(17vh, 12vw); line-height: .9; margin: 0; letter-spacing: -.01em; } #sub { font: 900 2.9vh "Trebuchet MS", system-ui, sans-serif; text-align: center; margin-top: 1.4vh; line-height: 1.4; } #sub b { font-size: 1.9em; color: #ffe600; }
+  #row { display: flex; gap: 1.6vh; align-items: stretch; margin-bottom: 2.4vh; justify-content: center; } #row div { background: #120c1c; border-radius: 1.8vh; padding: 1.5vh 2.4vh; font: 700 2.1vh/1.3 "Trebuchet MS", system-ui, sans-serif; text-align: center; } #row b { display: block; font: 900 2.7vh "Arial Black", system-ui, sans-serif; color: #ffe600; }
+  #go { display: block; margin: 0 auto; font: 900 4.6vh "Arial Black", "Segoe UI Black", Impact, sans-serif; color: #120c1c; background: #ffe600; border: .7vh solid #120c1c; border-radius: 99vh; padding: 1.2vh 7vh; cursor: pointer; box-shadow: 0 .9vh 0 #120c1c; } #go:hover { transform: translateY(.3vh); box-shadow: 0 .6vh 0 #120c1c; }
+  #from { display: flex; gap: 1vh; justify-content: center; margin-bottom: 1.8vh; } #from button { width: 5vh; height: 5vh; border-radius: 1.2vh; border: .5vh solid #120c1c; font: 900 2.2vh "Arial Black", sans-serif; color: #fff; text-shadow: 0 0 .4vh #120c1c, 0 0 .4vh #120c1c, 0 0 .4vh #120c1c; cursor: pointer; } #from button.on { outline: .5vh solid #ffe600; }
+  #foot { font: 700 1.7vh "Trebuchet MS", system-ui, sans-serif; text-align: center; margin-top: 2vh; }
+  #pause { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; font-size: 9vh; background: rgba(18, 12, 28, .45); pointer-events: none; } #pause.on { display: flex; }
+  #stats { position: fixed; right: 2vw; bottom: 1.4vh; display: none; font: 13px ui-monospace, monospace; background: #120c1c; padding: 5px 10px; border-radius: 6px; pointer-events: none; }
+</style>
+<script src="../../shared/seat.js"></script>
+<script type="importmap">
+{ "imports": { "three": "../../vendor/three/three.module.js", "three/addons/": "../../vendor/three/addons/" } }
+</script>
+<link rel="modulepreload" href="./src/main.js">
+<link rel="modulepreload" href="./src/sim.js">
+<link rel="modulepreload" href="./src/worlds.js">
+<link rel="modulepreload" href="./src/bot.js">
+<link rel="modulepreload" href="./src/view.js">
+<link rel="modulepreload" href="./src/look.js">
+<link rel="modulepreload" href="../../vendor/three/three.module.js">
+<link rel="modulepreload" href="../../vendor/three/three.core.js">
+<link rel="modulepreload" href="../../vendor/three/addons/utils/BufferGeometryUtils.js">
+<link rel="modulepreload" href="../../vendor/three/addons/postprocessing/EffectComposer.js">
+<link rel="modulepreload" href="../../vendor/three/addons/shaders/CopyShader.js">
+<link rel="modulepreload" href="../../vendor/three/addons/postprocessing/ShaderPass.js">
+<link rel="modulepreload" href="../../vendor/three/addons/postprocessing/Pass.js">
+<link rel="modulepreload" href="../../vendor/three/addons/postprocessing/MaskPass.js">
+<link rel="modulepreload" href="../../vendor/three/addons/postprocessing/RenderPass.js">
+<link rel="modulepreload" href="../../vendor/three/addons/postprocessing/UnrealBloomPass.js">
+<link rel="modulepreload" href="../../vendor/three/addons/shaders/LuminosityHighPassShader.js">
+<link rel="modulepreload" href="../../vendor/three/addons/postprocessing/OutputPass.js">
+<link rel="modulepreload" href="../../vendor/three/addons/shaders/OutputShader.js">
+<link rel="modulepreload" href="./src/audio.js">
+<link rel="modulepreload" href="../../shared/ahead.js">
+</head>
+<body>
+<canvas id="game" tabindex="0"></canvas>
+<div id="tl" class="hud ink"><div id="score">0</div><div id="balls"></div><div id="mult"></div></div>
+<div id="tr" class="hud ink"><div id="worlds"></div><div id="stars"></div><div id="pins"></div></div>
+<div id="tip" class="hud"></div><div id="banner" class="hud ink"></div>
+<div id="panel">
+  <div><h1 id="title" class="ink">ELSEWHERE</h1><div id="sub" class="ink">What you see in the window is what's really there.</div></div>
+  <div><div id="row"><div><b>MOUSE</b>carries the window</div><div><b>A &nbsp; D</b>flippers</div><div><b>CLICK</b>drops the ball, later a window</div></div><div id="from"></div><button id="go">PLAY</button><div id="foot" class="ink">P pause · M mute · − + volume · N music · F frame time</div></div>
+</div>
+<div id="pause" class="ink">PAUSED</div><div id="stats"></div>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>

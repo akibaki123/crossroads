@@ -1,0 +1,67 @@
+// The one material every room is drawn with: the light is already in the corners' colours (mesh.js), the stuff a thing is made of is drawn here, and what is
+// polished shows the lamps in it, moving as you walk (a streak of every machine's colour on the linoleum).
+import * as THREE from 'three';
+
+export const MAT = { paint: 0, wood: 1, boards: 2, lino: 3, plaster: 4, brick: 5, tile: 6, metal: 7, chrome: 7, cloth: 8, carpet: 9, lacquer: 10, concrete: 11, dado: 12, art: 13, glow: 20, artglow: 21 };
+export const LAMPS = 12, PULSE = 24;
+
+const VERT = `
+attribute vec2 aM; varying vec3 vC, vP, vN; varying vec2 vUv, vM;
+#include <common>
+uniform vec4 uJolt[2]; uniform vec2 uJoltV[2];   // a cabinet that was shoved: where it stands (x, z, half its size), how far a metre of its height leans now
+void main() { vC = color; vUv = uv; vM = aM; vec4 w = modelMatrix * vec4(position, 1.0); vec2 lean = vec2(0.0); for (int i = 0; i < 2; i++) { vec2 q = abs(w.xz - uJolt[i].xy); if (q.x < uJolt[i].z && q.y < uJolt[i].w) lean += uJoltV[i]; } w.xz += lean * clamp(w.y - 0.03, 0.0, 2.35); vP = w.xyz; vN = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * viewMatrix * w; }`;
+const FRAG = `
+varying vec3 vC, vP, vN; varying vec2 vUv, vM;
+uniform vec4 uL[${LAMPS}]; uniform vec3 uLc[${LAMPS}]; uniform float uPulse[${PULSE}]; uniform sampler2D uArt; uniform float uTime, uDim; uniform vec3 uTint; uniform vec4 uGone; uniform vec3 uGoneC; uniform vec4 uHalf; uniform vec3 uHalfK[2];
+#include <common>
+float h2(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float ns(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h2(i), h2(i + vec2(1, 0)), f.x), mix(h2(i + vec2(0, 1)), h2(i + vec2(1, 1)), f.x), f.y); }
+float line(float x, float w) { float d = abs(fract(x - 0.5) - 0.5), e = fwidth(x); return (1.0 - smoothstep(w, w + e * 1.2, d)) * clamp(w * 2.0 / max(e, 1e-5) + 0.15, 0.0, 1.0); }
+void main() {
+  int m = int(vM.x + 0.5); vec3 c = vC; float gl = vM.y; vec3 n = normalize(vN); vec2 u = vUv;
+  // the walls dissolve (somebody sat down): uGone = the spot that stays, how far it has gone; an edge of light eats its way in from far off
+  float edge = 0.0; if (uGone.w > 0.0) { float r = length((vP - uGone.xyz) * vec3(1.0, 0.75, 1.0)), left = 1.0 - uGone.w * 0.96, q = r + ((ns(vP.xz * 2.6 + vP.y * 3.1) - 0.5) * 0.9 + (ns(vP.xy * 9.0 + vP.z * 7.0) - 0.5) * 0.3) * left, k = mix(9.0, 0.93, uGone.w); if (q > k) discard; edge = smoothstep(k - 0.32 * left - 0.02, k, q) * left; }
+  if (m >= 20) { float p = uPulse[int(vM.y + 0.5)]; if (m == 21) c *= texture2D(uArt, u).rgb; gl_FragColor = vec4(c * p, 1.0);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+    return; }
+  vec3 hk = mix(uHalfK[0], uHalfK[1], smoothstep(-uHalf.w, uHalf.w, dot(vP.xz, uHalf.xy) - uHalf.z)); c *= hk; gl *= min(1.0, max(hk.r, max(hk.g, hk.b)));   // (a room's two halves, each with its own colour over the light worked in: the PCs, the corridor's dark end)
+  float far = clamp(1.0 - fwidth(u.x + u.y) * 14.0, 0.0, 1.0);
+  if (m == 1) { float g = ns(vec2(u.x * 3.0, u.y * 38.0) + ns(u * 2.3) * 3.0); c *= 0.8 + 0.34 * g; gl *= 0.6 + 0.6 * g; }
+  else if (m == 2) { float b = floor(u.x / 0.115), g = ns(vec2(u.x * 40.0, u.y * 2.6 + b * 7.3) + ns(vec2(u.x * 9.0, u.y) + b) * 1.6); c *= (0.72 + 0.4 * g) * (0.86 + 0.28 * h2(vec2(b, 3.1))); float s = line(u.x / 0.115, 0.03); c *= 1.0 - 0.6 * s; gl *= (1.0 - s) * (0.6 + 0.5 * g); }
+  else if (m == 3) { vec2 t = u / 0.34, i = floor(t); float k = mod(i.x + i.y, 2.0); c *= mix(vec3(1.0), uTint, k); c *= 0.9 + 0.2 * h2(i + 1.7); float sp = h2(floor(u * 150.0)); c *= 1.0 + far * (step(0.93, sp) * 0.45 - step(sp, 0.08) * 0.3); float s = max(line(t.x, 0.008), line(t.y, 0.008)); c *= 1.0 - 0.5 * s; float w = ns(u * 1.7) * 0.6 + ns(u * 7.0) * 0.4; c *= 0.82 + 0.3 * w; gl *= (0.35 + 0.95 * w) * (1.0 - 0.7 * s); n.xz += (vec2(h2(i), h2(i + 9.0)) - 0.5) * 0.02; }
+  else if (m == 4) { float w = ns(u * 2.2) * 0.6 + ns(u * 9.0) * 0.25 + ns(u * 60.0) * 0.15 * far; c *= 0.82 + 0.34 * w; }
+  else if (m == 5) { vec2 t = vec2(u.x / 0.24, u.y / 0.075); t.x += 0.5 * mod(floor(t.y), 2.0); vec2 i = floor(t); float s = max(line(t.x, 0.025), line(t.y, 0.075)); c *= mix(0.62 + 0.62 * h2(i), 1.25, s) * (0.8 + 0.4 * ns(u * 45.0)); c = mix(c, vec3(dot(c, vec3(0.33))) * 0.95, s * 0.7); }
+  else if (m == 6) { vec2 t = u / 0.105, i = floor(t), f = fract(t) - 0.5; float s = max(line(t.x, 0.028), line(t.y, 0.028)); c *= 0.9 + 0.18 * h2(i); c *= 1.0 - 0.45 * s; gl *= 1.0 - s; n += (h2(i + 4.0) - 0.5) * 0.05; }
+  else if (m == 7) { c *= 0.86 + 0.24 * ns(vec2(u.x * 2.0, u.y * 90.0)); }
+  else if (m == 8) { float w = sin(u.x * 900.0) * sin(u.y * 900.0); c *= 0.9 + 0.1 * w * far + 0.12 * (ns(u * 14.0) - 0.5); }
+  else if (m == 9) { c *= 0.7 + 0.5 * ns(u * 130.0) * far + 0.2 * ns(u * 6.0); }
+  else if (m == 11) { float w = ns(u * 1.4) * 0.5 + ns(u * 6.0) * 0.3 + ns(u * 40.0) * 0.2; c *= 0.7 + 0.5 * w; gl *= w; }
+  else if (m == 12) { float w = ns(u * 3.0) * 0.6 + ns(u * 24.0) * 0.4; c *= 0.86 + 0.22 * w; n += (vec3(w) - 0.5) * 0.05; }
+  else if (m == 13) { vec4 t = texture2D(uArt, u); c *= t.rgb; }
+  if (gl > 0.02) {
+    vec3 V = normalize(cameraPosition - vP), R = reflect(-V, n); float nv = clamp(dot(n, V), 0.0, 1.0), fr = 0.045 + 0.7 * pow(1.0 - nv, 4.0), ro = 0.05 + 0.34 * (1.0 - gl); vec3 s = vec3(0.0);
+    for (int i = 0; i < ${LAMPS}; i++) { vec3 L = uL[i].xyz - vP; float t = dot(L, R); if (t <= 0.0) continue; vec3 q = L - R * t; float w = uL[i].w + ro * t; q.y *= 0.45; float d = dot(q, q) / (w * w); s += uLc[i] * uL[i].w * uL[i].w / (w * w) / (1.0 + d * d * 2.0); }
+    c += s * fr * gl * (m == 7 ? 3.0 : 1.0) * (0.35 + 0.65 * clamp(dot(vC, vec3(1.5)), 0.0, 1.0));
+  }
+  gl_FragColor = vec4(c * uDim + uGoneC * edge * edge, 1.0);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`;
+const shared = { uTime: { value: 0 }, uGone: { value: new THREE.Vector4(0, 0, 0, 0) }, uGoneC: { value: new THREE.Color(0xffffff) } };
+export const gone = (x, y, z, k, color) => { shared.uGone.value.set(x, y, z, k); if (color != null) shared.uGoneC.value.set(color).multiplyScalar(1.6); };
+export const time = (t) => { shared.uTime.value = t; };
+export function roomMat(art, tint = 0x2a2420) {
+  const u = { uL: { value: Array.from({ length: LAMPS }, () => new THREE.Vector4(0, -99, 0, 0.0001)) }, uLc: { value: Array.from({ length: LAMPS }, () => new THREE.Vector3()) }, uPulse: { value: new Array(PULSE).fill(1) }, uArt: { value: art }, uTime: shared.uTime, uGone: shared.uGone, uGoneC: shared.uGoneC, uDim: { value: 1 }, uHalf: { value: new THREE.Vector4(1, 0, 0, 1) }, uHalfK: { value: [new THREE.Vector3(1, 1, 1), new THREE.Vector3(1, 1, 1)] }, uJolt: { value: [new THREE.Vector4(), new THREE.Vector4()] }, uJoltV: { value: [new THREE.Vector2(), new THREE.Vector2()] }, uTint: { value: new THREE.Color(tint) } };
+  const m = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, uniforms: u, vertexColors: true }); return m;
+}
+// what glows over the rest: halos round lamps, light in the air
+export function glowMat(from) {
+  return new THREE.ShaderMaterial({
+    uniforms: { uPulse: from.uniforms.uPulse, uDim: from.uniforms.uDim, uGone: shared.uGone }, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+    vertexShader: `attribute vec2 aM; varying vec3 vC, vV, vW; varying vec2 vUv, vM; varying float vD; void main() { vW = (modelMatrix * vec4(position, 1.0)).xyz; vC = color; vUv = uv; vM = aM; vec4 p = modelViewMatrix * vec4(position, 1.0); vD = -p.z; vV = p.xyz; gl_Position = projectionMatrix * p; }`,
+    fragmentShader: `varying vec3 vC, vV, vW; varying vec2 vUv, vM; varying float vD; uniform float uPulse[${PULSE}], uDim; uniform vec4 uGone; void main() { float p = uPulse[int(vM.y + 0.5)], a; if (vM.x > 0.5) { float f = abs(dot(normalize(cross(dFdx(vV), dFdy(vV))), normalize(vV))); a = pow(vUv.y, 1.6) * smoothstep(0.0, 0.8, vD - 0.3) * f * f * 1.6; } else { vec2 q = vUv * 2.0 - 1.0; float d = max(0.0, 1.0 - dot(q, q)); a = d * d * d; } gl_FragColor = vec4(vC * a * p * uDim * (1.0 - uGone.w * smoothstep(0.75, 1.15, length((vW - uGone.xyz) * vec3(1.0, 0.75, 1.0)))), 1.0);
+      #include <colorspace_fragment>
+    }`,
+  });
+}

@@ -1,0 +1,249 @@
+// THE DOOR: everything between the house and the games, and between the players. The house imports only this (README.md, "The door").
+//   room.js  who is here, in one order (pure)     lines.js  how the browsers reach each other     box.js  a game's page over the room     games.js  the games
+import { createRoom } from './room.js';
+import { peerLines, bcLines, noLines } from './lines.js';
+import { createBoxes } from './box.js';
+import { GAMES } from './games.js';
+import { claim, left, locksOf } from './self.js';
+import { createMatches } from './match.js';
+import { createTurns } from './turns.js';
+import { keepFiles, build } from './build.js';
+
+export { GAMES };
+const PIC = { W: 320, H: 180, Q: 0.5, NEAR: 4.5, EVERY: 0.2, FAR: 3 };         // the small pictures: size, quality, who is near (m), s between two for the near ones and for the rest
+const LOOK = { DWELL: 0.25, PASS: 0.9, TABLE: 600, FIRST: 0.9, NEXT: 0.4 };                   // s: he faces it this long and it loads (standing; walking past, longer); how long a table he runs with nobody at it stands; after the house stands, the first page loads ahead, then one after another
+const TURN_STILL = 0.3, RETABLE = 9;                                                              // s after the one who ran the table went: the ones left get a new one (he may only be refreshing)
+const LS = 'game-review/place/', rand = (n, abc = 'abcdefghjkmnpqrstuvwxyz23456789') => Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => abc[b % abc.length]).join('');
+const get = (S, k) => { try { return JSON.parse(S.getItem(LS + k)); } catch { return null; } }, put = (S, k, v) => { try { S.setItem(LS + k, JSON.stringify(v)); } catch { /* this visit only */ } };
+
+export function openDoor({ layer, params = new URLSearchParams(location.search), uses = () => [], snapshot = () => null, canvas }) {
+  const now = () => performance.now() / 1000, on = {}, emit = (n, d) => { for (const f of on[n] || []) try { f(d); } catch (err) { console.error('[door]', n, err); } };
+  const local = /^(localhost|127\.|\[?::1\]?$)/.test(location.hostname), test = local ? { delayMs: Number(params.get('delay')) || 0, jitterMs: Number(params.get('jitter')) || 0, loss: Math.min(0.5, Number(params.get('loss')) || 0) } : {};
+  const blocked = params.has('solo') || typeof RTCPeerConnection === 'undefined' || (!local && !location.hostname.endsWith('github.io') && (/claude|anthropic/i.test(location.hostname) || location.origin === 'null'));
+  const lines = blocked ? noLines() : local && params.get('net') === 'bc' ? bcLines(test) : peerLines({ sig: local ? Number(params.get('sig')) || 0 : 0 });
+  // THE LINK: a house has a name of its own, kept in this browser, so his link is always the same one
+  const code = (() => { const c = String(params.get('room') || '').toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 24); if (c.length >= 3) return c; let m = get(localStorage, 'room'); if (!m) { m = rand(8); put(localStorage, 'room', m); } return m; })();
+  const link = (() => { const u = new URL(location.origin + location.pathname); u.searchParams.set('room', code); for (const k of ['net', 'delay', 'jitter', 'loss', 'sig']) if (local && params.has(k)) u.searchParams.set(k, params.get(k)); return u.href; })();
+  // WHO HE IS in this tab, kept over a refresh. A copied tab copies it too: the lock says whether the other one still lives
+  const me = { id: get(sessionStorage, 'id') || rand(12), name: '', person: 'zoki' };
+  const SELF = { tab: { get: (k) => get(sessionStorage, k), set: (k, v) => put(sessionStorage, k, v) }, own: { get: (k) => get(localStorage, k), set: (k, v) => put(localStorage, k, v) }, lock: locksOf(navigator.locks), rand: () => rand(12), wait: (ms) => new Promise((r) => setTimeout(r, ms)), now: () => Date.now() };
+  const self = params.has('newid') ? Promise.resolve(me.id) : claim(SELF).then((id) => { me.id = id; return id; });   // (asked for as the page opens: by the time he has typed his name it is long there. self.js)
+  const nav = (performance.getEntriesByType('navigation')[0] || {}).type, old = get(sessionStorage, 'back'), back = old && nav === 'reload' && Date.now() - old.at < 6 * 3600000 ? old : null;
+  // a table he ran when the page was refreshed: it lies in this tab's history entry (Mau Mau's own way), and is opened again where it was
+  let saved = null; try { const m = history.state && history.state.placeTable; if (m && nav === 'reload' && Date.now() - m.at < 120000) saved = m; else if (history.state && history.state.placeTable) history.replaceState({ ...history.state, placeTable: null }, ''); } catch { /* none */ }
+
+  const words = (sr, en) => (get(localStorage, 'lang') === 'en' ? en : sr); // (the house keeps his language there)
+  if (local && params.has('fakepc')) GAMES.midlane = { ...GAMES.midlane, url: '../place/test/fake-midlane/', soon: false }; // (a stand-in that speaks the whole agreement: tests only)
+  let R = null, vol = 1, pose = null, cur = null, nearId = null, nearAt = 0, busyShow = 0, backAt = 0;
+  // WHICH PAGES STAY. A page once open stays open, frozen, for the whole evening: he sits down to it at once. All eight on a PC with a card of its own; fewer where memory is short, the one untouched
+  // longest going first. The rest load by themselves while he walks, the card table first, then the nearest machine
+  // (measured, test/door-mem.mjs: a pinball holds about 320 MB of the card's memory at 1080p, most of it by the size of the screen; the card table 100. So: megabytes to spend, by the kind of PC)
+  const strong = (() => { const mem = navigator.deviceMemory || 4, cores = navigator.hardwareConcurrency || 4; let card = ''; try { const g = canvas.getContext('webgl2'), x = g && g.getExtension('WEBGL_debug_renderer_info'); card = x ? String(g.getParameter(x.UNMASKED_RENDERER_WEBGL)) : ''; } catch { /* unknown */ }
+    const own = !/swiftshader|llvmpipe|basic render|intel(?!.*\barc\b)|\buhd\b|\biris\b|radeon\(tm\) graphics|radeon graphics|vega \d+ graphics|mali|adreno/i.test(card); return mem >= 8 && cores >= 6 && own ? 2 : mem >= 8 ? 1 : 0; })();
+  const KEEP = params.has('keep') ? Math.max(1, Number(params.get('keep')) || 1) : 1 + Math.max(1, Math.floor([700, 1000, 3000][strong] / (90 + 230 * innerWidth * innerHeight * Math.min(2, devicePixelRatio || 1) ** 2 / 2073600))), AHEAD = !params.has('nowarm') && !params.has('film') && !params.has('stub');
+  let moved = now(), standing = now(); // (when he last moved; when the house stood)
+  const useOf = (id) => uses().find((u) => u.id === id) || null, keyOf = (u) => u.table || u.id;
+  const X = createBoxes({ layer, canvas, who: () => ({ name: me.name, cast: R ? me.person : get(localStorage, 'person') || me.person, people: R ? R.people.size : 1 }), volume: () => vol, heard, rest: (B, ms) => T.rest(B, ms), hurried: (B) => T.now(B) });
+  const T = createTurns({ log: params.has('log') ? (window.PIECES = []) : null, now, still: () => now() - moved, playing: () => !!cur && !cur.up, urgent: (B) => !!cur && cur.B === B, first: () => (cur && cur.B) || (nearId && useOf(nearId) && X.boxes.get(keyOf(useOf(nearId)))) || null });
+  const live = (B) => !!B && B.state !== 'dead' && (B.G.table ? !!B.live : B.ready);
+
+  // ---------------------------------------------------------------------------------------- the games
+  function open(u) { // the page of this thing, loading if it isn't there; the one untouched longest makes room for it where not all of them may stay
+    const key = keyOf(u), L = [...X.boxes.values()].filter((B) => B.key !== key && !B.runs && !B.inn && !(cur && cur.B === B)).sort((a, b) => a.leftAt - b.leftAt); while (!X.boxes.has(key) && X.boxes.size >= KEEP && L.length) gone(L.shift());
+    const had = X.boxes.get(key); if (had) { if (had.runs && u.place && had.place !== u.place && !others(key)) gone(had); else return had; }
+    const G = GAMES[u.game]; if (!G) return null; const B = X.load(key, u.game, { ...(G.table ? { place: u.place || 'stadion' } : {}), ...(local ? Object.fromEntries(['net', 'delay', 'jitter', 'loss', 'sig', 'nobloom', 'lite', 'plain', 'nophys', 'q'].filter((k) => params.has(k)).map((k) => [k, params.get(k)])) : {}) });
+    B.place = u.place; B.leftAt = now(); return B;
+  }
+  function ended(B) { if (!B.runs) return; R.fact('table:' + B.key, null); R.fact('seats:' + B.key, null); R.fact('radio:' + B.key, null); forget(); B.runs = false; B.role = null; B.live = false; B.join = null; if (B.seat) B.seat.emit('end', {}); }
+  function gone(B) { ended(B); if (B.inn) W.out(B); T.drop(B); X.drop(B); }
+  // one after another, whatever he hasn't been to: the table first, then by how far it stands
+  let nextAt = 0, tried = new Set();
+  function loadAhead(t) {
+    if (!AHEAD || t < nextAt || t - standing < LOOK.FIRST || cur || document.readyState !== 'complete' || X.boxes.size >= KEEP) return; for (const B of X.boxes.values()) if (B.state === 'loading') return;
+    const far = (u) => (GAMES[u.game].table ? -1 : pose && u.x != null ? Math.hypot(u.x - pose.x, u.z - pose.z) : u.game === 'mammoth' ? 0 : 1), L = uses().filter((u) => GAMES[u.game] && !X.boxes.has(keyOf(u)) && !tried.has(keyOf(u))).sort((a, b) => far(a) - far(b));
+    if (!L.length || (t - moved < TURN_STILL && t - standing > 6 && t < nextAt + 10)) return; tried.add(keyOf(L[0])); open(L[0]); nextAt = t + LOOK.NEXT;
+  }
+  const at = (P, key) => { const F = R.get('at:' + P.id); return !!F && F === key; };   // (at a PC: which game he has open)
+  const others = (key) => door.sitting(key).some((P) => P.id !== me.id);
+  const played = (g) => !!get(localStorage, 'played/' + g);
+  function heard(B, type, d) {
+    if (B.G.match && W.heard(B, type, d)) return;
+    if (type === 'up') { if (cur && cur.B === B) wantUp(d.why || 'game'); }
+    else if (type === 'score') { if (!B.started) { B.started = true; put(localStorage, 'played/' + B.game, 1); } B.over = d.over; if (cur && cur.B === B) { B.sc = d; scoreOut(B, cur.u); } }
+    else if (type === 'big') { if (cur && cur.B === B) R.ev('big', { use: cur.u.id, what: d.what }); }
+    else if (type === 'live') { B.live = true; B.liveAt = performance.now(); }                       // (a table: the cards are on it)
+    else if (type === 'table') { if (B.runs) { B.join = d.join; R.fact('table:' + B.key, { join: d.join, place: B.place }, { tie: true }); } }
+    else if (type === 'seats') { if (B.runs) seatsOut(B, d); }
+    else if (type === 'ate') { if (B.runs && B.useId) R.act(B.useId.replace(/[^/]*$/, 'vuce'), { k: 'ate', name: String(d.name || '').slice(0, 14), n: d.n | 0 }); }   // (somebody at this table ate that many cards in one go: the board on the wall, rooms/cards/vuce.js)
+    else if (type === 'moves') { if (B.runs) { B.moves = d; B.movesAt = now(); if (R.people.size > 1) R.stream(B.key, d); } }   // (a table where things move: a few numbers of it, many times a second, for those who stand round it)
+    else if (type === 'goal') { if (B.runs) R.ev('goal', { use: B.key, ...d }); }
+    else if (type === 'won') { if (B.runs) R.act(B.key, { k: 'won', name: String(d.name || '').slice(0, 14), human: d.human ? 1 : 0, n: d.n | 0, game: d.game | 0 }); }
+    else if (type === 'radio') { B.radio = d; if (B.runs) R.fact('radio:' + B.key, d, { tie: true }); }   // (the table's own radio: what it plays, for those who walk by)
+    else if (type === 'save') { if (B.runs) keepSaved(B, d); }
+    else if (type === 'hostgone') { if (B.role === 'join' && !B.goneAt) B.goneAt = now(); }
+    else if (type === 'hostback') B.goneAt = 0;
+    else if (type === 'failed' && d.why === 'full') { if (cur && cur.B === B) { emit('word', { text: words('Nema slobodne stolice.', 'No free chair at this table.'), why: 'table' }); wantUp('lost'); } }
+    else if (type === 'failed') { B.role = null; B.goneAt = now() - 28; }                       // (the table's line never opened: the next try, or a table of his own)
+  }
+  let scAt = -9, scT = 0;
+  function scoreOut(B, u) { // the score over the machine, twice a second at most, the last one always
+    const go = () => { scT = 0; if (!B.sc) return; scAt = now(); const o = R.get('score:' + u.id) || {}, s = B.sc, top = !(o.best >= s.n); R.fact('score:' + u.id, { n: s.n, by: me.name, id: me.id, balls: s.balls, over: s.over, best: top ? s.n : o.best, bestBy: top ? me.name : o.bestBy }); };
+    if (now() - scAt > 0.5 || B.sc.over) go(); else if (!scT) scT = setTimeout(go, 500);
+  }
+  // ---- a table: whoever sits first runs it
+  function seatsOut(B, d) { const k = JSON.stringify(d); if (k === B.seatsK && now() - B.seatsAt < 4) return; if (now() - (B.seatsAt || -9) < 0.4) { B.seatsD = d; return; } B.seatsK = k; B.seatsD = null; B.seatsAt = now(); R.fact('seats:' + B.key, d, { tie: true }); }
+  function keepSaved(B, d) { try { history.replaceState({ ...(history.state || {}), placeTable: { at: Date.now(), key: B.key, place: B.place, use: cur && cur.B === B ? cur.u.id : B.useId, mm: d } }, ''); } catch (err) { console.warn('[door] the table was not saved for a refresh:', err && err.message); } }
+  function forget() { saved = null; try { history.replaceState({ ...(history.state || {}), placeTable: null }, ''); } catch { /* */ } }
+  const until = async (fn, s, every = 40) => { const t0 = now(); while (now() - t0 < s) { const v = fn(); if (v) return v; await new Promise((r) => setTimeout(r, every)); } return fn(); };
+  async function toTable(B, u) {
+    const S = B.trip = {}, mine = () => B.trip === S && B.state !== 'dead' && B.want, key = 'table:' + B.key;
+    await until(() => !mine() || B.ready, 3600); if (!mine()) return;
+    B.useId = u.id; B.goneAt = 0; B.live = B.runs ? B.live : false;
+    if (B.runs) { B.seat.emit('start', { role: 'back', seat: u.seat }); return; }
+    for (let k = 0; mine() && k < 4; k++) {
+      const F = R.get(key), by = R.factBy(key);
+      if (by === me.id) R.fact(key, null);                                                           // (mine from before a refresh, and nothing of it is left)
+      else if (F && (R.people.has(by) || F.join)) {
+        const G = await until(() => { const f = R.get(key); return !mine() || (f && f.join ? f : !f); }, 12); if (!mine()) return;
+        if (G && G.join && R.people.has(R.factBy(key))) { B.role = 'join'; B.runs = false; B.seat.emit('start', { role: 'join', join: G.join, seat: u.seat }); return; }
+      }
+      R.fact(key, { join: null, place: u.place }, { tie: true, free: true });
+      await until(() => !mine() || R.get(key), 4); if (!mine()) return;
+      if (R.factBy(key) === me.id) { B.role = 'host'; B.runs = true; B.seat.emit('start', { role: 'host', seat: u.seat }); return; }
+    }
+    if (mine()) { R.fact(key, { join: null, place: u.place }, { tie: true }); B.role = 'host'; B.runs = true; B.seat.emit('start', { role: 'host', seat: u.seat }); }
+  }
+  async function reopen() { // refreshed while he ran a table: it goes on at once, unseen, a bot in his chair until he sits
+    const m = saved, u = m && useOf(m.use); saved = null; if (!u) { forget(); return; }
+    const B = open(u); if (!B) return; B.extra = { saved: m.mm }; B.runs = true; B.role = 'host'; B.useId = u.id; R.fact('table:' + B.key, { join: null, place: B.place }, { tie: true });
+    await until(() => B.ready || B.state === 'dead', 3600); if (B.state === 'dead') return; if (!cur || cur.B !== B) { B.seat.emit('leave', {}); X.freeze(B); }
+  }
+
+  // ---- sitting down
+  const ready = () => !!cur && live(cur.B) && (cur.B.G.table || cur.B.ready);
+  async function begin(C) { // the game comes over the room: the mouse and the keys go to it, then it runs
+    if (C.begun) return; C.begun = true; const B = C.B, S = B.seat;
+    if (!await X.give(B) || cur !== C) return;
+    S.hush && S.hush(false); const G = S.held;
+    if (B.G.table) { S.emit('play', {}); /* it runs since he sat; the mouse is its own now, if it wants it */ } else if ((!B.started || B.over) && (B.started || B.G.straight || played(B.game))) { B.over = false; // (a game that was over starts anew: the page stays)
+      try { G.start(); B.started = true; } catch (err) { console.error('[door] start', err); } } else if (B.started && !B.over && G.pause) { try { G.pause(false); } catch (err) { console.error('[door] pause', err); } }
+    X.wake(B); C.on = true; X.opacity(B, C.k);
+  }
+  function wantUp(why) { // he wants to get up: the mouse is the room's again at once, the game's last picture stays until the house is there
+    if (!cur || cur.up) return; const C = cur; C.up = why; const S = C.B && C.B.seat; if (S) { S.hush(true); if (C.B.G.watch) S.shoot(PIC.W, PIC.H, PIC.Q).then((b) => b && shown(C.u.id, new Blob([b], { type: 'image/jpeg' }))); }
+    X.take(C.B, why !== 'lost'); emit('up', { why, use: C.u.id });
+  }
+  // a table that waits for him is laid for who he is and for how many are in the house: said when that changes
+  const W = createMatches({ room: () => R, me, now, until, strong, sitting: (key) => door.sitting(key), emit, drop: (B) => gone(B), won: (B, d) => R.act(B.key.replace(/[^/]*$/, 'wall'), { k: 'won', id: `${(R.get('match:' + B.key) || {}).join || ''}:${Math.round(d.clock || 0)}`, winner: d.winner, score: d.score, names: ((B.seats && B.seats.who) || []).filter((q) => q.human && q.team === d.winner).map((q) => q.name) }), lost: (B) => { if (cur && cur.B === B) { emit('word', { text: words('Ne mogu da uđem u partiju.', 'I can\'t get into the match.'), why: 'table' }); wantUp('lost'); } } });   // (matches nobody owns: match.js)
+  let whoWas = '';
+  function whoNow() { const k = R ? me.name + me.person + Math.min(6, Math.max(4, R.people.size + 1)) : ''; if (!k || k === whoWas) return; whoWas = k; for (const B of X.boxes.values()) if (B.G.table && !B.G.match && B.seat && !B.runs && !(cur && cur.B === B)) B.seat.emit('who', {}); }
+  function tidy() {
+    whoNow(); W.tick(cur);
+    T.tick(); loadAhead(now()); const t = now(), k = nearId && useOf(nearId), key = k && keyOf(k);
+    if (!cur && k && t - nearAt > (pose && pose.go ? LOOK.PASS : LOOK.DWELL) && GAMES[k.game]) { const B = X.boxes.get(key) || open(k), F = B && k.table && B.ready && !B.runs && R.get('table:' + key); if (F && F.join && B.knocked !== F.join) { B.knocked = F.join; B.seat.emit('knock', { join: F.join }); } if (B && k.table && B.seat && !B.runs && B.nearSeat !== k.seat) { B.nearSeat = k.seat; B.seat.emit('near', { seat: k.seat }); } } // (somebody plays at this table: the line to him is made while he walks up)
+    for (const B of [...X.boxes.values()]) {
+      if (cur && cur.B === B) { B.leftAt = t; continue; } if (B.key === key) { B.leftAt = t; continue; }
+      if (B.runs) { if (others(B.key)) B.leftAt = t; if (t - B.leftAt > LOOK.TABLE) ended(B); }
+      if (B.seatsD) seatsOut(B, B.seatsD);
+    }
+    if (cur && cur.B && cur.B.goneAt && !cur.up) { // who ran the table is gone: a new one for the ones left, unless he is back (a refresh)
+      const B = cur.B, by = R.factBy('table:' + B.key), w = t - B.goneAt; if (w > (by && R.people.has(by) ? (B.G.again ? 8 : 30) : B.G.again || RETABLE)) { B.goneAt = 0; if (by && by !== me.id && R.people.has(by)) R.fact('table:' + B.key, null); toTable(B, cur.u); }
+    }
+    if (cur && cur.B && cur.B.state === 'dead' && !cur.up) wantUp('lost');
+    if (cur && cur.B && cur.B.seatsD) seatsOut(cur.B, cur.B.seatsD);
+  }
+
+  // ---------------------------------------------------------------------------------------- the small pictures
+  const screens = new Map(), parts = new Map(); let nearShot = -9, farShot = -9, shooting = false; const pn = { asked: 0, made: 0, sent: 0, pieces: 0, whole: 0 };
+  async function shown(use, blob) { try { const b = await createImageBitmap(blob); let S = screens.get(use); if (!S) { const c = document.createElement('canvas'); c.width = PIC.W; c.height = PIC.H; S = { img: c, n: 0, at: 0 }; screens.set(use, S); } S.img.getContext('2d').drawImage(b, 0, 0, PIC.W, PIC.H); b.close(); S.n++; S.at = now(); } catch { /* a broken one: the next comes */ } }
+  function picIn({ id, b }) {
+    const P = R.people.get(id); if (!P || !P.use) return; const n = b[4], k = b[5], of = b[6]; let S = parts.get(id); if (!S || S.n !== n) { S = { n, got: [], left: of }; parts.set(id, S); }
+    if (S.got[k]) return; pn.pieces++; S.got[k] = b.slice(7); if (--S.left === 0 && ++pn.whole) shown(P.use, new Blob(S.got, { type: 'image/jpeg' }));
+  }
+  function watchers() { // a bit for each slot: those near enough to look at it, and everybody
+    let near = 0, all = 0; if (!pose || !R) return { near, all }; for (const P of R.people.values()) { if (P.id === me.id || P.away) continue; const u = P.use && useOf(P.use); if (u && u.game) continue; all |= 1 << P.slot; const p = R.at(P.id); if (p && Math.hypot(p.x - pose.x, p.z - pose.z) < PIC.NEAR) near |= 1 << P.slot; }
+    return { near, all };
+  }
+  function pictures() {
+    const C = cur; if (!C || !C.on || C.up || !C.B.G.watch || shooting || !C.B.seat || C.B.state !== 'awake') return; const t = now(), w = watchers(), close = w.near && t - nearShot >= PIC.EVERY - 0.01, far = w.all && t - farShot >= PIC.FAR; if (!close && !far) return;
+    const mask = far ? w.all : w.near; if (close) nearShot = t; if (far) farShot = t; shooting = true;
+    C.B.seat.shoot(PIC.W, PIC.H, PIC.Q).then((b) => { shooting = false; if (b) pn.made++; if (b && cur === C && R.picture(mask, b)) pn.sent++; }); pn.asked++; setTimeout(() => { shooting = false; }, 1500);
+  }
+
+  // ---------------------------------------------------------------------------------------- the clock: a worker's, which a page behind another window or under a game keeps
+  // the room's own work that can wait (a generator: every yield says how long its next step is): in the same turns as the games' loading
+  const chores = [], CH = { key: 'the room', state: 'idle' }; let choring = false;
+  async function chore() { if (choring) return; choring = true; while (chores.length) { const g = chores.shift()(); try { for (let q = g.next(); !q.done; q = g.next()) await T.rest(CH, q.value || 8); } catch (err) { console.warn('[door] chore', err); } T.end(CH); } choring = false; }
+  let lastSave = -9;
+  function tick() { if (R) R.tick(); else { loadAhead(now()); T.tick(); return; } pictures(); tidy(); const t = now(); if (pose && t - lastSave > 1) { lastSave = t; put(sessionStorage, 'back', { name: me.name, person: me.person, x: pose.x, y: pose.y, z: pose.z, yaw: pose.yaw, at: Date.now() }); } }
+  try { const w = new Worker(URL.createObjectURL(new Blob(['let t = 0; const go = () => { t = performance.now(); postMessage(0); }; onmessage = () => setTimeout(go, Math.max(4, 33 - (performance.now() - t))); go();'], { type: 'text/javascript' }))); w.onmessage = () => { try { tick(); } catch (err) { console.error('[door]', err); } w.postMessage(0); }; } catch { setInterval(tick, 33); } // (the next one only when this one is done: they never pile up behind a slow frame)
+  const awayNow = () => R && R.away(document.hidden); document.addEventListener('visibilitychange', awayNow);
+  window.addEventListener('pagehide', (e) => { left(SELF, me.id); if (R && !e.persisted) R.leave(); else if (R) { R.leave(); backAt = 1; } }); window.addEventListener('pageshow', (e) => { if (e.persisted && R && backAt) { backAt = 0; R.start(); } });
+  window.addEventListener('keydown', (e) => { if (e.code === 'Tab' && cur && !cur.up && cur.on) { e.preventDefault(); wantUp('tab'); } }); // (the keyboard slipped back to the room under a game)
+
+  keepFiles({ params, title: () => !R, tell: () => emit('word', { text: words('Izašla je nova verzija. Osveži stranicu (F5).', 'There is a new version. Refresh the page (F5).'), why: 'version' }) });
+
+  const door = {
+    on(n, f) { (on[n] = on[n] || []).push(f); return door; },
+    me, link: blocked ? '' : link, back, blocked, GAMES,
+    get people() { return R ? R.people : new Map(); }, now: () => (R ? R.now() : now()),
+    async join({ name, person }) {
+      await self; me.name = name; me.person = person;
+      R = createRoom({ lines, code, me, now, snapshot, build: build.at, log: (...a) => { if (params.has('log')) console.info('[room]', ...a); }, emit: (n, d) => {
+        if (n === 'pic') picIn(d); else if (n === 'ev') { if (d.name === 'match') { const B = d.data && X.boxes.get(d.data.key); if (!(B && B.inn)) emit('match', d.data); } else if (d.name === 'big') emit('big', { id: d.id, ...d.data }); else emit(d.name, { id: d.id, ...d.data }); }
+        else if (n === 'unseated') { if (cur) wantUp('lost'); } else if (n === 'no') emit('word', { text: d.why === 'full' ? words('Unutra je puno. Ovde si sam.', 'It is full inside. You are alone here.') : d.old === 'him' ? words('Drug ima staru verziju. Neka osveži stranicu (F5).', 'Your friend has an old version. He should refresh (F5).') : words('Izašla je nova verzija. Osveži stranicu (F5).', 'There is a new version. Refresh the page (F5).'), why: d.why });
+        else { if (n === 'use' && d.use == null && screens.has(d.was)) screens.get(d.was).at = -99; emit(n, d); }
+      } });
+      Object.defineProperty(me, 'slot', { configurable: true, get: () => R.me.slot }); me.name = R.me.name; R.start(); awayNow(); if (saved) reopen(); return door;
+    },
+    pose(p) { if (!pose || Math.abs(p.x - pose.x) + Math.abs(p.z - pose.z) > 0.002 || Math.abs(p.yaw - pose.yaw) + Math.abs(p.pitch - pose.pitch) > 0.0015) moved = now(); pose = { ...p }; if (R) R.pose(p); }, at: (id) => (R ? R.at(id) : null),
+    sitting: (key) => (R ? R.list().filter((P) => P.use && (P.use === key || (useOf(P.use) || {}).table === key || at(P, key))) : []),
+    sign(g) { if (R) R.sign(g); }, act(use, msg) { if (R) R.act(use, msg); }, stream(key, v) { if (R) R.stream(key, v); }, follow: (key) => (R ? R.follow(key) : null),
+    moves(key) { const B = X.boxes.get(key); if (B && B.runs && B.moves) return now() - B.movesAt < 1.5 ? { v: B.moves, mine: true } : null; const f = R && R.follow(key); return f && f.age < 1.5 ? f : null; },   // what moves on a table (type 'moves'): the page that runs it, here or over the line
+    tell(name, data) { if (cur && cur.B && cur.B.seat && cur.B.G.table) cur.B.seat.emit(name, data); },   // to the table he sits at
+    radio(key, sitting) { const B = sitting && cur && cur.B && cur.B.key === key ? cur.B : null; if (B && B.radio) return B.radio; return R && R.get('table:' + key) ? R.get('radio:' + key) || null : null; },   // a table's radio { on, st, vol, url, name }; the one he sits at: as his own page of it plays it
+    bump(data) { if (cur && cur.on && !cur.up && cur.B && cur.B.seat) cur.B.seat.emit('bump', data); },   // somebody shoved the machine he plays (a game that has a nudge listens)
+    near(id) { if (id !== nearId) { nearId = id; nearAt = now(); } },
+    async sit(id) {
+      const u = useOf(id); if (!u) return { ok: false, why: 'none' }; if (cur) door.stand();
+      const C = cur = { u, B: null, t0: now(), k: 0, begun: false, on: false, up: null };
+      if (!R) { await until(() => R || cur !== C, 10); if (cur !== C) return { ok: false, why: 'left' }; if (!R) { cur = null; return { ok: false, why: 'none' }; } } // (E in the page's first second, before the house has its line: he waits at the glass, he isn't told it's taken)
+      if (GAMES[u.game]) { const B = C.B = open(u); C.B.want = true; T.hurry(B); for (const o of [...X.boxes.values()]) if (o !== B && o.state === 'loading' && !o.hereAt && !o.runs) { tried.delete(o.key); gone(o); } // (he waits for this one: another that is still on its way gives way, and comes later)
+        if (B.G.table) { X.wake(B); } }
+      const r = await R.sit(id); if (cur !== C) { return { ok: false, why: 'left' }; }
+      if (!r.ok) { cur = null; if (C.B) { C.B.leftAt = now(); X.freeze(C.B); } return r; }
+      if (C.B && C.B.G.table) toTable(C.B, u); return r;
+    },
+    // from a PC's desktop: the game he clicked comes over the monitor. One page for a game, whichever PC he sits at; a match (games.js) is one for the whole room
+    play(id) {
+      const C = cur, G = GAMES[id]; if (!C || !G || C.up || C.B) return false; const room = C.u.id.slice(0, C.u.id.lastIndexOf('/')), key = `${room}/${id}`; C.game = id; if (R) R.fact('at:' + me.id, key, { tie: true }); C.t0 = now(); C.k = 0; C.begun = C.on = false; busyShow = 0;
+      const B = C.B = open({ ...C.u, game: id, table: key }); B.want = true; T.hurry(B); for (const o of [...X.boxes.values()]) if (o !== B && o.state === 'loading' && !o.hereAt && !o.runs) { tried.delete(o.key); gone(o); }
+      if (G.match) { W.who(B, C.u.pc); X.wake(B); W.to(B, C.u.pc); } else if (G.table) { X.wake(B); toTable(B, { ...C.u, game: id, table: key }); } return true;
+    },
+    running: (id, room) => { const B = X.boxes.get(`${room}/${id}`); return !!(B && B.inn && B.state !== 'dead'); },   // is his own page of it still in a match
+    match: (key) => W.get(key),   // a match as it stands, for the room (match.js), or null
+    inMatch: (key) => (R ? W.members(key) : []),
+    stand() {
+      const C = cur; if (!C) return; cur = null; busyShow = 0; if (R) R.stand(); if (C.game && R) R.fact('at:' + me.id, null); const B = C.B; if (!B) { return; }
+      if (!C.up && C.begun) { if (B.seat) B.seat.hush(true); X.take(B, true); }
+      B.trip = null; B.knocked = null; B.leftAt = now(); X.opacity(B, 0); if (B.G.table && B.seat && (B.runs || B.role)) { B.seat.emit('leave', {}); if (!B.runs) B.role = null; }
+      if (B.sc && B.started) { if (scT) { clearTimeout(scT); scT = 0; } scAt = -9; const s = B.sc; if (s) scoreOut(B, C.u); }
+      X.freeze(B); if (B.seat) B.seat.hush(false);
+    },
+    get game() { if (!cur || !cur.B) return null; const s = now() - cur.t0; return { use: cur.u.id, ready: ready(), late: s, note: ready() || s < 8 ? '' : cur.B.G.name }; }, // (meanwhile he looks at the thing itself: the machine's glass, the table)
+    show(k) { const C = cur; if (!C || !C.B) return; C.k = k; if (!ready()) return; busyShow = k; if (k > 0 && !C.up) begin(C); if (C.on) X.opacity(C.B, k); },
+    get busy() { return !!cur && !cur.up && cur.on === true && busyShow >= 1 && cur.B.shown >= 1; },
+    idle(...makes) { chores.push(...makes); chore(); },
+    volume(v) { vol = v; X.volume(v); },
+    screen(id) { const S = screens.get(id); return S ? { img: S.img, n: S.n, live: now() - S.at < 8 } : null; },
+    score(id) { const s = R && R.get('score:' + id); return s ? { score: s.n, by: s.by, ball: s.balls, over: !!s.over, on: !s.over && door.sitting(id).some((P) => P.id === s.id), best: s.best, bestBy: s.bestBy } : null; },
+    table(key) {
+      const F = R && R.get('seats:' + key); if (!F || !R.get('table:' + key)) return null; const L = door.sitting(key), used = new Set();
+      return { ...F, by: R.factBy('table:' + key), turn: F.turn, who: F.who.map((w) => { const P = w.human && L.find((p) => !used.has(p.id) && p.name === w.name); if (P) used.add(P.id); return { ...w, chair: P ? (useOf(P.use) || {}).seat ?? -1 : -1 }; }) };
+    },
+    watching: () => { let n = 0, m = watchers().near; while (m) { n += m & 1; m >>= 1; } return n; },
+    debug: () => ({ room: R ? R.debug() : {}, cur: cur && { use: cur.u.id, k: cur.k, on: cur.on, up: cur.up }, boxes: [...X.boxes.values()].map((B) => ({ key: B.key, state: B.state, ready: B.ready, live: B.live, runs: !!B.runs, role: B.role, started: B.started, shown: B.shown, frames: B.seat ? B.seat.frames : 0 })), near: nearId, pics: { ...pn }, build, keep: KEEP, fast: T.fast, waiting: T.waiting }),
+    _: { get R() { return R; }, X, open },
+  };
+  return door;
+}
