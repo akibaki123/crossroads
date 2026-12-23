@@ -11,9 +11,11 @@ self.addEventListener('fetch', (e) => {
     const r = await fetch(e.request); if (C && r.ok && r.status === 200 && r.type === 'basic') { const copy = r.clone(); e.waitUntil(C.put(url, copy).catch(() => {})); } return r;
   })());
 });
-// the page that runs says which build it is, once it has settled: what is missing of it is fetched, one file after another; builds older than the last two go
+// the page that runs says which build it is, once it has settled: what is missing of it is fetched, one file after another (files.json; not the PCs' games: those come when somebody opens them), or copied from the build before
+// where it is the same (sums.json; those games too, if he had them); builds older than the last two go
 self.addEventListener('message', (e) => { const id = e.data && e.data.keep; if (!/^[0-9a-f]{12}$/.test(id || '')) return; e.waitUntil((async () => {
-  const C = await caches.open(NAME(id)), base = new URL(`v-${id}/`, self.registration.scope), L = await (await fetch(new URL('files.json', base))).json();
-  for (const f of L) { const u = new URL(f, base).href; if (await C.match(u)) continue; try { const r = await fetch(u); if (r.ok) await C.put(u, r); } catch { return; } }
-  const mine = (await caches.keys()).filter((k) => k.startsWith('place-')), old = mine.filter((k) => k !== NAME(id)); for (const k of old.slice(0, Math.max(0, old.length - 1))) await caches.delete(k);
+  const at = (i, f) => new URL(`v-${i}/${f}`, self.registration.scope).href, json = async (i, f) => { try { const r = await fetch(at(i, f)); return r.ok ? await r.json() : null; } catch { return null; } }, olds = async () => (await caches.keys()).filter((k) => k.startsWith('place-') && k !== NAME(id));
+  const C = await caches.open(NAME(id)), L = await json(id, 'files.json'); if (!L) return; const was = (await olds()).pop(), W = was && await caches.open(was), a = W && await json(id, 'sums.json'), b = a && await json(was.slice(6), 'sums.json');
+  for (const f of new Set([...L, ...(b ? Object.keys(a) : [])])) { const u = at(id, f); if (await C.match(u)) continue; const same = b && a[f] && a[f] === b[f] && await W.match(at(was.slice(6), f)); try { if (same) await C.put(u, same); else if (L.includes(f)) { const r = await fetch(u); if (r.ok) await C.put(u, r); } } catch { return; } }
+  for (const k of (await olds()).slice(0, -1)) await caches.delete(k);
 })()); });
