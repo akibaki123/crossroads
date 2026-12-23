@@ -1,7 +1,13 @@
-// THE SCREEN: the room's window. One whole wall, curved round the room, on which a place far away is alive. A place is three things: `glsl`, a function vec3 place(vec3 ro, vec3 rd, vec2 g) that says
-// what a ray from his eye sees beyond the glass (so it shifts as he walks by: a real window), `light(t)`, the two colours it throws into the room (left and right), and a name.
-// Everybody sees the same: time is the house's, which place it is the room's state. A place of another kind later (a friend's game, a film): `texture: () => a three.js texture`, drawn on the wall as it is.
+// THE SCREEN: the room's window. One whole wall, curved round the room, on which a place far away is alive. A place is: `glsl`, a function vec3 place(vec3 ro, vec3 rd, vec2 g) that says
+// what a ray from his eye sees beyond the glass (so it shifts as he walks by: a real window), `light(t, f)`, the two colours it throws into the room (left and right), and, if something happens in it now and then,
+// `ev(t)`: up to eight numbers of it for the picture (uE, uF), worked out in wall/list.js, where its name is too. Everybody sees the same: time is the house's, which place it is the room's state (wall/rule.js).
 import * as THREE from 'three';
+import { PLACES as LIST, flash, hash, clamp } from './wall/list.js';
+import { FRONT } from './wall/change.js';
+import { look as TRAIN } from './wall/train.js';
+import { look as MOON } from './wall/moon.js';
+import { look as GIANT } from './wall/giant.js';
+export { flash };
 const COMMON = `
 float h1(float p) { p = fract(p * 0.1031); p *= p + 33.33; p *= p + p; return fract(p); }
 float h2(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
@@ -82,30 +88,36 @@ vec3 place(vec3 ro, vec3 rd, vec2 g) {
   for (int n = 0; n < 2; n++) { float s = 9.0 + 7.0 * float(n); vec2 p = v * s + vec2(uT * 0.05 + ro.x * 0.4, -uT * 0.09 + ro.y * 0.4) * (1.0 + float(n)), i = floor(p), f = fract(p) - 0.5; float r = h2(i + float(n) * 31.0); col += vec3(0.25, 0.7, 0.7) * step(0.8, r) * smoothstep(0.07, 0.0, length(f - 0.3 * vec2(sin(uT * 0.4 + r * 30.0), cos(uT * 0.3 + r * 50.0)))) * 0.4; }   // what drifts
   return col + add;
 }`;
-const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), hash = (n) => { const q = Math.sin(n * 127.1) * 43758.5453; return q - Math.floor(q); };
-// lightning, the same on every screen: { k how bright now, x where }
-export function flash(t, every = 11) { const n = Math.floor(t / every), at = hash(n) * (every - 1.5), d = t - n * every - at; let k = 0; if (d > 0 && d < 1.1) k = Math.max(0, Math.exp(-d * 7) + 0.8 * Math.exp(-Math.abs(d - 0.23) * 22) + 0.35 * Math.exp(-Math.abs(d - 0.42) * 16)); return { k: Math.min(1.2, k), x: hash(n + 5) * 1.4 - 0.7 }; }
 // left and right: what the wall throws into the room now (linear colours)
-export const PLACES = [
-  { id: 'city', glsl: CITY, light(t, f) { const a = 0.5 + 0.5 * Math.sin(t * 0.31), b = 0.5 + 0.5 * Math.sin(t * 0.23 + 2), q = 0.92 + 0.08 * Math.sin(t * 7.3) * (hash(Math.floor(t * 0.7)) > 0.7 ? 1 : 0); return [[(0.95 - 0.35 * a) * q + f * 0.9, 0.16 + 0.22 * a + f * 1.05, 0.62 + 0.3 * a + f * 1.4], [0.24 + 0.4 * b + f * 0.9, 0.52 - 0.2 * b + f * 1.05, (1.05 - 0.2 * b) * q + f * 1.4]]; } },
-  { id: 'space', glsl: SPACE, light(t, f) { const a = 0.5 + 0.5 * Math.sin(t * 0.11); return [[0.95 + 0.1 * a + f * 0.4, 0.5 + 0.05 * a + f * 0.5, 0.3 + f * 0.8], [0.8 + f * 0.4, 0.52 + f * 0.5, 0.42 + 0.1 * a + f * 0.8]]; } },
-  { id: 'ocean', glsl: OCEAN, light(t) { const a = 0.5 + 0.5 * Math.sin(t * 0.9) * Math.sin(t * 0.37), b = 0.5 + 0.5 * Math.sin(t * 0.7 + 1) * Math.sin(t * 0.29); return [[0.08, 0.5 + 0.16 * a, 0.56 + 0.14 * a], [0.12 + 0.12 * b, 0.42 + 0.14 * b, 0.6 + 0.12 * b]]; } },
+const LOOKS = [
+  { id: 'city', way: 0, glsl: CITY, light(t, f) { const a = 0.5 + 0.5 * Math.sin(t * 0.31), b = 0.5 + 0.5 * Math.sin(t * 0.23 + 2), q = 0.92 + 0.08 * Math.sin(t * 7.3) * (hash(Math.floor(t * 0.7)) > 0.7 ? 1 : 0); return [[(0.95 - 0.35 * a) * q + f * 0.9, 0.16 + 0.22 * a + f * 1.05, 0.62 + 0.3 * a + f * 1.4], [0.24 + 0.4 * b + f * 0.9, 0.52 - 0.2 * b + f * 1.05, (1.05 - 0.2 * b) * q + f * 1.4]]; } },
+  { id: 'space', way: 1, glsl: SPACE, light(t, f) { const a = 0.5 + 0.5 * Math.sin(t * 0.11); return [[0.95 + 0.1 * a + f * 0.4, 0.5 + 0.05 * a + f * 0.5, 0.3 + f * 0.8], [0.8 + f * 0.4, 0.52 + f * 0.5, 0.42 + 0.1 * a + f * 0.8]]; } },
+  { id: 'ocean', way: 2, glsl: OCEAN, light(t) { const a = 0.5 + 0.5 * Math.sin(t * 0.9) * Math.sin(t * 0.37), b = 0.5 + 0.5 * Math.sin(t * 0.7 + 1) * Math.sin(t * 0.29); return [[0.08, 0.5 + 0.16 * a, 0.56 + 0.14 * a], [0.12 + 0.12 * b, 0.42 + 0.14 * b, 0.6 + 0.12 * b]]; } },
+  TRAIN, MOON, GIANT,
 ];
+// under YouTube: the glass gone dark, a calm glow round where the player hangs (wall/tv.js SPOT). uE: its middle x y, half its width and height
+const DARK = `vec3 place(vec3 ro, vec3 rd, vec2 g) { vec2 q = abs(g - uE.xy) - uE.zw; float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0), n = fb(g * 0.7 + vec2(uT * 0.03, -uT * 0.021)); vec3 c = mix(vec3(0.030, 0.034, 0.070), vec3(0.060, 0.030, 0.052), smoothstep(-3.0, 3.0, g.x + 1.6 * (n - 0.5))); return (c * (0.35 + 0.9 * n) * exp(-max(d, 0.0) * 0.55) + vec3(0.10, 0.11, 0.20) * exp(-max(d, 0.0) * 5.5) * 0.55) * (1.0 + 0.06 * sin(uT * 0.5)); }`;
+export const PLACES = LIST.map((q) => ({ ...q, ...LOOKS.find((l) => l.id === q.id) })), TV = PLACES.length;
+PLACES.push({ id: 'tv', way: 6, glsl: DARK, dark: true, ev: () => SPOT4, light(t) { const a = 0.5 + 0.5 * Math.sin(t * 0.23), b = 0.5 + 0.5 * Math.sin(t * 0.17 + 2); return [[0.13 + 0.03 * a, 0.14 + 0.03 * a, 0.27 + 0.05 * a], [0.17 + 0.03 * b, 0.13 + 0.02 * b, 0.24 + 0.05 * b]]; } });
+const SPOT4 = [0, 1.45, 2, 1.1]; export const spotOf = (x, y, w, h) => { SPOT4[0] = x; SPOT4[1] = y; SPOT4[2] = w; SPOT4[3] = h; };
 const VERT = 'uniform mat4 uIn; varying vec3 vP, vE; varying vec2 vG; void main() { vP = position; vG = uv; vE = (uIn * vec4(cameraPosition, 1.0)).xyz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
 export class Screen {
   // G: a group standing where the room stands; geo: the wall's shape in the room's metres, uv: metres along it and up
-  constructor(G, geo) { this.G = G; this.geo = geo; this.at = -1; this.to = -1; this.k = 1; this.M = new Map(); this.L = [[0, 0, 0], [0, 0, 0]]; this.a = this.mesh(); this.b = this.mesh(); this.b.visible = false; this.dim = 1; }
+  constructor(G, geo, gl) { this.gl = gl; this.G = G; this.geo = geo; this.at = -1; this.to = -1; this.k = 1; this.M = new Map(); this.L = [[0, 0, 0], [0, 0, 0]]; this.a = this.mesh(); this.b = this.mesh(); this.b.visible = false; this.dim = 1; }
   mesh() { const m = new THREE.Mesh(this.geo, new THREE.MeshBasicMaterial({ color: 0x000000 })); m.frustumCulled = false; this.G.add(m); return m; }
-  mat(i) { let m = this.M.get(i); if (m) return m; const P = PLACES[i]; this.G.updateMatrixWorld(true); const u = { uT: { value: 0 }, uFl: { value: 0 }, uFx: { value: 0 }, uW: { value: 9 }, uD: { value: 1 }, uIn: { value: this.G.matrixWorld.clone().invert() }, uTex: { value: null } };
-    m = new THREE.ShaderMaterial({ uniforms: u, side: THREE.DoubleSide, vertexShader: VERT, fragmentShader: `varying vec3 vP, vE; varying vec2 vG; uniform float uT, uFl, uFx, uW, uD; uniform sampler2D uTex; ${COMMON} ${P.glsl || 'vec3 place(vec3 ro, vec3 rd, vec2 g) { return texture2D(uTex, vec2(g.x / 7.6 + 0.5, g.y / 3.1 + 0.1)).rgb; }'}
-      void main() { float w = vG.x * 0.13 + 0.5 + 0.05 * sin(vG.y * 3.0) - uW; if (w > 0.0) discard; vec3 r = normalize(vP - vE); vec2 q = r.xy / max(-r.z, 0.02); float l = length(q); vec3 c = place(vE, normalize(vec3(2.4 * tanh(q / 2.4), -1.0)), vG) * (0.12 + 0.88 * smoothstep(13.0, 4.5, l));   // (along the glass the look is held back, each way by itself so what stands stands, and the last of it goes dark: no picture has sides to be seen from)
-      c += vec3(0.5, 0.75, 1.0) * exp(w * 26.0) * step(uW, 1.4) * 0.8; gl_FragColor = vec4(c * uD, 1.0);
+  mat(i) { let m = this.M.get(i); if (m) return m; const P = PLACES[i]; this.G.updateMatrixWorld(true); const u = { uT: { value: 0 }, uFl: { value: 0 }, uFx: { value: 0 }, uK: { value: 0 }, uM: { value: 0 }, uSide: { value: 0 }, uD: { value: 1 }, uE: { value: new THREE.Vector4() }, uF: { value: new THREE.Vector4() }, uIn: { value: this.G.matrixWorld.clone().invert() } };
+    m = new THREE.ShaderMaterial({ uniforms: u, side: THREE.DoubleSide, vertexShader: VERT, fragmentShader: `varying vec3 vP, vE; varying vec2 vG; uniform float uT, uFl, uFx, uK, uD; uniform int uM, uSide; uniform vec4 uE, uF; ${COMMON} ${FRONT} ${P.glsl}
+      void main() { vec3 p = vP, glow = vec3(0.0); vec2 g = vG; float sh = 1.0; if (uSide > 0) { float f = front(vG); if (uSide == 1 ? f <= 0.0 : f > 0.0) discard; if (uSide == 1) { vec2 b = bend(vG, f); p.xy += b; g += b; sh = 1.0 - fallen(vG, f); } glow = seam(vG, f); }
+      vec3 r = normalize(p - vE); vec2 q = r.xy / max(-r.z, 0.02); float l = length(q); vec3 c = place(vE, normalize(vec3(2.4 * tanh(q / 2.4), -1.0)), g) * (0.12 + 0.88 * smoothstep(13.0, 4.5, l)) * sh;   // (along the glass the look is held back, each way by itself so what stands stands, and the last of it goes dark: no picture has sides to be seen from)
+      gl_FragColor = vec4((c + glow) * uD, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }` }); this.M.set(i, m); return m; }
-  // i: which place it shows; t: the house's clock
-  frame(dt, i, t) { if (this.to < 0) { this.at = this.to = i; this.a.material = this.mat(i); } if (i !== this.to) { this.at = this.to; this.to = i; this.k = 0; this.a.material = this.mat(this.at); this.b.material = this.mat(i); }
-    this.k = Math.min(1, this.k + dt / 1.6); const go = this.k < 1, e = this.k * this.k * (3 - 2 * this.k), f = flash(t); if (!go && this.at !== this.to) { this.at = this.to; this.a.material = this.mat(this.to); } this.b.visible = go; this.b.renderOrder = 1;
-    for (const m of [this.a.material, this.b.visible && this.b.material]) { if (!m || !m.uniforms) continue; const u = m.uniforms; u.uT.value = t % 6000; u.uFl.value = f.k; u.uFx.value = f.x; u.uD.value = this.dim; u.uW.value = m === this.b.material && go ? e * 1.15 : 9; if (go) { m.polygonOffset = m === this.b.material; m.polygonOffsetFactor = -2; m.polygonOffsetUnits = -4; } }
-    const A = PLACES[this.at].light(t, f.k), B = PLACES[this.to].light(t, f.k); for (let s = 0; s < 2; s++) for (let c = 0; c < 3; c++) this.L[s][c] = (A[s][c] + (B[s][c] - A[s][c]) * clamp(e * 1.6 - s * 0.6, 0, 1)) * this.dim; }
+  // the graphics card gets a picture ready beside what goes on, before it is shown (gl: { renderer, cam, scene }): a change never stops the room. true once it is
+  ready(i) { let m = this.M.get(i); if (m && m.userData.ready) return true; if (m && m.userData.asked) return false; m = this.mat(i); if (!this.gl) return (m.userData.ready = true); m.userData.asked = true; const { renderer, cam, scene } = this.gl, q = new THREE.Mesh(this.geo, m), done = () => { m.userData.ready = true; }; q.frustumCulled = false; try { renderer.compileAsync(q, cam, scene).then(done, done); } catch { done(); } setTimeout(done, 9000); return false; }
+  // to: which place it shows, slow: by the shuffle (a long change; pressed, a short one); t: the house's clock. A change goes on to its end; whatever was asked for meanwhile comes after it
+  frame(dt, { p, slow }, t) { if (this.to < 0) { this.at = this.to = p; this.a.material = this.mat(p); this.a.material.userData.ready = true; } if (p !== this.to && this.k >= 1 && this.ready(p)) { this.at = this.to; this.to = p; this.k = 0; this.len = slow ? 6.5 : 2.4; this.a.material = this.mat(this.at); this.b.material = this.mat(p); }
+    this.k = Math.min(1, this.k + dt / (this.len || 2.4)); const go = this.k < 1, e = this.k, f = flash(t); if (!go && this.at !== this.to) { this.at = this.to; this.a.material = this.mat(this.to); } this.b.visible = go; this.b.renderOrder = 1;
+    for (const m of [this.a.material, this.b.visible && this.b.material]) { if (!m || !m.uniforms) continue; const u = m.uniforms, P = PLACES[m === this.b.material && go ? this.to : this.at]; u.uT.value = t % 6000; u.uFl.value = P.dark ? 0 : f.k; u.uFx.value = f.x; u.uD.value = this.dim; u.uK.value = e; u.uM.value = PLACES[this.to].way; u.uSide.value = !go ? 0 : m === this.b.material ? 2 : 1; if (P.ev) { const v = P.ev(t); u.uE.value.set(v[0] || 0, v[1] || 0, v[2] || 0, v[3] || 0); u.uF.value.set(v[4] || 0, v[5] || 0, v[6] || 0, v[7] || 0); } }
+    const A = PLACES[this.at].light(t, f.k), B = PLACES[this.to].light(t, f.k); for (let s = 0; s < 2; s++) for (let c = 0; c < 3; c++) this.L[s][c] = (A[s][c] + (B[s][c] - A[s][c]) * clamp(e * 1.3 - 0.15, 0, 1)) * this.dim; }
 }
