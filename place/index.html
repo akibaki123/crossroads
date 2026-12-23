@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <html lang="sr">
 <head>
-<meta name="place-build" content="f68b137fa97e 1798041792326">
-<base href="v-f68b137fa97e/games/place/">
+<meta name="place-build" content="275904f0e55f 1798043918819">
+<base href="v-275904f0e55f/games/place/">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Igraonica</title>
@@ -12,6 +12,11 @@
   body { font-family: "Trebuchet MS", "Segoe UI", system-ui, sans-serif; color: #ffeed2; --ink: #1c0f0a; --paper: #f6e7c4; --red: #b8322a; --gold: #ffc35a; }
   #room { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; outline: none; }
   #layer { position: fixed; inset: 0; z-index: 5; pointer-events: none; }
+  /* a game's picture dies like a tube: to a line, to a point, to black, and then the room */
+  .crt { position: absolute; inset: 0; background: #000; animation: crt-out 0.9s linear both; }
+  .crt i { position: absolute; inset: 0; background: #eaf4ff; animation: crt-line 0.42s cubic-bezier(.2,.7,.2,1) both; }
+  @keyframes crt-line { 0% { transform: scale(1, 1); opacity: .35; } 35% { transform: scale(1, .006); opacity: .9; } 70% { transform: scale(.02, .006); opacity: .9; } 100% { transform: scale(0, 0); opacity: 0; } }
+  @keyframes crt-out { 0%, 62% { opacity: 1; } 100% { opacity: 0; } }
   #hud { position: fixed; inset: 0; z-index: 8; pointer-events: none; }
   #dot { position: absolute; left: 50%; top: 50%; width: 5px; height: 5px; margin: -2.5px; border-radius: 50%; background: #fff; opacity: .55; transition: transform .12s, opacity .12s; box-shadow: 0 0 3px #000; } #dot.on { transform: scale(2.1); opacity: 1; background: var(--gold); }
   .cap { display: inline-block; min-width: 1.25em; padding: .1em .34em .16em; margin: 0 .12em; text-align: center; background: var(--paper); color: var(--ink); border-radius: .32em; font-weight: 900; text-shadow: none; box-shadow: 0 .17em 0 #a98a58; line-height: 1.15; }
@@ -107,14 +112,19 @@
 <link rel="modulepreload" href="./src/rooms/arcade/bokser.js">
 <link rel="modulepreload" href="./src/rooms/arcade/radio.js">
 <link rel="modulepreload" href="./src/rooms/arcade/gore.js">
+<link rel="modulepreload" href="./src/rooms/arcade/kod.js">
+<link rel="modulepreload" href="./src/rooms/arcade/pad-use.js">
 <link rel="modulepreload" href="./src/rooms/arcade/build.js">
 <link rel="modulepreload" href="./src/kit/machine.js">
-<link rel="modulepreload" href="./src/rooms/arcade/tajna.js">
+<link rel="modulepreload" href="./src/rooms/arcade/look.js">
+<link rel="modulepreload" href="./src/rooms/arcade/wild.js">
+<link rel="modulepreload" href="./src/charm/sway.js">
+<link rel="modulepreload" href="./src/rooms/arcade/kod-sound.js">
+<link rel="modulepreload" href="./src/rooms/arcade/sef.js">
 <link rel="modulepreload" href="./src/rooms/arcade/hall-light.js">
 <link rel="modulepreload" href="./src/rooms/arcade/screens.js">
 <link rel="modulepreload" href="./src/wanted.js">
 <link rel="modulepreload" href="../mau-mau/src/frame-pics.js">
-<link rel="modulepreload" href="./src/charm/sway.js">
 <link rel="modulepreload" href="./src/charm/air.js">
 <link rel="modulepreload" href="./src/charm/coats.js">
 <link rel="modulepreload" href="./src/rooms/arcade/shelf.js">
@@ -217,6 +227,7 @@
 <link rel="modulepreload" href="./src/charm/cat.js">
 <link rel="modulepreload" href="./src/charm/cat-way.js">
 <link rel="modulepreload" href="./src/charm/sounds.js">
+<link rel="modulepreload" href="./src/rooms/arcade/vault.js">
 <link rel="modulepreload" href="./src/dizzy.js">
 <link rel="modulepreload" href="../mau-mau/src/view/tipsy.js">
 <link rel="modulepreload" href="../mau-mau/src/view/tipsy-fx.js">
@@ -225,6 +236,8 @@
 <link rel="modulepreload" href="./src/rooms/cards/index.js">
 <link rel="modulepreload" href="./src/rooms/cards/vuce.js">
 <link rel="modulepreload" href="./src/charm/street.js">
+<link rel="modulepreload" href="./src/rooms/prolaz/build.js">
+<link rel="modulepreload" href="./src/rooms/prolaz/index.js">
 <link rel="modulepreload" href="./src/rooms/sala/build.js">
 <link rel="modulepreload" href="./src/rooms/sala/tables.js">
 <link rel="modulepreload" href="./src/rooms/sala/hokej/index.js">
