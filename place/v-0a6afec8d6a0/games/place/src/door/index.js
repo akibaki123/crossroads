@@ -14,6 +14,7 @@ import { keepFiles, build } from './build.js';
 export { GAMES };
 const PIC = { W: 320, H: 180, Q: 0.5, NEAR: 4.5, EVERY: 0.2, FAR: 3 };         // the small pictures: size, quality, who is near (m), s between two for the near ones and for the rest
 const LOOK = { DWELL: 0.25, PASS: 0.9, TABLE: 600, FIRST: 0.9, NEXT: 0.4 };                   // s: he faces it this long and it loads (standing; walking past, longer); how long a table he runs with nobody at it stands; after the house stands, the first page loads ahead, then one after another
+const NOLINE = 45;   // s he waits for the line to a table somebody else runs
 const TURN_STILL = 0.3, RETABLE = 9;                                                              // s after the one who ran the table went: the ones left get a new one (he may only be refreshing)
 const LS = 'game-review/place/', rand = (n, abc = 'abcdefghjkmnpqrstuvwxyz23456789') => Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => abc[b % abc.length]).join('');
 const get = (S, k) => { try { return JSON.parse(S.getItem(LS + k)); } catch { return null; } }, put = (S, k, v) => { try { S.setItem(LS + k, JSON.stringify(v)); } catch { /* this visit only */ } };
@@ -108,7 +109,7 @@ export function openDoor({ layer, params = new URLSearchParams(location.search),
       if (by === me.id) R.fact(key, null);                                                           // (mine from before a refresh, and nothing of it is left)
       else if (F && (R.people.has(by) || F.join)) {
         const G = await until(() => { const f = R.get(key); return !mine() || (f && f.join ? f : !f); }, 12); if (!mine()) return;
-        if (G && G.join && R.people.has(R.factBy(key))) { B.role = 'join'; B.runs = false; B.seat.emit('start', { role: 'join', join: G.join, seat: u.seat }); return; }
+        if (G && G.join && R.people.has(R.factBy(key))) { B.role = 'join'; B.runs = false; if (cur && cur.B === B && !cur.joinAt) cur.joinAt = now(); B.seat.emit('start', { role: 'join', join: G.join, seat: u.seat }); return; }
       }
       R.fact(key, { join: null, place: u.place }, { tie: true, free: true });
       await until(() => !mine() || R.get(key), 4); if (!mine()) return;
@@ -167,6 +168,7 @@ export function openDoor({ layer, params = new URLSearchParams(location.search),
     if (cur && cur.B && cur.B.goneAt && !cur.up) { // who ran the table is gone: a new one for the ones left, unless he is back (a refresh)
       const B = cur.B, by = R.factBy('table:' + B.key), w = t - B.goneAt; if (w > (by && R.people.has(by) ? (B.G.again ? 8 : 30) : B.G.again || RETABLE)) { B.goneAt = 0; if (by && by !== me.id && R.people.has(by)) R.fact('table:' + B.key, null); toTable(B, cur.u); }
     }
+    if (cur && cur.joinAt && !cur.on && !cur.up && cur.B && !cur.B.G.match) { if (live(cur.B)) cur.joinAt = 0; else if (t - cur.joinAt > NOLINE) { emit('word', { text: words('Ne mogu da se povežem sa ovim stolom. Probaj opet.', 'I can\'t get a line to this table. Try again.'), why: 'table' }); wantUp('lost'); } } // (somebody runs it and no line to him comes: he is told and stands up, he doesn't wait for ever)
     if (cur && cur.B && cur.B.state === 'dead' && !cur.up) wantUp('lost');
     if (cur && cur.B && cur.B.seatsD) seatsOut(cur.B, cur.B.seatsD);
   }

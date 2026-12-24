@@ -44,7 +44,10 @@ const bar = () => { const L = [], R = []; for (let i = 0; i <= 6; i++) { const y
 const slots = () => { const T = []; const right = [[11.3, 14.6], [11.9, 15.7], [12.5, 16.9], [13.0, 18.2], [13.1, 19.5], [12.9, 20.7], [13.1, 21.9]], left = [[8.0, 19.1], [8.2, 20.5], [8.5, 21.8]];
   [...right, ...left].forEach(([x, y], i) => { const q = wallAt(x, y); T.push([`slot${i + 1}`, { at: [q.x + q.nx * 0.6, q.y + q.ny * 0.6], w: 0.9, d: 0.72, turn: Math.atan2(q.ny, q.nx) * deg - 90, h: 1.72, kind: 'slot' }]); }); return T; };
 const door = () => { const q = wallAt(-9.1, 19.5); return { at: [q.x + q.nx * 0.3, q.y + q.ny * 0.3], w: 1.8, d: 0.4, turn: Math.atan2(q.ny, q.nx) * deg - 90, h: 2.6, kind: 'door' }; };
+// blocks of clear ice standing against the wall nearest a plan spot, their front into the cave
+const iced = (x, y, w, h) => { const q = wallAt(x, y); return { at: [q.x + q.nx * 0.5, q.y + q.ny * 0.5], w, d: 0.66, turn: Math.atan2(q.ny, q.nx) * deg - 90, h, kind: 'ice' }; };
 export const THINGS = {
+  loser1: iced(-4.4, 21.9, 1.05, 2.35), loser2: iced(-5.8, 21.1, 1.05, 2.5), loser3: iced(-7.3, 19.9, 1.0, 1.95), dress: iced(1.55, 22.1, 1.05, 2.7),
   roulette: { at: [-2.6, 7.8], r: 1.95, h: 0.95 },
   blackjack1: { at: M(4.9, 3.95), w: 2.4, d: 1.3, turn: F - 90, h: 0.95 },
   blackjack2: { at: M(4.15, -3.9), w: 2.4, d: 1.3, turn: F + 90, h: 0.95 },
@@ -55,7 +58,7 @@ export const THINGS = {
   stove: { at: [-10.55, 13.85], w: 1.55, d: 1.1, turn: -84, h: 0.95, kind: 'stove' },
   ...Object.fromEntries(slots()),
   giant: { at: [11.55, 24.2], w: 3.0, d: 1.5, turn: -14, h: 3.4, kind: 'slot' },
-  cashier: { at: [3.55, 2.7], w: 1.7, d: 1.7, turn: 0, h: 2.75, kind: 'cage' },
+  cashier: { at: [3.85, 2.75], w: 1.7, d: 1.7, turn: 0, h: 2.75, kind: 'cage' },
   sofa1: { at: [-9.55, 7.0], w: 2.6, d: 0.95, turn: 90, h: 0.55, kind: 'sofa' },
   sofa2: { at: [-9.9, 5.3], w: 1.7, d: 0.9, turn: 0, h: 0.55, kind: 'sofa' },
   sofa3: { at: [-10.1, 8.75], w: 1.7, d: 0.9, turn: 180, h: 0.55, kind: 'sofa' },
@@ -87,7 +90,7 @@ block(oval(STAIR.u, STAIR.v, STAIR.r, STAIR.r, 12), 4);
 const rail = (a, b, top) => { const dx = b[0] - a[0], dy = b[1] - a[1], m = Math.hypot(dx, dy) || 1; seg(a, b, -dy / m, dx / m, true, top); };
 
 // --- the ledges and their steps (the plan's metres: x0, y0, x1, y1)
-export const ENTRY = { ledge: [-1.75, 0, 2.15, 1.45], stair: [-1.4, 1.45, 1.8, 5.65], steps: 15 };
+export const ENTRY = { ledge: [DX - 1.95, 0, DX + 1.95, 1.45], stair: [DX - 1.45, 1.45, DX + 1.45, 5.65], steps: 15 };   // (both about the door's middle: his 24 Dec 22:48 "entrance door is not alligned")
 export const PAWN = { h: 1.2, ledge: [-12.9, 14.8, -9.6, 18.4], stair: [-9.6, 15.45, -8.05, 16.65], steps: 6 };
 { const [a, b, c, d] = ENTRY.ledge, [e, , g, h] = ENTRY.stair; rail([a, 0], [a, d], LEDGE + 1); rail([c, 0], [c, d], LEDGE + 1); rail([a, d], [e, d], LEDGE + 1); rail([g, d], [c, d], LEDGE + 1); rail([e, d], [e, h], LEDGE + 1); rail([g, d], [g, h], LEDGE + 1); }
 { const [a, b, c, d] = PAWN.ledge, [, f, g, h] = PAWN.stair, top = PAWN.h + 1; rail([c, b], [c, f], top); rail([c, h], [c, d], top); rail([a, b], [c, b], top); rail([a, d], [c, d], top); rail([c, f], [g, f], top); rail([c, h], [g, h], top); }
@@ -106,7 +109,7 @@ const lamp = (x, y, h, color, power, size = 0.14, shine = 1) => ({ at: [x - DX, 
 export const lights = [
   lamp(-2.6, 7.8, 3.0, 0xffaa4a, 2.4), lamp(10.2, 8.2, 2.7, 0xff9c3a, 2.2), lamp(-10.0, 7.0, 2.6, 0xffa050, 2.0), lamp(5.75, 6.3, 2.9, 0xffb060, 1.6),
   lamp(...M(5.1, 0), 2.6, 0xffc04a, 2.2, 0.14, 0), lamp(10.9, 18.8, 2.7, 0xffb058, 1.7), lamp(11.3, 23.2, 3.0, 0xffa844, 1.8), lamp(-10.4, 16.4, 3.4, 0xffac5a, 1.4),
-  lamp(0.2, 2.2, 6.0, 0xffd8a8, 1.6, 0.1, 0.6), lamp(-1.4, 19.6, 4.0, 0xffb868, 1.5), lamp(-4, 14, 6.5, 0x7ab8ff, 2.2, 0.3, 0.5), lamp(5, 9.5, 6.8, 0x8ac8ff, 2.0, 0.3, 0.5),
+  lamp(DX, 2.2, 6.0, 0xffd8a8, 1.6, 0.1, 0.6), lamp(-1.4, 19.6, 4.0, 0xffb868, 1.5), lamp(-4, 14, 6.5, 0x7ab8ff, 2.2, 0.3, 0.5), lamp(5, 9.5, 6.8, 0x8ac8ff, 2.0, 0.3, 0.5),
 ];
 
 export default {

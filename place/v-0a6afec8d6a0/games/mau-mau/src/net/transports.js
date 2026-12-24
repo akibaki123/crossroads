@@ -32,10 +32,25 @@ export async function peerLib() {
   if (!globalThis.peerjs) throw new Error('PeerJS did not load');
   return globalThis.peerjs.Peer;
 }
+// A BIG WORD GOES IN PIECES (24 Dec, him and a friend: "samo malo · MAU MAU" for ever on whoever sat down second). PeerJS refuses a message of 16300 bytes or more on this channel and calls it an error of the
+// line, which ended it: a picture of his own in a frame (up to 120 KB), or the whole table deep into a long deal. The channel keeps the order, so the pieces are simply put together again.
+export const PIECE = 7000; // letters, all plain ones (the rest written as \uXXXX); inside a message of their own a quote or a backslash takes two, so a piece is at most 14 KB
+export function cut(m) {
+  const s = JSON.stringify(m); if (s === undefined || s.length < 5000) return [m]; const a = s.replace(/[^\x20-\x7e]/g, (c) => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0')); if (a.length <= PIECE * 2) return [m];
+  const n = Math.ceil(a.length / PIECE); return Array.from({ length: n }, (_, i) => ({ t: '~', i, n, d: a.slice(i * PIECE, (i + 1) * PIECE) }));
+}
+export function joiner() { // -> a function: a piece in, null out until the last one; anything else goes straight through
+  let got = [];
+  return (m) => {
+    if (!m || m.t !== '~') return m; if (m.i === 0) got = []; if (m.i !== got.length || !(m.n <= 400) || typeof m.d !== 'string') { got = []; return null; }
+    got.push(m.d); if (got.length < m.n) return null; const s = got.join(''); got = []; try { return JSON.parse(s); } catch { return null; }
+  };
+}
 export function wrapPeer(ctl, rt, after = null) {
+  const whole = joiner();
   const L = {
     onCtl: null, onRt: null, onClose: null, closed: false,
-    sendCtl(m) { if (!L.closed && ctl.open) try { ctl.send(m); } catch { gone(); } },
+    sendCtl(m) { if (!L.closed && ctl.open) try { for (const p of cut(m)) ctl.send(p); } catch { gone(); } },
     sendRt(b) { if (!L.closed && rt.open) try { rt.send(b); } catch { gone(); } },
     congested() { const dc = rt.dataChannel; return !!dc && dc.bufferedAmount > 64 * 1024; },
     close() { if (L.closed) return; L.closed = true; tell(); setTimeout(() => { try { ctl.close(); rt.close(); } catch { /* gone */ } if (after) after(); }, 500); }, // (a goodbye still on its way gets out first: closing at once drops it)
@@ -43,7 +58,7 @@ export function wrapPeer(ctl, rt, after = null) {
   let told = false, dTimer = 0;
   const tell = () => { if (told) return; told = true; if (L.onClose) L.onClose(); };
   const gone = () => { L.closed = true; tell(); if (after) setTimeout(after, 0); };
-  ctl.on('data', (m) => { if (L.onCtl) L.onCtl(m); });
+  ctl.on('data', (d) => { const m = whole(d); if (m != null && L.onCtl) L.onCtl(m); });
   rt.on('data', (d) => { if (L.onRt) L.onRt(d); });
   for (const c of [ctl, rt]) {
     c.on('close', gone); c.on('error', gone);

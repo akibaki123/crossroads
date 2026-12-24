@@ -47,8 +47,17 @@ export function stairs(p, soft) {
       rail([[x, LEDGE + 0.95, zl], [xl, LEDGE + 0.95, zl], [xl, LEDGE + 0.95, -0.05]]); post(xl, LEDGE, zl); post(xl, LEDGE, -0.08); post((x + xl) / 2, LEDGE, zl);
       p.ball(0.13, { x, y: 1.12, z: -h, color: 0xffd9a0, mat: 'glow', bright: 1.8 }, 10, 8); soft.halo(1.3, 1.3, { x, y: 0.03, z: -h, rx: -PI / 2, color: 0xffa040, bright: 0.3 });
     }
-    // the door's frame up there, so the black way out is found again
-    for (const s of [-1, 1]) p.box(0.09, DOOR.h + 0.06, 0.07, { x: s * (DOOR.w / 2 + 0.045), y: LEDGE + (DOOR.h + 0.06) / 2, z: -0.02, ...lacq }); p.box(DOOR.w + 0.18, 0.09, 0.07, { y: LEDGE + DOOR.h + 0.1, z: -0.02, ...lacq });
+    // the way out up there: a gilded portal, wide enough that the cut in the ice never shows, lined in the wall's thickness, two lamps by it, and the runner goes right up to it
+    { const w = DOOR.w / 2, top = LEDGE + DOOR.h, M_ = { color: GOLD, mat: 'metal', gloss: 0.4 };
+      for (const s of [-1, 1]) {
+        p.box(0.36, DOOR.h + 0.1, 0.24, { x: s * (w + 0.19), y: LEDGE + (DOOR.h + 0.1) / 2, z: -0.12, ...lacq }); p.box(0.035, DOOR.h, 0.27, { x: s * (w + 0.012), y: LEDGE + DOOR.h / 2, z: -0.125, ...M_ }); p.box(0.03, DOOR.h + 0.1, 0.03, { x: s * (w + 0.36), y: LEDGE + (DOOR.h + 0.1) / 2, z: -0.245, ...M_ });
+        p.box(0.03, DOOR.h, 0.13, { x: s * (w - 0.004), y: LEDGE + DOOR.h / 2, z: 0.055, ...lacq }); p.box(0.46, 0.16, 0.3, { x: s * (w + 0.19), y: LEDGE + 0.08, z: -0.14, ...M_ }); p.box(0.46, 0.1, 0.3, { x: s * (w + 0.19), y: top + 0.13, z: -0.14, ...M_ });
+        p.rod([s * (w + 0.19), LEDGE + 1.62, -0.24], [s * (w + 0.19), LEDGE + 1.7, -0.4], 0.022, { color: GOLD, mat: 'metal' }); p.ball(0.095, { x: s * (w + 0.19), y: LEDGE + 1.79, z: -0.42, color: 0xffd9a0, mat: 'glow', bright: 1.7 }, 10, 8); soft.halo(0.95, 0.95, { x: s * (w + 0.19), y: LEDGE + 1.79, z: -0.26, ry: PI, color: 0xffa040, bright: 0.3 });
+      }
+      p.box(DOOR.w + 0.04, 0.03, 0.13, { y: top - 0.004, z: 0.055, ...lacq }); p.box(DOOR.w + 0.76, 0.14, 0.26, { y: top + 0.25, z: -0.13, ...lacq }); p.box(DOOR.w + 0.1, 0.18, 0.24, { y: top + 0.09, z: -0.12, ...lacq });
+      const R = w + 0.4, fan = new THREE.Shape(); fan.absarc(0, 0, R, 0, PI); p.add(new THREE.ExtrudeGeometry(fan, { depth: 0.12, bevelEnabled: false, curveSegments: 14 }), { y: top + 0.32, z: -0.2, ...lacq }); p.add(new THREE.TorusGeometry(R, 0.045, 5, 18, PI), { y: top + 0.32, z: -0.2, ...M_ });
+      for (let k = 1; k < 8; k++) { const a = k * PI / 8; p.rod([Math.cos(a) * 0.2, top + 0.32 + Math.sin(a) * 0.2, -0.215], [Math.cos(a) * (R - 0.04), top + 0.32 + Math.sin(a) * (R - 0.04), -0.215], 0.016, { color: GOLD, mat: 'metal' }); } p.ball(0.15, { y: top + 0.4, z: -0.21, color: 0xffd36a, mat: 'glow', bright: 1.1 }, 10, 8);
+      p.box(sw * 0.66, 0.012, -zl, { x: mx, y: LEDGE + 0.006, z: zl / 2, color: RED, mat: 'carpet', gloss: 0 }); }
   }
   { const [a, b, c, d] = PAWN.ledge, [, f, g, h] = PAWN.stair, [x0] = P(a, 0), [x1] = P(c, 0), [x2] = P(g, 0), n = PAWN.steps, run = (x2 - x1) / n, rise = PAWN.h / n;
     rim(p, flat(x0, -d, x1, -b), 0, PAWN.h, { color: WOOD, mat: 'wood', gloss: 0.5 });
@@ -57,10 +66,23 @@ export function stairs(p, soft) {
   }
 }
 
-// rugs: red under the den and the roulette, a runner from the foot of the stairs
+// rugs: old red carpets with borders and a medallion, under every table and down the way in, so that most of where one walks is warm and soft. [plan x, y, w, d, turned (degrees)]
+const RUGS = [[1.15, 7.0, 2.6, 2.5, 0], [5.75, 6.25, 4.8, 3.0, 14], [1.6, 9.9, 2.4, 1.6, -28], [-9.5, 14.0, 2.6, 3.4, 6], [1.0, 18.3, 5.6, 2.0, -3], [9.7, 9.0, 1.7, 4.6, 4], [11.0, 17.2, 1.9, 3.8, -12], [11.3, 21.9, 2.1, 3.0, 6], [3.95, 2.95, 2.3, 2.4, 0]];
+function carpet(p, x, y, w, d, turn, k) {
+  const [X, Z] = P(x, y); p.at(X, 0.004 + (k % 4) * 0.0015, Z, turn * PI / 180);
+  const layer = (a, b, h, color) => p.flat(a, b, { y: h, rx: -PI / 2, color, mat: 'carpet', gloss: 0 }), main = k % 3 === 1 ? 0x5a1030 : 0x6e141c;
+  layer(w, d, 0, 0x2a0a18); layer(w - 0.1, d - 0.1, 0.003, 0xb8862c); layer(w - 0.18, d - 0.18, 0.006, main); layer(w - 0.52, d - 0.52, 0.009, 0xc89838); layer(w - 0.58, d - 0.58, 0.012, k % 3 === 2 ? 0x14284a : main);
+  const m = Math.min(w, d) * 0.3, dia = (a, b, r, h, color) => p.add(new THREE.CircleGeometry(r * 0.71, 4).rotateX(-PI / 2), { x: a, y: h, z: b, color, mat: 'carpet', gloss: 0 });
+  dia(0, 0, m, 0.015, 0xc89838); dia(0, 0, m * 0.7, 0.018, 0x16305a); dia(0, 0, m * 0.34, 0.021, 0xd8a840);
+  const n = Math.max(3, Math.round((w - 0.4) / 0.34)), q = Math.max(3, Math.round((d - 0.4) / 0.34));
+  for (let i = 0; i < n; i++) for (const s of [-1, 1]) dia(-(w - 0.35) / 2 + (w - 0.35) * i / (n - 1), s * (d - 0.35) / 2, 0.09, 0.015, i % 2 ? 0xd8a840 : 0x1a3a6a);
+  for (let i = 1; i < q - 1; i++) for (const s of [-1, 1]) dia(s * (w - 0.35) / 2, -(d - 0.35) / 2 + (d - 0.35) * i / (q - 1), 0.09, 0.015, i % 2 ? 0xd8a840 : 0x1a3a6a);
+  p.end();
+}
 export function rugs(p) {
-  const rug = (x, y, rx, ry, k = 0) => { const [X, Z] = P(x, y); p.cyl(1, 1, 0.012, 40, { x: X, y: 0.006 + k, z: Z, sx: rx, sz: ry, color: 0x6e1a2a, mat: 'carpet', gloss: 0 }); p.cyl(1, 1, 0.012, 40, { x: X, y: 0.008 + k, z: Z, sx: rx * 0.86, sz: ry * 0.86, color: GOLD, mat: 'carpet', gloss: 0 }); p.cyl(1, 1, 0.012, 40, { x: X, y: 0.01 + k, z: Z, sx: rx * 0.8, sz: ry * 0.8, color: 0x551224, mat: 'carpet', gloss: 0 }); };
-  rug(-9.6, 7.0, 2.7, 2.6); rug(-2.6, 7.8, 2.85, 2.85); rug(0.2, 6.2, 1.5, 0.95, 0.008);
+  const rug = (x, y, rx, ry) => { const [X, Z] = P(x, y); for (const [k, color, h] of [[1, 0x6e1a2a, 0.006], [0.86, GOLD, 0.008], [0.8, 0x551224, 0.01]]) p.cyl(1, 1, 0.012, 28, { x: X, y: h, z: Z, sx: rx * k, sz: ry * k, color, mat: 'carpet', gloss: 0 }); };
+  rug(-9.6, 7.0, 2.7, 2.6); rug(-2.6, 7.8, 2.85, 2.85);
+  RUGS.forEach((r, k) => carpet(p, ...r, k));
 }
 
 // the plan's lines of light, from everywhere to the belly
@@ -77,17 +99,17 @@ export function floorLines(p, soft) {
 }
 
 // --- strings of bulbs and lanterns
-const WARM = [1, 0.72, 0.36];
+const WARM = [1, 0.46, 0.08];
 export function strings(p, glow) {
   const S = [[[-10.8, 9.2, 5.6], [-2.5, 12.0, 7.2]], [[-2.5, 12.0, 7.2], [8.6, 6.0, 5.8]], [[-10.5, 17.0, 5.4], [-0.5, 14.5, 7.4]], [[-0.5, 14.5, 7.4], [10.8, 12.0, 5.8]], [[-5.5, 20.0, 5.6], [5.0, 19.0, 6.0]], [[-9.0, 5.0, 5.2], [-1.0, 4.0, 6.2]], [[3.5, 3.6, 5.8], [11.0, 10.5, 5.4]], [[8.8, 17.0, 5.0], [12.6, 21.5, 5.2]], [[8.8, 21.0, 5.0], [12.4, 24.4, 5.4]]];
   S.forEach(([a, b], s) => {
     const A = [...P(a[0], a[1])], B = [...P(b[0], b[1])], len = Math.hypot(B[0] - A[0], B[1] - A[1]), n = Math.round(len / 0.55), sag = 0.35 + len * 0.055; let last = null;
     for (let i = 0; i <= n; i++) { const t = i / n, q = [A[0] + (B[0] - A[0]) * t, a[2] + (b[2] - a[2]) * t - sag * 4 * t * (1 - t), A[1] + (B[1] - A[1]) * t];
-      if (last) p.rod(last, q, 0.007, { color: 0x1a120c, seg: 3 }); last = q;
-      if (i && i < n) { p.add(bulb(), { x: q[0], y: q[1] - 0.06, z: q[2], color: 0xffd89a, mat: 'glow', bright: 1.5, pulse: 20 + ((i + s) % 4) }); glow.push([q[0], q[1] - 0.06, q[2], ...WARM, 0.3]); } }
+      if (last) p.rod(last, q, 0.007, { color: 0x1a120c, seg: 3, open: true }); last = q;
+      if (i && i < n) { p.add(bulb(), { x: q[0], y: q[1] - 0.06, z: q[2], color: 0xff9a24, mat: 'glow', bright: 1.12, pulse: 20 + ((i + s) % 4) }); glow.push([q[0], q[1] - 0.06, q[2], ...WARM, 0.34]); } }
   });
 }
-const bulb = () => new THREE.OctahedronGeometry(0.05, 0);
+const bulb = () => new THREE.OctahedronGeometry(0.055, 0);
 const KINDS = [[0xf08a18, [1, 0.55, 0.16]], [0xd8201c, [1, 0.2, 0.12]], [0xffc870, [1, 0.74, 0.42]]];
 // one lantern: a glass of `k`'s colour between two brass caps, on a chain from `top`
 function lantern(p, glow, x, y, z, top, k, s = 1) {
