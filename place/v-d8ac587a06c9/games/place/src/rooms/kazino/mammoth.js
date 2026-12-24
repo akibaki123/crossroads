@@ -1,0 +1,150 @@
+// THE MAMMOTH: a skeleton twice a real one (6 m at the shoulder), walking, one foreleg ahead. His own frame: x = u (from the skull toward the tail), y up, z = -v (index.js M). The heap of gold
+// in his ribs, the clear ice over it, the round deck with one box for the poker table and the spiral stair at his hind leg stand in the same frame. All of it only to look at.
+import * as THREE from 'three';
+import { HEAD, U, P, FEET, BELLY, STAIR, DECK, hash } from './index.js';
+
+const PI = Math.PI, V = (x, y, z) => new THREE.Vector3(x, y, z), BONE = 0xc4a97e, OLD = 0xa4875d, DARKB = 0x5e492e, GOLD = 0xa86f14, AMBER = 0xffb45a, LACQ = 0x2a1a20, WOOD = 0x4a2a1a;
+// where his frame stands in the room
+export const frame = () => { const [x, z] = P(...HEAD); return { x, z, ry: Math.atan2(U[1], U[0]) }; };
+export const inRoom = (u, y, w) => { const f = frame(), c = Math.cos(f.ry), s = Math.sin(f.ry); return [f.x + u * c + w * s, y, f.z - u * s + w * c]; };   // (w: his own z)
+
+// a tube that grows and thins: through pts, radius(t)
+function limb(pts, radius, n = 12, m = 7) {
+  const C = new THREE.CatmullRomCurve3(pts.map((p) => V(...p)), false, 'catmullrom', 0.5), F = C.computeFrenetFrames(n, false), pos = [], nor = [], uv = [], idx = [], p = V(0, 0, 0), q = V(0, 0, 0);
+  for (let i = 0; i <= n; i++) { const t = i / n, r = radius(t); C.getPointAt(t, p); for (let j = 0; j <= m; j++) { const a = j / m * PI * 2; q.copy(F.normals[i]).multiplyScalar(Math.cos(a)).addScaledVector(F.binormals[i], Math.sin(a)); pos.push(p.x + q.x * r, p.y + q.y * r, p.z + q.z * r); nor.push(q.x, q.y, q.z); uv.push(t, j / m); } }
+  for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const a = i * (m + 1) + j, b = a + m + 1; idx.push(a, a + 1, b, a + 1, b + 1, b); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.userData.curve = C; return g;
+}
+const bone = (p, pts, radius, o = {}) => p.add(limb(pts, radius, o.n || 12, o.m || 7), { color: o.color || BONE, mat: o.mat || 'paint', gloss: o.gloss ?? 0.18 });
+const knob = (r0, r1) => (t) => r0 + (r1 - r0) * Math.abs(t * 2 - 1) ** 3;      // (a long bone: thin in the middle, knobbed at the ends)
+const lerpT = (T, x) => { let i = 1; while (i < T.length - 1 && T[i][0] < x) i++; const [a, A] = T[i - 1], [b, B] = T[i]; return A + (B - A) * Math.min(1, Math.max(0, (x - a) / (b - a))); };
+
+// the skull: a ball pulled into a high dome, waisted, with two eye holes and the one great nose hole pressed into it
+function skull(p) {
+  const g = new THREE.SphereGeometry(1, 44, 34), pa = g.attributes.position, dim = new Float32Array(pa.count).fill(1), d = V(0, 0, 0), q = V(0, 0, 0);
+  const eyes = [-1, 1].map((s) => V(-0.66, -0.1, s * 0.74).normalize()), temple = [-1, 1].map((s) => V(0.15, 0.28, s * 0.95).normalize());
+  for (let i = 0; i < pa.count; i++) {
+    d.fromBufferAttribute(pa, i).normalize(); q.set(d.x * 0.82, d.y * 1.14, d.z * 0.94);
+    if (d.y > 0) { q.y *= 1 + 0.24 * d.y * d.y; q.x += 0.3 * d.y * d.y; q.z *= 1 - 0.16 * d.y * d.y; q.y -= 0.09 * Math.exp(-((d.z / 0.2) ** 2)) * d.y ** 3; }   // (the high peak, leaning back, a groove down its middle)
+    else { q.z *= 1 + d.y * 0.36; q.x *= 1 + d.y * 0.1; }
+    for (const e of temple) { const a = d.angleTo(e); if (a < 0.75) q.multiplyScalar(1 - 0.2 * Math.cos(a / 0.75 * PI / 2) ** 2); }
+    for (const e of eyes) { const a = d.angleTo(e); if (a < 0.36) { q.addScaledVector(d, -0.34 * Math.sqrt(Math.max(0, 1 - (a / 0.36) ** 2))); if (a < 0.31) dim[i] = 0.04; else dim[i] = 0.4; } }
+    if (d.x < -0.3) { const k = (d.z / 0.37) ** 2 + ((d.y - 0.13) / 0.27) ** 2; if (k < 1) { q.addScaledVector(d, -0.36 * Math.sqrt(1 - k)); dim[i] = k < 0.75 ? 0.04 : 0.4; } }
+    pa.setXYZ(i, q.x, q.y, q.z);
+  }
+  g.computeVertexNormals(); const n0 = p.n; p.add(g, { x: -0.1, y: 4.92, color: BONE, mat: 'paint', gloss: 0.2 }); for (let i = 0; i < dim.length; i++) for (let c = 0; c < 3; c++) p.col[(n0 + i) * 3 + c] *= dim[i];
+  for (const s of [-1, 1]) {
+    bone(p, [[-0.42, 5.0, s * 0.74], [-0.67, 5.17, s * 0.6], [-0.81, 5.07, s * 0.36]], () => 0.085);                        // brow
+    bone(p, [[-0.6, 4.58, s * 0.55], [-0.2, 4.4, s * 0.86], [0.25, 4.45, s * 0.78], [0.45, 4.65, s * 0.55]], knob(0.085, 0.14));   // cheek bone
+    bone(p, [[-0.3, 4.55, s * 0.24], [-0.74, 4.05, s * 0.42], [-1.14, 3.48, s * 0.52]], (t) => 0.27 - 0.01 * t, { n: 10, m: 10 });  // the tusk's socket
+    bone(p, [[0.36, 4.5, s * 0.66], [0.4, 3.82, s * 0.64], [-0.1, 3.4, s * 0.45], [-0.7, 3.19, s * 0.14], [-0.86, 3.18, s * 0.01]], (t) => 0.13 + 0.07 * Math.sin(PI * t), { n: 16 });   // jaw
+    p.box(0.58, 0.2, 0.22, { x: -0.02, y: 3.66, z: s * 0.34, rz: 0.16, color: OLD, mat: 'paint' }); for (let k = 0; k < 6; k++) p.box(0.035, 0.025, 0.21, { x: -0.25 + k * 0.092, y: 3.73 + k * 0.015, z: s * 0.34, rz: 0.16, color: DARKB, mat: 'paint' });
+  }
+}
+// the two great tusks: down out of the skull, out round, up and in; gold bands
+export const TUSK = [[-1.08, 3.55, 0.5], [-1.72, 2.86, 0.72], [-2.7, 2.48, 1.3], [-3.85, 2.7, 1.8], [-4.65, 3.5, 1.58], [-4.78, 4.45, 1.0], [-4.32, 5.05, 0.45]];
+function tusks(p) {
+  const R = (t) => 0.285 * (1 - 0.9 * t ** 1.7);
+  for (const s of [-1, 1]) {
+    const pts = TUSK.map(([a, b, c]) => [a, b, c * s]), g = limb(pts, R, 48, 10), C = g.userData.curve; p.add(g, { color: 0xcbb586, mat: 'paint', gloss: 0.25 });
+    for (const t of [0.16, 0.36, 0.56, 0.74]) {
+      const at = (k) => C.getPointAt(k).toArray(); bone(p, [at(t - 0.032), at(t), at(t + 0.032)], () => R(t) + 0.022, { n: 3, m: 12, color: GOLD, mat: 'metal', gloss: 0.3 });
+      for (const e of [-0.04, 0.04]) bone(p, [at(t + e - 0.006), at(t + e), at(t + e + 0.006)], () => R(t + e) + 0.038, { n: 2, m: 12, color: 0xd69a2a, mat: 'metal', gloss: 0.45 });
+    }
+  }
+}
+const SPINE = [[0.55, 4.82], [1.3, 5.04], [2.15, 5.22], [3.0, 5.15], [4.2, 4.86], [5.5, 4.68], [6.8, 4.7], [7.8, 4.74], [8.5, 4.5], [9.02, 3.86], [9.32, 3.0], [9.4, 2.25]];
+export const spineY = (x) => lerpT(SPINE, x);
+function spine(p) {
+  const C = new THREE.CatmullRomCurve3(SPINE.map(([x, y]) => V(x, y, 0))), len = C.getLength(), n = Math.round(len / 0.265), tall = [[0.55, 0.18], [1.3, 0.3], [2.1, 0.86], [3, 0.74], [4.2, 0.5], [5.5, 0.34], [7.4, 0.32], [8.5, 0.16], [9, 0.02], [9.5, 0]];
+  for (let i = 0; i <= n; i++) {
+    const t = i / n, q = C.getPointAt(t), d = C.getTangentAt(t), r = lerpT([[0.55, 0.19], [2, 0.2], [6, 0.18], [8.4, 0.16], [9.05, 0.09], [9.5, 0.045]], q.x), a = [q.x - d.x * 0.1, q.y - d.y * 0.1, 0], b = [q.x + d.x * 0.1, q.y + d.y * 0.1, 0];
+    bone(p, [a, [q.x, q.y, 0], b], knob(r * 0.72, r), { n: 3, m: 8, color: i % 2 ? BONE : OLD });
+    const h = q.x > 9 ? 0 : lerpT(tall, q.x);
+    if (h > 0.05) { bone(p, [[q.x, q.y + r * 0.6, 0], [q.x + h * 0.14, q.y + r + h * 0.55, 0], [q.x + h * 0.36, q.y + r + h, 0]], (u) => 0.075 - 0.042 * u, { n: 4, m: 5 }); for (const s of [-1, 1]) bone(p, [[q.x, q.y + 0.04, s * r * 0.6], [q.x + 0.04, q.y + 0.1, s * (r + 0.2)]], () => 0.05, { n: 1, m: 5, color: OLD }); }
+  }
+}
+function ribs(p) {
+  const W = [1.2, 1.55, 2.05, 2.32, 2.45, 2.45, 2.36, 2.2, 1.98, 1.72, 1.44], B = [3.15, 2.75, 2.35, 2.1, 1.98, 1.96, 2.05, 2.25, 2.55, 2.88, 3.2];
+  W.forEach((w, i) => { const x = 2.0 + i * 0.45, ys = spineY(x), yb = B[i], m = (k) => ys + (yb - ys) * k; for (const s of [-1, 1]) bone(p, [[x, ys, s * 0.14], [x + 0.03, ys + 0.03, s * w * 0.44], [x + 0.1, m(0.2), s * w * 0.82], [x + 0.22, m(0.55), s * w], [x + 0.36, m(0.84), s * w * 0.93], [x + 0.5, yb, s * w * 0.7]], (t) => 0.1 - 0.058 * t, { n: 14, m: 6, color: i % 3 === 1 ? OLD : BONE }); });
+  bone(p, [[2.15, 3.05, 0], [2.8, 2.45, 0], [3.7, 2.05, 0]], knob(0.08, 0.13), { color: OLD });
+}
+function legs(p) {
+  for (const f of FEET) {
+    const s = -Math.sign(f.v), z = -f.v, x = f.u;
+    const hip = f.front ? [2.0, 4.0, s * 1.64] : [8.02, 4.06, s * 1.22], mid = f.front ? [x + (2.35 - x) * 0.55, 2.42, s * 1.7] : [x - 0.42 + (8 - x) * 0.25, 2.3, s * 1.46], low = [x + (f.front ? 0.06 : 0.2), 0.68, z * 0.99];
+    bone(p, [hip, [(hip[0] + mid[0]) / 2 + (f.front ? 0.1 : -0.1), (hip[1] + mid[1]) / 2, (hip[2] + mid[2]) / 2], mid], knob(f.front ? 0.19 : 0.2, 0.34), { n: 14, m: 10 });
+    p.ball(0.29, { x: mid[0], y: mid[1], z: mid[2], sy: 0.85, color: OLD, mat: 'paint' }, 10, 8);
+    bone(p, [[mid[0] + 0.1, mid[1] - 0.08, mid[2]], [(mid[0] + low[0]) / 2 + 0.12, 1.55, (mid[2] + low[2]) / 2], [low[0] + 0.08, low[1], low[2]]], knob(0.14, 0.24), { n: 10, m: 9 });
+    bone(p, [[mid[0] - 0.14, mid[1] - 0.12, mid[2]], [(mid[0] + low[0]) / 2 - 0.14, 1.52, (mid[2] + low[2]) / 2], [low[0] - 0.12, low[1], low[2]]], knob(0.09, 0.17), { n: 10, m: 7, color: OLD });
+    p.ball(0.3, { x: low[0], y: low[1] - 0.06, z: low[2], sy: 0.62, color: BONE, mat: 'paint' }, 10, 8); p.cyl(0.31, 0.45, 0.34, 12, { x, y: 0.36, z, color: OLD, mat: 'paint' });
+    for (let k = -2; k <= 2; k++) { const a = PI + k * 0.52, tx = x + Math.cos(a) * 0.5, tz = z + Math.sin(a) * 0.5; bone(p, [[x + Math.cos(a) * 0.2, 0.42, z + Math.sin(a) * 0.2], [x + Math.cos(a) * 0.4, 0.27, z + Math.sin(a) * 0.4], [tx, 0.11, tz]], (t) => 0.12 - 0.02 * t, { n: 5, m: 6 }); p.ball(0.12, { x: tx, y: 0.1, z: tz, sy: 0.8, color: BONE, mat: 'paint' }, 8, 5); }
+  }
+  for (const s of [-1, 1]) {   // shoulder blades: broad flat fans, narrow at the joint
+    const sh = [[-0.1, -0.02], [-0.3, 0.55], [-0.62, 1.36], [-0.28, 1.72], [0.34, 1.7], [0.74, 1.34], [0.42, 0.66], [0.16, -0.02]];
+    p.shape(sh, 0.11, { x: 1.98, y: 4.0, z: s * 1.66 - 0.055, rx: -s * 0.3, color: BONE, mat: 'paint', bevel: 0.035 });
+    bone(p, [[1.98, 4.05, s * 1.75], [2.0, 4.85, s * 1.55], [2.12, 5.5, s * 1.32]], (t) => 0.09 - 0.04 * t, { color: OLD });
+    // the hips: two great wings and what closes them behind
+    p.ball(1, { x: 7.82, y: 4.62, z: s * 0.82, sx: 0.2, sy: 0.82, sz: 0.66, rz: 0.55, rx: s * 0.62, color: BONE, mat: 'paint' }, 18, 14);
+    bone(p, [[7.6, 5.22, s * 1.42], [7.95, 4.55, s * 1.28], [8.04, 4.06, s * 1.2]], knob(0.11, 0.2));
+    bone(p, [[8.04, 4.05, s * 1.1], [8.6, 3.72, s * 0.62], [8.55, 3.55, s * 0.04]], knob(0.09, 0.15), { color: OLD });
+    bone(p, [[8.02, 4.05, s * 1.05], [7.6, 3.55, s * 0.5], [7.62, 3.45, s * 0.02]], knob(0.08, 0.13));
+  }
+}
+export async function skeleton(p, breath) { const f = frame(); p.at(f.x, 0, f.z, f.ry); for (const part of [skull, tusks, spine, ribs, legs]) { part(p); await breath(); } p.end(); }
+
+// --- the heap: a mound of gold, coins lying all over it (some of them twinkle: pulses 10..17)
+export function heap(p) {
+  const f = frame(); p.at(f.x, 0, f.z, f.ry); p.at(BELLY.u, 0, BELLY.v);
+  const a = BELLY.a * 0.9, b = BELLY.b * 0.88, H = BELLY.top - 0.14, lump = (x, z) => 1 + (hash(Math.round(x * 9) * 3.1 + Math.round(z * 9) * 7.7) - 0.5) * 0.16;
+  const g = new THREE.SphereGeometry(1, 30, 13, 0, PI * 2, 0, PI / 2).toNonIndexed(), pa = g.attributes.position;
+  for (let i = 0; i < pa.count; i++) { const x = pa.getX(i), y = pa.getY(i), z = pa.getZ(i), k = lump(x, z); pa.setXYZ(i, x * a * k, Math.pow(Math.max(0, y), 1.25) * H * (y > 0.97 ? 1 : k), z * b * k); }
+  g.computeVertexNormals(); const n0 = p.n; p.add(g, { color: 0xc98c14, mat: 'metal', gloss: 0.15 });
+  for (let i = 0; i < pa.count; i += 3) { const k = 0.55 + hash(i * 0.77) * 0.95; for (let v = 0; v < 3; v++) for (let c = 0; c < 3; c++) p.col[(n0 + i + v) * 3 + c] *= k * (c === 2 && k > 1.2 ? 1.6 : 1); }
+  for (let i = 0; i < 760; i++) {
+    const q = hash(i * 1.37) * PI * 2, h = Math.asin(hash(i * 2.91)), x = Math.cos(q) * Math.cos(h), y = Math.sin(h), z = Math.sin(q) * Math.cos(h), at = { x: x * a * 1.07, y: Math.pow(y, 1.25) * H * 1.03 + 0.04, z: z * b * 1.07, rx: -PI / 2 + (hash(i * 3.3) - 0.5) * 1.8, rz: (hash(i * 4.1) - 0.5) * 1.8 };
+    const gem = i % 53 === 7, col = gem ? (i % 2 ? 0xe04040 : 0x40c080) : [0xd99a1c, 0xa86a0c, 0xf2c24a][i % 3];
+    if (i % 7 === 0) p.add(new THREE.CircleGeometry(0.07, 6), { ...at, color: col, mat: 'glow', bright: 0.95, pulse: 10 + (i % 8) }); else p.add(new THREE.CircleGeometry(0.085, 6), { ...at, color: col, mat: 'metal', gloss: 0.3 });
+  }
+  p.end(); p.end();
+}
+// the clear ice over it: faceted, seen through, glinting at a slant
+export function clearIce() {
+  const g = new THREE.SphereGeometry(1, 20, 7, 0, PI * 2, 0, PI / 2).toNonIndexed(), pa = g.attributes.position;
+  for (let i = 0; i < pa.count; i++) { const x = pa.getX(i), y = pa.getY(i), z = pa.getZ(i), k = 1 + (hash(Math.round(x * 50) + Math.round(z * 50) * 57 + Math.round(y * 50) * 131) - 0.5) * (y < 0.05 || y > 0.97 ? 0 : 0.09); pa.setXYZ(i, x * BELLY.a * k, Math.pow(Math.max(0, y), 0.8) * BELLY.top, z * BELLY.b * k); }
+  g.computeVertexNormals();
+  const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    vertexShader: 'varying vec3 vN, vP; void main() { vec4 w = modelMatrix * vec4(position, 1.0); vP = w.xyz; vN = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * viewMatrix * w; }',
+    fragmentShader: `varying vec3 vN, vP; void main() { vec3 n = normalize(vN), V = normalize(cameraPosition - vP); float f = pow(1.0 - abs(dot(n, V)), 2.5), s = pow(max(dot(reflect(-V, n), normalize(vec3(0.3, 0.8, 0.5))), 0.0), 24.0) + pow(max(dot(reflect(-V, n), normalize(vec3(-0.7, 0.4, -0.4))), 0.0), 30.0); float crease = 0.5 + 0.5 * dot(n, vec3(0.57, 0.57, -0.57));
+      gl_FragColor = vec4(vec3(0.006, 0.022, 0.05) * (0.4 + crease) + vec3(0.08, 0.26, 0.46) * f + vec3(0.7, 0.85, 1.0) * s * 0.3, 1.0);
+      #include <colorspace_fragment>
+    }` });
+  const m = new THREE.Mesh(g, mat), [x, y, z] = inRoom(BELLY.u, 0, BELLY.v); m.position.set(x, y, z); m.rotation.y = frame().ry; m.renderOrder = 5; m.name = 'clear ice'; return m;
+}
+// the deck over the heap with the one box, and the spiral stair at the hind leg
+export function deckAndStair(p, rim) {
+  const f = frame(); p.at(f.x, 0, f.z, f.ry);
+  p.at(BELLY.u, 0, BELLY.v); p.cyl(DECK.r, DECK.r - 0.18, 0.17, 28, { y: DECK.y - 0.08, color: WOOD, mat: 'wood', gloss: 0.5 }); p.ring(DECK.r, 0.035, { y: DECK.y, rx: PI / 2, color: GOLD, mat: 'metal' }, 5, 36); p.ring(DECK.r - 0.02, 0.014, { y: DECK.y - 0.15, rx: PI / 2, color: AMBER, mat: 'glow', bright: 1.8 }, 4, 36);
+  const toStair = Math.atan2(-STAIR.v - 0, STAIR.u - BELLY.u);
+  for (let i = 0; i < 18; i++) { const a = i * PI / 9, off = Math.abs(Math.atan2(Math.sin(a - toStair), Math.cos(a - toStair))); if (off < 0.45) continue; p.rod([Math.cos(a) * (DECK.r - 0.05), DECK.y, Math.sin(a) * (DECK.r - 0.05)], [Math.cos(a) * (DECK.r - 0.05), DECK.y + 0.92, Math.sin(a) * (DECK.r - 0.05)], 0.022, { color: GOLD, mat: 'metal' }); }
+  p.add(new THREE.TorusGeometry(DECK.r - 0.05, 0.032, 5, 36, PI * 2 - 0.9), { y: DECK.y + 0.92, rx: PI / 2, rz: toStair + 0.45, color: GOLD, mat: 'metal' });
+  rim(p, [[-0.68, -0.42], [0.68, -0.42], [0.68, 0.42], [-0.68, 0.42]], DECK.y, DECK.y + 0.78);
+  p.end();
+  // the stair: 18 treads round a pole, the top one looking at the deck
+  const n = 18, da = 0.34, sx = STAIR.u, sz = -STAIR.v, a1 = Math.atan2(BELLY.v - sz, BELLY.u - sx), R = 0.95;
+  p.at(sx, 0, sz);
+  p.cyl(0.085, 0.1, DECK.y + 1.05, 10, { y: (DECK.y + 1.05) / 2, color: GOLD, mat: 'metal' }); p.ball(0.14, { y: DECK.y + 1.12, color: 0xffd36a, mat: 'glow', bright: 1.6 }, 10, 8);
+  const rail = [];
+  for (let i = 0; i < n; i++) {
+    const a = a1 - (n - 1 - i) * da, y = (i + 1) * DECK.y / n, pts = [[0.06, 0]]; for (let k = 0; k <= 3; k++) { const q = a - da * 0.62 + da * 1.24 * k / 3; pts.push([Math.cos(q) * R, Math.sin(q) * R]); }
+    p.shape(pts, 0.065, { y, rx: PI / 2, color: WOOD, mat: 'wood', gloss: 0.5 });
+    const c = Math.cos(a), s = Math.sin(a); p.rod([c * R * 0.95, y, s * R * 0.95], [c * R * 0.95, y + 0.9, s * R * 0.95], 0.018, { color: GOLD, mat: 'metal' }); rail.push([c * R * 0.95, y + 0.9, s * R * 0.95]);
+    p.box(R * 0.86, 0.012, 0.025, { x: c * R * 0.5, y: y + 0.004, z: s * R * 0.5, ry: -a, color: AMBER, mat: 'glow', bright: 1.1 });
+  }
+  p.tube(rail, 0.035, { color: GOLD, mat: 'metal', n: 64, seg: 6 });
+  p.end();
+  // the little bridge from its top to the deck
+  { const dx = BELLY.u - sx, dz = BELLY.v - sz, L = Math.hypot(dx, dz), ux = dx / L, uz = dz / L, from = 0.6, to = L - DECK.r + 0.15, mid = (from + to) / 2; p.box(to - from, 0.11, 0.8, { x: sx + ux * mid, y: DECK.y - 0.055, z: sz + uz * mid, ry: -Math.atan2(uz, ux), color: WOOD, mat: 'wood', gloss: 0.5 });
+    for (const s of [-1, 1]) { const o = [-uz * 0.39 * s, ux * 0.39 * s]; p.rod([sx + ux * from + o[0], DECK.y + 0.9, sz + uz * from + o[1]], [sx + ux * to + o[0], DECK.y + 0.92, sz + uz * to + o[1]], 0.028, { color: GOLD, mat: 'metal' }); for (const t of [from + 0.15, to - 0.1]) p.rod([sx + ux * t + o[0], DECK.y, sz + uz * t + o[1]], [sx + ux * t + o[0], DECK.y + 0.91, sz + uz * t + o[1]], 0.02, { color: GOLD, mat: 'metal' }); } }
+  p.end();
+}
