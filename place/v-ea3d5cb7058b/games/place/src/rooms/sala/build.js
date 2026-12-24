@@ -42,7 +42,8 @@ export async function build(kit) {
   const c = Math.cos(r.yaw), s = Math.sin(r.yaw), dim = (X, Z) => { const dx = X - r.x, dz = Z - r.z, x = dx * c - dz * s, z = dx * s + dz * c, k = Math.min(1, Math.max(0, (Math.hypot(x - DARK.at[0], z - DARK.at[1]) - DARK.from) / (DARK.to - DARK.from))); return k * k * (3 - 2 * k); };
   const light = (x, y, z, nx, ny, nz, o) => { const k = dim(x, z); kit.light(x, y, z, nx, ny, nz, o); o[0] *= k; o[1] *= k; o[2] *= k; return o; }, darken = (p) => { const bake = p.bake.bind(p); p.bake = async (...q) => { await bake(...q); for (let i = 0; i < p.n; i++) { const k = dim(p.pos[i * 3], p.pos[i * 3 + 2]); if (k < 1 && p.am[i * 2] < 20) for (let e = 0; e < 3; e++) p.col[i * 3 + e] *= k; } }; }; darken(p); darken(kit.near);
   const pulse = kit.pulse;
-  return { light, raw: kit.light, dim, sconce, boards: ['boards', 0x8a5c38], frame(dt, t) { pulse[1] = 0.98 + 0.02 * Math.sin(t * 5.3) * Math.sin(t * 1.7); party.frame(kit.door().now()); motes.frame(t); for (const l of L) if (l && l.frame) l.frame(dt, t); },
+  const play = Object.assign({}, ...L.map((l) => (l && l.play) || {}));   // (what is played at a table in the room itself: bilijar/)
+  return { play, table: (id) => L[TABLES.findIndex((T) => T.id === id)], see() { for (const l of L) if (l && l.see) l.see(); }, light, raw: kit.light, dim, sconce, boards: ['boards', 0x8a5c38], frame(dt, t) { pulse[1] = 0.98 + 0.02 * Math.sin(t * 5.3) * Math.sin(t * 1.7); party.frame(kit.door().now()); motes.frame(t); for (const l of L) if (l && l.frame) l.frame(dt, t); },
     hear(dt, t) { for (const l of L) if (l && l.hear) l.hear(dt, t); },   // (he is somewhere else and doesn't see in: what he hears through the doors)
     on(use, m, who, t) { if (m.k === 'won') party.push(t, 1.6); for (const l of L) if (l && l.on) l.on(use, m, who, t); } };
 }

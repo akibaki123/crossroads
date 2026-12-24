@@ -8,6 +8,11 @@ import { packLink } from '../../../mau-mau/src/net/pack.js';
 
 const rand = (n) => { let s = ''; while (s.length < n) s += Math.random().toString(36).slice(2); return s.slice(0, n); };
 const SETTLE = 450; // ms after the first answer: another keeper may answer too
+// THE RELAY IS SMALL (24 Dec, him and a friend each alone in one house): the free one carries only so many lines at once for the whole game, and a line that is dropped before it stands may stay counted for minutes. A knock
+// asks up to twelve names, two lines each, again every 25 s while somebody is alone: with the relay in every one of them the game used it up by itself, and two homes that need it could never meet. So: a knock goes
+// without the relay, and only a name that is there but hasn't opened by itself after RELAY gets a second try through it. (Who keeps the house answers with the relay anyway: there is one of him.)
+const RELAY = 1300; // ms
+export const DIRECT = { ...ICE, iceServers: ICE.iceServers.filter((s) => ![].concat(s.urls).some((u) => /^turns?:/.test(u))) };
 
 export function peerLines({ sig = 0 } = {}) {
   const T = peerTransport({ sig }), opts = { config: sig ? { iceServers: [] } : ICE, debug: 0, ...(sig ? { host: 'localhost', port: sig, path: '/', secure: false } : {}) };
@@ -21,9 +26,9 @@ export function peerLines({ sig = 0 } = {}) {
     async find(ids, { ms = 9000 } = {}) {
       const Peer = await peerLib();
       return new Promise((resolve, reject) => {
-        const peer = new Peer(opts), out = [], wait = new Set(ids); let over = false, kept = 0, soon = 0;
+        const peer = new Peer({ ...opts, config: sig ? opts.config : DIRECT }), out = [], wait = new Set(ids); let over = false, kept = 0, soon = 0, more = 0;
         const bye = () => { if (--kept <= 0) try { peer.destroy(); } catch { /* gone */ } };
-        const done = (err) => { if (over) return; over = true; clearTimeout(timer); clearTimeout(soon); if (!out.length) { try { peer.destroy(); } catch { /* gone */ } } if (err && !out.length) reject(err); else resolve(out); };
+        const done = (err) => { if (over) return; over = true; clearTimeout(timer); clearTimeout(soon); clearTimeout(more); if (!out.length) { try { peer.destroy(); } catch { /* gone */ } } if (err && !out.length) reject(err); else resolve(out); };
         const timer = setTimeout(() => done(), ms);
         const miss = (id) => { wait.delete(id); if (!wait.size) done(); };
         peer.on('error', (e) => {
@@ -31,17 +36,22 @@ export function peerLines({ sig = 0 } = {}) {
           if (['network', 'server-error', 'socket-error', 'socket-closed'].includes(e.type)) done(new Error('signal'));
           else if (e.type === 'browser-incompatible') done(new Error('browser'));
         });
+        const knock = (id, last) => {
+          const token = rand(16), ctl = peer.connect(id, { label: 'ctl', reliable: true, serialization: 'json', metadata: { token } }), rt = peer.connect(id, { label: 'rt', reliable: false, serialization: 'raw', metadata: { token } });
+          if (!ctl || !rt) { miss(id); return; }
+          const shut = () => { try { ctl.close(); rt.close(); } catch { /* gone */ } }; let mine = false;
+          const check = () => {
+            if (mine || !ctl.open || !rt.open) return; if (!wait.has(id)) { shut(); return; } wait.delete(id); // (the other try was first)
+            if (over) { shut(); return; } // (too late: somebody else was taken)
+            mine = true; kept++; out.push({ id, link: packLink(wrapPeer(ctl, rt, bye)) }); if (!wait.size) done(); else if (!soon) soon = setTimeout(() => done(), SETTLE);
+          };
+          const no = () => { if (last) miss(id); }; // (the straight way failed: the relay is still to come)
+          for (const c of [ctl, rt]) { c.on('open', check); c.on('error', no); c.on('iceStateChanged', (s) => { if (s === 'failed') no(); }); }
+        };
+        let asked = false;
         peer.on('open', () => {
-          for (const id of ids) {
-            const token = rand(16), ctl = peer.connect(id, { label: 'ctl', reliable: true, serialization: 'json', metadata: { token } }), rt = peer.connect(id, { label: 'rt', reliable: false, serialization: 'raw', metadata: { token } });
-            if (!ctl || !rt) { miss(id); continue; }
-            const check = () => {
-              if (!ctl.open || !rt.open || !wait.has(id)) return; wait.delete(id);
-              if (over) { try { ctl.close(); rt.close(); } catch { /* gone */ } return; } // (too late: somebody else was taken)
-              kept++; out.push({ id, link: packLink(wrapPeer(ctl, rt, bye)) }); if (!wait.size) done(); else if (!soon) soon = setTimeout(() => done(), SETTLE);
-            };
-            for (const c of [ctl, rt]) { c.on('open', check); c.on('error', () => miss(id)); c.on('iceStateChanged', (s) => { if (s === 'failed') miss(id); }); }
-          }
+          if (asked || over) return; asked = true; for (const id of ids) knock(id, !!sig); if (sig) return;
+          more = setTimeout(() => { if (over || out.length) return; peer.options.config = ICE; for (const id of [...wait]) knock(id, true); }, RELAY);
         });
       });
     },

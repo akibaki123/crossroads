@@ -215,7 +215,7 @@ export function createRoom({ lines, code, me, now, snapshot = () => null, emit =
     if (busy) return; busy = now() || 1e-9; const mode = R.mode;
     try {
       if (mode === 'looking') {
-        let B = await knock(all(), 0); if (R.mode !== mode) { if (B) B.link.close(); return; }
+        let B = await knock(all(), 0, 9000); if (R.mode !== mode) { if (B) B.link.close(); return; }
         if (B && tag && !same(B.iam)) { B.link.onClose = null; B.link.close(); B = null; }   // (the old one again: he has been there)
         if (B) { if (same(B.iam)) tag = B.iam.s || ''; follow(B.link, B.iam); await settled(); return; }
         const gen = taken > 1 ? R.gen + taken : Math.max(1, R.gen); // (a name held by a page that died without a word: the next one)
@@ -224,9 +224,9 @@ export function createRoom({ lines, code, me, now, snapshot = () => null, emit =
         const L = R.lost, claim = now() >= L.claimAt;
         if (!claim || L.tries % 2) { const ids = []; for (let k = L.wide ? 0 : 1; k < NAMES; k++) ids.push(idOf(R.gen + k)); const B = await knock(ids, L.minGen, 2500); if (R.mode !== mode) { if (B) B.link.close(); return; } if (B) { follow(B.link, B.iam); await settled(); return; } }
         if (now() >= L.claimAt) { L.tries++; const gen = R.gen + 1 + L.rank + (L.tries > 3 ? L.tries - 3 : 0); try { const h = await lines.open(idOf(gen), { onLink: hear }); if (R.mode !== mode) { h.close(); return; } keep(gen, h); } catch (err) { if (err.message !== 'taken') throw err; } }
-      } else if (mode === 'keeper') { // is there another house under this link? (two halves of a broken line): the smaller one goes over
+      } else if (mode === 'keeper') { // is there another house under this link? (two halves of a broken line): the smaller one goes over; of two who are alone the later one (the first name's keeper never knocks, so he can't be the one to go)
         const ids = all().filter((x) => x !== idOf(R.gen)), B = await knock(ids, 0); if (!B) return; const n = R.people.size - absent.size;
-        if (R.mode === 'keeper' && same(B.iam) && (B.iam.n > n || (B.iam.n === n && B.iam.gen > R.gen))) { log('two houses: I go over'); for (const f of friends) { f.gone = true; f.link.sendCtl({ t: 'over', go: true }); } const d = door, fs = friends, t0 = now(); friends = []; absent.clear(); door = null; R.waits.push(() => { if (now() - t0 < 0.8) return false; for (const f of fs) f.link.close(); d.close(); return true; }); R.mode = 'looking'; follow(B.link, B.iam); await settled(); } else B.link.close();
+        if (R.mode === 'keeper' && same(B.iam) && (B.iam.n > n || (B.iam.n === n && (n === 1 ? B.iam.gen < R.gen : B.iam.gen > R.gen)))) { log('two houses: I go over'); for (const f of friends) { f.gone = true; f.link.sendCtl({ t: 'over', go: true }); } const d = door, fs = friends, t0 = now(); friends = []; absent.clear(); door = null; R.waits.push(() => { if (now() - t0 < 0.8) return false; for (const f of fs) f.link.close(); d.close(); return true; }); R.mode = 'looking'; follow(B.link, B.iam); await settled(); } else B.link.close();
       }
     } catch (err) { log('net', err && err.message); R.stats.err = err && err.message; if (/browser/.test(R.stats.err)) { lines = NONE; } }
     finally { busy = 0; knockAt = now() + T.AGAIN; }

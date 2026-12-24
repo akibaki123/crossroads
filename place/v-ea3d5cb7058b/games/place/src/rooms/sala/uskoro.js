@@ -1,34 +1,10 @@
-// What the hall is waiting for (his 23 Dec 04:39: "just put placeholders ofc, and that goes with all that is like planned"): billiards under a dust sheet beside its wrapped cue rack, the ping pong table
+// What the hall is waiting for (his 23 Dec 04:39: "just put placeholders ofc, and that goes with all that is like planned"): the ping pong table
 // folded up on its wheels, the darts in their open cabinet with the lamp off, the shooting gallery behind a shut roller shutter. Nothing here can be used. Each stands as one line in tables.js with
-// `soon: '<whose floor in FLOOR it stands on>'`; the real thing replaces that line. Together under 8 thousand triangles. `near: true`: can't be seen from outside the hall, drawn only for who is in it or at its door.
+// `soon: '<whose floor in FLOOR it stands on>'`; the real thing replaces that line. Together under 5 thousand triangles. `near: true`: can't be seen from outside the hall, drawn only for who is in it or at its door.
 import { word } from '../../kit/art.js';
 const PI = Math.PI, none = { uses: {}, lights: [] };
 const spin = (a, L) => L.map(([x, z, r, top]) => [x * Math.cos(a) + z * Math.sin(a), -x * Math.sin(a) + z * Math.cos(a), r, top]);   // rounds of a thing that stands at an angle
 const slip = (p, art, name, w, h, lines, o = {}) => { const q = art.pic(name, 150, Math.round(150 * h / w), (x, W, H) => { x.fillStyle = o.paper || '#efe6cc'; x.fillRect(0, 0, W, H); if (o.rule) { x.strokeStyle = o.rule; x.lineWidth = 3; x.strokeRect(5, 5, W - 10, H - 10); } lines.forEach(([s, y, k, c]) => word(x, s, W / 2, H * y, H * k, c || '#2a241c', { fit: W * 0.84 })); }); p.flat(w, h, { mat: 'art', rect: q, gloss: 0.1, ...o.at }); };
-
-// --- billiards: long along its own z, a little crooked as the movers left it
-const BA = 0.13;
-export const bilijar = {
-  id: 'bilijar', soon: 'bilijar', ...none,
-  rounds: [...spin(BA, [[0, -0.66, 0.74, 0.86], [0, 0, 0.76, 0.86], [0, 0.66, 0.74, 0.86], [-0.46, -1.06, 0.29, 0.86], [0.46, -1.06, 0.29, 0.86], [-0.46, 1.06, 0.29, 0.86], [0.46, 1.06, 0.29, 0.86]]), [1.4, -2.15, 0.24, 1.5]],
-  async build(kit, T) {
-    const p = kit.pile, art = kit.art, THREE = kit.THREE; p.at(0, 0, 0, BA);
-    // the sheet: a flat top with the rails' edge under it, then folds that fall wider to the hem; one corner has slid up
-    const N = 52, A = 0.765, B = 1.325, RING = [[0, 0.832, 0], [0.55, 0.834, 0], [0.9, 0.842, 0], [0.985, 0.858, 0], [1, 0.835, 0.12], [1.012, 0.7, 0.45], [1.02, 0.54, 0.8], [1.03, 0.36, 1]], P = [], I = [];
-    for (let j = 0; j < RING.length; j++) for (let i = 0; i <= N; i++) { const a = (i % N) / N * PI * 2, c = Math.cos(a), s = Math.sin(a), q = (Math.abs(c) ** 5 + Math.abs(s) ** 5) ** (-1 / 5), [k, y, f] = RING[j], corner = Math.abs(c * s) * 2, w = (Math.sin(a * 13 + 1) * 0.6 + Math.sin(a * 22 + 2.2) * 0.4) * f, up = f * (0.05 * Math.sin(a * 3 + 0.8) + 0.02 * Math.sin(a * 13) + 0.2 * Math.max(0, 1 - Math.abs(a - 0.86) * 2.4)); P.push(c * q * (A * k + w * 0.026 + f * corner * 0.045), y + (f === 0 && k > 0.2 ? 0.004 * Math.sin(a * 5 + j) : 0) + up, s * q * (B * k + w * 0.026 + f * corner * 0.045)); }
-    for (let j = 0; j < RING.length - 1; j++) for (let i = 0; i < N; i++) { const a = j * (N + 1) + i, b = a + N + 1; if (j) I.push(a, a + 1, b + 1); I.push(a, b + 1, b); }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); g.computeVertexNormals(); { const n = g.attributes.normal; for (let j = 0; j < RING.length; j++) { const a = j * (N + 1), b = a + N; for (let k = 0; k < 3; k++) { const m = (n.array[a * 3 + k] + n.array[b * 3 + k]) / 2; n.array[a * 3 + k] = n.array[b * 3 + k] = m; } } for (let i = 0; i <= N; i++) n.setXYZ(i, 0, 1, 0); }
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(P.length / 3 * 2), 2)); p.add(g, { color: 0xc9bfa6, mat: 'cloth' });
-    // under it: turned legs, the slate's box where the corner is up
-    for (const x of [-0.55, 0.55]) for (const z of [-1.06, 0, 1.06]) p.lathe([[0.05, 0], [0.06, 0.03], [0.042, 0.06], [0.05, 0.14], [0.072, 0.22], [0.05, 0.3], [0.06, 0.34], [0.085, 0.4], [0.085, 0.56]], 7, { x, z, color: 0x5a2c16, mat: 'lacquer', gloss: 0.6 }); p.box(1.2, 0.22, 2.2, { y: 0.63, color: 0x4a2412, mat: 'wood', fine: 0.5 });
-    // a cord round it, the movers' slip on top
-    const cord = (z) => p.tube([[-0.8, 0.5, z], [-0.787, 0.8, z], [-0.75, 0.868, z], [0, 0.852, z + 0.02], [0.75, 0.868, z], [0.787, 0.8, z], [0.8, 0.5, z]], 0.006, { color: 0x8a6a3a, mat: 'cloth', seg: 4, n: 20, tension: 0.2 }); cord(-0.72); cord(0.62);
-    slip(p, art, 'bilijar-slip', 0.3, 0.2, [['BILIJARSKI STO', 0.28, 0.17], ['258 × 142 cm', 0.54, 0.14], ['ISPORUČENO', 0.8, 0.15, '#b0281e']], { rule: '#2a241c', at: { x: -0.36, y: 0.856, z: 0.18, rx: -PI / 2, rz: PI + 0.24 } }); p.end();
-    // the cue rack against the pillar, still in its brown paper: string, tape, the cues' tips out of the top
-    const q = kit.near; q.at(T.at[0], 0, T.at[1]); q.at(1.4, 0, -2.31, 0.06, -0.1); q.box(0.62, 1.42, 0.1, { y: 0.71, color: 0xa87c4c, mat: 'carpet', fine: 0.35 }); for (const y of [0.32, 1.06]) q.box(0.63, 0.05, 0.106, { y, color: 0xd0b078, mat: 'paint', gloss: 0.5 }); q.box(0.05, 1.425, 0.106, { x: 0.1, y: 0.71, color: 0xd0b078, mat: 'paint', gloss: 0.5 });
-    for (let i = 0; i < 6; i++) { const x = -0.24 + i * 0.096, h = 0.1 + (i * 5 % 4) * 0.02; q.cyl(0.0065, 0.008, h, 7, { x, y: 1.42 + h / 2, color: 0xd8b070, mat: 'wood' }); q.cyl(0.0062, 0.0062, 0.014, 7, { x, y: 1.42 + h + 0.007, color: 0x2a5a9a, mat: 'paint' }); } slip(q, art, 'takovi-slip', 0.16, 0.11, [['ŠTAPOVI', 0.36, 0.3], ['6 kom', 0.72, 0.26]], { at: { x: -0.12, y: 0.86, z: 0.0535, rz: -0.05 } }); q.end(); q.end();
-  },
-};
 
 // --- ping pong: both halves folded up back to back on their wheels, the net over the top, two bats in the holder
 const PA = 0.42;

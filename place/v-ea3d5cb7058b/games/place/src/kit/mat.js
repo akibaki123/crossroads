@@ -48,7 +48,8 @@ void main() {
     if (uBlade.z > 0.001) { vec2 q = vP.xz - uShO; float lx = abs(q.x * cr - q.y * sr), d = q.x * sr + q.y * cr + 2.75, h = uBlade.x + d * 0.16; if (d > 0.0 && n.y > -0.5) { float e = smoothstep(0.08, 0.5, d) * smoothstep(h + 0.02 + 0.07 * d, h, lx) * smoothstep(uBlade.y, uBlade.y - 0.7, d); L += vec3(1.0, 0.07, 0.025) * uBlade.z * e * 2.4 * (max(0.0, n.y) * 0.8 + 0.2) / (1.0 + d * 0.28); } }
     c += al * L; }
   if (uFire.w != 0.0) { vec3 q = uFire.xyz - vP; float d2 = dot(q, q); c *= 1.0 + uFireC * uFire.w * max(0.0, dot(q, n) / sqrt(d2) * 0.7 + 0.3) * 1.7 / (0.9 + d2); }   // (a fire in the room: what it lights breathes with it. w: how far it is from its usual now, -1 .. 1)
-  if (uBall.w > 0.0) { // (a mirror ball: the specks it throws, on what is lit already. w: how strong; uBallA: how far it has turned, in turns; uBallNo: x z of a spot it leaves alone, and how far round it)
+  if (uBall.w > 0.0 && m != 8) { // (not on cloth: the billiard table is to be read)
+   // (a mirror ball: the specks it throws, on what is lit already. w: how strong; uBallA: how far it has turned, in turns; uBallNo: x z of a spot it leaves alone, and how far round it)
     vec3 q = vP - uBall.xyz; float D = length(q); vec3 d = q / D; float la = asin(clamp(d.y, -1.0, 1.0)) / 0.157, row = floor(la), k = max(4.0, floor(6.28318 * cos((row + 0.5) * 0.157) / 0.157)), lo = (atan(d.z, d.x) / 6.28318 + uBallA) * k; vec2 i = vec2(mod(floor(lo), k), row), e = vec2(fract(lo), fract(la)) - 0.5 - (vec2(h2(i + 3.0), h2(i + 8.0)) - 0.5) * 0.45;
     float a = step(h2(i + 21.0), 0.42) * smoothstep(0.2, 0.09, length(e)) * smoothstep(0.02, 0.35, -dot(d, n)) * smoothstep(0.35, 1.2, D) * smoothstep(uBallNo.z, uBallNo.z + 1.1, distance(vP.xz, uBallNo.xy)); c += (c * 1.5 + dot(c, vec3(0.5)) * vec3(1.0, 0.82, 0.58)) * a * uBall.w; }
   float far = clamp(1.0 - fwidth(u.x + u.y) * 14.0, 0.0, 1.0);
@@ -59,7 +60,7 @@ void main() {
   else if (m == 5) { vec2 t = vec2(u.x / 0.24, u.y / 0.075); t.x += 0.5 * mod(floor(t.y), 2.0); vec2 i = floor(t); float s = max(line(t.x, 0.025), line(t.y, 0.075)); c *= mix(0.62 + 0.62 * h2(i), 1.25, s) * (0.8 + 0.4 * ns(u * 45.0)); c = mix(c, vec3(dot(c, vec3(0.33))) * 0.95, s * 0.7); }
   else if (m == 6) { vec2 t = u / 0.105, i = floor(t), f = fract(t) - 0.5; float s = max(line(t.x, 0.028), line(t.y, 0.028)); c *= 0.9 + 0.18 * h2(i); c *= 1.0 - 0.45 * s; gl *= 1.0 - s; n += (h2(i + 4.0) - 0.5) * 0.05; }
   else if (m == 7) { c *= 0.86 + 0.24 * ns(vec2(u.x * 2.0, u.y * 90.0)); }
-  else if (m == 8) { float w = sin(u.x * 900.0) * sin(u.y * 900.0); c *= 0.9 + 0.1 * w * far + 0.12 * (ns(u * 14.0) - 0.5); }
+  else if (m == 8) { float w = sin(u.x * 900.0) * sin(u.y * 900.0); c *= 0.9 + 0.1 * w * clamp(1.0 - (fwidth(u.x) + fwidth(u.y)) * 260.0, 0.0, 1.0) + 0.12 * (ns(u * 14.0) - 0.5); }
   else if (m == 9) { c *= 0.7 + 0.5 * ns(u * 130.0) * far + 0.2 * ns(u * 6.0); }
   else if (m == 11) { float w = ns(u * 1.4) * 0.5 + ns(u * 6.0) * 0.3 + ns(u * 40.0) * 0.2; c *= 0.7 + 0.5 * w; gl *= w; }
   else if (m == 12) { float w = ns(u * 3.0) * 0.6 + ns(u * 24.0) * 0.4; c *= 0.86 + 0.22 * w; n += (vec3(w) - 0.5) * 0.05; }
