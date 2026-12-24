@@ -19,7 +19,7 @@ export class House {
   // H: planHouse(...), art: createArt(), scene
   constructor(H, art, scene, o = {}) { this.H = H; this.art = art; this.scene = scene; this.o = o; this.live = new Map(); this.busy = null; this.doors = []; this.shared = []; this.T = 0; for (const r of H.rooms.values()) for (const l of r.lights) l.c = lampC(l); this.state = o.state || {}; }
   // the lamps that reach a room: its own, and those next door whose light comes in through an open doorway
-  lampsFor(r) { const L = [...r.lights]; for (const n in r.doors) { const d = r.doors[n]; if (!d.to || (d.kind === 'door' && !d.spill)) continue; for (const l of this.H.rooms.get(d.to).lights) if (Math.hypot(l.x - d.x, l.z - d.z) < 4.5) L.push(l); } return L; }
+  lampsFor(r) { const L = [...r.lights]; for (const n in r.doors) { const d = r.doors[n]; if (!d.to || d.spill === false || (d.kind === 'door' && !d.spill)) continue; for (const l of this.H.rooms.get(d.to).lights) if (Math.hypot(l.x - d.x, l.z - d.z) < 4.5) L.push(l); } return L; }
   async build(id) {
     if (this.live.has(id)) return this.live.get(id); const r = this.H.rooms.get(id), G = new THREE.Group(), me = { r, group: G, movers: [], ready: false, frame: null, tris: 0 }; this.live.set(id, me); G.visible = false; this.scene.add(G);
     const mod = await r.def.build(), lamps = this.lampsFor(r), amb = r.def.ambient || { lo: [0.05, 0.035, 0.025], hi: [0.07, 0.06, 0.06] }, light = lightOf(this.H, r, lamps, amb), mat = roomMat(this.art.tex, r.def.tint), glow = glowMat(mat); me.mat = mat; me.light = light;

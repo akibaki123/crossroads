@@ -1,7 +1,7 @@
 // The page: the start, walking, using things, the camera, what is drawn when. The house's numbers: plan.js; the look: house.js and rooms/; other people:
 // people/crowd.js; the games and the line to the others: door/ (its shape: README.md).
 import * as THREE from 'three';
-import { MAP as STANDS, ALL, loadRooms } from './map.js';
+import { mapFor, loadRooms } from './map.js';
 import { planHouse, facing, roomAt, EYE, floorAt, push, wrap, out, into, halfView, inDark, hops } from './plan.js';
 import { Walk } from './walk.js';
 import { House } from './house.js';
@@ -48,7 +48,7 @@ const hemi = new THREE.HemisphereLight(0xffffff, 0x888888, 1); scene.add(hemi); 
 let ratio = P.has('pr') ? +P.get('pr') : film ? 1 : Math.min(devicePixelRatio || 1, 1.5); const resize = () => { renderer.setPixelRatio(ratio); renderer.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); }; addEventListener('resize', resize); resize();
 
 // --- the house
-const MAP = P.has('pcroom') ? ALL : STANDS, rooms = await loadRooms(MAP), H = planHouse(P.has('place') ? MAP.map((l) => (l.place ? { ...l, place: P.get('place') } : l)) : MAP, rooms); for (const e of H.errors) console.error('map:', e);
+const MAP = mapFor(P), rooms = await loadRooms(MAP), H = planHouse(P.has('place') ? MAP.map((l) => (l.place ? { ...l, place: P.get('place') } : l)) : MAP, rooms); for (const e of H.errors) console.error('map:', e);
 const state = {}; for (const r of H.rooms.values()) state[r.id] = r.def.state ? r.def.state(r.line) : {};
 state.guests = guestStart(); state.house = drinkRule.start();   // (what everybody has in him, the empties: the house's, not a room's)
 const useOf = (id) => H.uses.find((u) => u.id === id) || null, list = H.uses.map((u) => ({ id: u.id, kind: u.kind, game: u.game, table: u.table, seat: u.seat, place: u.place, title: u.title, x: u.x, z: u.z, pc: u.pc != null ? { n: u.pc, team: u.team } : undefined }));

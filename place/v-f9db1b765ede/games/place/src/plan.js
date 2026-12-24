@@ -15,14 +15,14 @@ export function planHouse(map, rooms) {
   const R = new Map(), H = { rooms: R, uses: [], errors: [] };
   for (const line of map) {
     const def = rooms[line.room], id = line.id || line.room, S = def.shape;
-    const r = { id, room: line.room, line, def, S, x: 0, y: 0, z: 0, q: 0, yaw: 0, doors: {}, floors: [], walls: [], solids: [], rounds: [], lights: [], height: S.height || 2.5 };   // (a door with `bricked` is a plain wall until something hangs there: closed())
+    const r = { id, room: line.room, line, def, S, x: 0, y: 0, z: 0, q: 0, yaw: 0, doors: {}, floors: [], walls: [], solids: [], rounds: [], lights: [], fences: [], height: S.height || 2.5 };   // (a door with `bricked` is a plain wall until something hangs there: closed())
     if (line.on) {
       const [aid, an] = line.on.split('.'), A = R.get(aid), a = A && A.doors[an], b = S.doors[line.by || 'in'];
       if (!a || !b) { H.errors.push(`${id}: no door ${line.on} or ${line.by || 'in'}`); continue; }
       if (a.to) { H.errors.push(`${id}: ${line.on} is taken by ${a.to}`); continue; }
       r.q = ((Math.round((a.yaw + PI - FACE[b.face]) / (PI / 2)) % 4) + 4) % 4; r.yaw = r.q * PI / 2;
       const p = turn(r, b.at[0], b.at[1]); r.x = a.x + Math.sin(a.yaw) * WALL - p[0]; r.z = a.z + Math.cos(a.yaw) * WALL - p[1]; r.y = a.y - (b.y ?? floorIn(S, b.at[0], b.at[1]) ?? 0);
-      a.to = id; a.toDoor = line.by || 'in';
+      a.to = id; a.toDoor = line.by || 'in'; if (b.kind === 'open') a.kind = 'open';   // (a way with nothing in it, as the casino's: the door it hangs on stands open too)
     }
     for (const f of S.floor) { const [x0, z0, x1, z1] = box(r, f.r); const o = { ...f, r: [x0, z0, x1, z1], y: r.y + (f.y || 0), y1: r.y + (f.y1 ?? f.y ?? 0), top: r.y + (f.top ?? (f.y || 0) + r.height) }; if (f.along) { const d = turnDir(r, f.along === 'x' ? 1 : 0, f.along === 'z' ? 1 : 0); o.along = Math.abs(d[0]) > 0.5 ? 'x' : 'z'; if ((o.along === 'x' ? d[0] : d[1]) < 0) { const t = o.y; o.y = o.y1; o.y1 = t; } } r.floors.push(o); }
     for (const n in S.doors) { const d = S.doors[n], p = out(r, d.at[0], d.at[1]); r.doors[n] = { name: n, room: id, ...d, x: p[0], z: p[1], y: r.y + (d.y ?? floorIn(S, d.at[0], d.at[1]) ?? 0), yaw: wrap(FACE[d.face] + r.yaw), w: d.w || 1, h: d.h || 2.05, kind: d.kind || 'door', to: null }; }
@@ -31,6 +31,7 @@ export function planHouse(map, rooms) {
     r.bends = (S.bends || []).map(([x, z, nx, nz, more, eye]) => { const q = out(r, x, z), n = turnDir(r, nx, nz); return [q[0], q[1], n[0], n[1], more, eye]; });
     r.apart = (S.apart || []).map((b) => box(r, b));   // (where no guest walks or stands: something swings there)
     r.dark = S.dark ? box(r, S.dark) : null;   // (a piece of the room where no light comes: people go dark there too)
+    r.fences = (S.fences || []).map(([x0, z0, x1, z1, nx, nz, both, top]) => { const a = out(r, x0, z0), b = out(r, x1, z1), n = turnDir(r, nx, nz); return [a[0], a[1], b[0], b[1], n[0], n[1], both, r.y + (top ?? 99)]; });
     for (const s of S.rounds || []) { const p = out(r, s[0], s[1]); r.rounds.push([p[0], p[1], s[2], r.y + (s[3] ?? 1)]); }
     for (const l of def.lights ? (typeof def.lights === 'function' ? def.lights(line) : def.lights) : []) { const p = out(r, l.at[0], l.at[2]); r.lights.push({ ...l, x: p[0], y: r.y + l.at[1], z: p[1] }); }
     const us = typeof def.uses === 'function' ? def.uses(line) : def.uses || {};
@@ -108,6 +109,13 @@ export function push(H, p, rad = BODY, shut = null, eye = null) {
         const flat = w.nx ? cz === p.z : cx === p.x;
         if (flat) { const t = rad - side; if (t > 1e-6) { p.x += w.nx * t; p.z += w.nz * t; moved = true; hit = w; } }
         else if (d > 1e-6 && side >= 0) { p.x += dx / d * (rad - d); p.z += dz / d * (rad - d); moved = true; hit = w; }
+      }
+      // fences: straight pieces that stand any way (a cave's wall, a slanted table): [x0, z0, x1, z1, nx, nz (its good side), both sides, top]
+      if (it < 5) for (const f of r.fences) {
+        if (eye != null && f[7] < eye - rad) continue; const dx = f[2] - f[0], dz = f[3] - f[1], t = ((p.x - f[0]) * dx + (p.z - f[1]) * dz) / (dx * dx + dz * dz || 1), u = t < 0 ? 0 : t > 1 ? 1 : t, ex = p.x - f[0] - dx * u, ez = p.z - f[1] - dz * u, d = Math.hypot(ex, ez);
+        if (d >= rad) continue; const k = f[6] && ex * f[4] + ez * f[5] < 0 ? -1 : 1, side = (ex * f[4] + ez * f[5]) * k;
+        if (u === t) { p.x += f[4] * k * (rad - side); p.z += f[5] * k * (rad - side); } else { if (side < 0 || d < 1e-6) continue; p.x += ex / d * (rad - d); p.z += ez / d * (rad - d); }
+        moved = true; hit = f;
       }
       for (const b of r.bends) { if (!within(r, p)) break; const d = (p.x - b[0]) * b[2] + (p.z - b[1]) * b[3], t = (eye == null ? rad + b[4] : b[5]) - d; if (t > 1e-6) { p.x += b[2] * t; p.z += b[3] * t; moved = true; hit = b; } }   // (a wall that is bent: straight pieces one after another, every one of them leaves the whole room on its good side)
       if (it > 3) continue; for (const L of r.blocks ? [r.solids, r.blocks] : [r.solids]) for (const s of L) { if (s.off) continue;   // (blocks: what stands in the way only for a while; off: not now. rooms/arcade/vault.js)

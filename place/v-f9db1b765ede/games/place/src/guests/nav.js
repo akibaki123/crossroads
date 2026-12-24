@@ -1,7 +1,7 @@
 // The ways through the house for whoever isn't a player: a net of spots a body fits on (plan.js push says so), the shortest way over it, smoothed; and whether
 // one spot sees another. Pure: test/house-guests.mjs walks it in Node.
 import { push, roomAt, wrap } from '../plan.js';
-const STEP = 0.2, FAT = 0.27, NO = new Set(['cards', 'pc', 'sala', 'igre', 'prolaz']);   // (a guest never goes to the card room, the PCs, the hall or the cosy room)
+const STEP = 0.2, FAT = 0.27, NO = new Set(['cards', 'pc', 'sala', 'igre', 'prolaz', 'kazino']);   // (a guest never goes to the card room, the PCs, the hall or the cosy room)
 const off = (r, x, z) => r.apart.some((b) => x > b[0] && x < b[2] && z > b[1] && z < b[3]);   // (plan.js `apart`: where the bookcase swings)
 const key = (i, j) => i * 4096 + j;
 export function net(H) { if (!H.net) { const g = grow(H); while (!g.next().done); } return H.net; }

@@ -20,7 +20,7 @@ export function build(kit) {
   G.traverse((q) => { q.frustumCulled = false; });   // (made ready while he stands at the keys, looking the other way)
   // the party behind the wall
   const R = Math.random, BASS = [55, 55, 65.4, 73.4, 82.4, 73.4, 65.4, 61.7], [PX, PZ] = at(0, -LONG - 1.6); let hum = null, beat = 0, n = 0, near = 0, lit = 0, was = 0, opened = 0;
-  const party = (dt, k, wide) => { const q = K.ready(); if (!q || (!hum && k < 0.01)) return; const A = q.ctx(), Q = A.currentTime;
+  const party = (dt, k, wide) => { const q = K.ready(); if (!steel || !q || (!hum && k < 0.01)) return; const A = q.ctx(), Q = A.currentTime;
     if (!hum) { const o = A.createGain(), F = A.createBiquadFilter(); F.type = 'lowpass'; F.frequency.value = 300; F.Q.value = 0.5; o.gain.value = 0; F.connect(o); o.connect(q.out); hum = { o, F }; // the crowd: noise in the throat's places, swelling like many people talking at once
       for (const [f, g, w] of [[430, 0.5, 0.23], [760, 0.3, 0.37], [1250, 0.14, 0.31]]) { const s0 = A.createBufferSource(), b = A.createBiquadFilter(), e = A.createGain(), l = A.createOscillator(), d = A.createGain(); s0.buffer = q.noise(); s0.loop = true; s0.playbackRate.value = 0.7 + w; b.type = 'bandpass'; b.frequency.value = f; b.Q.value = 2.4; e.gain.value = g; l.frequency.value = 2.1 + w * 5; d.gain.value = g * 0.5; l.connect(d); d.connect(e.gain); s0.connect(b); b.connect(e); e.connect(F); s0.start(0, R()); l.start(); } }
     hum.o.gain.setTargetAtTime(k * 0.55, Q, 0.25); hum.F.frequency.setTargetAtTime(260 + 900 * k * k + 2200 * wide, Q, 0.2); if (k < 0.02) { beat = 0; return; } if ((beat -= dt) > 0) return; beat += 0.268; if (beat < 0) beat = 0.268; const T0 = Q + 0.03, to = hum.F, v = 0.9;
