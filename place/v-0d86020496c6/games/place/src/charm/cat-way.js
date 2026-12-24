@@ -12,9 +12,9 @@ export const STAYS = [
   { id: 'street', room: 'stairs', at: [0.24, -3.42], y: null, yaw: PI + 0.12, pose: 'sit', stay: 65,
     to: [['stairs', 0.38, -2.95], ['stairs', 0.36, -2.6], ['stairs', 0.36, 0.1], ['stairs', 0.2, 0.9], ['arcade', -4.2, 1.35], ['arcade', -3.3, 1.05], ['arcade', -0.6, 1.1], ['arcade', 0.35, 2.3], ['cards', -0.95, -2.3], ['cards', -1.2, -1.72], ['cards', -1.74, -1.1], ['cards', -1.74, 0.6], ['cards', -1.66, 1.32]] },
   { id: 'lamp', room: 'cards', at: [-1.42, 1.8], y: 1.228, yaw: PI - 0.45, pose: 'perch', stay: 120,
-    to: [['cards', -1.66, 1.32], ['cards', -1.74, 0.6], ['cards', -1.74, -1.1], ['cards', -1.2, -1.72], ['cards', -0.95, -2.3], ['arcade', 0.35, 2.3], ['arcade', 1.0, 1.3], ['arcade', 3.2, 0.6], ['arcade', 4.35, 0.45], ['sala', 2.1, -4.1], ['sala', 2.35, -3.2], ['sala', 3.7, -2.0], ['sala', 4.12, -1.5]] },
-  { id: 'sheet', room: 'sala', at: [4.86, -1.35], y: 0.836, yaw: -1.2, pose: 'curl', stay: 160,
-    to: [['sala', 4.12, -1.5], ['sala', 3.7, -2.0], ['sala', 2.35, -3.2], ['sala', 2.1, -4.1], ['arcade', 4.35, 0.45], ['arcade', 3.75, 1.5], ['arcade', 4.12, 1.97], ['arcade', 4.31, 2.24], ['arcade', 4.27, 2.62], ['igre', 2.86, 3.6], ['igre', 2.87, 2.62], ['igre', 1.8, 2.42], ['igre', -0.7, 2.34], ['igre', -2.84, 2.34], ['igre', -2.86, 1.5], ['igre', -3.33, 1.12, 0.045], ['igre', -3.33, 0.2, 0.045]] },
+    to: [['cards', -1.66, 1.32], ['cards', -1.74, 0.6], ['cards', -1.74, -1.1], ['cards', -1.2, -1.72], ['cards', -0.95, -2.3], ['arcade', 0.35, 2.3], ['arcade', 1.0, 1.3], ['arcade', 3.2, 0.6], ['arcade', 4.35, 0.45], ['sala', 2.1, -4.1], ['sala', 2.0, -3.2], ['sala', 1.3, -1.0], ['sala', 0.95, 1.0], ['sala', 0.72, 1.5]] },
+  { id: 'bench', room: 'sala', at: [0.22, 1.53], y: 0.462, yaw: 1.2, pose: 'curl', stay: 160,   // (she lay on the billiard table while it stood under a sheet)
+    to: [['sala', 0.72, 1.5], ['sala', 0.95, 1.0], ['sala', 1.3, -1.0], ['sala', 2.0, -3.2], ['sala', 2.1, -4.1], ['arcade', 4.35, 0.45], ['arcade', 3.75, 1.5], ['arcade', 4.12, 1.97], ['arcade', 4.31, 2.24], ['arcade', 4.27, 2.62], ['igre', 2.86, 3.6], ['igre', 2.87, 2.62], ['igre', 1.8, 2.42], ['igre', -0.7, 2.34], ['igre', -2.84, 2.34], ['igre', -2.86, 1.5], ['igre', -3.33, 1.12, 0.045], ['igre', -3.33, 0.2, 0.045]] },
 ];
 // H: planHouse(...). Gives { P: how long one round takes, L: the pieces of it, at(t) }; null where a room she goes to isn't on this map
 export function wayOf(H, S = STAYS) {

@@ -7,7 +7,7 @@ export const TOP = 0.8;                                                   // the
 const X = A + WOOD.w, Z = B + WOOD.w, OFF = 0.3, uses = {}, PI = Math.PI;
 // six places to walk up to, each twice: two may stand at the same side. Who sits where is the rule's (its `seat`), not the place's
 [[-1, -0.6, PI / 2], [-1, 0.6, PI / 2], [1, -0.6, -PI / 2], [1, 0.6, -PI / 2], [0, -1, 0], [0, 1, PI]].forEach(([s, w, yaw], i) => { for (const v of ['a', 'b']) uses[i + v] = { kind: 'play', free: true, act: 'bilijar', at: s ? [s * (X - 0.2), TOP, w] : [0, TOP, w * (Z - 0.25)], stand: s ? [s * (X + OFF), w] : [0, w * (Z + OFF)], yaw, size: 0.62, reach: 2.0, eyes: { y: 1.5, out: 0.13, to: [5.2, TOP, -1.6], fov: 62 },
-  when: (st, t, L, all, me) => { const S = st.bilijar, two = S.seat[0] && S.seat[1], u = i + v; return (!two || S.ph === 'over' || seatOf(S, me) >= 0) && !S.seat.some((q) => q && q.u === u && q.id !== me) && (v === 'a' || S.seat.some((q) => q && q.u === i + 'a' && q.id !== me)); } }; });
+  when: (st, t, L, all, me) => { const S = st.bilijar, two = S.seat[0] && S.seat[1], u = i + v; return (!two || (S.ph === 'over' && !(S.mess && t < S.t)) || seatOf(S, me) >= 0) && !S.seat.some((q) => q && q.u === u && q.id !== me) && (v === 'a' || S.seat.some((q) => q && q.u === i + 'a' && q.id !== me)); } }; });
 export const LAMP = 1.63, RACK = [1.4, -2.3];
 export default {
   id: 'bilijar', uses, rule, state: start,

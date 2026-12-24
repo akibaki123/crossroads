@@ -7,12 +7,14 @@ import { driverOf } from '../../igre/table/driver.js';
 import { A, B, R, POCKETS, DT, Table, play as rollOut, reach, SPOT } from './physics.js';
 import { LAW, left, kindFor, seatOf, place } from './rule.js';
 import { Hand, CUE } from './hand.js';
+import { CAT, Raid, plan, catAt } from './cat.js';
 import { cueLine, standFor, spot, nearestU, away, faceTo, OUT } from './stance.js';
 import { Player } from './body.js';
 import { think, BOT } from './bot.js';
 import { table, cue, rest, Balls, Sight, board, inRack } from './look.js';
 import { poolSounds } from './sound.js';
 import { TOP, LAMP } from './index.js';
+import { floorAt } from '../../../plan.js';
 const PI = Math.PI, V = THREE.Vector3, clamp = (v, a, b) => (v < a ? a : v > b ? b : v), mix = (a, b, k) => a + (b - a) * k, wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), soft = (k) => { k = clamp(k, 0, 1); return k * k * (3 - 2 * k); }, FACES = ['laki', 'baja', 'kum', 'seka'], UP = new V(0, 1, 0);
 export async function build(kit0, T) {
   const kit = { ...kit0, T }, p = kit.pile, r = kit.room; table(kit, p, kit.art); await kit.breath();
@@ -25,20 +27,24 @@ export async function build(kit0, T) {
   let run = null, seen = -1, gen = -1, lay = S().b.map((q) => (q ? q.slice() : null)), glide = null, diff = 0; const Q = Array.from({ length: 16 }, (_, i) => new THREE.Quaternion().setFromEuler(new THREE.Euler(i * 1.3, i * 2.1, i * 0.7))), qd = new THREE.Quaternion(), ax = new V();
   const rolling = () => !!run, ready = (q) => q.ph === 'p' && !run && !glide && now() >= q.t - LAW.LOOK * 0.7;
   const startRun = (n, from, m, off) => { run = { n, T: new Table(from).shoot(m.d[0], m.d[1], m.v, m.s[0], m.s[1]), ev: 0, acc: 0, from }; if (off > 0) { while (run.T.t < off && run.T.moving) run.T.step(); run.ev = run.T.ev.length; } };
-  const lies = (q) => q.b.map((v) => (v ? v.slice() : null));
+  // the cat (cat.js): what she has made of it is worked out once a game; `gone`: she has been, the balls lie as she left them
+  const mess = { g: -1, end: null, W: null, seen: -1, gone: -1 }, of = (q) => { if (mess.g !== q.g) { const T = new Raid(q.b, q.mess.seed); mess.g = q.g; mess.W = T.W; while (T.step()) if (T.t > 60) break; mess.end = T.at(); } return mess; }, bs = (q) => (q.mess && mess.gone === q.g ? mess.end : q.b);
+  const lies = (q) => bs(q).map((v) => (v ? v.slice() : null));
   function news(q) { const s = q.shot; if (s && s.n !== seen) { const late = now() - s.t0, known = seen >= 0 || gen >= 0; seen = s.n; if (!(run && run.n === s.n) && late < s.sec) { lay = s.from.map((v) => (v ? v.slice() : null)); startRun(s.n, s.from, s, !known || late > 0.7 ? late : 0); } }
+    if (q.mess && mess.seen !== q.g && !run && now() >= q.mess.t0) { const m = of(q), late = now() - q.mess.t0; mess.seen = q.g; if (late > m.W.sec + 4) { mess.gone = q.g; lay = lies(q); } else { run = { n: -1, T: new Raid(q.b, q.mess.seed), ev: 0, acc: 0, from: q.b.map((v) => (v ? v.slice() : null)), mess: q.g }; if (late > 0.5) { while (run.T.t < late && run.T.step()); run.ev = run.T.ev.length; } else shock(q, 'howl', 5); } }
     if (gen !== q.g && !run) { if (gen >= 0) { const o = lay; lay = lies(q); glide = { t: 0, from: lay.map((v, i) => (o[i] ? [o[i][0], 0, o[i][1]] : [OUT[0] * 0.6, -0.1, B * 0.6])) }; } else lay = lies(q); gen = q.g; } }
   const spin = (i, w, dt) => { const l = Math.hypot(w.wx, w.wy, w.wz); if (l < 1e-4) return; Q[i].premultiply(qd.setFromAxisAngle(ax.set(w.wx * cs + w.wz * sn, w.wy, -w.wx * sn + w.wz * cs).divideScalar(l), l * dt)); };
   function roll(dt, q) {
     if (glide) { glide.t += dt; if (glide.t > 0.75) glide = null; }
-    if (!run) { if (q.shot && q.shot.n === seen && !glide && gen === q.g) { for (let i = 0; i < 16; i++) lay[i] = q.b[i] ? (lay[i] ? [mix(lay[i][0], q.b[i][0], 0.2), mix(lay[i][1], q.b[i][1], 0.2)] : q.b[i].slice()) : null; } else if (!q.shot && !glide) lay = lies(q); return; }
+    if (!run) { if (q.shot && q.shot.n === seen && !glide && gen === q.g) { const Z = bs(q); for (let i = 0; i < 16; i++) lay[i] = Z[i] ? (lay[i] ? [mix(lay[i][0], Z[i][0], 0.2), mix(lay[i][1], Z[i][1], 0.2)] : Z[i].slice()) : null; } else if (!q.shot && !glide) lay = lies(q); return; }
     run.acc += Math.min(dt, 0.25); let n = 0; while (run.acc >= DT && n++ < 160) { run.acc -= DT; if (!run.T.step()) break; } for (const b of run.T.b.keys()) { const w = run.T.b[b]; if (w.on && w.go) spin(b, w, dt); } if (run.T.moving && n >= 160) run.acc = 0;
-    for (; run.ev < run.T.ev.length; run.ev++) { const e = run.T.ev[run.ev], [x, z] = world(e[3], e[4]); if (kit0.alone()) continue; if (e[1] === 'ball' && run.T.ev[run.ev - 1] && e[2] > 4 && run.from.filter((v, i) => i && v && v[1] > B / 2 - 0.05 && Math.abs(v[0]) < 0.18).length > 13) snd.hit('break', e[2], x, z); snd.hit(e[1], e[2], x, z); }
-    if (!run.T.moving) { const e = run.T.at(); lay = e; run.last = run.T.t; const s = q.shot; if (s && s.n === run.n && gen === q.g) { diff = 0; e.forEach((v, i) => { const w = q.b[i]; if (!!v !== !!w) diff = 9; else if (v) diff = Math.max(diff, Math.hypot(v[0] - w[0], v[1] - w[1])); }); } const T0 = run.T; run = null; sunk.push(...T0.b.map((b, i) => (b.pt != null && T0.t - b.pt < 0.4 ? [i, b, Tm - (T0.t - b.pt)] : null)).filter(Boolean)); settle(q); }
+    for (; run.ev < run.T.ev.length; run.ev++) { const e = run.T.ev[run.ev], [x, z] = world(e[3], e[4]); if (kit0.alone()) continue; if (e[1] === 'paw') { snd.hit('ball', e[2] * 0.7, x, z); continue; } if (!run.mess && e[1] === 'ball' && run.T.ev[run.ev - 1] && e[2] > 4 && run.from.filter((v, i) => i && v && v[1] > B / 2 - 0.05 && Math.abs(v[0]) < 0.18).length > 13) snd.hit('break', e[2], x, z); snd.hit(e[1], e[2], x, z); }
+    if (!run.T.moving) { const e = run.T.at(); lay = e; run.last = run.T.t; const s = q.shot; if (run.mess != null) mess.gone = run.mess; if (s && s.n === run.n && gen === q.g) { diff = 0; e.forEach((v, i) => { const w = q.b[i]; if (!!v !== !!w) diff = 9; else if (v) diff = Math.max(diff, Math.hypot(v[0] - w[0], v[1] - w[1])); }); } const T0 = run.T; run = null; sunk.push(...T0.b.map((b, i) => (b.pt != null && T0.t - b.pt < 0.4 ? [i, b, Tm - (T0.t - b.pt)] : null)).filter(Boolean)); settle(q); }
   }
   const sunk = [];   // balls on their way down when the rest already lay still
   const bodyOf = (s) => { const q = S().seat[s]; return q ? kit0.body(q.id) : folk[s] && folk[s].w; };
-  function settle(q) { if (q.ph !== 'over') return; const w = bodyOf(q.win), l = bodyOf(1 - q.win); if (w) w.b.mood = { t: 3, mouth: 'laugh', lift: 0.9 }; if (l) l.b.mood = { t: 3, mouth: 'howl', lift: 0.7 }; if (drive) door().act(base, { k: 'won' }); }
+  const shock = (q, mouth, t) => { for (const s of [0, 1]) { const w = bodyOf(s); if (w) w.b.mood = { t, mouth, lift: mouth === 'howl' ? 1 : 0, brow: mouth === 'howl' ? 0 : 1 }; } };
+  function settle(q) { if (q.ph !== 'over' || q.mess) return; const w = bodyOf(q.win), l = bodyOf(1 - q.win); if (w) w.b.mood = { t: 3, mouth: 'laugh', lift: 0.9 }; if (l) l.b.mood = { t: 3, mouth: 'howl', lift: 0.7 }; if (drive) door().act(base, { k: 'won' }); }
   const fall = (i, b, t) => { const k = POCKETS[b.pk], u = clamp(t / 0.16, 0, 1), [x, z] = world(mix(b.x, k.x, soft(u)), mix(b.z, k.z, soft(u))); if (t < 0.34) balls.put(i, x, Y + R - 4.9 * Math.max(0, t - 0.015) ** 2, z, Q[i]); };
   function draw(q) {
     balls.begin(); const put = mine.s >= 0 && mine.f && mine.f.p && q.turn === mine.s ? mine.f.p : null, h = q.hand && !run && q.ph === 'p' ? put || (H[q.turn] && H[q.turn].put ? [H[q.turn].wx, H[q.turn].wz] : null) : null; let hang = null;
@@ -56,10 +62,27 @@ export async function build(kit0, T) {
   // the shot: worked out here and now, rolled at once on this page, sent on
   function fire(q, m, as) { const from = lies(q); from[0] = m.p.slice(); const o = rollOut(from, m); lay = from.map((v) => (v ? v.slice() : null)); startRun(q.n, from, m, 0); seen = q.n; door().act(base, { k: 'shot', n: q.n, p: m.p, d: m.d, v: m.v, s: m.s, first: o.first, pots: o.pots, at: o.at, sec: o.sec, ...(as == null ? {} : { as }) }); return o; }
 
+  // --- the cat's own way for as long as she is at it: from where she is in the hall (or in through its door), over the floor, up, and out again. And what she leaves on the cloth
+  const asks = /[?&]macka\b/.test(location.search) ? { cat: 1 } : /[?&]bezmacke\b/.test(location.search) ? { cat: 0 } : {};   // (?macka: she comes after the first shot of every game he starts; ?bezmacke: never; the tests)
+  const poo = kit.mover(T.at[0], TOP, T.at[1], 0.4, (q) => { const c = { color: 0x3c2c10, top: 0x64481c, mat: 'lacquer', gloss: 0.6 }; for (const [r0, y, w] of [[0.026, 0.013, 0.0145], [0.017, 0.033, 0.013], [0.0075, 0.05, 0.0105]]) { const P2 = []; for (let i = 0; i <= 14; i++) { const a = i / 14 * PI * 2; P2.push([Math.cos(a) * r0, y + 0.011 * i / 14, Math.sin(a) * r0]); } q.tube(P2, w, { ...c, n: 18, seg: 7 }); } q.tube([[0.004, 0.056, 0], [0.002, 0.07, 0.003], [0.009, 0.079, 0.006]], 0.0065, { ...c, n: 6, seg: 6 }); q.tube([[-0.05, 0.009, 0.02], [-0.062, 0.009, -0.004], [-0.055, 0.009, -0.028]], 0.0095, { ...c, n: 8, seg: 6 }); }, { flat: true }); poo.visible = false;
+  // the floor between the hall's door and the place where she jumps, in the hall's metres
+  const FLOOR = [[2.1, -4.1], [2.35, -3.2], [3.7, -2.0], [T.at[0] - A - 0.46, T.at[1] + 0.1]], hall = (x, z) => [r.x + x * cs + z * sn, r.z - x * sn + z * cs];
+  function raid(q, W, cat) {
+    const t0 = q.mess.t0, own = (t) => { const o = cat.way && cat.way.at(t); return o && o.room === r.id ? [o.x, o.z] : null; }, line = (at) => { const L = FLOOR.map((p) => hall(...p)); if (at) { let k = 0, m = 9; L.slice(0, 3).forEach((p, i) => { const d = Math.hypot(p[0] - at[0], p[1] - at[1]); if (d < m) { m = d; k = i; } }); L.splice(0, k, at); if (k === 0) L.unshift(at); } const D = [0]; for (let i = 1; i < L.length; i++) D.push(D[i - 1] + Math.hypot(L[i][0] - L[i - 1][0], L[i][1] - L[i - 1][1])); return (u) => { const m = clamp(u, 0, 1) * D[D.length - 1]; let i = 1; while (i < L.length - 1 && D[i] < m) i++; const k = clamp((m - D[i - 1]) / Math.max(1e-6, D[i] - D[i - 1]), 0, 1); return [mix(L[i - 1][0], L[i][0], k), mix(L[i - 1][1], L[i][1], k), m]; }; };
+    const in_ = line(own(t0)), out_ = line(own(t0 + W.sec)), fy = (x, z) => floorAt(kit0.H, x, z) ?? r.y;
+    const spotAt = (t) => { const c = catAt(W, clamp(t, 0, W.sec)); if (c.k === 'in' || c.k === 'out') { const [x, z, m] = c.k === 'in' ? in_(c.u) : out_(1 - c.u); return { c, x, z, y: fy(x, z), far: c.k === 'in' ? m : -m }; } const [x, z] = world(c.x, c.z), h = c.k === 'up' ? c.u : c.k === 'down' ? 1 - c.u : 1; return { c, x, z, y: c.k === 'up' || c.k === 'down' ? mix(r.y, Y, h) + 0.2 * 4 * h * (1 - h) : Y, far: c.far }; };
+    return (now) => { const t = now - t0; if (t < 0 || t > W.sec) return null; const o = spotAt(t), k = o.c.k, a = spotAt(t - 0.05), b = spotAt(t + 0.05), dx = b.x - a.x, dz = b.z - a.z, still = k === 'squat' || k === 'dig' || k === 'smug', from = W.t[k === 'squat' ? 2 : k === 'dig' ? 3 : 4], to = W.t[k === 'squat' ? 3 : k === 'dig' ? 4 : 5];
+      return { raid: k, i: -1, room: r.id, x: o.x, y: o.y, z: o.z, yaw: still ? W.yaw + r.yaw : Math.atan2(dx, dz), go: still && k !== 'dig' ? 0 : 1, u: k === 'dig' ? t * 6.5 : k === 'squat' || k === 'smug' ? t : o.far / 0.62, pose: k === 'squat' ? 'squat' : k === 'smug' ? 'sit' : 'stand', still: t - from, left: to - t, hop: k === 'up' || k === 'down' ? o.c.u : null, up: k === 'up' ? 1 : k === 'down' ? -1 : 0, steep: 0 }; };
+  }
+  let lent = -1, shat = -1;
+  function cats(q) {
+    const C = kit0.charm && kit0.charm(), cat = C && C.cat, on = q.mess && now() >= q.mess.t0 - 0.2; if (cat && on && lent !== q.g) { lent = q.g; cat.raid = raid(q, of(q).W, cat); } if (cat && !q.mess && lent >= 0) { lent = -1; cat.raid = null; }
+    const W = on ? of(q).W : null, t = W ? now() - q.mess.t0 - W.plop : -1; poo.visible = t > 0; if (t > 0) { const [x, z] = world(...W.poo), k = soft(t / 0.7); poo.position.set(x, Y + 0.0015, z); poo.scale.set(0.8 + 0.6 * k, 1.4 * k, 0.8 + 0.6 * k); if (shat !== q.g) { shat = q.g; if (t < 1) shock(q, 'aw', 2.5); } }
+  }
   // --- he himself
   const keys = {}, onKey = (e) => { if (mine.s >= 0 && !e.repeat) keys[e.code] = e.type === 'keydown'; }; addEventListener('keydown', onKey); addEventListener('keyup', onKey); addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
   const play = {}; for (const u of uses) play[u.id.slice(r.id.length + 1)] = {
-    start(use) { mine.u = me = use; mine.s = -1; mine.f = new Hand(0); mine.t = Tm; mine.was = null; mine.out = false; mine.done = false; for (const k in keys) keys[k] = false; const [x, z] = back(use.x, use.z); mine.u0 = nearestU(x, z); door().act(base, { k: 'sit', name: door().me ? door().me.name : '', u: use.id.slice(use.id.lastIndexOf('bilijar') + 7) }); use.bare = false; },
+    start(use) { mine.u = me = use; mine.s = -1; mine.f = new Hand(0); mine.t = Tm; mine.was = null; mine.out = false; mine.done = false; for (const k in keys) keys[k] = false; const [x, z] = back(use.x, use.z); mine.u0 = nearestU(x, z); door().act(base, { k: 'sit', ...asks, name: door().me ? door().me.name : '', u: use.id.slice(use.id.lastIndexOf('bilijar') + 7) }); use.bare = false; },
     hand(dt, i) {
       const q = S(), id = door().me && door().me.id, s = seatOf(q, id); if (s < 0) { if (mine.s >= 0 || Tm - mine.t > 6) mine.out = true; mine.wait = true; const f = mine.f; f.step(dt, i, { my: false, P: lay, white: [0, 0], stand: upEye(use0()) }); return; }
       if (mine.s !== s) { mine.s = s; H[s].on = true; H[s].u = mine.u0; H[s].off = 0.12; H[s].k = 0; P[s].v = [0.7, -0.25, 0, 0]; } const h = H[s], f = mine.f, my = q.turn === s && ready(q);
@@ -67,14 +90,14 @@ export async function build(kit0, T) {
       const w = f.p || mine.white || q.b[0] || [0, 0], dk = kit0.drunk ? kit0.drunk().show : 0, ev = f.step(dt, { ...i, w: keys.KeyW, s: keys.KeyS, a: keys.KeyA, d: keys.KeyD }, { my, P: q.b, white: w, drunk: Math.min(6, dk || 0), stand: upEye(h) });
       if (ev && ev.k === 'put') { mine.white = ev.p.slice(); f.yaw = aimAt(q, ev.p); f.aim = f.yaw; f.into = 0.7; }
       else if (ev) { mine.shots++; mine.P = q.b; fire(q, { p: mine.white, d: [Math.sin(f.aim), Math.cos(f.aim)], v: ev.v, s: [f.sx, f.sy] }); mine.last = { v: ev.v, tip: ev.tip, aim: f.aim }; }
-      if (q.ph === 'over' && !run && i.l && !mine.l && Tm - (mine.press || 0) > 0.5) { mine.press = Tm; door().act(base, { k: 'new', n: q.n }); } mine.l = i.l;
+      if (q.ph === 'over' && !run && i.l && !mine.l && Tm - (mine.press || 0) > 0.5) { mine.press = Tm; door().act(base, { k: 'new', n: q.n, ...asks }); } mine.l = i.l;
       const low = my || f.stay > 0, st = low && !f.p ? standFor(w, f.aim, h.u) : null; if (st && (mine.st == null || Math.abs(away(mine.st, st.u)) > 0.12 || !my)) mine.st = st.u; if (!st) mine.st = null; if (my || !run) mine.P = q.b; go(s, dt, f.stay > 0 && !my ? h.u : st ? mine.st : null, st ? 0 : 0.22);
       const bent = low && !f.p && h.walk < 0.5 ? 1 : 0; h.k += (bent - h.k) * (1 - Math.exp(-dt * 6)); h.aim = f.aim; h.back = f.back; h.sx = f.sx; h.sy = f.sy; h.wx = w[0]; h.wz = w[1]; h.put = !!f.p && my;
       const e = f.e, [ex, ez] = world(e.x, e.z); mine.eye = { x: ex, y: Y + e.y, z: ez, yaw: wrap(e.yaw + r.yaw), pitch: e.pitch, fov: e.fov }; const [hx, hz] = world(h.x, h.z); me.spot = [hx, hz]; me.up = [T.at[0] + h.x, T.at[1] + h.z]; if (h.k > 0.5) { h.yaw = faceTo(h.x, h.z, w, f.aim); h.pitch = -0.35; } else { h.yaw = low ? Math.atan2(w[0] - h.x, w[1] - h.z) : wrap(e.yaw); h.pitch = low ? -0.5 : e.pitch; } me.look = { yaw: wrap(h.yaw + r.yaw), pitch: h.pitch }; me.bare = f.k > 0.2; P[s].eye = me.bare ? mine.eye : null; say(s);
       const show = my && !f.p && f.k > 0.7 && !i.r; if (show) { const c = reach(q.b, w[0], w[1], Math.sin(f.aim), Math.cos(f.aim)), [x, z] = world(w[0], w[1]); let g = null; if (c.i) { const v = q.b[c.i], dx = v[0] - c.x, dz = v[1] - c.z, l = Math.hypot(dx, dz) || 1, [X, Z] = world(v[0] + dx / l * R, v[1] + dz / l * R); g = [X, Z, wrap(Math.atan2(dx, dz) + r.yaw), 0.075]; } sight.set(x, Y + 0.0022, z, wrap(f.aim + r.yaw), c.d, g); } else sight.hide();
     },
     frame() { const f = mine.f, e = mine.eye || upWorld(), q = S(); me.how = words(q); const a = Math.tan(e.fov * PI / 360) * Math.max(0.92, 1.778 / (innerWidth / innerHeight)); void f; return { num: null, done: mine.out, view: { x: e.x, y: e.y, z: e.z, yaw: e.yaw, pitch: e.pitch, fov: Math.atan(a) * 360 / PI, roll: 0 } }; },
-    key(code) { if (code !== 'KeyE') return; const q = S(); if (q.ph === 'over' && !run) door().act(base, { k: 'new', n: q.n }); },
+    key(code) { if (code !== 'KeyE') return; const q = S(); if (q.ph === 'over' && !run) door().act(base, { k: 'new', n: q.n, ...asks }); },
     end() { const s = mine.s; door().act(base, { k: 'gone' }); if (s >= 0) { H[s].on = false; P[s].eye = null; P[s].C = null; } me.look = null; me.spot = null; me.bare = false; me = null; mine.s = -1; mine.f = null; mine.eye = null; sight.hide(); },
   };
   const use0 = () => { const [x, z] = back(me.x, me.z); return { x, z }; }, upEye = (h) => { const y = Math.atan2(-h.x * 0.7, -h.z * 0.7); return { x: h.x + Math.sin(y) * 0.13, y: 1.5 - TOP, z: h.z + Math.cos(y) * 0.13, yaw: y, pitch: -0.52 }; }, upWorld = () => { const e = upEye(use0()), [x, z] = world(e.x, e.z); return { x, y: Y + e.y, z, yaw: wrap(e.yaw + r.yaw), pitch: e.pitch, fov: 62 }; };
@@ -108,7 +131,7 @@ export async function build(kit0, T) {
     see() { for (const f of folk) if (f) f.w.see(kit0.sees(f.w.b.x, f.w.b.z, 0.9)); },
     hear(dt, t) { this.frame(dt, t); },
     frame(dt) {
-      Tm += dt; const q = S(), d = door(), t = now(); if (!q || !d) return; if (kit0.inside()) snd.ahead(); news(q); roll(dt, q); marks = new Set(q.kind && ready(q) ? left(q, q.turn) : []);
+      Tm += dt; const q = S(), d = door(), t = now(); if (!q || !d) return; if (kit0.inside()) snd.ahead(); news(q); roll(dt, q); cats(q); marks = new Set(q.kind && ready(q) ? left(q, q.turn) : []);
       if ((first -= dt) <= 0) { first = 0.5; drive = driverOf(kit0); } const people = q.seat[0] || q.seat[1], going = q.ph !== 'idle' && (people || (q.alone && t - q.alone < LAW.ALONE));
       if (drive && (clear -= dt) <= 0) { clear = 1; for (const s of [0, 1]) if (q.seat[s] && !d.people.has(q.seat[s].id)) d.act(base, { k: 'gone', id: q.seat[s].id }); }
       for (const s of [0, 1]) { const id = q.seat[s] && q.seat[s].id, h = H[s]; if (id) { const my = me && mine.s === s && d.me && id === d.me.id; if (!my) h.on = hear(s, id) || h.on; } else if (going) { if (drive) bot(s, dt, q); else h.on = hear(s, null) || h.on; } else { h.on = false; h.k = 0; } }
@@ -116,7 +139,7 @@ export async function build(kit0, T) {
       for (const s of [0, 1]) { const want = !q.seat[s] && going ? who(s) : null; let f = folk[s]; if (f && f.c !== want) { f.w.dispose(); folk[s] = f = null; } if (!f && want && Tm > nextBody && H[s].on) { nextBody = Tm + 0.15; f = folk[s] = { c: want, w: new Walker(want, CAST_BY_ID[want].name, kit.group, { low: true, seed: 90 + s }) }; } if (f) { const h = H[s], [x, z] = world(h.x, h.z), e = kit0.eye(); f.w.far(!kit0.inside() || (e && Math.hypot(e.x - x, e.z - z) > (f.w.light ? 2.6 : 3))); f.w.move(dt, { x, y: r.y, z, yaw: wrap(h.yaw + r.yaw), pitch: h.pitch }, () => r.y, P[s].does); } }
       for (const s of [0, 1]) { const w = bodyOf(s); hold(s, dt, w && w.b); }
       { const on = Tm - (prop.userData.on ?? -9) < 0.1 && prop.userData.want; prop.visible = !!on; if (on) { const [a, b] = on; prop.position.copy(a); prop.position.y -= 0.036; prop.quaternion.setFromUnitVectors(UP, pv.subVectors(b, a).normalize()); } }
-      draw(q); const nm = (s) => (q.seat[s] ? q.seat[s].name : folk[s] ? CAST_BY_ID[folk[s].c].name : '...'), b0 = run && q.shot ? q.shot.from.map((v, i) => (run.T.b[i].on ? v : null)) : q.b; wall(q.ph === 'idle' || (!people && !going) ? null : [0, 1].map((s) => ({ name: nm(s), on: q.ph === 'p' && !run && q.turn === s, won: q.ph === 'over' && !run && q.win === s, kind: kindFor(q, s), up: b0.map((v, i) => (v && i ? i : 0)).filter(Boolean) }))); kit0.pulse[10] = 1;
+      draw(q); const nm = (s) => (q.seat[s] ? q.seat[s].name : folk[s] ? CAST_BY_ID[folk[s].c].name : '...'), b0 = run ? run.from.map((v, i) => (run.T.b[i].on ? v : null)) : bs(q); wall(q.ph === 'idle' || (!people && !going) ? null : q.mess && (mess.gone === q.g || (run && run.mess != null && run.T.t > run.T.W.plop)) ? 'NEREŠENO' : [0, 1].map((s) => ({ name: nm(s), on: q.ph === 'p' && !run && q.turn === s, won: q.ph === 'over' && !run && q.win === s, kind: kindFor(q, s), up: b0.map((v, i) => (v && i ? i : 0)).filter(Boolean) }))); kit0.pulse[10] = 1;
     },
   };
   function who(s) { const used = new Set([...door().people.values()].map((x) => x.person)); if (folk[s] && !used.has(folk[s].c)) return folk[s].c; const o = folk[1 - s] && folk[1 - s].c, L = [...FACES, ...CAST.map((c) => c.id)].filter((c) => !used.has(c) && c !== o); return L[0]; }

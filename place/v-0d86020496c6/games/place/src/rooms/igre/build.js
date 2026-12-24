@@ -15,6 +15,8 @@ import * as Q from './things.js';
 import { flames, pane, stand } from './live.js';
 import { Wall } from './wall/index.js';
 import { LIES } from './lie.js';
+import { stand as ballStand } from './kugla/place.js';
+import { kugla } from './kugla/kugla.js';
 import { Lier } from './lier.js';
 import { air } from '../../charm/air.js';
 const PI = Math.PI;
@@ -23,6 +25,7 @@ export async function build(kit) {
   kit.screen((x, y, z, nx, ny, nz) => { const dx = x - r.x, dz = z - r.z; return screened(dx * c - dz * s, y - r.y, dx * s + dz * c, nx * c - nz * s, ny, nx * s + nz * c); });
   N.shell(p); doorFrame(p, r.doors.in, 0x4a2c18); await kit.breath(); N.hearth(p); N.library(p); await kit.breath(); N.berth(p); N.sofas(p); await kit.breath();
   Q.round(p); Q.about(p); p.at(GAMES.x, 0, BACK, PI); Q.gameShelf(p, art); p.end(); p.at(UP[0] - 0.72, 0, BACK, PI); Q.hall(p); p.end(); await kit.breath();
+  ballStand(p);
   // the table in the hollow, its cushions, its lamp
   for (const q of SEATS) { p.at(cx + q.x * 1.03, DOWN.hollow + 0.09, cz + q.z * 1.03, q.a); N.cushion(p, 0.62, 0.21, 0.56, { color: [0xc8743a, 0x2f6a70, 0xd8a24a, 0x8a2f34][q.s], sag: 0.25, n: 6, m: 5 }); p.end(); } p.at(cx, DOWN.hollow, cz); table(p); p.end(); N.lowTable(p, TABLES[1], SEATS, TABLE);
 await kit.breath();
@@ -50,14 +53,15 @@ await kit.breath();
   const at = {}; for (const T of TABLES) for (const q of SEATS) { const R = { i: null, u: null }, P = () => { if (!R.i && R.u && cur[T.id] && cur[T.id].play[q.s]) { R.i = cur[T.id].play[q.s]; R.i.start(R.u); } return R.i; }; at[T.id + q.s] = { start(u) { R.u = u; R.i = null; P(); }, hand(dt, i) { const p = P(); if (p) p.hand(dt, i); }, key(c) { const p = P(); if (p && p.key) p.key(c); }, end() { if (R.i) R.i.end(); R.i = R.u = null; },
     frame() { const p = P(); if (p) return p.frame(); const e = eyesFor(0.1, -0.42, 0, REST), F = frameOf(r, T), yaw = F.yaw + q.yaw; return { num: null, view: { x: F.x - Math.sin(yaw) * -e.f, y: F.y + TABLE.pit + e.y, z: F.z - Math.cos(yaw) * -e.f, yaw, pitch: e.pitch } }; } }; }
   const slide = TABLES.filter((T) => T.tuck).flatMap((T) => SEATS.map((q) => { const ca = Math.cos(T.turn), sa = Math.sin(T.turn), m = kit.mover(T.at[0], T.floor + 0.08, T.at[1], T.turn + q.a, (o) => N.seatCushion(o, q.s)); return { T, q, m, k: 0, set(k) { const d = T.tuck + (TABLE.hips * 1.03 - T.tuck) * k, lx = Math.sin(q.a) * d, lz = Math.cos(q.a) * d, x = T.at[0] + lx * ca + lz * sa, z = T.at[1] - lx * sa + lz * ca; m.position.set(r.x + x * c + z * s, m.position.y, r.z - x * s + z * c); } }; })); for (const q of slide) q.set(0);
-  const lit = r.lights.filter((l) => l.people).map((l) => ({ l, i: r.lights.filter((q) => q.shine !== 0).indexOf(l) }));
+  const lit = r.lights.filter((l) => l.people && l.side != null).map((l) => ({ l, i: r.lights.filter((q) => q.shine !== 0).indexOf(l) }));
   M.uScrX.value.set(c, -s, r.x * c - r.z * s, 0.42);
   // --- lying down: his eyes are his mouse's, his body everybody's
   const eyes = { yaw: 0, pitch: 0 }, lie = {}; for (const n in LIES) { const u = kit.uses.find((q) => q.name === n), L = new Lier(r, LIES[n].lie, (id) => { if (id == null) return u.look ? [u.look.yaw, u.look.pitch] : [L.yaw, 0]; const o = kit.door().at(id, 0); return o ? [o.yaw, o.pitch] : [L.yaw, 0]; }); u.does = (id) => L.does(id); lie[n] = { start() { eyes.yaw = eyes.pitch = 0; eyes.t = 0; }, hand(dt, i) { eyes.t += dt; eyes.yaw = Math.max(-1.6, Math.min(1.6, eyes.yaw + i.dx * 0.0021)); eyes.pitch = Math.max(-1.1, Math.min(1.1, eyes.pitch - i.dy * 0.0021)); u.look = { yaw: L.yaw - eyes.yaw, pitch: 0.02 + eyes.pitch }; }, frame() { const v = u.view, f = Math.tan(v.fov * PI / 360) * Math.max(0.92, 1.778 / (innerWidth / innerHeight)); return { num: null, view: { x: u.x + Math.sin(u.yaw) * v.out, y: u.y + v.y + 0.006 * Math.sin(eyes.t * 1.3), z: u.z + Math.cos(u.yaw) * v.out, yaw: u.look.yaw, pitch: u.look.pitch, fov: Math.atan(f) * 360 / PI, roll: 0 } }; }, end() { u.look = null; } }; }
-  return { play: { ...at, ...lie }, get tables() { return cur; }, get table() { return cur.a; }, boxes: box, view: screen, wall, see() { wall.see(); for (const T of tabs()) T.see(); }, on(name, m, id, t, was) { if (name === 'wall') return wall.on(m, id, t); for (const T of TABLES) if (name[0] === T.id && name.length === 2 && cur[T.id] && kit.state()[T.id]) cur[T.id].on(name, m, id, t, was); }, frame(dt, t) {
+  const orb = kugla(kit);
+  return { play: { ...at, ...lie, kugla: orb.play }, kugla: orb, get tables() { return cur; }, get table() { return cur.a; }, boxes: box, view: screen, wall, see() { wall.see(); for (const T of tabs()) T.see(); }, on(name, m, id, t, was) { if (name === 'wall') return wall.on(m, id, t); for (const T of TABLES) if (name[0] === T.id && name.length === 2 && cur[T.id] && kit.state()[T.id]) cur[T.id].on(name, m, id, t, was); }, frame(dt, t) {
     const now = kit.door().now(), e = kit.eye(); fire.frame(t); motes.frame(t); { const G = kit.charm(), q = (G.pos || []).some((o) => o !== G.cat.o && Math.hypot(o.x - GX[0], o.z - GX[1]) < 0.5); if (q && !by && t - strum > 12) { strum = t; G.snd.strum(...GX); } by = q; } if (e) fG.rotation.y = Math.atan2(e.x - fG.position.x, e.z - fG.position.z); pulse[2] = 1 + fire.k * 0.34; U.set(fl.x + fire.x * c, fl.y + fire.y, fl.z - fire.x * s, fire.k * 0.5);
     wall.frame(dt, t); lamp.position.y = lampAt + 1.62 * wall.up; for (let q = 0; q < 2; q++) { const L = screen.L[q]; M.uScr.value[q].set(L[0], L[1], L[2]); } for (const { l, i } of lit) { const L = screen.L[l.side]; l.c = [L[0], L[1], L[2]]; if (i >= 0 && i < M.uLc.value.length) M.uLc.value[i].set(L[0], L[1], L[2]).multiplyScalar(0.55); }
-    pulse[6] = 1 + 0.05 * Math.sin(t * 1.3); tend(); box.frame(dt, kit.state(), !seen); seen = true; let end = null; for (const q of tabs()) { q.frame(dt); end = end || q.credits(); } for (const q of slide) { const w = cur[q.T.id], on = w && w.taken(q.q.s) ? 1 : 0; if (q.k !== on) { q.k += Math.max(-dt * 3, Math.min(dt * 5, on - q.k)); q.set(q.k * q.k * (3 - 2 * q.k)); } } note.frame(end);
+    pulse[6] = 1 + 0.05 * Math.sin(t * 1.3); orb.frame(dt); tend(); box.frame(dt, kit.state(), !seen); seen = true; let end = null; for (const q of tabs()) { q.frame(dt); end = end || q.credits(); } for (const q of slide) { const w = cur[q.T.id], on = w && w.taken(q.q.s) ? 1 : 0; if (q.k !== on) { q.k += Math.max(-dt * 3, Math.min(dt * 5, on - q.k)); q.set(q.k * q.k * (3 - 2 * q.k)); } } note.frame(end);
   } };
 }
 // a table's square top and legs
