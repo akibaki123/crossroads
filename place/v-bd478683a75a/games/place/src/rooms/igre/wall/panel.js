@@ -10,7 +10,7 @@ const time = (s) => { s = Math.max(0, Math.floor(s)); return `${Math.floor(s / 6
 export function layout(o) {
   const items = [], full = SHEET.W - PAD * 2; let y = PAD; const row = (ids, h) => { const w = (full - GAP * (ids.length - 1)) / ids.length; ids.forEach((id, i) => items.push({ id, x: PAD + i * (w + GAP), y, w, h })); y += h + GAP; };
   for (let i = 0; i < o.n; i += 3) { const w = (full - GAP * 2) / 3; for (let j = i; j < Math.min(o.n, i + 3); j++) items.push({ id: 'p' + j, x: PAD + (j - i) * (w + GAP), y, w, h: TILE }); y += TILE + GAP; } row(['mix', 'cast'], ROW); const closed = y - GAP + PAD;
-  if (o.off) { for (let i = 0; i < o.off; i += 2) row(['off' + i, ...(i + 1 < o.off ? ['off' + (i + 1)] : [])], LOW); if (o.vol) row(['vol'], LOW); }
+  if (o.off) { for (let i = 0; i < o.off; i += 2) row(['off' + i, ...(i + 1 < o.off ? ['off' + (i + 1)] : [])], LOW); if (o.vol) row(['vol', 'big'], LOW); }
   if (o.share) { row(o.share === 'ask' ? ['whole', 'one'] : [...(o.snd ? ['snd'] : []), 'stop'], ROW); row([...Array(o.chips).keys()].map((i) => 'q' + i), LOW); } const text = y; y += (o.lines || 0) * LINE; return { items, text, h: y - GAP + PAD, closed };
 }
 export class Panel {
@@ -23,7 +23,7 @@ export class Panel {
   // what a press on it does. u: how far along it, 0..1
   press(id, u = 0) {
     const o = this.o, i = +id.slice(-1); if (/^p\d/.test(id)) { this.want = false; o.send({ k: 'pick', p: +id.slice(1) }); } else if (id === 'mix') { this.want = false; o.send({ k: 'mix' }); } else if (id === 'cast') { this.want = !this.want; o.share.note = ''; }
-    else if (/^off\d/.test(id)) { const c = this.others[i]; if (c) o.send({ k: 'uncast', n: c.n }); } else if (id === 'vol') o.vol(Math.max(0, Math.min(1, (u - VOL[0]) / (VOL[1] - VOL[0])))); else if (id === 'whole') o.start(o.first(), this.full, 'monitor'); else if (id === 'one') o.start(o.first(), this.full, 'window');
+    else if (/^off\d/.test(id)) { const c = this.others[i]; if (c) o.send({ k: 'uncast', n: c.n }); } else if (id === 'big') o.big(); else if (id === 'vol') o.vol(Math.max(0, Math.min(1, (u - VOL[0]) / (VOL[1] - VOL[0])))); else if (id === 'whole') o.start(o.first(), this.full, 'monitor'); else if (id === 'one') o.start(o.first(), this.full, 'window');
     else if (/^q\d/.test(id)) { const c = this.chips[i]; o.kept(c); if (o.share.mine) o.share.choose(c); } else if (id === 'snd') o.more(o.share.gameSound ? 'game' : 'pc'); else if (id === 'stop') { o.share.stop(); this.want = false; }
   }
   // the thing the number n stands for now (its number is on it)
@@ -33,7 +33,7 @@ export class Panel {
     const s = this.o.state(), now = this.o.now(), S = this.o.share, mine = S.state(), his = this.others, C = s.casts.length > 0, p = shown(s, now).p, open = this.want || !!mine, F = {};
     this.chips = CHOICES.filter((c) => c.h <= 1080 || (mine && mine.h >= 1300)); const snd = !!mine && (mine.whole || !mine.sound || this.added); this.added = !!mine && (mine.whole || !mine.sound || this.added);
     PLACES.forEach((P, i) => { F['p' + i] = { say: P.name[lang() === 'en' ? 1 : 0], on: i === p && !C && !s.sh, now: i === p && !C && !!s.sh }; }); F.mix = { say: s.sh && !C ? `${t('w_mix')} · ${t('w_next')} ${time(next(s, now) - now)}` : t('w_mix'), on: !!s.sh && !C };   /* (shuffled: the one that is on now, and when the next comes) */
-    F.cast = { say: t('w_cast'), on: open }; his.forEach((c, i) => { F['off' + i] = { say: t('w_off', { n: this.o.name(c.by) }), red: true }; }); F.vol = { say: t('w_vol'), bar: this.o.vol() }; F.whole = { say: t('w_whole'), go: true }; F.one = { say: t('w_one') }; this.chips.forEach((c, i) => { F['q' + i] = { say: `${c.h}p ${c.f}`, on: c === (mine ? mine.c : this.o.first()) }; }); F.snd = { say: S.gameSound || (mine && mine.sound) ? t('w_game') : t('w_pc'), on: !!mine && mine.sound }; F.stop = { say: t('w_stop'), red: true };
+    F.cast = { say: t('w_cast'), on: open }; his.forEach((c, i) => { F['off' + i] = { say: t('w_off', { n: this.o.name(c.by) }), red: true }; }); F.vol = { say: t('w_vol'), bar: this.o.vol() }; F.big = { say: `${t('w_big')} · F`, go: true }; F.whole = { say: t('w_whole'), go: true }; F.one = { say: t('w_one') }; this.chips.forEach((c, i) => { F['q' + i] = { say: `${c.h}p ${c.f}`, on: c === (mine ? mine.c : this.o.first()) }; }); F.snd = { say: S.gameSound || (mine && mine.sound) ? t('w_game') : t('w_pc'), on: !!mine && mine.sound }; F.stop = { say: t('w_stop'), red: true };
     const stuck = his.find((c) => S.stuck(c)), bad = S.note ? t(S.note) : stuck ? `${this.o.name(stuck.by)}: ${t('w_lost')}` : mine && mine.low ? t('w_weak', { h: mine.low }) : mine && mine.relay ? t('w_relay', { n: this.o.name(mine.relay) }) : '', say = bad || (mine ? `${mine.n ? t('w_seen', { n: mine.n }) : t('w_none')}${mine.sound ? '' : ' · ' + t('w_mute')}` : ''), small = !open ? '' : !mine ? t(this.full ? 'w_take' : 'w_how') : !mine.sound && mine.whole ? t(S.gameSound ? 'w_ask' : 'w_echo') : '';
     const lines = [...this.wrap(say, 800).map((q) => [q, bad ? 2 : 1]), ...this.wrap(small, 700).map((q) => [q, 0])]; this.L = layout({ n: PLACES.length, off: his.length, vol: his.length > 0, share: !open ? null : mine ? 'mine' : 'ask', chips: this.chips.length, snd, lines: lines.length });
     const T = tint.map((v) => Math.round(v * 12)), key = JSON.stringify([F, lines, hot, T, this.L.items.length, lang()]); if (key === this.was) return false; this.was = key; this.draw(F, lines, hot, tint); return true;
@@ -53,5 +53,5 @@ export class Panel {
   }
   cap(n, x, y, dark) { const c = this.x, f = c.fillStyle; if (n == null) return; c.beginPath(); c.roundRect(x, y, 34, 34, 8); c.fillStyle = dark ? 'rgba(20,16,12,.20)' : 'rgba(255,244,222,.24)'; c.fill(); c.fillStyle = dark ? '#14100c' : '#fff4de'; this.put(String(n), x, y + 18, 34, 25, true); c.fillStyle = f; }
 }
-const VOL = [0.24, 0.96];   // where the volume's bar begins and ends on its row
+const VOL = [0.32, 0.94];   // where the volume's bar begins and ends on its row
 export const keyOf = (id) => { const N = PLACES.length, n = /^p\d/.test(id) ? +id.slice(1) + 1 : id === 'mix' ? N + 1 : id === 'cast' ? N + 2 : id === 'whole' || id === 'snd' ? N + 3 : id === 'one' || id === 'stop' ? N + 4 : 99; return n < 10 ? n : n === 10 ? 0 : null; };
