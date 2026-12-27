@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <html lang="sr">
 <head>
-<meta name="place-build" content="5116e17d0708 1798409388739">
-<base href="v-5116e17d0708/games/place/">
+<meta name="place-build" content="ad3a62523889 1798409999588">
+<base href="v-ad3a62523889/games/place/">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Igraonica</title>
@@ -34,6 +34,7 @@
   #flashes { margin: 1.7vh 0 -.7vh; text-align: center; font-weight: 800; font-size: max(12px, 1.6vh); opacity: .75; }
   .lang { position: absolute; right: 2vw; top: 2.4vh; font: 900 max(14px, 2vh) "Trebuchet MS", system-ui, sans-serif; background: var(--paper); color: var(--ink); border: 0; border-radius: .7vh; padding: .35em .8em; cursor: pointer; z-index: 2; }
   #menu { background: rgba(12, 7, 6, .55); } #menu .box { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(56vh, 90vw); background: var(--paper); color: var(--ink); border-radius: 1.4vh; padding: 3vh; box-shadow: 0 1.2vh 0 #7a4a26, 0 2.4vh 6vh rgba(0,0,0,.6); font-weight: 800; font-size: max(15px, 2.1vh); } #menu .row { display: flex; justify-content: space-between; align-items: center; margin: 1.7vh 0; gap: 2vh; } #menu input[type=range] { width: 55%; accent-color: var(--red); } #menu .link { display: flex; gap: 1vh; } #menu .link input { flex: 1; min-width: 0; font: 700 max(13px, 1.8vh) ui-monospace, monospace; padding: .5em; border: .25vh solid var(--ink); border-radius: .6vh; background: #fffaf0; } #menu .link button { font: 900 max(14px, 1.9vh) "Trebuchet MS", system-ui, sans-serif; border: 0; background: #2a6a5e; color: #fff; border-radius: .6vh; padding: 0 1.1em; cursor: pointer; }
+  #menu .seg { display: flex; gap: .6vh; } #menu .seg button { font: 900 max(12px, 1.7vh) "Trebuchet MS", system-ui, sans-serif; border: 0; background: #e6d2a6; color: var(--ink); border-radius: .6vh; padding: .45em .7em; cursor: pointer; } #menu .seg button.on { background: var(--ink); color: var(--paper); }
   #black { position: fixed; inset: 0; z-index: 7; background: #050202; opacity: 0; pointer-events: none; }
   #card2 { position: fixed; inset: 0; z-index: 12; display: none; background: rgba(12, 7, 6, .55); } #card2.on { display: block; } #card2 .box { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: flex; gap: 3vh; background: var(--paper); color: var(--ink); border-radius: 1.4vh; padding: 3vh; box-shadow: 0 1.2vh 0 #7a4a26, 0 2.4vh 6vh rgba(0,0,0,.6); font-weight: 800; font-size: max(14px, 2vh); } #card2 canvas { height: 46vh; border-radius: .5vh; box-shadow: 0 .5vh 1.5vh rgba(0,0,0,.35); } #card2 .col { display: flex; flex-direction: column; gap: 1.8vh; width: 32vh; min-width: 200px; justify-content: center; } #card2 .col > button:not(.go) { font: 900 max(14px, 2vh) "Trebuchet MS", system-ui, sans-serif; border: 0; background: #2a6a5e; color: #fff; border-radius: .7vh; padding: .7em; cursor: pointer; } #card2 .col > .tiny { background: #e6d2a6 !important; color: var(--ink) !important; } #card2 .line { width: 100%; box-sizing: border-box; font: 900 max(17px, 2.6vh) "Trebuchet MS", system-ui, sans-serif; padding: .3em .5em; margin-top: .4em; border: .3vh solid var(--ink); border-radius: .7vh; background: #fffaf0; color: var(--ink); text-transform: uppercase; } #card2 p { margin: 0; font-size: max(12px, 1.6vh); opacity: .75; }
   #stats { position: fixed; right: 8px; top: 8px; z-index: 20; display: none; font: 12px/1.4 ui-monospace, monospace; background: rgba(0,0,0,.6); padding: 5px 9px; border-radius: 6px; white-space: pre; pointer-events: none; }
@@ -42,19 +43,26 @@
 { "imports": { "three": "../../vendor/three/three.module.js", "three/addons/": "../../vendor/three/addons/", "peerjs": "../../vendor/peerjs/peerjs.min.js", "rapier": "../../vendor/rapier/rapier.mjs" } }
 </script>
 <link rel="modulepreload" href="./src/main.js">
-<link rel="modulepreload" href="./src/map.js">
+<link rel="modulepreload" href="./src/save.js">
+<link rel="modulepreload" href="./src/face/record.js">
+<link rel="modulepreload" href="./src/spot.js">
 <link rel="modulepreload" href="./src/plan.js">
-<link rel="modulepreload" href="./src/walk.js">
-<link rel="modulepreload" href="./src/house.js">
-<link rel="modulepreload" href="./src/kit/mesh.js">
-<link rel="modulepreload" href="./src/kit/mat.js">
+<link rel="modulepreload" href="./src/quality.js">
+<link rel="modulepreload" href="./src/people/far.js">
 <link rel="modulepreload" href="../../vendor/three/three.module.js">
 <link rel="modulepreload" href="../../vendor/three/three.core.js">
-<link rel="modulepreload" href="./src/kit/things.js">
+<link rel="modulepreload" href="./src/entry.js">
+<link rel="modulepreload" href="./src/start/index.js">
+<link rel="modulepreload" href="./src/street/index.js">
 <link rel="modulepreload" href="./src/kit/art.js">
-<link rel="modulepreload" href="./src/sound/radio.js">
-<link rel="modulepreload" href="../mau-mau/src/radio.js">
-<link rel="modulepreload" href="./src/sound/thump.js">
+<link rel="modulepreload" href="./src/kit/mat.js">
+<link rel="modulepreload" href="./src/street/words.js">
+<link rel="modulepreload" href="./src/street/shots.js">
+<link rel="modulepreload" href="./src/street/light.js">
+<link rel="modulepreload" href="./src/street/world.js">
+<link rel="modulepreload" href="./src/kit/mesh.js">
+<link rel="modulepreload" href="./src/street/ground.js">
+<link rel="modulepreload" href="./src/street/people.js">
 <link rel="modulepreload" href="./src/people/walker.js">
 <link rel="modulepreload" href="../mau-mau/src/view/people.js">
 <link rel="modulepreload" href="../mau-mau/src/view/labels.js">
@@ -97,8 +105,29 @@
 <link rel="modulepreload" href="../mau-mau/src/view/table-art.js">
 <link rel="modulepreload" href="../mau-mau/src/view/keys-look.js">
 <link rel="modulepreload" href="../../vendor/three/addons/utils/BufferGeometryUtils.js">
-<link rel="modulepreload" href="./src/people/far.js">
 <link rel="modulepreload" href="./src/guests/moves.js">
+<link rel="modulepreload" href="./src/street/bake.js">
+<link rel="modulepreload" href="./src/street/lineup.js">
+<link rel="modulepreload" href="./src/street/kit.js">
+<link rel="modulepreload" href="./src/face/draw.js">
+<link rel="modulepreload" href="./src/face/wear.js">
+<link rel="modulepreload" href="./src/face/words.js">
+<link rel="modulepreload" href="./src/start/words.js">
+<link rel="modulepreload" href="./src/start/ui.js">
+<link rel="modulepreload" href="./src/start/photo.js">
+<link rel="modulepreload" href="./src/face/live.js">
+<link rel="modulepreload" href="./src/face/pull.js">
+<link rel="modulepreload" href="./src/start/behind.js">
+<link rel="modulepreload" href="./src/start/set.js">
+<link rel="modulepreload" href="./src/start/hand.js">
+<link rel="modulepreload" href="./src/start/grip.js">
+<link rel="modulepreload" href="./src/map.js">
+<link rel="modulepreload" href="./src/walk.js">
+<link rel="modulepreload" href="./src/house.js">
+<link rel="modulepreload" href="./src/kit/things.js">
+<link rel="modulepreload" href="./src/sound/radio.js">
+<link rel="modulepreload" href="../mau-mau/src/radio.js">
+<link rel="modulepreload" href="./src/sound/thump.js">
 <link rel="modulepreload" href="./src/people/crowd.js">
 <link rel="modulepreload" href="./src/drunk.js">
 <link rel="modulepreload" href="../mau-mau/src/drunk.js">
