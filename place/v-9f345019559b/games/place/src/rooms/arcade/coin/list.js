@@ -6,5 +6,8 @@
 //   rule(s, m, who, t, use),              pure: what a message did (punch.js is the pattern). Only what matters goes over the line, never every frame
 //   keep: (s) => ({...}) | null,          optional: what each browser remembers (records); comes back as rule(s, { k: 'mine', ...it })
 //   load: () => (its look.js, imported when the room is built) }   -> build(kit, p, T): kit in its own metres (kit/frame.js sub), p the room's pile already standing there. Gives { play: { <use>: ... }, frame(dt, t), on(m, who, t, use) }
-export const COIN = [];
+import { basket } from './basket/index.js';
+import { light } from './light/index.js';
+import { whack } from './whack/index.js';
+export const COIN = [basket, light, whack];
 export const coinOf = (use) => COIN.find((c) => c.uses[use]) || null;

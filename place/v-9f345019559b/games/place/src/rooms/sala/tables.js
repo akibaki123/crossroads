@@ -3,13 +3,14 @@
 // Where each stands, and the floor kept free for what is to come: places.js.
 import hokej from './hokej/index.js';
 import bilijar from './bilijar/index.js';
-import { pingpong, pikado } from './uskoro.js';
+import pikado from './pikado/index.js';
+import { pingpong } from './uskoro.js';
 import { HOKEJ, BILIJAR, PINGPONG, PIKADO } from './places.js';
 export { FLOOR } from './places.js';
 export const TABLES = [
   { ...hokej, ...HOKEJ },
   { ...bilijar, ...BILIJAR },
+  { ...pikado, ...PIKADO },
   // delivered and not unpacked yet (uskoro.js; `soon`: whose floor in places.js FLOOR it stands on). The real one replaces its line, and its entry in FLOOR goes
   { ...pingpong, ...PINGPONG },
-  { ...pikado, ...PIKADO },
 ];

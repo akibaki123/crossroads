@@ -18,11 +18,10 @@ export const DOORS = {
 export const HOKEJ = { at: [4.45, 4.25], turn: 0, wall: 7.6 - 4.25 };
 export const BILIJAR = { at: [0.35, 6.1], turn: 3, way: [[0, 0.3], [0.2, 1.6], [0, 3.6]] };   // way: how the cat gets to it from the door
 export const PINGPONG = { at: [-2.55, 2.85] };
-export const PIKADO = { at: [-4.65, 5.45], turn: 2 };
+export const PIKADO = { at: [-4.65, 5.45], turn: 2 };   // (the flat wall behind it: z 4.9 to 5.95; whoever throws stands 2.4 m from it, those who wait up to 3.6: nothing else goes there)
 // floor kept for what isn't there yet: nothing else is put on it (check.mjs hall). kuglana: where bowling may come
 export const FLOOR = {
   pingpong: { at: PINGPONG.at, r: [-3.5, 0.8, -1.2, 4.9], table: [1.525, 2.74] },
-  pikado: { at: PIKADO.at, r: [-4.6, 4.9, -1.6, 5.95], wall: [4.9, 5.95] },
   kuglana: { r: [1.2, 0.6, 6.8, 2.3] },
 };
 // the two benches one watches from: [the seat's middle, which way he looks]. The third is the ride

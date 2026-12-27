@@ -19,7 +19,7 @@ export const DUMMIES = {
   clowns: { x: 0.71, z: 4.78, turn: -PI / 2, w: 1.5, d: 1.35, h: 2.1 },
   shoot2: { x: -2.8, z: 6.6, turn: PI, w: 1.6, d: 1.15, h: 2.1 },
   claw: { x: -0.14, z: 2.08, turn: PI / 4, w: 1.0, d: 1.0, h: 1.95 },
-  light: { x: 3.46, z: 2.48, turn: PI, r: 0.55, h: 1.15 },
+  light: { x: 3.46, z: 2.48, turn: PI, r: 0.55, h: 1.48 },
   loop: { x: -3.89, z: 4.13, turn: PI / 2, w: 1.2, d: 0.5, h: 1.75 },
 };
 // kept empty: whatever comes later. [x, z, how far round it]
