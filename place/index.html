@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <html lang="sr">
 <head>
-<meta name="place-build" content="98a4852d28b5 1798410888022">
-<base href="v-98a4852d28b5/games/place/">
+<meta name="place-build" content="a215c00a1561 1798410900786">
+<base href="v-a215c00a1561/games/place/">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Igraonica</title>
@@ -24,7 +24,6 @@
   #how { position: absolute; left: 50%; bottom: 6vh; transform: translateX(-50%); display: flex; gap: 3.4vh; align-items: end; font-size: max(15px, 2.1vh); font-weight: 800; transition: opacity .7s; text-shadow: 0 2px 5px #000; } #how.off { opacity: 0; } #how div { text-align: center; } #how .k { display: grid; grid-template-columns: repeat(3, auto); gap: .25em; justify-content: center; margin-bottom: .5em; } #how .m { width: 1.5em; height: 2.1em; border: .16em solid var(--paper); border-radius: .8em; margin: 0 auto .4em; position: relative; } #how .m::after { content: ""; position: absolute; left: 50%; top: .3em; width: .16em; height: .5em; margin-left: -.08em; background: var(--paper); border-radius: 1em; animation: sway 1.6s ease-in-out infinite; } @keyframes sway { 0%, 100% { transform: translateX(-.35em); } 50% { transform: translateX(.35em); } }
   #word { position: absolute; left: 50%; top: 16vh; transform: translateX(-50%); font-size: max(18px, 2.8vh); font-weight: 900; padding: .35em 1em; background: rgba(28, 15, 10, .72); border-radius: 2em; opacity: 0; transition: opacity .25s; white-space: nowrap; } #word.on { opacity: 1; }
   #small { position: absolute; left: 50%; bottom: 9vh; transform: translateX(-50%); width: min(38vh, 60vw); opacity: 0; transition: opacity .2s; text-align: center; font-weight: 900; font-size: max(20px, 4vh); text-shadow: 0 2px 6px #000; } #small.on { opacity: 1; } #small .bar { height: 1.5vh; border: .4vh solid var(--paper); border-radius: 2vh; overflow: hidden; margin-top: .8vh; } #small .bar i { display: block; height: 100%; width: 100%; background: #ffe25a; transform-origin: left; }
-  #note { position: absolute; left: 2.2vh; bottom: 2.2vh; padding: 1vh 1.4vh; background: rgba(8,22,40,.62); border-radius: 1vh; opacity: 0; transition: opacity .3s; line-height: 0; } #note.on { opacity: .95; } #note canvas { height: max(40px, 6.5vh); width: auto; }
   #signs { position: absolute; left: 1.6vh; bottom: 1.6vh; font-size: max(13px, 1.7vh); font-weight: 800; opacity: .0; transition: opacity .3s; text-shadow: 0 1px 4px #000; line-height: 1.9; } #signs.on { opacity: .95; }
   #title, #menu { position: fixed; inset: 0; z-index: 12; display: none; } #title.on, #menu.on { display: block; }
   #title h1 { position: absolute; left: 5vw; top: 6vh; margin: 0; font-size: min(13vh, 9vw); font-weight: 900; letter-spacing: -.02em; color: #ff7ab0; text-shadow: 0 0 .1em #ff3a86, 0 0 .4em #ff2a7a, 0 0 1em #c01860; line-height: .95; } #title h1 small { display: block; font-size: .2em; letter-spacing: .02em; color: var(--gold); text-shadow: 0 2px 6px #000; margin-top: .6em; }
@@ -352,7 +351,7 @@
 <body>
 <canvas id="room" tabindex="0"></canvas>
 <div id="layer"></div>
-<div id="hud"><div id="dot"></div><div id="hint"></div><div id="word"></div><div id="how" class="off"></div><div id="small"><span></span><div class="bar"><i></i></div></div><div id="signs"></div><div id="note"></div></div>
+<div id="hud"><div id="dot"></div><div id="hint"></div><div id="word"></div><div id="how" class="off"></div><div id="small"><span></span><div class="bar"><i></i></div></div><div id="signs"></div></div>
 <div id="title"><h1>IGRAONICA<small></small></h1><button class="lang"></button><div id="card"><label></label><input id="name" maxlength="14" autocomplete="off" spellcheck="false"><div id="who"></div><button class="go"></button><p id="flashes"></p></div></div>
 <div id="menu"><div class="box"></div></div>
 <div id="card2"><div class="box"></div></div>
