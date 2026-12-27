@@ -292,11 +292,15 @@ function camSet(e) { if (cam.far !== ride.sight) { cam.far = ride.sight; cam.upd
 // behind the start menu, which draws itself: the house is built from the room where he will stand, and once that stands it is made ready to be seen
 let landing = null; function behind(dt) {
   if (!landing) { landing = arrival(); walk.room = roomAt(H, landing.x, landing.z); } const r = walk.room, v = { x: landing.x, z: landing.z, yaw: landing.yaw, half: 0.95 }; house.update(dt, v, r, []);
-  if ([...hops(H, r.id)].every(([id, n]) => n > 1 || house.near(id))) way.warm(scene, cam, () => { Object.assign(eye, { x: v.x, z: v.z, y: (floorAt(H, v.x, v.z) ?? r.y) + 1.5, yaw: v.yaw, pitch: 0, fov: 64, roll: 0 }); lights(0.1, v); camSet(eye); house.draw({ ...v, half: Math.PI }, r); });
+  if (stands(r.id)) way.warm(scene, cam, () => { Object.assign(eye, { x: v.x, z: v.z, y: (floorAt(H, v.x, v.z) ?? r.y) + 1.5, yaw: v.yaw, pitch: 0, fov: 64, roll: 0 }); lights(0.1, v); camSet(eye); house.draw({ ...v, half: Math.PI }, r); });
   way.frame(dt); return false;
 }
+const stands = (id) => [...hops(H, id)].every(([i, n]) => n > 1 || house.near(i));
+// he pressed faster than the house is built (whoever comes back and goes straight in): the dark of the way in stays until the rooms round him stand, never a black house with people hanging in it. At most 20 s
+function dark(id) { const d = document.createElement('div'), t0 = performance.now(); d.id = 'wayin'; d.style.cssText = 'position:fixed;inset:0;z-index:9;background:#050202;transition:opacity .5s;pointer-events:none'; document.body.append(d);
+  const look = () => { if (!stands(id) && performance.now() - t0 < 20000) return setTimeout(look, 60); requestAnimationFrame(() => requestAnimationFrame(() => { d.style.opacity = 0; setTimeout(() => d.remove(), 600); })); }; look(); }
 async function begin() { // the start menu and the ID card where they are (start/), else the plain title
-  way = await wayIn({ params: P, canvas, renderer, lang: lang(), settings: save.get('settings'), saved: save.get('record') ? { record: save.get('record'), name: save.get('name') } : null, note: '', who: door.who, onGo: () => { if (!film) lock(); }, onLang: (l) => { setLang(l); save.set({ lang: lang() }); }, onSettings: setTo, onEnter: ({ record, name, settings } = {}) => { if (record) save.set({ record }); if (settings) save.set({ settings }); pick = hisId() || pick; $('name').value = name || save.get('name'); enter(landing); } });
+  way = await wayIn({ params: P, canvas, renderer, lang: lang(), settings: save.get('settings'), saved: save.get('record') ? { record: save.get('record'), name: save.get('name') } : null, note: '', who: door.who, onGo: () => { if (!film) lock(); }, onLang: (l) => { setLang(l); save.set({ lang: lang() }); }, onSettings: setTo, onEnter: ({ record, name, settings } = {}) => { if (record) save.set({ record }); if (settings) save.set({ settings }); pick = hisId() || pick; $('name').value = name || save.get('name'); { const at = landing || arrival(), id = roomAt(H, at.x, at.z).id; if (!stands(id)) dark(id); enter(at); } } });
   if (!way && mode === 'title') title(); else if (way) way.resize(innerWidth, innerHeight);
 }
 function titleStep(dt) { // the machines, and whoever is picked in front of them
