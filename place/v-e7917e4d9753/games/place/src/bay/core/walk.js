@@ -1,0 +1,40 @@
+// His own legs in the bay: walk, run, jump, fall, swim, and being carried along a path (the cannon; later the lift, a cougar's jaws). Pure: the check walks it in Node.
+export const LEGS = { walk: 2.4, run: 5.2, back: 0.75, swim: 1.7, up: 10, down: 12, air: 2.5, jump: 4.7, g: 14, step: 0.5, r: 0.28, eye: 1.64, float: 1.42 };   // m/s; up, down: how quickly he gets there and stops; step: how high a kerb he may be asked to come down without falling (how high he can step UP is the place's own business: floorAt); float: how deep he hangs in the water
+const wrap = (a) => a - Math.PI * 2 * Math.round(a / (Math.PI * 2));
+export class Walk {
+  constructor(place, at) { this.P = place; this.x = at.x; this.z = at.z; this.y = at.y || 0; this.yaw = at.yaw || 0; this.pitch = 0; this.vx = this.vy = this.vz = 0; this.on = true; this.wet = false; this.path = null; this.v = 0; this.surf = 0; this.sink = 0; const f = place.floorAt(this.x, this.z, this.y); if (f) this.y = f.y; }
+  // sink: m the whole place has fallen just now (the earthquake): a path is written for the place as it stands, and ends where the ground is when he comes down
+  // points: [[x, y, z], ...] gone through smoothly in secs; arc: metres over the straight line (two points: a cannon). -> a promise, when he is down
+  carry({ points, secs, arc = 0, look = true }) { if (this.path) this.path.done();   /* (carried on somewhere else: whoever waits for the end of the first way is not left waiting) */ return new Promise((done) => { this.path = { d0: this.sink, p: points[0][0] === 'me' ? [[this.x, this.y + this.sink, this.z], ...points.slice(1)] : points, secs, arc, look, t: 0, done }; this.vx = this.vy = this.vz = 0; }); }
+  onPath(u) { const q = this.path, n = q.p.length - 1, s = Math.min(n - 1e-6, Math.max(0, u * n)), i = Math.floor(s), t = s - i, a = q.p[i], b = q.p[i + 1], z = q.p[Math.max(0, i - 1)], c = q.p[Math.min(n, i + 2)];
+    const at = (k) => 0.5 * (2 * a[k] + (b[k] - z[k]) * t + (2 * z[k] - 5 * a[k] + 4 * b[k] - c[k]) * t * t + (3 * a[k] - z[k] - 3 * b[k] + c[k]) * t * t * t); return [at(0), at(1) + q.arc * 4 * u * (1 - u), at(2)]; }
+  // k: { f, r } forward and right -1..1, run, jump
+  step(dt, k) {
+    dt = Math.min(dt, 0.1); const n = Math.max(1, Math.ceil(dt / 0.02)), h = dt / n; this.landed = 0; for (let i = 0; i < n; i++) this.one(h, k); return this;
+  }
+  one(h, k) {
+    const P = this.P;
+    if (this.ride) { const p = this.ride(), d = wrap(p.yaw - (this.rideYaw ?? p.yaw)); this.rideYaw = p.yaw; this.yaw += d; this.x = p.x; this.y = p.y - this.sink; this.z = p.z; this.vx = this.vy = this.vz = this.v = 0; this.on = true; this.wet = false; return; } this.rideYaw = undefined;   // (he stands on something that moves: the bingo boat)
+    if (this.path) { const q = this.path; if (q.track) q.p[q.p.length - 1] = q.track(); const x0 = this.x, y0 = this.y, z0 = this.z; q.t += h; const u = Math.min(1, q.t / q.secs), p = this.onPath(u); p[1] -= q.d0 + (this.sink - q.d0) * u * u; this.x = p[0]; this.y = p[1]; this.z = p[2]; this.v = Math.hypot(this.x - x0, this.y - y0, this.z - z0) / h; this.on = false; this.wet = false;
+      if (q.look && Math.hypot(this.x - x0, this.z - z0) > 1e-4 && u < 0.98) { this.yaw += wrap(Math.atan2(this.x - x0, this.z - z0) - this.yaw) * (1 - Math.exp(-h * 3)); }
+      if (u >= 1) { this.path = null; this.vx = this.vz = this.vy = 0; const f = P.floorAt(this.x, this.z, this.y); if (f && f.kind !== 'water') { this.y = f.y; this.on = true; } this.landed = 9; q.done(); } return; }
+    const s = Math.sin(this.yaw), c = Math.cos(this.yaw), L = LEGS; let mx = s * k.f - c * k.r, mz = c * k.f + s * k.r; const l = Math.hypot(mx, mz); if (l > 1) { mx /= l; mz /= l; }
+    const top = this.wet ? L.swim : (k.run && k.f > 0 ? L.run : L.walk * (k.f < 0 ? L.back : 1)), a = 1 - Math.exp(-h * (!this.on && !this.wet ? L.air : l > 0.01 ? L.up : L.down) * (this.wet ? 0.35 : 1)); this.vx += (mx * top - this.vx) * a; this.vz += (mz * top - this.vz) * a;
+    if (k.jump && this.on) { this.vy = L.jump; this.on = false; }
+    // along x, then along z: he slides along what is in the way
+    const base = this.wet ? this.surf : this.y; let hit = false;   // (a swimmer is asked about as somebody whose feet are at the water's face)
+    const free = (x, z) => { const g = P.floorAt(x, z, base); return !!g && (!this.dry || this.wet || g.kind !== 'water') && !P.blocked(x, z, base, L.r); };   // dry: the water's edge is a wall (his 28 Dec 01:45: nobody falls in for now)
+    const x1 = this.x + this.vx * h, z1 = this.z + this.vz * h;
+    if (free(x1, z1)) { this.x = x1; this.z = z1; } else { // along the wall, however it stands: the way nearest to his own that is free, as fast as his own goes along it
+      hit = true; let on = false; for (const a of [0.2, 0.45, 0.7, 0.95, 1.2, 1.45]) { for (const e of [a, -a]) { const c = Math.cos(e), q = Math.sin(e), ax = (this.vx * c + this.vz * q) * c, az = (this.vz * c - this.vx * q) * c; if (free(this.x + ax * h, this.z + az * h)) { this.x += ax * h; this.z += az * h; this.vx = ax; this.vz = az; on = true; break; } } if (on) break; }
+      if (!on) this.vx = this.vz = 0; }
+    // round a post or a barrel met head on (never in the air: a fall goes straight down): where that gives nothing he goes along it to the side that is open (the side he chose last, while it lasts)
+    if (hit && (this.on || this.wet) && l > 0.01 && Math.hypot(this.vx, this.vz) < top * 0.3) { let done = false; for (const g of [0.7, 1.15, 1.45]) { for (const e of [this.side || 1, -(this.side || 1)]) { const S = Math.sin(g * e), C = Math.cos(g * e), v = top * Math.max(0.3, C), dx = (mx * C + mz * S) * v, dz = (mz * C - mx * S) * v; if (free(this.x + dx * h, this.z + dz * h) && free(this.x + dx * 0.12, this.z + dz * 0.12)) { this.x += dx * h; this.z += dz * h; this.vx = dx; this.vz = dz; this.side = e; done = true; break; } } if (done) break; } }
+    void hit; this.v = Math.hypot(this.vx, this.vz); const f = P.floorAt(this.x, this.z, base);
+    if (!f) return;
+    if (f.kind === 'water') { this.surf = f.y; const top2 = f.y - L.float; if (this.y > top2 + 0.05 && !this.wet) { this.on = false; this.vy -= L.g * h; this.y += this.vy * h; if (this.y <= top2) { this.wet = true; this.landed = 5; } } else { this.wet = true; this.on = false; this.vy += ((top2 - this.y) * 9 - this.vy * 3.4) * h; this.y += this.vy * h; } return; }
+    this.wet = false; if (this.on) { this.lastT = (this.lastT || 0) + h; if (!this.last || this.lastT > 0.5) { this.lastT = 0; this.prev = this.last; this.last = [this.x, f.y + this.sink, this.z]; } }
+    if (this.on) { if (f.y < this.y - L.step) { this.on = false; this.vy = 0; } else { this.y += (f.y - this.y) * (1 - Math.exp(-h * 16)); return; } }
+    this.vy -= L.g * h; this.y += this.vy * h; if (this.y <= f.y) { this.landed = Math.max(this.landed, -this.vy); this.y = f.y; this.vy = 0; this.on = true; }
+  }
+}

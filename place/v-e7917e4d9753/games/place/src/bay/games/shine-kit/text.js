@@ -1,0 +1,28 @@
+// THE SHINE KIT, words and numbers: one picture with every sign once, any amount of them in one draw. Nothing is painted while a number counts, so it may count sixty times a second.
+//   const X = makeText(ctx, G, { words: { bet: 'BET', ... }, face: 'Georgia, serif', gold: ['#fff6c0', '#ffc63a', '#b06a10'], edge: '#3a1206' });
+//   X.word('bet', [x, y, z], height, { rx, tint, id, B })      X.num([x, y, z], height, { wide, side: -1 | 0 | 1, gold: true, tint, rx }).set(1250)
+import * as THREE from 'three';
+import { canvas, texOf } from './stuff.js';
+const SIGNS = '0123456789×x.,+-♪/ ', GW = 96, GH = 128, M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), A = new THREE.Vector3(), B3 = new THREE.Vector3(), C = new THREE.Color();
+export function makeText(ctx, G, o = {}) {
+  const face = o.face || '"Arial Black", "Trebuchet MS", sans-serif', words = Object.entries(o.words || {}), n = SIGNS.length, W = 2048, rows = [[]]; let X = 0; const m0 = canvas(8, 8).getContext('2d'); m0.font = `900 92px ${face}`; for (const [k, s] of words) { const w = Math.min(W - 8, Math.ceil(m0.measureText(s).width) + 36); if (X + w > W) { rows.push([]); X = 0; } rows[rows.length - 1].push([k, s, X, w]); X += w; }
+  const H = (2 + (words.length ? rows.length : 0)) * GH, c = canvas(W, H), x = c.getContext('2d'), R = {}, wd = {}; x.textAlign = 'center'; x.textBaseline = 'alphabetic'; x.lineJoin = 'round'; x.font = `900 104px ${face}`;
+  const g0 = o.gold || ['#fffbd0', '#ffc832', '#a85a08'];
+  for (let k = 0; k < 2; k++) for (let i = 0; i < n; i++) { const s = SIGNS[i], cx = i * GW + GW / 2, y = k * GH; x.save(); x.beginPath(); x.rect(i * GW, y, GW, GH); x.clip(); const w = x.measureText(s).width, z = Math.min(1, (GW - 16) / w); x.translate(cx, y + 101); x.scale(z, 1);
+    if (!k) { x.strokeStyle = o.edge || '#3a1206'; x.lineWidth = 17; x.strokeText(s, 0, 0); const q = x.createLinearGradient(0, -78, 0, 4); q.addColorStop(0, g0[0]); q.addColorStop(0.46, g0[1]); q.addColorStop(0.54, g0[2]); q.addColorStop(0.62, g0[1]); q.addColorStop(1, g0[0]); x.fillStyle = q; } else x.fillStyle = '#fff'; x.fillText(s, 0, 0); x.restore();
+    R[k + s] = [(i * GW + 2) / W, 1 - (y + GH - 2) / H, (GW - 4) / W, (GH - 4) / H]; wd[s] = s === ' ' ? 0.32 : (Math.min(w * z, GW - 12) + (k ? 0 : 6)) / GH; }
+  x.font = `900 92px ${face}`; x.fillStyle = '#fff'; rows.forEach((L, r) => L.forEach(([k, s, a, w]) => { const y = (2 + r) * GH; x.save(); x.translate(a + w / 2, y + 97); const z = Math.min(1, (w - 12) / x.measureText(s).width); x.scale(z, 1); if (o.wordEdge) { x.strokeStyle = o.wordEdge; x.lineWidth = 16; x.strokeText(s, 0, 0); } x.fillText(s, 0, 0); x.restore(); R['w' + k] = [a / W, 1 - (y + GH - 2) / H, w / W, (GH - 4) / H]; wd['w' + k] = w / GH; }));
+  const most = o.most || 90, g = new THREE.InstancedBufferGeometry(), p = new THREE.PlaneGeometry(1, 1), uv = new THREE.InstancedBufferAttribute(new Float32Array(most * 4), 4), map = texOf(c, ctx.renderer); map.premultiplyAlpha = true; g.index = p.index; g.setAttribute('position', p.attributes.position); g.setAttribute('uv', p.attributes.uv); g.setAttribute('aR', uv);
+  const mat = new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, toneMapped: false, premultipliedAlpha: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }); mat.onBeforeCompile = (s) => { s.vertexShader = 'attribute vec4 aR;\n' + s.vertexShader.replace('#include <uv_vertex>', 'vMapUv = aR.xy + uv * aR.zw;'); s.fragmentShader = s.fragmentShader.replace('#include <premultiplied_alpha_fragment>', ''); }; mat.customProgramCacheKey = () => 'shine-text';
+  const mesh = new THREE.InstancedMesh(g, mat, most); mesh.frustumCulled = false; mesh.renderOrder = o.order ?? 5; mesh.setColorAt(0, C.set(0xffffff)); G.add(mesh); const L = []; let moved = true;
+  const item = (at, h, q) => { const I = { at: at.slice(), h, rx: 0, ry: 0, rz: 0, tint: 0xffffff, k: 1, big: 1, off: null, side: 0, wide: 0, gold: false, s: '', ...q, set(s) { s = String(s); if (s !== I.s) { I.s = s; moved = true; } return I; }, look(q) { for (const k in q) if (I[k] !== q[k]) { I[k] = q[k]; moved = true; } return I; } }; L.push(I); moved = true; return I; };
+  return {
+    mesh, word: (k, at, h, q = {}) => item(at, h, { ...q, w: 'w' + k }), num: (at, h, q = {}) => item(at, h, q), touch() { moved = true; },
+    frame() { // (a sign on a button goes with it: off is that button's push, a Vector3)
+      if (!moved && !L.some((I) => I.off)) return; moved = false; let i = 0; for (const I of L) { const S = I.w ? [I.w] : [...I.s].map((s) => (I.gold ? '0' : '1') + s); if (!S.length || !I.k || !I.big) continue; let w = 0; for (const s of S) w += wd[I.w ? s : s.slice(1)]; let h = I.h * I.big; const wide = I.wide * I.big; if (wide && w * h > wide) { if (I.w) h = wide / w; } const sq = !I.w && wide && w * h > wide ? wide / (w * h) : 1, all = w * h * sq; Q.setFromEuler(E.set(I.rx, I.ry, I.rz, 'YXZ')); let a = I.side < 0 ? 0 : I.side > 0 ? -all : -all / 2; const hh = h * (sq < 1 ? Math.max(sq, 0.72) : 1);
+        for (const s of S) { if (i >= most) break; const e = wd[I.w ? s : s.slice(1)] * h * sq, r = R[s], q = I.w ? e : GW / GH * h * sq; A.set(a + e / 2, 0, 0).applyQuaternion(Q); A.x += I.at[0]; A.y += I.at[1]; A.z += I.at[2]; if (I.off) A.add(I.off); M.compose(A, Q, B3.set(q, hh, 1)); mesh.setMatrixAt(i, M); mesh.setColorAt(i, C.set(I.tint).multiplyScalar(I.k)); uv.setXYZW(i, ...r); i++; a += e; } }
+      mesh.count = i; g.instanceCount = i; mesh.instanceMatrix.needsUpdate = mesh.instanceColor.needsUpdate = uv.needsUpdate = true;
+    },
+    dispose() { G.remove(mesh); mesh.dispose(); g.dispose(); map.dispose(); mat.dispose(); },
+  };
+}
