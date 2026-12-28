@@ -16,7 +16,7 @@ export function createPhotos({ renderer, wide = () => PHOTO.SHARP[1] }) {
     get: (id) => P.get(id),
     // -> a promise: true when the soft one is there, false when it isn't coming
     soft(id, url, wait = PHOTO.NEXT_WAIT) { let e = P.get(id); if (!e) { e = { id, soft: null, sharp: null, k: 0, state: 'on the way', wait: [], stop: [], dead: false }; P.set(id, e); grab(url, 0, wait, e.stop).then((b) => { if (e.dead) b.close(); else put(e, 'soft', b, 3); }).catch(() => { e.state = 'failed'; for (const f of e.wait.splice(0)) f(false); }); } return new Promise((ok) => (e.soft ? ok(true) : e.state === 'failed' ? ok(false) : e.wait.push(ok))); },
-    sharp(id, url) { const e = P.get(id); if (!e || e.asked || !e.soft) return; e.asked = true; grab(url, most(), 60000, e.stop).then((b) => { if (e.dead) b.close(); else put(e, 'sharp', b, PHOTO.STRIPS); }).catch(() => { /* the soft one stays */ }); },
+    sharp(id, url, own = 0) { const e = P.get(id); if (!e || e.asked || !e.soft) return; e.asked = true; grab(url, own > 2048 ? Math.min(own, most()) : most(), 60000, e.stop).then((b) => { if (e.dead) b.close(); else put(e, 'sharp', b, PHOTO.STRIPS); }).catch(() => { /* the soft one stays */ }); },
     keep(ids) { for (const [id, e] of P) if (!ids.includes(id)) { e.dead = true; for (const f of e.stop) f(); if (e.soft) e.soft.dispose(); if (e.sharp) e.sharp.dispose(); P.delete(id); } },
     frame(dt) { for (const e of P.values()) if (e.sharp && e.k < 1) e.k = Math.min(1, e.k + dt / 0.5); const j = jobs[0]; if (!j) return; if (j.e.dead) { jobs.shift(); j.b.close(); j.t.dispose(); return; } const n = Math.min(j.n, j.b.height - j.y); strip(j.t, j.b, j.y, n); j.y += n; if (j.y >= j.b.height) { jobs.shift(); j.done(); } },
     get busy() { return jobs.length; },

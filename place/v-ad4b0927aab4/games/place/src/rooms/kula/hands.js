@@ -1,4 +1,4 @@
-// What one does here with his hands: the lever (E or Q, or held with the left button and pulled), the cord, the globe (held and rolled; E a pin), and out in the dark a click on a star. It speaks to main.js the way
+// What one does here with his hands: the lever (E or Q, or held with the left button and pulled), the cord, the globe (held and rolled; leaning over it: pogodi/), and out in the dark a click on a star. It speaks to main.js the way
 // the cosy room's glass wall does (`wall` in what a room's build gives back): look, tip, click, key, grip. What it does goes to everybody through the door; the label at a star is only his.
 import * as THREE from 'three';
 import { FEEL, GLOBE, LEVER, CORD, STEPS, lever, cord, rollBy, placeOf } from './index.js';
@@ -25,8 +25,8 @@ export function hands({ Z, sky, near, act, stream, busy, origin, tug }) {
     },
     // where on Earth he points, or null
     place() { return on === 'globe' || held === 'globe' ? placeOf(Z.q, hit.x, hit.y, hit.z) : null; },
-    tip() { const k = (c) => `<span class="cap">${c}</span>`; if (held) return ''; return on === 'lever' ? `${Z.to < MAX ? `${k('E')} ${t('k_out')}` : ''}${Z.to > 0 ? ` &nbsp; ${k('Q')} ${t('k_in')}` : ''}` : on === 'cord' ? `${k('E')} ${t(Z.on ? 'k_open' : 'k_shut')}` : on === 'steps' ? `${k('E')} ${t('k_away')}` : on === 'globe' ? `${t('k_roll')} &nbsp; ${k('E')} ${t('k_pin')}` : ''; },
-    click(e) { if (!on) return e === 'E' ? false : pick(); if (on === 'steps') { if (e === 'E') me.out = true; return true; } if (on === 'cord') { act('zavese', { k: 'cord' }); return true; } if (on === 'lever') { if (e === 'E') { act('poluga', { k: 'pull', by: 1 }); return true; } held = 'lever'; acc = 0; me.moved = 0; return true; } if (e === 'E') { const p = me.place(), mine = Z.pin(); act('globus', mine && Math.abs(mine.lat - p.lat) < 4 && Math.abs(mine.lon - p.lon) < 6 ? { k: 'pin', off: 1, lat: 0, lon: 0 } : { k: 'pin', lat: +p.lat.toFixed(3), lon: +p.lon.toFixed(3) }); return true; } if (busy()) return true; held = 'globe'; me.q = Z.q.slice(); vel.fill(0); return true; },
+    tip() { const k = (c) => `<span class="cap">${c}</span>`; if (held) return ''; return on === 'lever' ? `${Z.to < MAX ? `${k('E')} ${t('k_out')}` : ''}${Z.to > 0 ? ` &nbsp; ${k('Q')} ${t('k_in')}` : ''}` : on === 'cord' ? `${k('E')} ${t(Z.on ? 'k_open' : 'k_shut')}` : on === 'steps' ? `${k('E')} ${t('k_away')}` : on === 'globe' ? t('k_roll') : ''; },
+    click(e) { if (!on) return e === 'E' ? false : pick(); if (on === 'steps') { if (e === 'E') me.out = true; return true; } if (on === 'cord') { act('zavese', { k: 'cord' }); return true; } if (on === 'lever') { if (e === 'E') { act('poluga', { k: 'pull', by: 1 }); return true; } held = 'lever'; acc = 0; me.moved = 0; return true; } if (busy()) return true; held = 'globe'; me.q = Z.q.slice(); vel.fill(0); return true; },
     key(c) { if (c === 'KeyQ' && on === 'lever') { act('poluga', { k: 'pull', by: -1 }); return true; } return false; },
     // the mouse while he holds: true = it is the thing's, not his eyes'
     grip(dt, mx, my, l) {

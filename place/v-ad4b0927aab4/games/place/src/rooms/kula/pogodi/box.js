@@ -1,7 +1,7 @@
 // A small round table by the glass, on it an open box of old postcards: that is where the guessing game begins (index.js BOX). Out in space it is a few cards of stars (signs.js).
 import * as THREE from 'three';
 import { Pile } from '../../../kit/mesh.js';
-import { weld } from '../shell.js';
+import { weld, lit } from '../shell.js';
 import { BOX } from '../index.js';
 const W = 0.148, H = 0.104, WOOD = { color: 0x6a4552, mat: 'wood' }, DARK = { color: 0x57342a, mat: 'wood' }, BRASS = { color: 0xc07a2a, mat: 'metal' };
 const TURN = Math.atan2(-Math.cos(BOX.a), -Math.sin(BOX.a));   // (its face toward the Earth)
@@ -21,8 +21,16 @@ export function box(mat) {
   const bw = 0.2, bh = 0.078, bd = 0.2, z0 = -0.035; for (const s of [-1, 1]) { p.box(0.008, bh, bd, { ...DARK, x: s * bw / 2, y: y + bh / 2, z: z0 }); p.box(bw + 0.008, bh, 0.008, { ...DARK, x: 0, y: y + bh / 2, z: z0 + s * bd / 2 }); p.box(0.012, 0.012, 0.004, { ...BRASS, x: s * (bw / 2 - 0.012), y: y + bh - 0.016, z: z0 + bd / 2 + 0.005 }); } p.box(bw, 0.006, bd, { ...DARK, y: y + 0.003, z: z0 });
   const K = ['sea', 'town', 'hills']; for (let i = 0; i < 13; i++) { const up = [0, 0.012, 0.004, 0.03, 0.008, 0, 0.018, 0.006, 0.042, 0.01, 0, 0.014, 0.034][i]; card(p, ((i * 7) % 5 - 2) * 0.006, y + 0.062 + up, z0 - bd / 2 + 0.02 + i * 0.0125, ((i * 5) % 7 - 3) * 0.02, -0.12 - 0.012 * (i % 4), K[i % 3], i % 5 === 3); }
   // three taken out: one leans on the box, two lie before it
+  // (beside it stands the one with the number of places on it: numberOf)
   card(p, -0.062, y + 0.05, 0.088, 0.16, -0.34, 'sea'); card(p, 0.06, y + 0.0035, 0.125, -0.5, -Math.PI / 2, 'hills'); card(p, 0.115, y + 0.0062, 0.07, 0.3, -Math.PI / 2, 'town', true); p.end();
   const m = weld(p, mat, 'the postcards'); return m;
+}
+// the card that says how many places a game will have (the wheel or Q changes it while he looks at the box)
+export function numberOf() {
+  const c = document.createElement('canvas'), x = c.getContext('2d'), t = new THREE.CanvasTexture(c); c.width = 256; c.height = 180; t.colorSpace = THREE.NoColorSpace; t.anisotropy = 4; let was = -1;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(W * 0.95, H * 0.95), new THREE.ShaderMaterial({ uniforms: { uPic: { value: t }, uMelt: lit.uMelt, uDark: lit.uDark }, side: THREE.DoubleSide, vertexShader: 'varying vec2 vQ; void main() { vQ = uv; gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(position, 1.0); }', fragmentShader: 'varying vec2 vQ; uniform sampler2D uPic; uniform float uMelt, uDark; void main() { if (uMelt > 5.9) discard; gl_FragColor = vec4(texture2D(uPic, vQ).rgb * (0.92 - 0.5 * uDark), 1.0); }' }));
+  const o = new THREE.Object3D(), q = new THREE.Object3D(); o.position.set(BOX.x, 0, BOX.z); o.rotation.y = TURN; q.position.set(0.082, BOX.y + 0.05, 0.1); q.rotation.set(-0.34, -0.2, 0, 'YXZ'); o.add(q); o.updateMatrixWorld(true); m.matrixAutoUpdate = false; m.matrix.copy(q.matrixWorld); m.name = 'how many places'; m.frustumCulled = false;
+  return { m, set(n) { if (n === was) return; was = n; x.fillStyle = '#f2e6c8'; x.fillRect(0, 0, 256, 180); x.strokeStyle = '#a2413a'; x.lineWidth = 7; x.strokeRect(12, 12, 232, 156); x.fillStyle = '#2a1c18'; x.font = '900 128px "Trebuchet MS", sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(String(n), 128, 98); t.needsUpdate = true; } };
 }
 // out in space: three cards of stars, fanned
 export const cardsOf = () => { const S = [], L = []; for (const [a, h] of [[-0.32, 0.98], [0, 1.03], [0.32, 0.98]]) { const n = S.length, c = Math.cos(a), s = Math.sin(a); for (const [x, y] of [[-0.12, -0.08], [0.12, -0.08], [0.12, 0.08], [-0.12, 0.08]]) { const X = x * c + y * s + a * 0.55, Y = -x * s + y * c + h; S.push([X * Math.cos(TURN), Y, -X * Math.sin(TURN), 0.75, a ? [0.86, 0.92, 1] : [1, 0.86, 0.62]]); } for (let i = 0; i < 4; i++) L.push([n + i, n + (i + 1) % 4]); } return { x: BOX.x, y: 0, z: BOX.z, w: Math.hypot(BOX.x, BOX.z), stars: S, lines: L }; };

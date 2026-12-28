@@ -65,8 +65,8 @@ export const rollBy = (q, yaw, up, dx, dy) => mul(mul(axis(0, 1, 0, dx), axis(-M
 export function placeOf(q, x, y, z) { const l = Math.hypot(x, y, z) || 1, p = mul(mul([-q[0], -q[1], -q[2], q[3]], [x / l, y / l, z / l, 0]), q); return { lat: Math.asin(clamp(p[1], -1, 1)) * 180 / PI, lon: Math.atan2(-p[2], p[0]) * 180 / PI }; }
 export function pointOf(lat, lon, q = null) { const a = lat * PI / 180, b = lon * PI / 180, v = [Math.cos(a) * Math.cos(b), Math.sin(a), -Math.cos(a) * Math.sin(b), 0]; return q ? mul(mul(q, v), [-q[0], -q[1], -q[2], q[3]]).slice(0, 3) : v.slice(0, 3); }
 
-// --- the rule. c: the curtains, l: the lever, g: the globe, pins: one a person
-export const start = () => ({ c: { on: 1, k: 1, t: -99 }, l: { to: 0, from: 0, v: 0, t: -99, d: 1 }, g: { q: null, v: [0, 0, 0], t: -99 }, pins: [], end: 0, geo: null });
+// --- the rule. c: the curtains, l: the lever, g: the globe, geo: the guessing game, see: where a click on the globe has taken them (both: pogodi/)
+export const start = () => ({ c: { on: 1, k: 1, t: -99 }, l: { to: 0, from: 0, v: 0, t: -99, d: 1 }, g: { q: null, v: [0, 0, 0], t: -99 }, end: 0, geo: null, see: null });
 export const homeIn = (s) => 2.5 + 0.9 * s;   // s: from so far out back to the Earth
 const good = (a, n) => Array.isArray(a) && a.length === n && a.every((v) => Number.isFinite(v));
 export function rule(s, use, m, who, t) {
@@ -76,8 +76,6 @@ export function rule(s, use, m, who, t) {
   if (use === 'zavese' && m.k === 'cord') { if (s.c.on) { let at = t; const now = leverAt(s.l, t); if (now.s > 0.01 || s.l.to) { const d = homeIn(now.s); s.l = { to: 0, from: now.s, v: 0, t, d }; at = t + d; } cloth(0, at); } else cloth(1, t); }   // (opened far out: first back to the Earth)
   else if (use === 'poluga' && m.k === 'pull') { const by = Math.sign(+m.by || 0) * Math.min(MAX, Math.abs(Math.round(+m.by || 0))), to = clamp(s.l.to + by, 0, MAX); if (!s.c.on) { if (by < 0) return; cloth(1, t); pull(to, t + FEEL.CLOTH * (1 - s.c.k) + 0.4); return; } if (to === s.l.to) { if (by > 0 && leverAt(s.l, t).s > MAX - 0.01) s.end++; return; } pull(to, Math.max(t, t + (1 - curtainAt(s.c, t)) * FEEL.CLOTH)); }   // (end: how many times it was pulled past the last step: nothing hangs on it yet)
   else if (use === 'globus' && m.k === 'roll' && good(m.q, 4) && good(m.v, 3)) s.g = { q: m.q.map(Number), v: m.v.map((v) => clamp(+v, -6, 6)), t };
-  else if (use === 'globus' && m.k === 'pin' && Number.isFinite(m.lat) && Number.isFinite(m.lon)) { s.pins = s.pins.filter((p) => p.id !== who); if (!m.off) s.pins.push({ id: who, lat: clamp(m.lat, -90, 90), lon: m.lon }); while (s.pins.length > 24) s.pins.shift(); }
-  else if (use === 'globus' && m.k === 'clear') s.pins = [];
   else if (use === 'pogodi') { const o = leverAt(s.l, t).s; pogodi.rule(s, m, who, t, o > 0.01 ? homeIn(o) : 0); }   // (the guessing game: out by the planets the room comes home to the Earth first)
   else if (use === 'prazno') Object.assign(s, start());                                  // (nobody is here: main.js)
 }
@@ -98,7 +96,7 @@ export default {
   far: { arrive: SPOTS, out: -1.05 },   // (a room that hangs on no door: main.js brings him in and out. out: so far down its steps he is gone)
   shape: { height: 7, floor, fences, doors: {}, solids: [], rounds: [[lever.x, lever.z, 0.2, 0.75], [BOX.x, BOX.z, 0.24, 1.1], [0, 0, NEAREST, 2.95]] },
   ambient: { lo: [...AMBIENT.space.lo], hi: [...AMBIENT.space.hi] }, tint: 0x2a1c14, lights,
-  state: start, rule, gone(s, id) { s.pins = s.pins.filter((p) => p.id !== id); },
-  empty: (s) => !s.c.on || s.c.k < 1 || !!s.l.to || !!s.pins.length || !!s.g.q || !!s.geo,     // (is there anything to put back when the last one has gone?)
+  state: start, rule,
+  empty: (s) => !s.c.on || s.c.k < 1 || !!s.l.to || !!s.g.q || !!s.geo || !!s.see,     // (is there anything to put back when the last one has gone?)
   build: () => import('./build.js'),
 };
