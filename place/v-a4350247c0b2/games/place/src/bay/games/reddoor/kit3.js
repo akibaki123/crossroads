@@ -1,0 +1,20 @@
+// What the world behind the red door is modelled with: shapes with a colour (one, two from foot to top, or f(x, y, z): one a triangle, so stripes are sharp) piled into one geometry. aG: x how much it glows by itself, y its place in a blinking row (0: steady).
+import * as THREE from 'three';
+const C = new THREE.Color(), D = new THREE.Color(), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P = new THREE.Vector3(), S = new THREE.Vector3(), N = new THREE.Matrix3(), UP = new THREE.Vector3(0, 1, 0);
+export const TAU = Math.PI * 2, sph = (r = 1, a = 14, b = 10) => new THREE.SphereGeometry(r, a, b), box = (w, h, d) => new THREE.BoxGeometry(w, h, d), cyl = (t, b, h, n = 12, open = false) => new THREE.CylinderGeometry(t, b, h, n, 1, open), cone = (r, h, n = 12) => new THREE.ConeGeometry(r, h, n), tor = (R, r, a = 6, b = 24, arc = TAU) => new THREE.TorusGeometry(R, r, a, b, arc), lathe = (pts, n = 20) => new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(Math.max(1e-4, r), y)), n), ico = (r, d = 1) => new THREE.IcosahedronGeometry(r, d);
+export const tube = (pts, r, n = 20, m = 6, closed = false) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p)), closed), n, r, m, closed);
+export const rnd = (seed) => { let s = seed; return () => (s = (s * 16807) % 2147483647) / 2147483647; };
+export class Kit {
+  constructor() { this.pos = []; this.nor = []; this.col = []; this.aG = []; this.idx = []; this.n = 0; this.st = [new THREE.Matrix4()]; }
+  at(x, y, z, ry = 0, s = 1, rx = 0, rz = 0) { this.st.push(new THREE.Matrix4().compose(P.set(x, y, z), Q.setFromEuler(E.set(rx, ry, rz, 'YXZ')), S.set(s, s, s)).premultiply(this.st[this.st.length - 1])); return this; }
+  end() { this.st.pop(); return this; }
+  add(g, c, x = 0, y = 0, z = 0, o = {}) {
+    if (o.q) Q.copy(o.q); else Q.setFromEuler(E.set(o.rx || 0, o.ry || 0, o.rz || 0, 'YXZ')); const s = o.s ?? 1; M.compose(P.set(x, y, z), Q, S.set(s * (o.sx ?? 1), s * (o.sy ?? 1), s * (o.sz ?? 1))).premultiply(this.st[this.st.length - 1]); N.getNormalMatrix(M); if (typeof c === 'function' && g.index) { const q = g.toNonIndexed(); g.dispose(); g = q; } const p = g.attributes.position, n = g.attributes.normal, f = typeof c === 'function'; if (!f) C.set(c);
+    let y0 = 0, h = 1; if (o.top) { g.computeBoundingBox(); y0 = g.boundingBox.min.y; h = g.boundingBox.max.y - y0; D.set(o.top); }
+    for (let i = 0; i < p.count; i++) { P.fromBufferAttribute(p, i); S.fromBufferAttribute(n, i); if (f && i % 3 === 0) { const a = p.array, j = i * 3; C.set(c((a[j] + a[j + 3] + a[j + 6]) / 3, (a[j + 1] + a[j + 4] + a[j + 7]) / 3, (a[j + 2] + a[j + 5] + a[j + 8]) / 3)); } const t = o.top ? (P.y - y0) / h : 0; this.col.push(C.r + (D.r - C.r) * t, C.g + (D.g - C.g) * t, C.b + (D.b - C.b) * t); P.applyMatrix4(M); S.applyMatrix3(N).normalize(); this.pos.push(P.x, P.y, P.z); this.nor.push(S.x, S.y, S.z); this.aG.push(o.glow || 0, o.row || 0); }
+    const flip = M.determinant() < 0, ix = g.index, m = ix ? ix.count : p.count, at = (i) => this.n + (ix ? ix.getX(i) : i); for (let i = 0; i < m; i += 3) flip ? this.idx.push(at(i), at(i + 2), at(i + 1)) : this.idx.push(at(i), at(i + 1), at(i + 2)); this.n += p.count; g.dispose(); return this;
+  }
+  bar(a, b, r, c, o = {}, n = 7) { const v = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]), l = v.length(); return this.add(new THREE.CylinderGeometry(o.r2 ?? r, r, l, n, o.cuts || 1, !o.caps), c, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2, { ...o, q: new THREE.Quaternion().setFromUnitVectors(UP, v.normalize()) }); }
+  geo() { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3)); g.setAttribute('aG', new THREE.Float32BufferAttribute(this.aG, 2)); g.setIndex(this.idx); this.pos = this.nor = this.col = this.aG = this.idx = null; return g; }
+}
+export const make = (f) => { const k = new Kit(); f(k); return k.geo(); };

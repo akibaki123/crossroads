@@ -1,0 +1,7 @@
+// The earthquake slot, in its niche of the volcano, a part of the mountain. What it does: rules.js; how it looks: look.js, loaded when a page draws it (Node never does). What happens when the whole place falls: core/quake.js.
+import { roll, start } from './rules.js';
+export default {
+  id: 'quake', spot: 'quake', seats: 1, min: 10, max: 500, step: 10, title: ['ZEMLJOTRES', 'EARTHQUAKE'], solid: true,
+  start, roll, cost: (n, state) => (state.b ? 0 : n), bonus: (show) => !show.f && !!show.go,
+  build: async (ctx) => (await import('./look.js')).build(ctx),
+};
