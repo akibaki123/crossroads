@@ -3,6 +3,7 @@
 import { save } from './save.js';   // (first of all: what the house remembers of him, and a storage even where the browser has none)
 import * as THREE from 'three';
 import { spotFor, comeBack, SPOT } from './spot.js';
+import { takeKey } from './boss.js';
 import { quality, LEVELS } from './quality.js';
 import { wayIn } from './entry.js';
 import { use as madePeople, idOf } from './face/draw.js';
@@ -110,6 +111,7 @@ function note() { const on = mode === 'play' && !!use && use.id === 'arcade/sef'
 door.on('big', ({ use: u, what }) => { const q = useOf(u), l = q && house.live.get(q.room); if (l && l.screens) l.screens.big(q.name, what); if (q) { if (what === 'lost') snd.lost(q.ax, q.az); else if (what !== 'launch') snd.big(q.ax, q.az); const w = [...door.people.values()].find((p) => p.use === u), c = w && crowd.get(w.id); if (c) c.b.mood = what === 'lost' ? { t: 1.6, mouth: 'howl', lift: 0.8 } : what === 'launch' ? null : { t: 1.5, mouth: 'laugh', lift: 0.9 }; if (c) c.b.bump = 1; } });
 door.on('let go', () => letGo()); door.on('word', ({ text }) => say(text)); door.on('up', ({ why } = {}) => { if (why === 'lost' || why === 'seat') say(t('lost')); if (why === 'seat' || !toDesk()) getUp(); }); door.on('use', ({ id, use: u }) => { const q = u && useOf(u); if (q && q.kind === 'seat' && id !== (door.me && door.me.id)) snd.chair(q.x, q.z); });
 let wordT = 0; const say = (s) => { if (mode === 'bay') { town.say(s); return; } $('word').textContent = s; $('word').classList.add('on'); wordT = 2.6; };
+takeKey().then((k) => { if (k !== null) { $('word').style.zIndex = 99; say(k ? 'ključ je tu, samo tvoj' : 'to nije ključ'); wordT = 8; } });   // (his own key, out of the link: boss.js)
 
 // --- the start: who you are, standing among the machines
 const tool = film || P.has('go'), hisId = () => (save.get('record') ? idOf(save.get('record')) : save.get('person'));   // (tools: nothing of theirs is remembered)
