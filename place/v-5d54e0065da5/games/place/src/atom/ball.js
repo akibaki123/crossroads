@@ -1,0 +1,49 @@
+// THE BALL ITSELF (one in a room of the house, one in the tower: place.js): clear black glass on three thin legs of steel, and in its middle one speck that glows, with three thin ways round it: an atom. What happens when somebody
+// looks into it: flight.js. The others see him bent over it, the speck burning, and the glass take him (crowd.js `lost`).
+import * as THREE from 'three';
+import { PIC } from '../rooms/igre/kugla/zoom.js';
+import { BIG, TOWER } from './place.js';
+import { GEO } from './geo.js';
+const PI = Math.PI, ease = (k) => { k = Math.max(0, Math.min(1, k)); return k * k * (3 - 2 * k); };
+// the drawn worlds go by fast, and one is dark and the next is bright: what is bright in them is held down, so that no picture of them is a flash after the one before (tools/ride-flash.py)
+export const CALM = 'vec3 calm(vec3 c) { float l = dot(pow(c, vec3(2.2)), vec3(0.2126, 0.7152, 0.0722)); c *= pow(1.0 / (1.0 + 2.1 * l), 1.0 / 2.2); return clamp(mix(vec3(dot(c, vec3(0.3, 0.59, 0.11))), c, 1.22), 0.0, 1.0); }';
+const VS = 'varying vec3 vN, vP; void main() { vec4 w = modelMatrix * vec4(position, 1.0); vP = w.xyz; vN = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * viewMatrix * w; }';
+// home: the one in the tower, whose picture is the Earth from far off
+const FS = (home) => `varying vec3 vN, vP; uniform vec3 uO, uTint; uniform float uOpen, uIn, uGlow, uYaw, uMist, uSpin, uFade, uAt; uniform vec2 uRes; uniform vec4 uCb; uniform float uClear; ${home ? GEO : PIC} ${CALM}
+vec3 seen(vec2 p) { return ${home ? 'geo(p).rgb' : 'calm(pic(p))'}; }
+float n2(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); float a = dot(i, vec2(127.1, 311.7)); return mix(mix(fract(sin(a) * 43758.5), fract(sin(a + 127.1) * 43758.5), f.x), mix(fract(sin(a + 311.7) * 43758.5), fract(sin(a + 438.8) * 43758.5), f.x), f.y); }
+void main() { vec3 n = normalize(vN), rd = normalize(vP - cameraPosition), X = normalize(vec3(-rd.z, 0.0, rd.x)), Y = normalize(cross(X, rd)); vec2 v = vec2(dot(n, X), dot(n, Y)), p = (gl_FragCoord.xy / uRes * 2.0 - 1.0 - uCb.xy) * vec2(1.0, uCb.w); v = mix(v, p / uCb.z, uIn); float q = length(v), px = fwidth(v.x) + fwidth(v.y);
+  // the atom: the speck, its light, three ways round it with a spark on each
+  vec3 c = vec3(0.004, 0.008, 0.02) + vec3(0.0, 0.02, 0.045) * (1.0 - q * q); vec2 a = v * 1.12; float l = length(a), beat = 0.9 + 0.1 * sin(uAt * 2.1); vec3 core = mix(vec3(1.0, 0.72, 0.4), vec3(1.0), 0.35);
+  for (int i = 0; i < 3; i++) { float f = float(i), t = f * 1.0472 + 0.2 + uYaw * 0.5; vec2 e = vec2(a.x * cos(t) + a.y * sin(t), -a.x * sin(t) + a.y * cos(t)); float sq = 0.3 + 0.12 * sin(uAt * 0.31 + f * 2.1), r = length(vec2(e.x, e.y / sq)), g = length(vec2(e.x, e.y / (sq * sq))) / max(r, 1e-3), d = abs(r - 0.66) / max(g, 0.2); c += uTint * (smoothstep(0.012 + px, 0.0, d) * 0.5 + 0.05 * exp(-d * 26.0)) * (0.6 + 0.6 * uGlow);
+    float w = uSpin * (1.0 + 0.23 * f) + f * 2.4; vec2 s = vec2(cos(w), sin(w) * sq) * 0.66; float b = length(e - s); c += (uTint * 0.6 + 0.4) * (smoothstep(0.035 + px, 0.012, b) + 0.35 * exp(-b * 15.0)) * (0.8 + 0.7 * uGlow); }
+  c += core * (smoothstep(0.055 + px, 0.03, l) * 1.5 + 0.8 * exp(-l * 13.0) * beat * (0.8 + uGlow) + 0.1 * exp(-l * 3.2) * (0.6 + 1.6 * uGlow));
+  // mist, while what he will see isn't there yet
+  if (uMist > 0.003) { float t = uAt * 0.4, w = 2.6 * exp(-l * 1.1) + t * 0.5; vec2 o = mat2(cos(w), -sin(w), sin(w), cos(w)) * a * 2.6; o += 0.9 * vec2(n2(o * 0.9 + t * 0.5), n2(o * 0.9 + 7.3 - t * 0.4)); float h = n2(o) * 0.55 + n2(o * 2.3 - t * 0.6) * 0.3 + n2(o * 5.1 + 3.0) * 0.15; h = smoothstep(0.15, 0.85, h); c = mix(c, uTint * (0.08 + 0.55 * h * h) + core * 0.25 * exp(-l * 5.0), uMist * smoothstep(0.1, 0.55, l) * 0.8); }
+  if (uOpen > 0.0) { float k = smoothstep(uOpen * 1.6, uOpen * 1.6 - 0.5, q); c = mix(c, seen(mix(v * 0.9, p, uIn)), k); }
+  // the glass over it
+  float g = 1.0 - uClear; c *= 1.0 - g * 0.55 * smoothstep(0.7, 1.0, q); c += g * (uTint * 0.5 + 0.1) * pow(min(q, 1.0), 10.0) * 0.8; vec2 u = v - vec2(-0.4, 0.52); u = vec2(u.x * 0.8 - u.y * 0.6, u.x * 0.6 + u.y * 0.8); c += g * vec3(0.7, 0.8, 1.0) * 0.5 * smoothstep(0.17, 0.1, abs(u.x)) * smoothstep(0.075, 0.03, abs(u.y + u.x * u.x * 1.5)); c += g * vec3(1.0, 0.45, 0.75) * 0.22 * smoothstep(0.09, 0.0, abs(q - 0.9)) * smoothstep(0.5, 1.0, dot(normalize(v + 1e-5), vec2(0.8, -0.6)));
+  gl_FragColor = vec4(c, uFade); }`;
+
+export function ballOf({ kit, W, micro, geo }) {
+  const r = kit.room, home = W === TOWER, c = Math.cos(r.yaw), s = Math.sin(r.yaw), O = new THREE.Vector3(r.x + W.x * c + W.z * s, r.y + BIG.y, r.z - W.x * s + W.z * c), val = (value) => ({ value }), tint = new THREE.Vector3(...(home ? [1.0, 0.7, 0.32] : [0.35, 0.82, 1.0]));
+  const u = { ...(home ? geo : micro), uO: val(O), uTint: val(tint), uOpen: val(0), uIn: val(0), uGlow: val(0), uYaw: val(0), uMist: val(0), uSpin: val(0), uFade: val(1), uAt: val(0), uClear: val(0), uRes: val(new THREE.Vector2(1, 1)), uCb: val(new THREE.Vector4(0, 0, 1, 1)) };
+  const ball = new THREE.Mesh(new THREE.SphereGeometry(BIG.r, 44, 30), new THREE.ShaderMaterial({ uniforms: u, transparent: true, vertexShader: VS, fragmentShader: FS(home) })); ball.position.copy(O); ball.name = 'the ball'; ball.updateMatrix(); ball.matrixAutoUpdate = false;
+  const _p = new THREE.Vector3(); ball.onBeforeRender = (R, _, cam) => { _p.copy(O).project(cam); const t = R.getRenderTarget(); if (t) u.uRes.value.set(t.width, t.height); else R.getDrawingBufferSize(u.uRes.value); const w = Math.tan(cam.fov * PI / 360) * cam.aspect, d = Math.max(BIG.r * 1.02, cam.position.distanceTo(O)); u.uCb.value.set(_p.x, _p.y, Math.tan(Math.asin(Math.min(0.999, BIG.r / d))) / w, 1 / cam.aspect); u.uYaw.value = Math.atan2(cam.position.x - O.x, cam.position.z - O.z); };
+  // the stand: three thin legs crossing under the glass, a ring that holds it. Lit by the speck and by a little of the room
+  const S = new THREE.Group(), sm = new THREE.ShaderMaterial({ transparent: true, uniforms: { uO: u.uO, uTint: u.uTint, uGlow: u.uGlow, uFade: u.uFade }, vertexShader: VS, fragmentShader: 'varying vec3 vN, vP; uniform vec3 uO, uTint; uniform float uGlow, uFade; void main() { vec3 n = normalize(vN), l = uO - vP, e = normalize(cameraPosition - vP); float d = length(l); l /= d; float k = max(0.0, dot(n, l)) * 0.09 / (0.05 + d * d), sp = pow(max(0.0, dot(reflect(-l, n), e)), 24.0) * 0.12 / (0.04 + d * d), up = 0.5 + 0.5 * n.y; vec3 c = vec3(0.05, 0.052, 0.066) * (0.5 + up) + vec3(0.5, 0.45, 0.6) * 0.16 * pow(max(0.0, dot(reflect(-e, n), vec3(0.3, 0.9, 0.3))), 9.0) + uTint * (k + sp) * (0.8 + 1.4 * uGlow); gl_FragColor = vec4(c, uFade); }' });
+  const put = (g) => { const m = new THREE.Mesh(g, sm); S.add(m); return m; }, low = -(BIG.y), rim = -BIG.r * 0.52, Rr = BIG.r * 0.88; for (let i = 0; i < 3; i++) { const a = i / 3 * PI * 2 + PI / 3 - W.turn, at = (R2, y, q = 0) => new THREE.Vector3(Math.sin(a + q) * R2, y, Math.cos(a + q) * R2); put(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([at(BIG.foot, low + 0.008), at(BIG.foot * 0.62, low + 0.3, 0.3), at(0.028, low + 0.56, 1.0), at(0.075, low + 0.76, 2.1), at(Rr, rim, 2.4), at(BIG.r + 0.012, 0.0, 2.45)]), 40, 0.0075, 8)); put(new THREE.SphereGeometry(0.017, 12, 8)).position.copy(at(BIG.foot, low + 0.012)); put(new THREE.SphereGeometry(0.0125, 12, 8)).position.copy(at(BIG.r + 0.012, 0.004, 2.45)); }
+  put(new THREE.TorusGeometry(Rr, 0.0075, 8, 60).rotateX(PI / 2)).position.y = rim; put(new THREE.TorusGeometry(0.036, 0.007, 8, 30).rotateX(PI / 2)).position.y = low + 0.56; S.position.copy(O); S.updateMatrixWorld(true); for (const m of S.children) m.matrixAutoUpdate = false; S.name = 'its stand';
+  // a breath of light round it, on the air
+  const au = { uTint: u.uTint, uGlow: u.uGlow, uFade: u.uFade }, air = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.5), new THREE.ShaderMaterial({ uniforms: au, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexShader: 'varying vec2 vQ; void main() { vQ = position.xy / 0.75; vec4 v = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0); v.xy += position.xy; v.z += 0.16; gl_Position = projectionMatrix * v; }', fragmentShader: 'varying vec2 vQ; uniform vec3 uTint; uniform float uGlow, uFade; void main() { float d = length(vQ), a = max(0.0, 1.0 - d); gl_FragColor = vec4(uTint * a * a * a * (0.05 + 0.2 * uGlow) * smoothstep(0.0, 0.3, d) * uFade, 1.0); }' })); air.position.copy(O); air.renderOrder = 5; air.name = 'its light';
+  const G = new THREE.Group(); G.name = 'atom'; G.add(ball, S, air); kit.group.add(G);
+  const uses = kit.uses.filter((q) => q.twins === 'atom'), at = () => { const D = kit.door(), L = []; if (D) for (const p of D.people.values()) if (p.use && uses.some((q) => q.id === p.use)) L.push(p.id); return L; }; let T = 0, spin = 0, glow = 0;
+  return { W, O, u, G, uses, at, home, glow: () => glow, hide(on) { air.visible = !on; },
+    // lit: somebody has just gone into it or come out of it (0..1); fade: how much of it the dark has left (the tower in space: it is stars there, till somebody looks into it)
+    frame(dt, lit = 0, fade = 1) { T += dt; const n = at().length; glow += (Math.max(n ? 1 : 0, lit) - glow) * (1 - Math.exp(-dt * 4)); spin += dt * (0.9 + 4.5 * glow * glow); u.uAt.value = T; u.uSpin.value = spin % (PI * 2000); u.uGlow.value = glow + 0.8 * lit; const f = Math.max(fade, ease(glow * 1.3)); u.uFade.value = f; G.visible = f > 0.004; } };
+}
+// beside whatever a room builds itself (place.js attach)
+export async function beside(kit, W, api = {}) {
+  const F = kit.fly(); if (!F) return api; const B = F.ball(kit, W, api), was = api.frame; api.play = { ...(api.play || {}) }; for (const q of B.uses) api.play[q.name] = F.play(B, q);
+  api.atom = B; api.frame = (dt, t) => { if (was) was.call(api, dt, t); F.near(dt, B, kit, api); }; return api;
+}
