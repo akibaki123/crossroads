@@ -16,7 +16,7 @@ export default {
   start: { at: [0, -3.45], yaw: 0 },
   ambient: { lo: [0.1, 0.085, 0.09], hi: [0.1, 0.1, 0.14] }, tint: 0x3a2c22,
   lights: [
-    { at: [0, 3.3, -3.72], color: 0x8ab0ff, power: 0.85, soft: 0.25, size: 0.2, free: 1 },          // the street behind the glass
+    { at: [0, 3.3, -3.72], color: 0x8ab0ff, power: 0.85, soft: 0.25, size: 0.2, free: 1 },          // (cold light from over the street door)
     { at: [0.62, 2.62, -1.5], color: 0xff4a6a, power: 0.5, soft: 0.2, size: 0.12, pulse: 2 },         // the neon arrow
     { at: [0, 2.08, 0.35], color: 0xffb060, power: 0.85, soft: 0.05, size: 0.05, pulse: 1 },          // a bulb at the bottom
   ],

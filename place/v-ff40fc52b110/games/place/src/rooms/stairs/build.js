@@ -1,14 +1,16 @@
+import * as THREE from 'three';
 import { shell, doorFrame, litSign, poster, neon, pipe } from '../../kit/things.js';
 import { word } from '../../kit/art.js';
-import { pane } from '../../charm/street.js';
+import { car } from '../../charm/street.js';
 import { hang, push } from '../../charm/sway.js';
 export function build(kit) {
   const p = kit.pile, r = kit.room, art = kit.art, PI = Math.PI;
   shell(p, r, { floor: ['concrete', 0x8a7a6c], steps: ['concrete', 0x94867a], nose: 0xb89a50, wall: ['plaster', 0xa88a72], dado: ['dado', 0x23504e, 1.15], ceil: ['plaster', 0x6a5a50], rail: 0x3a2418, fine: 0.2 });
   doorFrame(p, r.doors.street, 0x2a2a2c, { mat: 'metal' }); doorFrame(p, r.doors.down, 0x4a2c1a);
-  // the street door: wired glass, the night and the snow behind it (charm/street.js); a car's lights come in through it and go down the wall
-  const st = r.S.doors.street, out = pane(kit, 0, (st.y ?? 1.53) + 1.12, -3.898, 0, 0.75, 1.55);
-  p.at(0, st.y ?? 1.53, -3.9); for (const s of [-1, 1]) p.box(0.1, 2.05, 0.04, { x: s * 0.425, y: 1.025, z: 0.01, color: 0x24463e, mat: 'metal' }); p.box(0.95, 0.35, 0.04, { y: 0.175, z: 0.01, color: 0x24463e, mat: 'metal' }); p.box(0.95, 0.16, 0.04, { y: 1.97, z: 0.01, color: 0x24463e, mat: 'metal' }); p.box(0.7, 0.035, 0.03, { y: 1.0, z: 0.05, color: 0xd8b060, mat: 'chrome' }); p.end();
+  // the street door: the black padded double door one saw from outside (street/world.js buildLeaf), shut: nothing is seen through it (his 28 Dec 19:17). A car going by is only heard
+  const st = r.S.doors.street;
+  p.at(0, st.y ?? 1.53, -3.9); p.box(0.95, 2.05, 0.02, { y: 1.025, z: 0.012, color: 0x050406, mat: 'paint', gloss: 0 }); for (const s of [-1, 1]) { const w = 0.468, h = 2.04, g = new THREE.BoxGeometry(w, h, 0.05, 17, 46, 1), P3 = g.attributes.position, N3 = g.attributes.normal, q = 0.21; for (let i = 0; i < P3.count; i++) if (N3.getZ(i) > 0.5) { const x = P3.getX(i), y = P3.getY(i), puff = Math.sqrt(Math.abs(Math.sin((x + y) / q * PI) * Math.sin((x - y) / q * PI))); P3.setZ(i, P3.getZ(i) - 0.03 + puff * 0.034 * Math.max(0, Math.min(1, Math.min(w / 2 - Math.abs(x), h / 2 - Math.abs(y)) / 0.07))); } g.computeVertexNormals(); p.add(g, { x: s * 0.237, y: h / 2, z: 0.02, color: 0x262229, mat: 'paint', gloss: 0.75 });
+    for (let i = -6; i <= 6; i++) for (let j = -14; j <= 14; j++) { const x = (i + j) * q / 2, y = (i - j) * q / 2; if (Math.abs(x) > w / 2 - 0.05 || Math.abs(y) > h / 2 - 0.06) continue; p.add(new THREE.OctahedronGeometry(0.014), { x: s * 0.237 + x, y: h / 2 + y, z: 0.028, sz: 0.6, color: 0x8a7040, mat: 'chrome' }); } p.rod([s * 0.075, 0.9, 0.11], [s * 0.075, 1.35, 0.11], 0.015, { color: 0xc8983a, mat: 'chrome' }); for (const y of [0.93, 1.32]) p.rod([s * 0.075, y, 0.03], [s * 0.075, y, 0.11], 0.01, { color: 0xc8983a, mat: 'chrome' }); } p.end();
   p.box(0.95, 0.012, 0.55, { y: 1.536, z: -3.5, color: 0x3a2a20, mat: 'carpet' });
   // the arrow down
   p.at(0.735, 2.62, -1.5, -PI / 2); neon(p, [[-0.42, 0.24, 0.03], [0.02, 0.24, 0.03], [0.3, 0.05, 0.03], [0.3, -0.24, 0.03]], 0xff3a5a, { pulse: 2, n: 24, tension: 0.4 }); neon(p, [[0.17, -0.12, 0.03], [0.3, -0.26, 0.03], [0.43, -0.12, 0.03]], 0xff3a5a, { pulse: 2, tension: 0.02 });
@@ -24,7 +26,7 @@ export function build(kit) {
   pipe(p, [[-0.68, 3.68, -3.8], [-0.68, 3.68, -0.1], [-0.68, 2.22, -0.05], [-0.68, 2.22, 0.95]], 0.035, 0x7a4a34);
   // a curtain of beads at the bottom: strings that hang at the sides (someone tied them back)
   const cy = Math.cos(r.yaw), sy = Math.sin(r.yaw), W = (x, z) => [r.x + x * cy + z * sy, r.z - x * sy + z * cy], beads = [-1, 1].map((s) => { const m = kit.mover(0, 1.99, 1.08, 0, (q) => { for (let k = 0; k < 9; k++) { const x = s * (0.55 - k * 0.012), x2 = s * (0.56 - k * 0.002), z = -0.012 * (k % 3); q.tube([[s * (0.56 - k * 0.055), 0, z], [x, -0.54, z], [x2, -0.87, z], [s * (0.55 - k * 0.014), -1.44, z], [s * (0.56 - k * 0.018), -1.87, z]], 0.0075, { color: [0xff7a3a, 0xffd23a, 0x3ac0a0, 0xe04a6a][k % 4], mat: 'lacquer', n: 14, seg: 4 }); } }), [x, z] = W(0, 1.08); return hang(m, { x, z, w: 4.6 + s * 0.3, damp: 0.7, max: 0.075, k: 0.4 }); });   // (they swing when somebody goes through)
-  const pulse = kit.pulse; const U = kit.mat.uniforms.uFire.value, U0 = W(0, -4.3); kit.mat.uniforms.uFireC.value.set(1.0, 0.94, 0.8); let n = null, there = 0; return { frame(dt, t) { const D = kit.door(), o = out.frame(D ? D.now() : t, t); if (o.car.k > 0.02 && n !== o.car.n) { n = o.car.n; kit.charm().snd.car(...U0); } { const [x, z] = W(o.car.x * 2.6, -4.6); U.set(x, r.y + 2.75, z, o.car.k * 5.5); }
+  const pulse = kit.pulse; const U0 = W(0, -4.3); let n = null, there = 0; return { frame(dt, t) { const D = kit.door(), c = car(D ? D.now() : t); if (c.k > 0.02 && n !== c.n) { n = c.n; kit.charm().snd.car(...U0); }
     { const [x, z] = W(0, 1.08); let k = 0; for (const q of kit.charm().pos || []) if (Math.hypot(q.x - x, q.z - z) < 0.55) k++; if (k > there) for (const [i, b] of beads.entries()) push(b, (i ? 0.13 : -0.17) + 0.1 * (Math.random() - 0.5), 0.14 * (Math.random() - 0.5)); there = k; }
     pulse[2] = 0.86 + 0.14 * Math.sin(t * 3) - (Math.sin(t * 0.7) > 0.985 ? 0.6 : 0); pulse[3] = Math.sin(t * 2.2) > -0.3 ? 1 : 0.25; pulse[1] = 0.97 + 0.03 * Math.sin(t * 11) * Math.sin(t * 3.7); } };
 }
