@@ -18,6 +18,7 @@ import { Wall } from './wall/index.js';
 import { LIES } from './lie.js';
 import { stand as ballStand } from './kugla/place.js';
 import { kugla } from './kugla/kugla.js';
+import { book } from './knjiga/play.js';
 import { Lier } from './lier.js';
 import { air } from '../../charm/air.js';
 const PI = Math.PI;
@@ -59,11 +60,11 @@ await kit.breath();
   M.uScrX.value.set(c, -s, r.x * c - r.z * s, 0.42);
   // --- lying down: his eyes are his mouse's, his body everybody's
   const eyes = { yaw: 0, pitch: 0 }, lie = {}; for (const n in LIES) { const u = kit.uses.find((q) => q.name === n), L = new Lier(r, LIES[n].lie, (id) => { if (id == null) return u.look ? [u.look.yaw, u.look.pitch] : [L.yaw, 0]; const o = kit.door().at(id, 0); return o ? [o.yaw, o.pitch] : [L.yaw, 0]; }); u.does = (id) => L.does(id); lie[n] = { start() { eyes.yaw = eyes.pitch = 0; eyes.t = 0; }, hand(dt, i) { eyes.t += dt; eyes.yaw = Math.max(-1.6, Math.min(1.6, eyes.yaw + i.dx * 0.0021)); eyes.pitch = Math.max(-1.1, Math.min(1.1, eyes.pitch - i.dy * 0.0021)); u.look = { yaw: L.yaw - eyes.yaw, pitch: 0.02 + eyes.pitch }; }, frame() { const v = u.view, f = Math.tan(v.fov * PI / 360) * Math.max(0.92, 1.778 / (innerWidth / innerHeight)); return { num: null, view: { x: u.x + Math.sin(u.yaw) * v.out, y: u.y + v.y + 0.006 * Math.sin(eyes.t * 1.3), z: u.z + Math.cos(u.yaw) * v.out, yaw: u.look.yaw, pitch: u.look.pitch, fov: Math.atan(f) * 360 / PI, roll: 0 } }; }, end() { u.look = null; } }; }
-  const orb = kugla(kit);
-  return { play: { ...at, ...lie, kugla: orb.play }, kugla: orb, get tables() { return cur; }, get table() { return cur.a; }, boxes: box, view: screen, wall, see() { wall.see(); for (const T of tabs()) T.see(); }, on(name, m, id, t, was) { if (name === 'wall') return wall.on(m, id, t); for (const T of TABLES) if (name[0] === T.id && name.length === 2 && cur[T.id] && kit.state()[T.id]) cur[T.id].on(name, m, id, t, was); }, frame(dt, t) {
+  const orb = kugla(kit), tale = book(kit);
+  return { play: { ...at, ...lie, ...tale.play, kugla: orb.play }, kugla: orb, knjiga: tale, get tables() { return cur; }, get table() { return cur.a; }, boxes: box, view: screen, wall, see() { wall.see(); tale.see(); for (const T of tabs()) T.see(); }, on(name, m, id, t, was) { if (name === 'wall') return wall.on(m, id, t); for (const T of TABLES) if (name[0] === T.id && name.length === 2 && cur[T.id] && kit.state()[T.id]) cur[T.id].on(name, m, id, t, was); }, frame(dt, t) {
     const now = kit.door().now(), e = kit.eye(); fire.frame(t); motes.frame(t); { const G = kit.charm(), q = (G.pos || []).some((o) => o !== G.cat.o && Math.hypot(o.x - GX[0], o.z - GX[1]) < 0.5); if (q && !by && t - strum > 12) { strum = t; G.snd.strum(...GX); } by = q; } if (e) fG.rotation.y = Math.atan2(e.x - fG.position.x, e.z - fG.position.z); pulse[2] = 1 + fire.k * 0.34; U.set(fl.x + fire.x * c, fl.y + fire.y, fl.z - fire.x * s, fire.k * 0.5);
     wall.frame(dt, t); lamp.position.y = lampAt + 1.62 * wall.up; for (let q = 0; q < 2; q++) { const L = screen.L[q]; M.uScr.value[q].set(L[0], L[1], L[2]); } for (const { l, i } of lit) { const L = screen.L[l.side]; l.c = [L[0], L[1], L[2]]; if (i >= 0 && i < M.uLc.value.length) M.uLc.value[i].set(L[0], L[1], L[2]).multiplyScalar(0.55); }
-    pulse[6] = 1 + 0.05 * Math.sin(t * 1.3); orb.frame(dt); tend(); box.frame(dt, kit.state(), !seen); seen = true; let end = null; for (const q of tabs()) { q.frame(dt); end = end || q.credits(); } for (const q of slide) { const w = cur[q.T.id], on = w && w.taken(q.q.s) ? 1 : 0; if (q.k !== on) { q.k += Math.max(-dt * 3, Math.min(dt * 5, on - q.k)); q.set(q.k * q.k * (3 - 2 * q.k)); } } note.frame(end);
+    pulse[6] = 1 + 0.05 * Math.sin(t * 1.3); orb.frame(dt); tale.frame(dt); tend(); box.frame(dt, kit.state(), !seen); seen = true; let end = null; for (const q of tabs()) { q.frame(dt); end = end || q.credits(); } for (const q of slide) { const w = cur[q.T.id], on = w && w.taken(q.q.s) ? 1 : 0; if (q.k !== on) { q.k += Math.max(-dt * 3, Math.min(dt * 5, on - q.k)); q.set(q.k * q.k * (3 - 2 * q.k)); } } note.frame(end);
   } };
 }
 // a table's square top and legs

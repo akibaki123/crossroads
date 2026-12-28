@@ -1,5 +1,6 @@
 // MAMMOTH: the rules. Pure logic: reads the physics' events, decides lamps, score, modes, multiballs and shows.
 // What is lit is what to shoot. this.show is a queue the picture and the sound read.
+import { FROST, SHOWN } from './table.js';
 export const C = { white: [1, 0.96, 0.88], ice: [0.35, 0.85, 1], red: [1, 0.09, 0.05], orange: [1, 0.5, 0.08], gold: [1, 0.78, 0.15], green: [0.2, 1, 0.35], pink: [1, 0.25, 0.7], violet: [0.6, 0.35, 1], blue: [0.15, 0.4, 1] };
 export const SHOTS = ['orbL', 'rampL', 'cat', 'mam', 'scoop', 'rampR', 'orbR'];
 export const SHOT_NAME = { orbL: 'LEFT ORBIT', rampL: 'LEFT RAMP', cat: 'SABRE-TOOTH', mam: 'THE MAMMOTH', scoop: 'BASE CAMP', rampR: 'RIGHT RAMP', orbR: 'RIGHT ORBIT' };
@@ -23,9 +24,9 @@ export class Rules {
     this.drops = { T: 0, U: 0, S: 0, K: 0 }; this.stand = { A: 0, X: 0, E: 0 }; this.lanes = [0, 0, 0]; this.bx = 1; this.bonus = 0;
     this.modeSt = MODES.map(() => 0); this.modeSel = 0; this.mode = null; this.campLit = true; this.rampsForCamp = 0;
     this.mb = null; this.combo = 0; this.comboT = 0; this.lastShot = ''; this.jackBase = 1.5 * M; this.bell = 0; this.bellNeed = 10; this.pops = 0; this.popNeed = 25; this.spin = 0; this.superPops = 0;
-    this.caveLit = false; this.inCave = false; this.cry = [0, 0, 0, 0, 0]; this.caves = 0; this.cavesWon = 0; this.kick = { outL: true, outR: true }; this.extra = 0; this.ebLit = false; this.ebGot = 0; this.combos = 0; this.skill = null; this.tilt = 0; this.tilted = false; this.shield = 0; this.wizLit = false; this.wizDone = 0; this.flipLane = 0; this.endT = 0; this.orbUp = null; this.sky = 0; this.holdQ = null; this.night = 0;
+    this.iced = false; this.caveLit = false; this.inCave = false; this.cry = [0, 0, 0, 0, 0]; this.caves = 0; this.cavesWon = 0; this.kick = { outL: true, outR: true }; this.extra = 0; this.ebLit = false; this.ebGot = 0; this.combos = 0; this.skill = null; this.tilt = 0; this.tilted = false; this.shield = 0; this.wizLit = false; this.wizDone = 0; this.flipLane = 0; this.endT = 0; this.orbUp = null; this.sky = 0; this.holdQ = null; this.night = 0;
   }
-  start() { this.reset(); this.attract = false; this.over = false; this.sim.balls.length = 0; this.sim.want = 'ice'; this.sim.trunk.mode = 'idle'; this.sim.scoopHold = null; this.sim.cave = null; this.sim.spitQ = null; for (const k of 'TUSK') this.sim.seg['tgt' + k].active = true; this.stat.t0 = this.t; this.say('start'); this.nextBall(); }
+  start() { this.reset(); this.sim.frozen = null; this.attract = false; this.over = false; this.sim.balls.length = 0; this.sim.want = 'ice'; this.sim.trunk.mode = 'idle'; this.sim.scoopHold = null; this.sim.cave = null; this.sim.spitQ = null; for (const k of 'TUSK') this.sim.seg['tgt' + k].active = true; this.stat.t0 = this.t; this.say('start'); this.nextBall(); }
   nextBall() { this.ball++; if (this.ball > 1) this.kick.outL = true; this.tilted = false; this.tilt = 0; this.sim.dead = false; this.bx = 1; this.bonus = 0; this.lanes = [0, 0, 0]; this.saveT = -1; this.saveLen = 28; this.savedN = 0; this.serve(false); this.skill = { lane: Math.floor(this.sim.rng() * 3) }; this.sim.seg.stopPost.active = true; this.say('ball', { n: this.ball }); if (this.ball > 1 && !this.awake && !this.wakes && this.ice > 1) { this.ice--; this.say('crack', { left: this.ice, max: this.iceMax, x: 10.75, y: 27.5 }); this.say('banner', { text: 'THE ICE IS THINNER', sub: this.ice + ' MORE', c: 'ice', small: true }); } }
   serve(auto) { this.sim.laneBall(auto); }
   add(p, x, y, why) { if (this.tilted) return; if (this.mb && this.mb.x2) p *= 2; this.score += Math.round(p); if (x !== undefined && p >= 100 * K) this.say('pop', { p, x, y, why }); }
@@ -34,6 +35,7 @@ export class Rules {
   get modeDef() { return this.mode ? MODES[this.mode.i] : null; }
 
   tick(dt) {
+    if (this.sim.frozen) return this.iceTick(dt);
     this.t += dt; const S = this.sim, ev = S.ev;
     for (const e of ev) this.on(e);
     if (this.attract || this.over) return;
@@ -50,9 +52,17 @@ export class Rules {
     if (this.endT) { this.endT -= dt; if (this.endT <= 0) { this.endT = 0; this.afterBall(); } }
     S.kickback.outL = this.kick.outL && !this.tilted; S.kickback.outR = this.kick.outR && !this.tilted;
     S.cat.on = !!(this.mode && this.mode.id === 'sabre') || !!(this.mb && this.mb.id === 'wiz' && this.mb.stage === 0); if (S.cat.on) S.cat.v = this.mode ? 2.6 + this.mode.n * 0.9 : 4;
+    if (!this.iced && !this.cavesWon && !this.inCave && !this.tilted && this.score >= FROST.at) this.iceTakes();
   }
-  flipLanes(dir) { if (this.skill) this.skill.lane = (this.skill.lane + dir + 3) % 3; else { const l = this.lanes; if (dir > 0) l.unshift(l.pop()); else l.push(l.shift()); } }
-  nudge() { if (this.attract || this.over || this.tilted) return; this.tilt += 1; if (this.tilt > 3.2) { this.tilted = true; this.sim.dead = true; this.mode = null; this.say('tilt'); this.say('music', { m: 'none' }); } else if (this.tilt > 2.1) this.say('warn'); }
+  // a billion without the heart: everything stops where it is, the floor opens on the same four signs, the ice cracks and every ball goes on as it went. Once a game
+  iceTakes() { this.iced = true; this.once('billion'); this.sim.frozen = { t: 0 }; this.say('iceTakes'); }
+  iceTick(dt) {
+    const f = this.sim.frozen, a = f.t; f.t += dt; const at = (t) => a < t && f.t >= t;
+    if (at(FROST.open)) this.say('iceOpens'); if (at(FROST.signs + SHOWN.first + 3 * SHOWN.each)) this.say('iceTold'); if (at(FROST.crack)) this.say('iceCracks');
+    if (f.t >= FROST.end) { this.sim.frozen = null; if (this.saveT !== -1 && !this.endT) this.saveT = Math.max(this.saveT, FROST.save); this.say('iceGoes'); }
+  }
+  flipLanes(dir) { if (this.sim.frozen) return; if (this.skill) this.skill.lane = (this.skill.lane + dir + 3) % 3; else { const l = this.lanes; if (dir > 0) l.unshift(l.pop()); else l.push(l.shift()); } }
+  nudge() { if (this.sim.frozen || this.attract || this.over || this.tilted) return; this.tilt += 1; if (this.tilt > 3.2) { this.tilted = true; this.sim.dead = true; this.mode = null; this.say('tilt'); this.say('music', { m: 'none' }); } else if (this.tilt > 2.1) this.say('warn'); }
 
   on(e) {
     const S = this.sim; if (this.attract || this.over) { if (this.attract && e.t === 'grab') S.trunk.plan = 'throw'; return; }
@@ -242,7 +252,7 @@ export class Rules {
   }
   // one line that says what to do, for the display
   goal() {
-    if (this.attract || this.over) return ''; const m = this.mode, mb = this.mb; if (this.tilted) return 'TILT';
+    if (this.sim.frozen || this.attract || this.over) return ''; const m = this.mode, mb = this.mb; if (this.tilted) return 'TILT';
     if (this.inCave) return this.sim.cave && this.sim.cave.won ? '' : this.sim.seg.heartGate.active ? 'BREAK THE CRYSTALS: ' + this.cry.filter((v) => v === 1).length + '/5' : 'SHOOT THE HEART';
     if (mb) { if (mb.id === 'wiz') return ['FREE THE HERD: EVERY SHOT ' + mb.n + '/7', 'HIT THE MAMMOTH ' + mb.n + '/3', 'THE THAW: EVERYTHING SCORES'][mb.stage]; return mb.sup ? (mb.id === 'ice' ? 'SUPER JACKPOT: HIT THE MAMMOTH' : 'SUPER JACKPOT: TRUNK, THEN THE BELL') : 'JACKPOTS: SHOOT THE RED ARROWS'; }
     if (m) { if (m.id === 'aurora') return m.fill >= 100 ? 'COLLECT AT BASE CAMP' : 'BUMPERS AND SPINNER: SKY ' + Math.round(m.fill) + '%'; if (m.id === 'race') return ['SHOOT AN ORBIT', 'SHOOT A RAMP', 'HIT THE MAMMOTH'][m.stage] + ': ' + fmt(m.val); return { sled: 'SHOOT THE RAMPS', white: 'SHOOT THE ONE LIT ARROW', sabre: 'HIT THE SABRE-TOOTH', crev: 'HIT SHOTS THAT ARE STILL LIT' }[m.id]; }

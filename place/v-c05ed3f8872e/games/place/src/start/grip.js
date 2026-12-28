@@ -13,14 +13,15 @@ export function matrixOf(turn = GRIP.turn, at = GRIP.at, out = new THREE.Matrix4
   return out.makeBasis(X0, Y0, Z0).premultiply(R).setPosition(at[0], at[1], at[2]);
 }
 // how the hand sits on the card, mm: the deepest any of its skin goes into the card, and how far each pad is off the face it lies on
-export function measure(pose = GRIP.pose, turn = GRIP.turn, at = GRIP.at) {
-  const base = handBase(1), P = new Float32Array(base.n * 3), N = new Float32Array(base.n * 3), B = handBones(pose, 1), M = matrixOf(turn, at), v = new THREE.Vector3();
+// thick: another thing held the same way (the cosy room's book); M: a hand somewhere else, from the hand to the card
+export function measure(pose = GRIP.pose, turn = GRIP.turn, at = GRIP.at, thick = THICK, M = matrixOf(turn, at)) {
+  const base = handBase(1), P = new Float32Array(base.n * 3), N = new Float32Array(base.n * 3), B = handBones(pose, 1), v = new THREE.Vector3();
   skinHand(base, B, P, N, false, 1); let deep = 0, front = 9, back = 9; const near = [9, 9, 9, 9, 9];
   const digit = (b) => (b >= 13 ? 4 : b >= 1 ? Math.floor((b - 1) / 3) : -1);
   for (let i = 0; i < base.n; i++) {
     if (P[i * 3 + 2] < -0.03) continue; v.set(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]).applyMatrix4(M); if (v.x > 0.0005) continue;
-    const inside = Math.min(-v.x, -v.z, v.z + THICK); if (inside > deep) deep = inside;
-    const d = digit(base.bone[i]); if (d < 0) continue; const off = d === 4 ? v.z : -THICK - v.z; if (off > -0.003) near[d] = Math.min(near[d], Math.abs(off));
+    const inside = Math.min(-v.x, -v.z, v.z + thick); if (inside > deep) deep = inside;
+    const d = digit(base.bone[i]); if (d < 0) continue; const off = d === 4 ? v.z : -thick - v.z; if (off > -0.003) near[d] = Math.min(near[d], Math.abs(off));
   }
   const mm = (x) => Math.round(x * 10000) / 10;
   return { deep: mm(deep), thumb: mm(near[4]), fingers: near.slice(0, 4).map(mm) };

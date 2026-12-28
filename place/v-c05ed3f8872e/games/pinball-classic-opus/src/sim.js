@@ -27,6 +27,7 @@ export class Sim {
     this.sens = T.SENSORS.map((s) => ({ ...s, in: new Set() }));
     this.grid = [this.mkGrid(0), this.mkGrid(1), this.mkGrid(2)];
     this.trunk = { mode: 'idle', t: 0, ball: null, x: T.GRAB.x, y: T.GRAB.y, z: 3 }; // what the big toy is doing
+    this.frozen = null; // { t }: the ice has taken the table (rules.js, iceTakes): nothing moves, nothing can be touched
     this.want = 'ice'; // what the mammoth does with a ball: ice | grab
     this.scoopHold = null; this.cave = null; this.kickback = { outL: false, outR: false }; this.nudgeV = [0, 0]; this.quiet = 0; this.wind = 0;
   }
@@ -43,12 +44,12 @@ export class Sim {
   emit(t, o = {}) { this.ev.push({ t, time: this.time, ...o }); }
   addBall(x, y, vx = 0, vy = 0, layer = 0, z = 0) { const b = { id: this.nid++, x, y, z, vx, vy, vz: 0, layer, tr: null, air: false, held: false, out: false, spin: [0, 0], still: 0, last: [], t0: this.time }; this.balls.push(b); return b; }
   laneBall(auto = false) { const b = this.addBall(22.25, 5.95); b.lane = true; b.auto = auto; b.autoT = 0; this.emit('served', { ball: b }); return b; }
-  plunge(p) { for (const b of this.balls) if (b.lane && b.y < 7.2 && Math.abs(b.vy) < 6) { b.vy = 52 + 66 * p; b.vx = (this.rng() - 0.5) * 0.6; b.fired = true; this.emit('plunge', { p, x: b.x, y: b.y }); return true; } return false; }
+  plunge(p) { if (this.frozen) return false; for (const b of this.balls) if (b.lane && b.y < 7.2 && Math.abs(b.vy) < 6) { b.vy = 52 + 66 * p; b.vx = (this.rng() - 0.5) * 0.6; b.fired = true; this.emit('plunge', { p, x: b.x, y: b.y }); return true; } return false; }
   get inPlay() { return this.balls.length; }
-  bump(side) { for (const b of this.balls) if (!b.held && !b.tr && !b.air && b.layer === 0 && !b.lane) { b.vx -= side * (b.y < 13 ? 0 : 7); b.vy += 2; } this.emit('nudge', { dx: -side * 7, dy: 2 }); } // somebody shoved the machine from that side (the place): about half his own nudge, still less down at the flippers
-  nudge(dx, dy) { for (const b of this.balls) if (!b.held && !b.tr && !b.air && b.layer === 0 && !b.lane) { b.vx += dx; b.vy += dy; } this.emit('nudge', { dx, dy }); }
+  bump(side) { if (this.frozen) return; for (const b of this.balls) if (!b.held && !b.tr && !b.air && b.layer === 0 && !b.lane) { b.vx -= side * (b.y < 13 ? 0 : 7); b.vy += 2; } this.emit('nudge', { dx: -side * 7, dy: 2 }); } // somebody shoved the machine from that side (the place): about half his own nudge, still less down at the flippers
+  nudge(dx, dy) { if (this.frozen) return; for (const b of this.balls) if (!b.held && !b.tr && !b.air && b.layer === 0 && !b.lane) { b.vx += dx; b.vy += dy; } this.emit('nudge', { dx, dy }); }
 
-  step(dt) { this.acc += dt; let n = 0; while (this.acc >= DT - 1e-9 && n < 400) { this.sub(DT); this.acc -= DT; n++; } }
+  step(dt) { if (this.frozen) return; this.acc += dt; let n = 0; while (this.acc >= DT - 1e-9 && n < 400) { this.sub(DT); this.acc -= DT; n++; } }
 
   sub(h) {
     this.time += h;

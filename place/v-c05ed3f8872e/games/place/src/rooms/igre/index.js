@@ -11,6 +11,7 @@ import { SEATS, TABLE } from './table/seats.js';
 import { PIT, DOWN, SOFA, DOOR, BACK, TABLES, at, floors, solids, rounds, bends, lamps } from './pieces.js';
 import { start as wallStart, rule as wallRule } from './wall/rule.js';   // (the glass: what it shows, people's own screens)
 import { LIES } from './lie.js';
+import { uses as prica } from './knjiga/place.js';   // (the little picture book, knjiga/)
 import * as ball from './kugla/place.js';   // (the magic ball, kugla/)
 export { PIT };
 // THE GAMES THERE ARE, by name (a box on the shelf brings one, boxes.js): title; seats(T): which of table T's four it uses; start(t, n, T, seat): its table, laid by who comes to that seat; rule(S, seat, m, who, t); how it is drawn and played: build.js PLAYED
@@ -37,7 +38,7 @@ for (const T of TABLES) for (const q of SEATS) { const p = at(T, q.x, q.z); uses
 // game nobody plays: its box is in his hands again
 for (const T of TABLES) uses['table_' + T.id] = { kind: 'play', tap: true, act: 'lay', onto: T.id, at: [T.at[0], T.floor + TABLE.top + 0.03, T.at[1]], stand: [T.at[0], T.at[1] + (T.kind === 'low' ? 0.9 : 0), T.floor], yaw: PI, size: 0.24, reach: 2.5, back: T.kind === 'low' ? 0 : 1.42, when: (s, now, L, all, id) => !busy(s, T) && (!!boxes.carried(s, id) || !!s[T.id]) };
 for (const n in LIES) uses[n] = LIES[n];
-uses.kugla = ball.use; Object.assign(uses, war.uses);
+uses.kugla = ball.use; Object.assign(uses, war.uses, prica);
 // the boxes on the shelf that have a game in them: one press takes it, one puts it back. The others don't answer
 for (const [n, b] of Object.entries(boxes.BOXES)) if (!uses[b.use]) { const [x, y, d] = b.shelf; void n; uses[b.use] = { kind: 'play', tap: true, act: 'box', box: true, title: GAMES_ON[b.game].title, at: [x, y + 0.14, BACK - d], stand: [x, BACK - 0.95], yaw: 0, size: 0.2, reach: 2.1, when: (s, now, L, all, id) => { const c = boxes.carried(s, id); return c ? boxes.BOXES[c].use === b.use : !!boxes.home(s, b.use); } }; }
 export default {

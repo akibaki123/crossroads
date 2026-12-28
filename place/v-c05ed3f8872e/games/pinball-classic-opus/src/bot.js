@@ -7,6 +7,7 @@ export class Bot {
   gauss() { return (this.rand() + this.rand() + this.rand() - 1.5) * 1.15; }
   pick(side) { const A = this.r ? this.r.arrows() : {}, has = AIM[side]; const lit = Object.keys(has).filter((k) => A[k] && A[k].length); const o = lit.length ? lit : Object.keys(has); return o[Math.floor(this.rand() * o.length)]; }
   tick(dt) {
+    if (this.s.frozen) return;
     const S = this.s, I = S.input, multi = S.balls.filter((b) => !b.held && !b.lane).length > 1;
     for (const b of S.balls) if (b.lane && !b.auto && b.y < 6.2 && Math.abs(b.vy) < 1) { this.plT += dt; if (this.plT > 1.1) { this.plT = 0; S.plunge(0.2 + this.rand() * 0.25); } }
     for (const side of ['l', 'r']) {

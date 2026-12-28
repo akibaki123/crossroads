@@ -124,6 +124,8 @@ export const CRYSTALS = [[6.75, 20.3], [8.35, 22.7], [10.75, 21.0], [13.15, 22.7
 for (const p of CRYSTALS) post(p.x, p.y, p.r, 'crystal', { id: p.id, layer: 2, kick: 30 });
 // the heart won: s the four signs stand in the ice before the floor shuts, and till the ball is on its way up (view/cave.js; signs.js knows which four)
 export const SHOWN = { first: 1.0, each: 1.0, shut: 7.0, up: 7.8 };
+// a billion without the heart: the ice takes the whole table and shows the same four. s from the stop: the floor opens, the signs' own clock (SHOWN) starts, it all cracks, play goes on
+export const FROST = { at: 1e9, open: 0.9, signs: 1.2, crack: 9.2, end: 9.8, save: 8 };
 export const HEART = { x: 10.75, y: 24.0 }; seg(9.7, 23.75, 11.8, 23.75, 'rubber', { layer: 2, id: 'heartGate', show: 'none' }); seg(9.7, 23.75, 9.5, 25, 'metal', c2); seg(11.8, 23.75, 12.0, 25, 'metal', c2);
 export const HOLE = [[8.3, 10.75], [13.2, 10.75], [16.0, 16.8], [16.0, 21.1], [5.5, 21.1], [5.5, 16.8]]; // the opening in the playfield
 
