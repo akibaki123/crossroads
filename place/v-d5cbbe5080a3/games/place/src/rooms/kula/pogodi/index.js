@@ -6,6 +6,7 @@ import { GLOBE, BOX, WATER } from '../index.js';
 import { PLAY, at, until, clock, score, table, pick } from './rule.js';
 import { Places, Marks } from './list.js';
 import { ask, reachOf, townOf } from './near.js';
+import * as mly from './mly.js';
 import { LOOK, over, tall, zFor, mapZoom, move, spotAt, face, slerp, between, apart } from './aim.js';
 import { createPhotos, createShell, cut, edge, PHOTO, FROM, TO } from './photo.js';
 import { createAtlas, countryName, townName } from './atlas.js';
@@ -42,23 +43,24 @@ export function createGame({ kit, G: room, earth, he, snd, plainQ }) {
   // --- begin: everybody in the room is in it
   const rounds = () => notes().rounds, howMany = (d) => save.set({ geo: { ...notes(), rounds: clamp(rounds() + d, 1, PLAY.MOST) } });
   function start() {
-    if (live() || want) return; want = true; loadList().then((d) => { if (!want || live()) { want = false; return; } if (!d) { want = false; return hudOf().say(word('g_nolist')); } const others = [...door().people.values()].filter((p) => !p.away && p.id !== me().id && inRoom(p.id)).length; had = { t: now(), others, got: new Set(), S: new Marks(), B: new Set() }; answered(null, mineSeen()); if (others) act({ k: 'ask' }); else begin(); });
+    if (live() || want) return; want = true; loadList().then((d) => { if (!want || live()) { want = false; return; } if (!d) { want = false; return hudOf().say(word('g_nolist')); } const others = [...door().people.values()].filter((p) => !p.away && p.id !== me().id && inRoom(p.id)).length; had = { t: now(), others, got: new Set(), S: new Marks(), B: new Set(), x: false, asks: probing(d) }; answered(null, mineSeen()); if (others) act({ k: 'ask' }); else begin(); });
   }
   // what I have seen, for whoever begins; what they have seen, for me: a place anybody here has been to comes only when nothing else is left
-  const mineSeen = () => ({ era: D.era, s: String(marks()), b: notes().bad.filter((id) => id[0] === '#').map((id) => +id.slice(1)) });
-  function answered(id, m) { if (!had || !D) return; if (id) had.got.add(id); if (m.era !== D.era) return; had.S.with(new Marks(m.s)); for (const no of Array.isArray(m.b) ? m.b : []) had.B.add(no); }
+  const probing = (d) => { for (let i = 0; i < d.n; i += 7) if (d.theirs(i + 1)) return mly.probe(mly.numberOf(d.id(i + 1))); return true; };   // (do Mapillary's photos come here? One question a visit)
+  const mineSeen = () => ({ era: D.era, ...(mly.ok() ? {} : { x: 1 }), s: String(marks()), b: notes().bad.filter((id) => id[0] === '#').map((id) => +id.slice(1)) });
+  function answered(id, m) { if (!had || !D) return; if (id) had.got.add(id); if (m.x) had.x = true; if (m.era !== D.era) return; had.S.with(new Marks(m.s)); for (const no of Array.isArray(m.b) ? m.b : []) had.B.add(no); }
   async function begin() {
-    const h = had; had = null; const enough = () => { let n = 0; for (let i = 0; i < D.n && n < rounds() * 8; i++) if (D.h[i] && !h.S.has(i + 1)) n++; return n >= rounds() * 8; }; if (!enough()) await D.whole;   // (the first piece is seen through: the others first)
-    want = false; if (live()) return; const old = new Set(notes().bad.filter((id) => id[0] !== '#')), badOnes = (no) => h.B.has(no) || (old.size > 0 && old.has(D.id(no))), P = pick(D, rounds(), { seen: (no) => h.S.has(no), bad: badOnes }); if (!P) return;
+    const h = had; had = null; await Promise.race([h.asks, new Promise((r) => setTimeout(r, 1500))]); const out = h.x || !mly.ok(), theirs = (no) => D.theirs(no); /* (Mapillary's photos don't come to somebody here: none of them in this game) */ const enough = () => { let n = 0; for (let i = 0; i < D.n && n < rounds() * 8; i++) if (D.h[i] && !h.S.has(i + 1) && !(out && theirs(i + 1))) n++; return n >= rounds() * 8; }; if (!enough()) await D.whole;   // (the first piece is seen through: the others first)
+    want = false; if (live()) return; const old = new Set(notes().bad.filter((id) => id[0] !== '#')), badOnes = (no) => h.B.has(no) || (out && theirs(no)) || (old.size > 0 && old.has(D.id(no))), P = pick(D, rounds(), { seen: (no) => h.S.has(no), bad: badOnes, spare: (no) => !theirs(no) }); if (!P) return;
     const L0 = []; for (const p of door().people.values()) if (!p.away && inRoom(p.id)) L0.push({ id: p.id, n: p.name, c: colourOf(p.person) }); act({ k: 'start', ...P, L: L0 });
   }
   // an act has come (build.js `on`): the state may be another now; and what isn't kept in it
-  function heard(m, who) { const my = me(); ver++; if (!my) return; if (m.k === 'ask' && who !== my.id && inRoom(my.id)) loadList().then((d) => { if (d) act({ k: 'had', ...mineSeen() }); }); if (m.k === 'had' && who !== my.id) answered(who, m); }
+  function heard(m, who) { const my = me(); ver++; if (!my) return; if (m.k === 'ask' && who !== my.id && inRoom(my.id)) loadList().then((d) => { if (d) Promise.race([probing(d), new Promise((r) => setTimeout(r, 700))]).then(() => act({ k: 'had', ...mineSeen() })); }); if (m.k === 'had' && who !== my.id) answered(who, m); }
 
-  // --- a click on the globe when nobody plays: one question to Panoramax, the nearest photo, for everybody in the room
+  // --- a click on the globe when nobody plays: a few questions (near.js), the nearest photo, for everybody in the room
   function visit(lat, lon) {
     if (pend) pend.stop.abort(); const reach = reachOf(tall(L.aim.z) / innerHeight / R * 6371), q = (pend = { lat, lon, t: T, stop: new AbortController() }), none = () => { pend = null; hudOf().show(true); hudOf().say(word('g_nophoto')); }; snd.pin(); Promise.all([atlas.load(), loadList()]).then(async () => {
-      if (pend !== q) return; const raw = atlas.raw, bad = new Set(notes().bad), a = raw && (await ask(lat, lon, { reach, dots: raw.dots, own: D, not: (id) => bad.has(id) || dropped.has(id), signal: q.stop.signal })); if (pend !== q) return; if (live()) { pend = null; return; } if (!a) return none();
+      if (pend !== q) return; const raw = atlas.raw, bad = new Set(notes().bad), a = raw && (await ask(lat, lon, { reach, dots: raw.dots, dotsM: raw.dotsM, own: D, not: (id) => bad.has(id) || dropped.has(id) || (mly.isTheirs(id) && !mly.ok()), signal: q.stop.signal })); if (pend !== q) return; if (live()) { pend = null; return; } if (!a) return none();
       const t = a.town ? { n: a.town[0], c: a.land, km: a.town[1] } : townOf(raw.names, raw.lines, a.lat, a.lon) || { n: '', c: '', km: 0 }, f = townOf(raw.names, raw.lines, lat, lon, 60); pend = null; act({ k: 'go', id: a.id, soft: a.soft, sharp: a.sharp, w: a.w || 0, lat: a.lat, lon: a.lon, from: [+lat.toFixed(4), +lon.toFixed(4)], n: t.n, c: t.c, near: Math.round(t.km), f: f ? f.n : '', km: +a.km.toFixed(a.km < 10 ? 1 : 0), there: a.there, author: a.author, date: a.date, licence: a.licence }); }).catch(() => { if (pend === q) none(); });
   }
   // somebody has gone somewhere, or back: who leans over the globe himself sees it turn to where the photo really is
@@ -106,7 +108,7 @@ export function createGame({ kit, G: room, earth, he, snd, plainQ }) {
   function keeping(dt, t) {
     const i = G.R.length - 1, p = mine(), m = me(); if (!D || !m) return;
     if (p && !p.out) for (const j of [i, i + 1]) { const id = G.P[j]; if (id && (id > D.n || (D.need(id) && !D.row(id))) && !told.has('f' + id)) { told.add('f' + id); act({ k: 'swap', p: id }); } }   // (a list newer than this page's)
-    const cur = G.P[i], next = G.P[i + 1], get = (id, wait) => { const q = row(id); if (!q || photos.get(id)) return; photos.soft(id, q.soft, wait).then((ok) => { if (ok) { if (!told.has('r' + id)) { told.add('r' + id); act({ k: 'ready', p: id, u: KEY }); } } else if (!told.has('f' + id) && G && G.P.includes(id)) { told.add('f' + id); act({ k: 'swap', p: id }); } }); };
+    const cur = G.P[i], next = G.P[i + 1], get = (id, wait) => { const q = row(id); if (!q || photos.get(id)) return; photos.soft(id, q.soft, wait).then((ok) => { if (ok) { if (!told.has('r' + id)) { told.add('r' + id); act({ k: 'ready', p: id, u: KEY }); } } else if (!told.has('f' + id) && G && G.P.includes(id)) { told.add('f' + id); act({ k: 'swap', p: id, ...(D.theirs(id) && !mly.ok() ? { m: 1 } : {}) }); } }); };
     get(cur, PHOTO.SOFT_WAIT); const e = photos.get(cur); if (e && e.soft && row(cur)) { photos.sharp(cur, row(cur).sharp); if (next) get(next); const f = next && photos.get(next); if (f && f.soft && (e.state === 'sharp' || (G.R[i].t && t > G.R[i].t + 25))) row(next) && photos.sharp(next, row(next).sharp); } photos.keep([shown, old, cur, next].filter(Boolean));
     // somebody who came in while they play is in it from the next place on
     if ((!p || p.out) && (inT += dt) > 0.6) { inT = -4; act({ k: 'in', n: door().people.get(m.id)?.name || '', c: colourOf(m.person), u: KEY }); } if (p && !p.out) inT = 0;
@@ -129,14 +131,15 @@ export function createGame({ kit, G: room, earth, he, snd, plainQ }) {
   }
   // --- the screen
   function screen(dt, t) {
-    const on = live() || results() || !!V, r = on && !V ? round() : null; if (!hud) return; const H = hud; H.frame(dt); if (!on) { if (!(T - copied < 3 && copied)) H.show(false); H.time(null); H.place(false); H.list(false); H.by(''); return; } H.show(true); if (V) { H.time(null); H.people([]); H.turn(0, 0); H.list(false); const a = T - vAt, on = L.k > 0.5 || vAt < line ? T - line > 0.5 && T - line < 14 : a > 0.6 && a < 10, town = V.near <= 15 ? townName(V.n) : word('g_near', { n: townName(V.n), k: V.near }); H.place(on && !!V.n, V.near <= 15 ? town : countryName(V.c), `${V.near <= 15 ? countryName(V.c) : town}${!V.there ? ` · ${word(V.f ? 'g_far' : 'g_far0', { f: townName(V.f), k: dist(V.km).replace(' km', '') })}` : ''}`); H.by(a < 10 && L.k < 0.5 ? credit(V) : ''); return; } const m = me(), i = G.R.length - 1, a = r.end ? t - r.end : -1;
+    const on = live() || results() || !!V, r = on && !V ? round() : null; if (!hud) return; const H = hud; H.frame(dt); if (!on) { if (!(T - copied < 3 && copied)) H.show(false); H.time(null); H.place(false); H.list(false); H.by(''); return; } H.show(true); if (V) { H.time(null); H.people([]); H.turn(0, 0); H.list(false); const a = T - vAt, on = L.k > 0.5 || vAt < line ? T - line > 0.5 && T - line < 14 : a > 0.6 && a < 10, town = V.near <= 15 ? townName(V.n) : word('g_near', { n: townName(V.n), k: V.near }); H.place(on && !!V.n, V.near <= 15 ? town : countryName(V.c), `${V.near <= 15 ? countryName(V.c) : town}${!V.there ? ` · ${word(V.f ? 'g_far' : 'g_far0', { f: townName(V.f), k: dist(V.km).replace(' km', '') })}` : ''}`); by(a < 10 && L.k < 0.5 ? V : null); return; } const m = me(), i = G.R.length - 1, a = r.end ? t - r.end : -1;
     const c = live() ? clock(G, t) : null, tick = H.time(c && cov > 0.3 ? c : null); if (tick) snd.tick(tick);
     H.turn(live() ? i : G.P.length, G.P.length); H.people(live() && !r.end && G.L.length > 1 ? G.L.filter((p) => !p.out).map((p) => ({ id: p.id, n: p.n, c: p.c, full: !!r.lock[p.id], off: p.from > i || (p.idle && !r.pins[p.id]) })) : []);
-    if (live() && r.end && D) { const p = row(r.p), S = score(G, i, where), sums = new Map(table(G, where).map((q) => [q.id, q.sum])), town = p && p.town ? (p.town[1] <= 15 ? townName(p.town[0]) : word('g_near', { n: townName(p.town[0]), k: Math.round(p.town[1]) })) : ''; H.place(a > 0.7, p ? countryName(p.land, p.name) : '', town); H.list(a > 1.2, S.sort((x, y) => sums.get(y.id) - sums.get(x.id)).map((q) => ({ c: q.c, n: q.n, km: q.km, pts: q.pts, sum: sums.get(q.id) })), sm(1.35, 2.75, a)); H.by(p ? credit(p) : ''); }
+    if (live() && r.end && D) { const p = row(r.p), S = score(G, i, where), sums = new Map(table(G, where).map((q) => [q.id, q.sum])), town = p && p.town ? (p.town[1] <= 15 ? townName(p.town[0]) : word('g_near', { n: townName(p.town[0]), k: Math.round(p.town[1]) })) : ''; H.place(a > 0.7, p ? countryName(p.land, p.name) : '', town); H.list(a > 1.2, S.sort((x, y) => sums.get(y.id) - sums.get(x.id)).map((q) => ({ c: q.c, n: q.n, km: q.km, pts: q.pts, sum: sums.get(q.id) })), sm(1.35, 2.75, a)); by(p); }
     else if (results() && D) { const S = table(G, where), w = S[0]; H.place(true, S.length > 1 && w ? word('g_won', { n: w.n }) : w ? `${num(w.sum)}` : '', S.length > 1 ? '' : word('g_of', { n: num(5000 * G.R.length) })); H.list(S.length > 1, S.map((q) => ({ c: q.c, n: q.n, pts: q.sum, sum: null })), 1, true); H.by(''); if (S.length <= 1) H.list(false); }
     else { H.place(false); H.list(false); H.by(''); } void m;
   }
-  const credit = (p) => `${word('g_photo')}: ${String(p.author).split('@')[0]}, ${p.date}, ${LICENCE[p.licence] || p.licence}, Panoramax`;
+  const credit = (p) => `${word('g_photo')}: ${String(p.author).split('@')[0]}, ${p.date}, ${LICENCE[p.licence] || p.licence}, `;
+  const byOf = (p) => (mly.pageOf(p.soft) ? { name: 'Mapillary', to: p.soft } : { name: 'Panoramax', to: '' }), by = (p) => (p ? hud.by(credit(p), byOf(p)) : hud.by(''));   // (Mapillary's: their name, a link to the photo's own page)
   const num = (v) => Math.round(v).toLocaleString(lang() === 'en' ? 'en' : 'sr-Latn');
 
   // --- his hands: before hands.js, which has them whenever nobody plays

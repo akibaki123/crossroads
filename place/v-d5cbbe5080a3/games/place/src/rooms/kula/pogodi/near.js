@@ -1,6 +1,6 @@
 // A CLICK ON THE GLOBE WHEN NOBODY PLAYS (Akiman, 28 Dec 10:55: "you click on some place on the world and it opens up that place of the world. Roughly the nearest picture that we have"). Pure but for `ask`: where there are photos at all (data/dots.bin),
-// which town a spot lies by, and the one question to Panoramax a click costs. No answer: the nearest of our own list.
-import { km } from './rule.js';
+// which town a spot lies by, and the few questions a click costs: one to Panoramax, two or so to Mapillary (mly.js); the nearest wins, one of our own list too. No answer: ours alone.
+import { km } from './rule.js'; import { find as mapillary } from './mly.js';
 export const NEAR = { SQUARE: 9, WAIT: 6000, PIXELS: 6, LEAST: 0.5 };   // km: a square with photos so near a click: it is asked round the click, else round the square; ms it may take; how many pixels of the globe a click reaches, and how many km at least
 const RAD = Math.PI / 180;
 export function readDots(b) { const A = new Uint8Array(b), L = []; let v = 0, sh = 0, was = 0; for (const x of A) { v |= (x & 127) << sh; if (x > 127) { sh += 7; continue; } was += v; v = sh = 0; const y = Math.floor(was / 4096) + 0.5, c = was % 4096 + 0.5; L.push([Math.atan(Math.sinh(Math.PI * (1 - y / 2048))) / RAD, c / 4096 * 360 - 180]); } return L; }
@@ -19,16 +19,17 @@ export const address = (lat, lon, far) => `https://api.panoramax.xyz/api/search?
 const https = (u) => typeof u === 'string' && /^https:\/\/[^\s"'<>]{5,300}$/.test(u);
 // the answer's photos, nearest to the click first
 export function read(j, lat, lon) { const L = []; for (const f of (j && j.features) || []) { const g = f.geometry && f.geometry.coordinates, A = f.assets || {}, P = f.properties || {}; if (!g || !A.sd || !A.hd || !https(A.sd.href) || !https(A.hd.href) || !/^[0-9a-f-]{36}$/.test(f.id)) continue; const size = P['pers:interior_orientation'] && P['pers:interior_orientation'].sensor_array_dimensions; L.push({ id: f.id, lat: +g[1], lon: +g[0], soft: A.sd.href, sharp: A.hd.href, w: size && size[0] > 0 ? size[0] : 0, author: (f.providers && f.providers[0] && f.providers[0].name) || P['geovisio:producer'] || '?', licence: P.license || '', date: String(P.datetime || '').slice(0, 10), km: km(lat, lon, +g[1], +g[0]) }); } return L.sort((a, b) => a.km - b.km); }
-// WHO IS ASKED, in this order: all the `live` ones at once, a question each; only if none of them has anything, those that aren't. A second one (Mapillary, once there is a key) is one more entry: find(q) -> its photos in the shape `read` gives, or [].
-// q: { lat, lon, reach, dots, own (list.js), get, signal }
+// WHO IS ASKED, in this order: all the `live` ones at once, a question each; only if none of them has anything, those that aren't. Another one is one more entry: find(q) -> its photos in the shape `read` gives, or [].
+// q: { lat, lon, reach, dots, dotsM (the squares with photos of Panoramax, of Mapillary), own (list.js), get, signal }
 export const SOURCES = [
   { name: 'Panoramax', live: true, async find({ lat, lon, reach, dots, get, signal }) { const sq = nearest(dots, lat, lon); if (!sq) return []; const here = sq.km <= Math.max(NEAR.SQUARE, reach), at = here ? [lat, lon] : sq.p, r = await get(address(at[0], at[1], here ? Math.ceil(Math.max(20, reach + NEAR.SQUARE) * 1000) : 12000), { signal, credentials: 'omit', referrerPolicy: 'no-referrer' }); return r.ok ? read(await r.json(), lat, lon) : []; } },
+  { name: 'Mapillary', live: true, find: (q) => mapillary(q, { nearest, km }) },
   { name: 'our own list', live: false, async find({ lat, lon, own, not }) { const b = own && own.nearest(lat, lon, not); return b ? [b] : []; } },
 ];
 // how far a click reaches: some pixels of the globe as he sees it (Akiman, 28 Dec 11:31: "the inability to press exactly where you meant"). A photo within it is simply there. px: km of ground a pixel is
 export const reachOf = (px) => Math.max(NEAR.LEAST, NEAR.PIXELS * px);
 // -> the nearest photo, with `km` from the click and `there`: within the click's reach; or null. not(id): don't bring that one
-export async function ask(lat, lon, { reach = NEAR.LEAST, dots = [], own = null, not = () => false, signal, get = fetch, sources = SOURCES }) {
-  const c = new AbortController(), stop = () => c.abort(), t = setTimeout(stop, NEAR.WAIT), q = { lat, lon, reach, dots, own, not, get, signal: c.signal }; if (signal) signal.addEventListener('abort', stop); const all = async (L) => (await Promise.all(L.map((s) => s.find(q).catch(() => [])))).flat().filter((p) => !not(p.id)).sort((a, b) => a.km - b.km)[0];
-  try { const a = (await all(sources.filter((s) => s.live))) || (signal && signal.aborted ? null : await all(sources.filter((s) => !s.live))); return !a || (signal && signal.aborted) ? null : { ...a, there: a.km <= reach }; } finally { clearTimeout(t); if (signal) signal.removeEventListener('abort', stop); }
+export async function ask(lat, lon, { reach = NEAR.LEAST, dots = [], dotsM = [], own = null, not = () => false, signal, get = fetch, sources = SOURCES }) {
+  const c = new AbortController(), stop = () => c.abort(), t = setTimeout(stop, NEAR.WAIT), q = { lat, lon, reach, dots, dotsM, own, not, get, signal: c.signal }; if (signal) signal.addEventListener('abort', stop); const all = async (L) => (await Promise.all(L.map((s) => s.find(q).catch(() => [])))).flat().filter((p) => !not(p.id)).sort((a, b) => a.km - b.km)[0];
+  try { let a = await all(sources.filter((s) => s.live)); if (!(signal && signal.aborted) && !(a && a.km <= reach)) { const b = await all(sources.filter((s) => !s.live)); if (b && (!a || b.km < a.km)) a = b; } return !a || (signal && signal.aborted) ? null : { ...a, there: a.km <= reach }; } finally { clearTimeout(t); if (signal) signal.removeEventListener('abort', stop); }
 }

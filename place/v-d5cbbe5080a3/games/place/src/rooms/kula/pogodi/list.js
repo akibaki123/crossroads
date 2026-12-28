@@ -1,5 +1,6 @@
 // THE LIST OF PLACES, in pieces of a few thousand (data/places/list; tools/geo-list.py says what is in them): a game begins as soon as one is there, the others come behind it. It may hold 50,000 (Akiman, 28 Dec 11:35).
 // A place goes by its number, from 1, its place in the list, which never changes: that is what is sent, and what each has seen is a bit a number (Marks). All of it lies in columns of numbers; a row is made only when it is asked for.
+import { numberOf } from './mly.js';
 const RAD = Math.PI / 180, B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_', OF = new Map([...B64].map((c, i) => [c, i]));
 export function bytesOf(s) { const o = new Uint8Array(Math.floor(s.length * 3 / 4)); let v = 0, b = 0, k = 0; for (let i = 0; i < s.length; i++) { v = (v << 6) | (OF.get(s[i]) || 0); b += 6; if (b >= 8) { b -= 8; o[k++] = (v >> b) & 255; v &= (1 << b) - 1; } } return o; }
 export function textOf(A) { let s = '', v = 0, b = 0, n = A.length; while (n && !A[n - 1]) n--; for (let i = 0; i < n; i++) { v = (v << 8) | A[i]; b += 8; while (b >= 6) { b -= 6; s += B64[(v >> b) & 63]; v &= (1 << b) - 1; } } return b ? s + B64[(v << (6 - b)) & 63] : s; }
@@ -27,9 +28,10 @@ export class Places {
   async rest(breath = () => {}) { for (let k = 0; k < this.there.length; k++) { await this.load(k); await breath(); } return this.all; }
   id(no) { const k = this.pieceOf(no), P = this.P[k], i = no - 1 - this.from[k]; if (!P) return ''; if (P.ids) return P.ids[i]; let s = ''; for (let q = 0; q < 16; q++) s += (q === 4 || q === 6 || q === 8 || q === 10 ? '-' : '') + P.i[i * 16 + q].toString(16).padStart(2, '0'); return s; }
   row(no) {
-    const k = this.pieceOf(no), P = this.P[k]; if (!P || !this.h[no - 1]) return null; const i = no - 1 - this.from[k], id = this.id(no), I = this.I, S = P.s[i] < 0 ? P.u[i] : I.servers[P.s[i]], as = (u) => u.replace('{i}', id).replace('{p}', `${id.slice(0, 2)}/${id.slice(2, 4)}/${id.slice(4, 6)}/${id.slice(6, 8)}/${id.slice(9)}`); if (!S) return null;
+    const k = this.pieceOf(no), P = this.P[k]; if (!P || !this.h[no - 1]) return null; const i = no - 1 - this.from[k], id = this.id(no), I = this.I, S = P.s[i] < 0 ? P.u[i] : I.servers[P.s[i]], as = (u) => u.replace('{i}', id).replace('{p}', `${id.slice(0, 2)}/${id.slice(2, 4)}/${id.slice(4, 6)}/${id.slice(6, 8)}/${id.slice(9)}`).replace('{m}', () => numberOf(id)); if (!S) return null;
     return { no, id, lat: this.y[no - 1] / 1e5, lon: this.x[no - 1] / 1e5, land: I.lands[this.c[no - 1]], name: I.names[this.c[no - 1]], hard: this.h[no - 1], soft: as(S[0]), sharp: as(S[1]), author: P.authors[P.a[i]], licence: I.licences[P.l[i]], date: new Date(P.d[i] * 864e5).toISOString().slice(0, 10), town: P.t[i] < 0 ? null : [P.towns[P.t[i]], P.k[i] / 10] };
   }
+  theirs(no) { const k = this.pieceOf(no), P = this.P[k]; if (!P || !this.h[no - 1]) return false; const s = P.s[no - 1 - this.from[k]]; return s >= 0 && this.I.servers[s][0].includes('{m}'); }   // one of Mapillary's
   where(no) { return this.h[no - 1] ? [this.y[no - 1] / 1e5, this.x[no - 1] / 1e5] : null; }
   // the nearest of ours to a spot, with how far
   nearest(lat, lon, not = () => false) {

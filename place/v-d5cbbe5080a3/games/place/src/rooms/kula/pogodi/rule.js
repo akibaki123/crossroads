@@ -35,7 +35,7 @@ export function settle(G, t) {
 }
 // the moment something changes by itself next (so a page needn't work it out in every picture)
 export function until(G) { if (!G || G.over) return Infinity; const r = G.R[G.R.length - 1]; if (!r.t) return r.from + (Object.keys(G.rdy[r.p] || {}).length ? 0 : PLAY.WAIT); if (!r.end) { const L = Object.values(r.lock); return Math.min(r.t + PLAY.LEAD + PLAY.TIME, L.length ? Math.min(...L) + PLAY.LAST : Infinity); } return r.until; }
-export const spares = (n) => 8 + Math.ceil(n / 4);   // others kept ready, for photos that fail
+export const spares = (n) => Math.min(40, 8 + n);   // others kept ready, for photos that fail: none of them from Mapillary, so that a game goes on to its end if they stop answering in the middle of it
 export function at(G, t) { return G && settle(JSON.parse(JSON.stringify(G)), t); }
 export const running = (G, t) => !!G && !at(G, t).over;
 
@@ -63,7 +63,7 @@ export function rule(s, m, who, t, home = 0) {
   else if (m.k === 'out') { const p = G.L.find((q) => q.id === (m.id || who)); if (p && !p.out) { p.out = t; r.gone = t; if (!G.L.some((q) => !q.out)) { s.geo = null; return; } } }
   else if (m.k === 'ready') { if (G.P.includes(m.p)) { (G.rdy[m.p] = G.rdy[m.p] || {})[who] = t; if (me && m.u) me.u = clean(m.u, 24); } }
   // a photo that didn't come (to anybody): the next spare takes its place, also while it runs
-  else if (m.k === 'swap') { const j = G.P.indexOf(m.p); if (j < i || !G.S.length || !me || (j === i && r.end)) return; me.miss = (me.miss || 0) + 1; if (me.miss > 6) return; /* (whose own line is dead doesn't use up everybody's) */ const p = G.S.shift(); delete G.rdy[m.p]; G.P[j] = p; if (j === i) G.R[i] = newRound(p, Math.max(t, r.from)); }
+  else if (m.k === 'swap') { const j = G.P.indexOf(m.p); if (j < i || !G.S.length || !me || (j === i && r.end)) return; if (!m.m) me.miss = (me.miss || 0) + 1; if (me.miss > 6) return; /* (whose own line is dead doesn't use up everybody's) */ const p = G.S.shift(); delete G.rdy[m.p]; G.P[j] = p; if (j === i) G.R[i] = newRound(p, Math.max(t, r.from)); }
   else if (m.k === 'pin') { if (!me || me.from > i || !r.t || r.end || r.lock[who] || m.p !== r.p || !Number.isFinite(m.lat) || !Number.isFinite(m.lon)) return; r.pins[who] = [Math.max(-90, Math.min(90, +m.lat)), ((+m.lon + 540) % 360) - 180]; me.idle = false; me.out = 0; }
   else if (m.k === 'lock') { if (me && r.pins[who] && !r.lock[who] && !r.end && m.p === r.p) r.lock[who] = t; }
   else if (m.k === 'next') { if (me && r.end && m.p === r.p) r.next[who] = t; }
@@ -86,11 +86,12 @@ export const hard = (i, n) => { const k = (i + 0.5) / n; return k < 0.4 ? 1 : k 
 // how often each country comes, together 1. A country with fewer than FEW places comes that much more rarely, so that its two photos don't wear out
 export function often(I) { let W = I.lands.map((_, c) => (I.held[c] > 0 ? I.often[c] * Math.min(1, I.held[c] / FEW) : 0)), s = W.reduce((a, b) => a + b, 0); W = W.map((w) => w / s); if (W.filter((w) => w > 0).length * CAP > 1) for (let k = 0; k < 40; k++) { const top = W.map((w) => w >= CAP - 1e-12), rest = W.reduce((a, w, c) => a + (top[c] ? 0 : w), 0), f = (1 - CAP * top.filter(Boolean).length) / rest; W = W.map((w, c) => (top[c] ? CAP : w * f)); } return W; }
 export function draw(W, rnd, can = () => true) { let s = 0; for (let c = 0; c < W.length; c++) if (W[c] > 0 && can(c)) s += W[c]; if (!s) return -1; let x = rnd() * s, last = -1; for (let c = 0; c < W.length; c++) if (W[c] > 0 && can(c)) { last = c; if ((x -= W[c]) < 0) return c; } return last; }
-export function pick(list, n, { seen = () => false, bad = () => false, rnd = Math.random } = {}) {
+export function pick(list, n, { seen = () => false, bad = () => false, spare = () => true, rnd = Math.random } = {}) {
   const N = list.I.lands.length, W = often(list.I), have = { new: Array.from({ length: N }, () => [[], [], [], []]), old: Array.from({ length: N }, () => [[], [], [], []]) }, P = [], S = [], used = []; for (let i = 0; i < list.n; i++) if (list.h[i] && !bad(i + 1)) have[seen(i + 1) ? 'old' : 'new'][list.c[i]][list.h[i]].push(i + 1);
   const free = (no) => { const a = list.where(no); return !used.some((q) => { const b = list.where(q); return Math.abs(a[0] - b[0]) < 0.3 && km(a[0], a[1], b[0], b[1]) < APART; }); };
   const from = (A, d) => { for (const h of [d, d - 1, d + 1, d - 2, d + 2]) { const L = A[h]; if (!L || h < 1) continue; while (L.length) { const i = (rnd() * L.length) | 0, no = L[i]; L[i] = L[L.length - 1]; L.pop(); if (free(no)) return no; } } return 0; };
   const one = (d, not) => { for (const age of ['new', 'old']) for (const strict of [true, false]) { const A = have[age]; for (;;) { const c = draw(W, rnd, (q) => !(strict && not.includes(q)) && (A[q][1].length || A[q][2].length || A[q][3].length)); if (c < 0) break; const no = from(A[c], d); if (no) { used.push(no); return no; } } } return 0; };
   for (let i = 0; i < n; i++) { const no = one(hard(i, n), P.slice(1 - LANDS).map((p) => list.c[p - 1])); if (!no) return null; P.push(no); }
+  for (const A of [have.new, have.old]) for (const c of A) for (const h of [1, 2, 3]) c[h] = c[h].filter(spare);
   for (let i = 0; i < spares(n); i++) { const no = one(1 + (i % 2), n > 25 ? S.map((p) => list.c[p - 1]) : [...P, ...S].map((p) => list.c[p - 1])); if (!no) break; S.push(no); } return { P, S };
 }
