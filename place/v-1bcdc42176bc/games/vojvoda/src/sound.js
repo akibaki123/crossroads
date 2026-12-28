@@ -1,0 +1,9 @@
+// The few sounds there are: CC0 recordings that lay in the repo already (sound/CREDITS.md). [file, how loud, how much the pitch may wander]. What has no fitting recording is silent: marching, the end of time.
+const S = { put: ['glass_down_3', 0.5, 0.1], clash: ['table_bang_5', 0.55, 0.16], took: ['bottle_down_3', 0.9, 0.06], card: ['card_draw_1', 0.7, 0], trade: ['card_flip_1', 0.8, 0], turn: ['clink_1', 0.7, 0], region: ['table_bang_1', 0.6, 0], down: ['crowd_ooh_1', 0.55, 0], rise: ['table_bang_1', 0.8, 0.05], win: ['crowd_clap_1', 0.8, 0] };
+export function createSound() {
+  let C = null, out = null; const buf = new Map(), at = {}, X = { on: true }; try { X.on = localStorage.getItem('game-review/vojvoda/sound') !== '0'; } catch { /* on */ }
+  const start = () => { if (C) { if (C.state === 'suspended') C.resume(); return; } const A = window.AudioContext || window.webkitAudioContext; if (!A) return; C = new A(); out = C.createGain(); out.gain.value = 0.7; out.connect(C.destination); for (const f of new Set(Object.values(S).map((s) => s[0]))) fetch(new URL(`sound/${f}.mp3`, import.meta.url)).then((r) => r.arrayBuffer()).then((b) => C.decodeAudioData(b)).then((b) => buf.set(f, b)).catch(() => {}); };
+  addEventListener('pointerdown', start, true); addEventListener('keydown', start, true);
+  X.play = (n, k = 1) => { const s = S[n]; if (!s || !C || !X.on || document.hidden || C.currentTime - (at[n] ?? -9) < 0.05) return; const b = buf.get(s[0]); if (!b) return; at[n] = C.currentTime; const q = C.createBufferSource(), g = C.createGain(); q.buffer = b; q.playbackRate.value = 1 + (Math.random() - 0.5) * 2 * s[2]; g.gain.value = s[1] * k; q.connect(g); g.connect(out); q.start(); };
+  X.toggle = () => { X.on = !X.on; try { localStorage.setItem('game-review/vojvoda/sound', X.on ? '1' : '0'); } catch { /* this visit */ } return X.on; }; return X;
+}
