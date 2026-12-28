@@ -8,6 +8,8 @@ import { Walk, LEGS } from './core/walk.js';
 import { Machine } from './core/show.js';
 import { createFolk } from './core/folk.js';
 import { createStake } from './core/stake.js';
+import { cheatList } from './core/cheat.js';
+import { takeKey } from '../boss.js';
 import { Friends } from './core/friends.js';
 import { perchesOf, usesOf } from './core/people-spots.js';
 import { sound } from './core/sounds.js';
@@ -26,6 +28,8 @@ const HOUSE = (() => { try { return (window.frameElement && window.frameElement.
 
 const P = new URLSearchParams((window.BAY_ALONE ? 'solo&stats&crowd=150&' : '') + location.search.slice(1)), Q = HOUSE ? HOUSE.q : Math.min(2, +(new URLSearchParams(location.search).get('q') ?? 1)), $ = (id) => document.getElementById(id), canvas = $('bay'), STEP = P.has('step');
 setLang(HOUSE ? HOUSE.lang : P.get('lang') || store.get('lang', 'sr'));
+// a list of bodies in one call (WEBGL_multi_draw) tells each body by the count gl_DrawID, and on his graphics card (an RX 9070) that count came out wrong: bodies stood in one another, stiff, a metre up, put where a hat or a bag belongs. Without it three.js draws them one by one and says the number itself.
+{ const own = WebGL2RenderingContext.prototype.getExtension; if (!P.has('multidraw')) WebGL2RenderingContext.prototype.getExtension = function (n) { return n === 'WEBGL_multi_draw' ? null : own.call(this, n); }; }
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); renderer.setPixelRatio(P.has('px') || !HOUSE ? Math.min(devicePixelRatio || 1, +P.get('px') || 1.5) : HOUSE.ratio); renderer.toneMapping = THREE.ACESFilmicToneMapping;
 const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(70, 1, 0.08, 600); cam.rotation.order = 'YXZ';
 const size = () => { renderer.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); }; addEventListener('resize', size); size();
@@ -173,6 +177,7 @@ function onDid(d) {
   else if (e.k === 'clear') { const m = machines.get(d.m); if (m) m.clear(d.M.state); }
   else if (e.k === 'sit') { if (mine) seatedNow(d.m, e.seat); }
   else if (e.k === 'up') { if (mine && e.n) { along(e.n); sound('coins_out'); if (!e.lost) say(t('bay_along', { n: e.n }), 3.4); } if (mine && seated === d.m) seatedNow(null); if (e.n && d.m) { const v = machines.get(d.m)?.view; if (v && v.told) v.told({ ...e, k: 'out' }); } }
+  else if (e.k === 'gift') { if (mine) { along(e.n); sound('coins_out'); } }
   else if (e.k === 'out') { if (mine && e.n) sound('coins_out'); }
   else if (e.k === 'no' && mine) { askedN = -1; const s = { taken: t('bay_taken'), gold: t('bay_none'), full: t('bay_full') }[e.why]; if (s) { say(s); } }
   if (crowd && e.k === 'crowdsave' && mine) crowd.load(e.d);
@@ -186,6 +191,7 @@ const folk = createFolk({ keeper, spots, now: () => line.now(), crowd: () => cro
 const onNews = (n) => { if (n.k === 'keeper') askedN = -1; if (n.k === 'state') { settleAll(); if (seated && line && mySpot() !== seated) seatedNow(null); } if (n.k === 'keep' && crowd) { crowd.keep(line, me); if (!HOUSE || out) folk.tick(); } if (n.k === 'ev' && crowd) crowd.ev(n.name, n.data); };
 
 // ---- keys and mouse
+if (!HOUSE) takeKey(); cheatList({ me: () => line.me.id, ask: (a) => line.ask(a), free: () => !!line && line.ready && !hurt.on });
 const keys = new Set(); let mx = 0, my = 0, drag = null, lookX = 0, lookY = 0; const speed = HOUSE ? HOUSE.sens : store.get('mouse', 1) || 1;
 const lock = () => { if (!STEP && canvas.requestPointerLock) { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } };
 // his test page only: K at the earthquake makes the next spin one of five drops; K at the cougar machine makes the next spin the one he comes out of

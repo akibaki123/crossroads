@@ -4,6 +4,7 @@
 import { createRoom } from '../../door/room.js';
 import { peerLines, bcLines, noLines } from '../../door/lines.js';
 import { claim, left, locksOf } from '../../door/self.js';
+import { granted } from './cheat.js';
 const LS = 'game-review/place/', PIECE = 2400;
 const get = (S, k) => { try { return JSON.parse(S.getItem(LS + k)); } catch { return null; } }, put = (S, k, v) => { try { S.setItem(LS + k, JSON.stringify(v)); } catch { /* this visit only */ } };
 const rand = (n) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => 'abcdefghjkmnpqrstuvwxyz23456789'[b % 31]).join('');
@@ -21,7 +22,7 @@ export async function openLine({ params, keeper: K, extra = { save: () => null, 
   const SAVE = 'bay/' + code, here = () => new Set(R.people.keys());
   const tell = (ds) => { if (!ds || !ds.length) return; if (ds.some((d) => d.own)) { for (const d of ds) if (d.own) { for (const w in d.own) if (w === me.id) onOwn(d.own[w]); else R.whisper(w, 'bay own', d.own[w]); delete d.own; } ds = ds.filter((d) => d.e || d.ev); if (!ds.length) return; } const s = JSON.stringify(ds); if (s.length < PIECE) { R.act('bay!', { d: ds }); return; } const n = `${me.id}/${++pn}`, of = Math.ceil(s.length / PIECE); for (let i = 0; i < of; i++) R.act('bay!', { p: [n, i, of], s: s.slice(i * PIECE, (i + 1) * PIECE) }); };
   const took = (ds) => { for (const d of ds) { K.apply(d); if (d.e && d.e.k === 'hi' && d.e.who === me.id) L.sure = true; onDid(d); } };
-  const answer = (who, a) => { try { tell(K.ask(who, a)); } catch (err) { console.error('[bay] ask', a, err); } };
+  const answer = (who, a) => { if (a && a.k === 'cheat') { granted(who, a).then((ok) => { if (ok && R.mode === 'keeper') tell(K.gift(who, a.n)); }); return; } try { tell(K.ask(who, a)); } catch (err) { console.error('[bay] ask', a, err); } };
   function onAct({ use, msg, id: who }) {
     if (use === 'bay') { if (R.mode === 'keeper') { if (msg && msg.k === 'crowd?') tell([{ e: { k: 'crowdsave', who, d: extra.save() } }]); else if (msg && msg.k === 'saw') saw(msg.m, msg.n, !!msg.end); else answer(who, msg); } return; }
     if (use !== 'bay!' || !msg || (R.keeper() && who !== R.keeper())) return;      // (only the keeper's word counts)

@@ -56,6 +56,7 @@ export function createKeeper({ games, rng, now, gold = playGold(), onBet = () =>
     return did(m, { k: 'play', who, n: M.n, show: copy(R.show), pay: R.pay, cost, bet: n }, [who]);
   }
   // somebody asks for something -> what happened, for every page
+  K.gift = (who, n) => { gold.open(who); return gold.give(who, n, 'cheat') ? [did(null, { k: 'gift', who, n }, [who])] : []; };   // (core/cheat.js: only after his signature)
   K.ask = (who, a) => {
     const S = K.S, k = a && a.k;
     if (k === 'hi') { const out = []; for (const m in S.m) if (G[m]) { const d = getUp(m, who, true); if (d) out.push(d); } if (a.own && gold.put && Number.isSafeInteger(a.had) && a.had >= 0) gold.put(who, a.had); else gold.open(who, a.had); out.push(did(null, { k: 'hi', who }, [who])); return out; }   // (come in, or come back after a refresh: he is on his feet)

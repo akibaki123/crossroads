@@ -29,7 +29,7 @@ for (const C of COIN) for (const n in C.uses) uses[n] = useAt(T(DUMMIES[C.id]), 
 // what stands slanted: fences round it for whoever walks, small boxes in it for light and bullets
 const slant = [
   ...row.filter((m) => m.id !== 'mammoth').flatMap((m) => [turned(T(m), [-0.32, -0.68, 0.32, 0.67, 1.06, 0.58, undefined, m.id]), turned(T(m), [-0.34, -0.68, 0.34, -0.5, 1.85, 0.6, undefined, m.id])]),
-  turned(RING, box.solid), turned(T(DUMMIES.claw), [-0.5, -0.5, 0.5, 0.5, DUMMIES.claw.h]),
+  turned(RING, box.solid), turned(T(DUMMIES.claw), [-0.44, -0.45, 0.44, 0.6, DUMMIES.claw.h]),
 ];
 const doors = {
   in: { at: [-4.2, 1.21], face: 'w', w: 0.95, h: 2.02, kind: 'door', color: 0x4a3a5a },                                   // from the cloakroom

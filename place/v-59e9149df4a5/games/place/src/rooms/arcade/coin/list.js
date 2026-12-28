@@ -7,7 +7,8 @@
 //   keep: (s) => ({...}) | null,          optional: what each browser remembers (records); comes back as rule(s, { k: 'mine', ...it })
 //   load: () => (its look.js, imported when the room is built) }   -> build(kit, p, T): kit in its own metres (kit/frame.js sub), p the room's pile already standing there. Gives { play: { <use>: ... }, frame(dt, t), on(m, who, t, use) }
 import { basket } from './basket/index.js';
+import { claw } from './claw/index.js';
 import { light } from './light/index.js';
 import { whack } from './whack/index.js';
-export const COIN = [basket, light, whack];
+export const COIN = [basket, claw, light, whack];
 export const coinOf = (use) => COIN.find((c) => c.uses[use]) || null;

@@ -29,7 +29,7 @@ export function dummies(p, art) {
     p.at(q.x, 0, q.z, q.turn); lit = pulseOf(n); if (!COIN.some((C) => C.id === n)) LOOK[n](p, art, q);
     const c = TINT[n], bulb = (x, y, z) => { p.ball(0.022, { x, y, z, color: c, mat: 'glow', bright: 1.7, pulse: lit }, 4, 3); p.halo(0.2, 0.2, { x, y, z: z + 0.01, color: c, bright: 0.3, pulse: lit }); };
     if (n === 'light') { for (let i = 0; i < 14; i++) { const a = i / 14 * PI * 2; bulb(Math.cos(a) * (q.r + 0.015), 0.87, Math.sin(a) * (q.r + 0.015)); } p.halo(q.r * 4.4, q.r * 4.4, { y: 0.02, rx: -PI / 2, color: c, bright: 0.17, pulse: lit }); }
-    else { const [y, z] = HANG[n](q), k = Math.max(3, Math.round(q.w / 0.2)); for (let i = 0; i < k; i++) bulb((i + 0.5) / k * q.w - q.w / 2, y, z); p.halo(q.w + 0.9, 1.3, { y: 0.02, z: q.d / 2 + 0.4, rx: -PI / 2, color: c, bright: 0.2, pulse: lit }); }
+    else { const [y, z] = HANG[n](q), k = n === 'claw' && COIN.some((C) => C.id === n) ? 0 : Math.max(3, Math.round(q.w / 0.2)); for (let i = 0; i < k; i++) bulb((i + 0.5) / k * q.w - q.w / 2, y, z); p.halo(q.w + 0.9, 1.3, { y: 0.02, z: q.d / 2 + 0.4, rx: -PI / 2, color: c, bright: 0.2, pulse: lit }); }
     p.end();
   }
 }
