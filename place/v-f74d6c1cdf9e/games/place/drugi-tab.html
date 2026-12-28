@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="sr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Igraonica (drugi tab)</title>
+<link rel="icon" href="data:,">
+<style>
+  html, body { margin: 0; height: 100%; background: #0c0706; color: #ffeed2; font-family: "Trebuchet MS", "Segoe UI", system-ui, sans-serif; }
+  body { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4vh; text-align: center; padding: 0 6vw; box-sizing: border-box; }
+  p { margin: 0; font-size: max(24px, 4.4vh); font-weight: 900; }
+  button { font: 900 max(18px, 2.8vh) "Trebuchet MS", system-ui, sans-serif; color: #fff; background: #b8322a; border: 0; border-radius: .9vh; padding: .6em 1.4em; cursor: pointer; box-shadow: 0 .7vh 0 #6e1a14; } button:active { transform: translateY(.4vh); box-shadow: 0 .3vh 0 #6e1a14; }
+</style>
+</head>
+<body>
+<p id="t">Igra je otvorena u drugom tabu.</p>
+<button id="b">Igraj ovde</button>
+<script>
+  var en = false, to = null; try { en = JSON.parse(localStorage.getItem('game-review/place/me')).lang === 'en'; } catch (e) { /* Serbian */ } try { to = sessionStorage.getItem('game-review/place/nazad'); } catch (e) { /* the front door */ }
+  if (en) { document.documentElement.lang = 'en'; document.getElementById('t').textContent = 'The game is open in another tab.'; document.getElementById('b').textContent = 'Play here'; }
+  document.getElementById('b').onclick = function () { location.replace(to && to[0] === '/' && to[1] !== '/' ? to : './'); };
+</script>
+</body>
+</html>
