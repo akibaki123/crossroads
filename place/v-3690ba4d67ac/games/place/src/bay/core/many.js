@@ -1,6 +1,5 @@
-// Many things of a few shapes, drawn a shape at a time: the calls of three.js's BatchedMesh, none of its way of drawing. BatchedMesh tells each thing apart by a number the graphics card is handed draw by draw, and on Akiman's
-// RX 9070 that number comes out wrong, with WEBGL_multi_draw and without it (28 Dec 2026: people of the bay standing in one another, stiff, a metre up, tiny where a glass belongs). Here a thing's place, colour and number travel with it, as in every
-// InstancedMesh, and those are right on his card. No BatchedMesh in the bay: test/bay-drawid.mjs.
+// Many things of a few shapes, drawn a shape at a time: the calls of three.js's BatchedMesh, but as InstancedMeshes, one draw a shape. (Made 28 Dec 2026 in the belief that Akiman's RX 9070 miscounts gl_DrawID. It doesn't: the
+// crowd's broken people were two shaders under one name, crowd/look.js uMany. Kept because it needs fewer draws and leaves out what isn't in the picture.)
 //   new Many(most, 0, 0, material, { who })   who: the shader gets `attribute float aWho`, the thing's own number. The two numbers in the middle are BatchedMesh's, not needed.
 import * as THREE from 'three';
 const FR = new THREE.Frustum(), PM = new THREE.Matrix4(), BALL = new THREE.Sphere(), IM = new THREE.Matrix4();

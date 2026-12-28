@@ -20,6 +20,7 @@ import { alive, picture as standsOpen } from './kod.js';
 import { ORDER } from './look.js';
 import { hallLight } from './hall-light.js';
 import { screens } from './screens.js';
+import { speakers } from './speakers.js';
 import { frost } from './frost.js';
 import { bokser } from './bokser.js';
 import { joltsOf, shake, SHAKE } from './shake.js';
@@ -35,7 +36,7 @@ export async function build(kit) { // (kit.breath(): a frame goes by, so the who
   uneven(p, r, OUT, r.S.doors, { floor: ['lino', FLOOR], wall: ['plaster', 0x58468a], dado: ['dado', 0x3c2a68, 1.02], ceil: ['plaster', 0x52407e], rail: 0x1a1024, skirt: 0x140c1c, cheek: ['wood', 0x3a2a4a], of: (w) => { const x = (w.a[0] + w.b[0]) / 2, z = (w.a[1] + w.b[1]) / 2; return z < 0.3 && x > -4.05 && x < 6.42 ? { ...brick, u: U - w.l } : null; } });
   await kit.breath(); doorFrame(p, D.in, 0x3a2a4a); doorFrame(p, D.next, 0x5a3420); doorFrame(p, D.hall, 0x5a3420);
   for (const m of row) { if (m.id === 'mammoth' && D.tajna.to) continue; p.at(m.x, 0, m.z, m.turn); machine(p, art, m.id, m.pulse); p.end(); await kit.breath(); }   // (Mammoth is a thing of its own: it can go into the ground, look.js)
-  dummies(p, art); shutter(p); await kit.breath();
+  dummies(p, art); shutter(p); const loud = speakers(kit); await kit.breath();
   // a line of light along the tops of the walls round the half away from the row, each stretch in the colour of its corner, its glow up on the ceiling and down the wall
   for (const w of walls(OUT, r.S.doors)) { const [ax, az] = w.a, [bx, bz] = w.b, mx = (ax + bx) / 2, mz = (az + bz) / 2, L = Math.hypot(bx - ax, bz - az); if (w.door || (mz < 0.6 && mx < 6.5) || L < 0.12) continue; const [nx, nz] = w.n, c = mz > 5.6 ? (mx < 2 ? 0xff4aa8 : 0x40d8c0) : mx > 6 ? 0x4a8aff : mx < -2 ? 0xff4aa8 : 0x8a5cff;
     p.rod([ax + nx * 0.035, 2.4, az + nz * 0.035], [bx + nx * 0.035, 2.4, bz + nz * 0.035], 0.012, { color: c, mat: 'glow', bright: 2.0, pulse: 14, seg: 4 }); p.halo(L + 0.35, 0.8, { x: mx + nx * 0.3, y: 2.485, z: mz + nz * 0.3, ry: Math.atan2(nx, nz), rx: PI / 2, color: c, bright: 0.2, pulse: 14 }); p.halo(L + 0.35, 0.6, { x: mx + nx * 0.02, y: 2.3, z: mz + nz * 0.02, ry: Math.atan2(nx, nz), color: c, bright: 0.17, pulse: 14 }); }
@@ -93,7 +94,7 @@ export async function build(kit) { // (kit.breath(): a frame goes by, so the who
         const G = kit.charm(), people = (G.pos || []).map((q) => into(r, q.x, q.z)); heads.forEach((h, i) => { const want = h.m.userData.base.ry + clownYaw(h.at, C.turn, people, now, i), d = Math.atan2(Math.sin(want - h.m.rotation.y), Math.cos(want - h.m.rotation.y)); h.m.rotation.y += d * Math.min(1, dt * 1.6); if (turning) turning.put(i); });
         if (hand) { const q = claw(now), c = Math.cos(hand.userData.base.ry); hand.position.set(hand.userData.base.x + q.x * c, hand.userData.base.y + q.y, hand.userData.base.z - q.x * Math.sin(hand.userData.base.ry)); } }
       { const D = kit.door(), G = kit.charm(), want = kit.state().slika || 0; tv += ((want - tilt) * 90 - tv * (want ? 5 : 14)) * Math.min(dt, 0.03); tilt += tv * Math.min(dt, 0.03); { const V = kit.state().kod, P = kit.P(), taken = pad && [...D.people.values()].some((q) => q.use === sefU.id); if (pad && P) pad.frame(dt, t, pic, tilt, taken || standsOpen(V), V, P, D.now()); else pic.rotation.set(0, pic.userData.base.ry, tilt, 'YXZ'); } motes.frame(t, 1); }
-      jolts.frame(dt); box.frame(dt); spill.frame(dt); for (const w of warm) w.frame(dt); for (const m of row) { const j = jolts.at(m.id, 1.6); scr.shift(m.id, j[0], j[1]); } { const j = jolts.at(row[0].id, 2); key.position.x = key.userData.base.x + j[0]; key.position.z = key.userData.base.z + j[1]; }
+      jolts.frame(dt); box.frame(dt); spill.frame(dt); loud.frame(dt, kit.radio && kit.radio()); for (const w of warm) w.frame(dt); for (const m of row) { const j = jolts.at(m.id, 1.6); scr.shift(m.id, j[0], j[1]); } { const j = jolts.at(row[0].id, 2); key.position.x = key.userData.base.x + j[0]; key.position.z = key.userData.base.z + j[1]; }
       { const S = kit.state(), D = kit.door(), want = S && D && S.fridge > 0 && D.now() - S.fridge < FRIDGE ? 1 : 0, n = Math.ceil(Math.min(dt, 0.3) / 0.02), h = Math.min(dt, 0.3) / n; for (let i = 0; i < n; i++) { fv += ((want - fo) * (want ? 70 : 30) - fv * (want ? 13 : 9)) * h; fo = Math.max(0, fo + fv * h); } if (fo === 0 && fv < 0) { if (fv < -0.6) kit.sound('fridgeShut', ...FRIDGE_AT); fv = 0; } fd.rotation.y = fd.userData.base.ry + 1.66 * fo; }
       key.rotation.y += dt * (1.1 + Math.sin(t * 0.8)); for (let i = 0; i < 3; i++) pulse[10 + i] = 0.55 + 0.45 * Math.max(0, Math.sin(t * 1.6 + i * 2.1)); pulse[13] = 0.92 + 0.08 * Math.sin(t * 9) * Math.sin(t * 2.3); pulse[9] = 0.96 + 0.04 * Math.sin(t * 50); pulse[8] = 0.985 + 0.015 * Math.sin(t * 7.1); pulse[14] = 0.8 + 0.2 * Math.sin(t * 2.7) * Math.sin(t * 1.1);
       for (const m of row) pulse[m.pulse] = scr.pulseOf(m.id, t) * (1 + 1.5 * lift[m.id]); scr.frame(dt, t);

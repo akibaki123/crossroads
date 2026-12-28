@@ -26,6 +26,8 @@ export const DUMMIES = {
 export const FREE = [[8.36, 0.95, 0.5], [-2.04, 3.48, 0.6]];   // ([-0.94, 6.6] has the magic ball: src/atom/place.js WHERE)
 // the roller shutter in the corner by the PCs: shut, more behind it later
 export const SHUTTER = { a: [8.86, 0.43], b: [7.72, -0.39] };
+// two loudspeakers high on the wall, playing what the big radio on the counter plays (his 28 Dec 18:53): by the shutter at the row's end, and over the magic ball. x, z: on the wall itself
+export const SPEAKERS = [{ x: 7.08, z: -0.53, y: 2.0, turn: Math.atan2(-0.06, 0.5) }, { x: -0.84, z: 7.58, y: 2.0, turn: Math.atan2(-0.06, -0.42) }];
 // the wall, round the room (kit/uneven.js). Straight where a door is: in (-x), hall (+z), next (+x); flat behind Mammoth
 export const OUT = [
   [6.46, 0.45], [6.22, 0.19], [5.98, -0.07], [5.73, -0.31], [5.47, -0.55], [5.2, -0.77], [4.92, -0.99], [4.64, -1.2], [4.34, -1.38], [4.04, -1.57], [3.73, -1.74], [3.42, -1.89], [3.1, -2.04], [2.79, -2.22], [2.46, -2.42], [2.14, -2.6], [1.86, -2.75],

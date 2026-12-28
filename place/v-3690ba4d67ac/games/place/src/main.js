@@ -45,7 +45,7 @@ import { Bouncer } from './people/bouncer.js';
 import { start as guestStart } from './guests/rule.js';
 import { Ride } from './ride/index.js';
 import { T as T_KOD } from './rooms/arcade/kod.js';
-import { MID } from './rooms/arcade/places.js';
+import { MID, SPEAKERS } from './rooms/arcade/places.js';
 import { Charm } from './charm/index.js';
 import { Flight } from './atom/flight.js';
 import { kick } from './charm/sway.js';
@@ -78,7 +78,7 @@ const house = new House(H, createArt(), scene, { state, door: () => door, snd: (
 const fly = new Flight({ H, scene, renderer, cam, house, door, state, body: () => me, at: () => (mode === 'title' ? null : walk) });
 const startAt = () => { const r = H.rooms.values().next().value, s = r.def.start, p = out(r, s.at[0], s.at[1]); return { x: p[0], z: p[1], yaw: wrap(s.yaw + r.yaw) }; };
 // the big radio on the counter and the card tables' own, as this page hears them (sound/radio.js)
-const radio = (() => { const r = H.rooms.get('ulaz'), p = r ? out(r, ...onCounter(RADIO.x, RADIO.z)) : [0, 0], T = new Map(); for (const u of H.uses) if (u.table) { const t = T.get(u.table) || T.set(u.table, { key: u.table, x: 0, z: 0, n: 0, room: u.room }).get(u.table); t.x += u.x; t.z += u.z; t.n++; } return createRadio({ snd, H, open: (d) => house.open(d), state: () => state.ulaz && state.ulaz.radio, at: { x: p[0], z: p[1], room: 'ulaz' }, tables: [...T.values()].map((t) => ({ ...t, x: t.x / t.n, z: t.z / t.n })), table: (k, sitting) => (door.radio ? door.radio(k, sitting) : null) }); })();
+const radio = (() => { const r = H.rooms.get('ulaz'), p = r ? out(r, ...onCounter(RADIO.x, RADIO.z)) : [0, 0], T = new Map(); for (const u of H.uses) if (u.table) { const t = T.get(u.table) || T.set(u.table, { key: u.table, x: 0, z: 0, n: 0, room: u.room }).get(u.table); t.x += u.x; t.z += u.z; t.n++; } return createRadio({ snd, H, open: (d) => house.open(d), state: () => state.ulaz && state.ulaz.radio, at: { x: p[0], z: p[1], room: 'ulaz' }, more: H.rooms.has('arcade') ? SPEAKERS.map((q) => { const o = out(H.rooms.get('arcade'), q.x, q.z); return { x: o[0], z: o[1], room: 'arcade' }; }) : [], tables: [...T.values()].map((t) => ({ ...t, x: t.x / t.n, z: t.z / t.n })), table: (k, sitting) => (door.radio ? door.radio(k, sitting) : null) }); })();
 const WALLS = { k: 0, room: null };   // how far the walls have gone, and round whose table
 let me = null, mode = 'title', walk = new Walk(H, startAt()), lean = 0, leanTo = 0, use = null, tgt = null, show = 0, T = 0, faced = null, settling = null, mid = null;
 if (door.idle && !film) door.idle(...CAST.map((c) => () => bodySteps(c, true))); // (everybody's body made ahead, a step at a time: whoever sits down or comes in stands there without a stop)
