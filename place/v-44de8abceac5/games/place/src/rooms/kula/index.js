@@ -10,15 +10,21 @@ export const smooth = (a, b, v) => { const k = clamp((v - a) / (b - a)); return 
 export const FEEL = {
   STEP: 6.5,       // s: one step of the lever, from size to size
   MORE: 2.6,       // s more for every further step pulled at once
-  CLOTH: 12.5,        // s: from the first stir of the curtains to nothing underfoot (SHOW: what happens when)
+  CLOTH: 9.4,         // s: from the first stir of the curtains to nothing underfoot (SHOW: what happens when)
+  BACK: 2.4,       // how much quicker the first part of the way back goes, while there is only sky and the floor isn't coming yet
+  LATCH: 4,        // s after a pull in which another one changes nothing (who isn't sure that it has begun pulls again, and that used to turn it round)
   DAY: 200,        // s: one turn of the globe
   ROLL: 0.0042,    // rad a mouse count, the globe under a hand
   COAST: 0.9,      // s: how long it runs on when let go
 };
 export const REST = { AFTER: 14, BACK: 7 };   // s: let go of, the globe turns on as it lies for so long, then rights itself in so many
 
-// THE MOMENT the curtains shut, as parts of FEEL.CLOTH: the cloth, and the light goes with it; a second of dark for the eyes; the gold runs from the water over the floor up to the dome; everything melts, the water first, from the middle outward; out: the light of space (how the planets come up out of the deep: trip.js RISE). The run and the melting keep the pace Akiman saw and loves (28 Dec 02:13): 3.2 and 4.3 s
-export const SHOW = { cloth: [0, 0.21], run: [0.29, 0.548], melt: [0.4532, 0.8], out: [0.66, 1] };
+// THE MOMENT the curtains shut, as parts of FEEL.CLOTH: the cloth jumps at once, and the light goes with it (Akiman, 29 Dec: "the first thing responding ... is a bit too slow", people pulled four times); the gold starts under the Earth half a second after the pull and is out on the boards at a second and a half, as the last of the day goes; it runs from the water over the floor up to the dome; everything melts, the water first, from the middle outward; out: the light of space (how the planets come up out of the deep: trip.js RISE). The run and the melting keep the pace Akiman saw and loves (28 Dec 02:13): 3.2 and 4.3 s
+export const SHOW = { cloth: [0, 0.138], run: [0.0559, 0.3989], melt: [0.2729, 0.7341], out: [0.5479, 1] };
+// how far the curtains are drawn at k of the moment. Shutting: a third of the way in the first quarter second; opening: softly
+export const clothAt = (k, on) => { const x = clamp(k / SHOW.cloth[1]); return on ? 1 - Math.pow(1 - x, 2.2) : x * x * (3 - 2 * x); };
+// WHO COMES BY THE BALL INTO THE LIT ROOM sees it made (build.js `form`): the burn the other way round, from under the Earth outward and up the dome, FORM.RUN s; then the curtains open onto the day. s
+export const FORM = { RUN: 3.4, OPEN: [3.0, 4.7], LEN: 4.7 };
 
 // --- sizes (the sketch he approved, tower-sketch/)
 export const R = 6.75, SILL = 0.94, TOP = 3.7, DOME = 3.3, GLOBE = { r: 1.75, y: 1.2, tilt: 0.40909 }, WATER = -0.65;
@@ -51,7 +57,10 @@ export function land(a, d, o = {}) {
 }
 
 // --- what everybody shares, as sums of the house's clock
-export const curtainAt = (c, t) => { const d = Math.max(0, t - c.t) / FEEL.CLOTH; return c.on ? Math.min(1, c.k + d) : Math.max(0, c.k - d); };   // 0: open, day; 1: shut, space
+// (on the way back k goes FEEL.BACK times as fast while only the sky is there: BACK_S[i] is how many s from i / 400 down to 0)
+const BACK_S = (() => { const L = [0]; for (let i = 0; i < 400; i++) L.push(L[i] + FEEL.CLOTH / 400 / (1 + (FEEL.BACK - 1) * smooth(SHOW.melt[1] - 0.06, SHOW.melt[1] + 0.06, (i + 0.5) / 400))); return L; })();
+export const OPENS = BACK_S[400];   // s: from space back to the lit room
+export const curtainAt = (c, t) => { const d = Math.max(0, t - c.t); if (c.on) return Math.min(1, c.k + d / FEEL.CLOTH); const x = clamp(c.k) * 400, i = Math.min(399, Math.floor(x)), s = BACK_S[i] + (BACK_S[i + 1] - BACK_S[i]) * (x - i) - d; if (s <= 0) return 0; let a = 0, b = 400; while (b - a > 1) { const m = (a + b) >> 1; if (BACK_S[m] <= s) a = m; else b = m; } return (a + (s - BACK_S[a]) / (BACK_S[b] - BACK_S[a])) / 400; };   // 0: open, day; 1: shut, space
 export function leverAt(l, t, o = {}) { const u = clamp((t - l.t) / l.d), D = l.d, a = l.from, m = l.v * D, b = l.to; const u2 = u * u, u3 = u2 * u; o.s = u >= 1 ? b : (2 * u3 - 3 * u2 + 1) * a + (u3 - 2 * u2 + u) * m + (3 * u2 - 2 * u3) * b; o.v = u >= 1 || t < l.t ? 0 : ((6 * u2 - 6 * u) * a + (3 * u2 - 4 * u + 1) * m + (6 * u - 6 * u2) * b) / D; if (t < l.t) o.s = a; o.s = clamp(o.s, 0, MAX); return o; }
 // the globe's turn, a quaternion [x, y, z, w]: point on it -> the room
 const mul = (a, b) => [a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1], a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0], a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3], a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2]];
@@ -68,18 +77,20 @@ export function placeOf(q, x, y, z) { const l = Math.hypot(x, y, z) || 1, p = mu
 export function pointOf(lat, lon, q = null) { const a = lat * PI / 180, b = lon * PI / 180, v = [Math.cos(a) * Math.cos(b), Math.sin(a), -Math.cos(a) * Math.sin(b), 0]; return q ? mul(mul(q, v), [-q[0], -q[1], -q[2], q[3]]).slice(0, 3) : v.slice(0, 3); }
 
 // --- the rule. c: the curtains, l: the lever, g: the globe, geo: the guessing game, see: where a click on the globe has taken them (both: pogodi/)
-export const start = () => ({ c: { on: 1, k: 1, t: -99 }, l: { to: 0, from: 0, v: 0, t: -99, d: 1 }, g: { q: null, v: [0, 0, 0], t: -99 }, end: 0, geo: null, see: null });
+// (Akiman, 29 Dec: whoever comes in finds it lit, the curtains open; shutting them is the moment. But if somebody has switched it, it stays as he left it, also when nobody is there)
+export const start = () => ({ c: { on: 0, k: 0, t: -99 }, l: { to: 0, from: 0, v: 0, t: -99, d: 1 }, g: { q: null, v: [0, 0, 0], t: -99 }, end: 0, geo: null, see: null });
 export const homeIn = (s) => 2.5 + 0.9 * s;   // s: from so far out back to the Earth
 const good = (a, n) => Array.isArray(a) && a.length === n && a.every((v) => Number.isFinite(v));
 export function rule(s, use, m, who, t) {
   if (!m || typeof m !== 'object') return;
   const pull = (to, at) => { const now = leverAt(s.l, t), d = Math.abs(to - now.s), D = FEEL.STEP + FEEL.MORE * Math.max(0, d - 1), g = Math.sign(to - now.s); s.l = { to, from: now.s, v: at > t ? 0 : now.v * g > 0 ? g * Math.min(Math.abs(now.v), 2.6 * d / D) : now.v * 0.3, t: at, d: D }; };   // (it goes on at the speed it has, and never swings past where it is going)
   const cloth = (on, at) => { s.c = { on, k: curtainAt(s.c, t), t: at }; };
-  if (use === 'zavese' && m.k === 'cord') { if (s.c.on) { let at = t; const now = leverAt(s.l, t); if (now.s > 0.01 || s.l.to) { const d = homeIn(now.s); s.l = { to: 0, from: now.s, v: 0, t, d }; at = t + d; } cloth(0, at); } else cloth(1, t); }   // (opened far out: first back to the Earth)
-  else if (use === 'poluga' && m.k === 'pull') { const by = Math.sign(+m.by || 0) * Math.min(MAX, Math.abs(Math.round(+m.by || 0))), to = clamp(s.l.to + by, 0, MAX); if (!s.c.on) { if (by < 0) return; cloth(1, t); pull(to, t + FEEL.CLOTH * (1 - s.c.k) + 0.4); return; } if (to === s.l.to) { if (by > 0 && leverAt(s.l, t).s > MAX - 0.01) s.end++; return; } pull(to, Math.max(t, t + (1 - curtainAt(s.c, t)) * FEEL.CLOTH)); }   // (end: how many times it was pulled past the last step: nothing hangs on it yet)
+  const fresh = t < s.c.t + FEEL.LATCH;   // (it has only just been pulled, whatever by: it goes on as it began)
+  if (use === 'zavese' && m.k === 'cord') { const k = curtainAt(s.c, t); if (fresh || (!s.c.on && k > 0 && k < SHOW.cloth[1])) return; if (s.c.on) { let at = t; const now = leverAt(s.l, t); if (now.s > 0.01 || s.l.to) { const d = homeIn(now.s); s.l = { to: 0, from: now.s, v: 0, t, d }; at = t + d; } cloth(0, at); } else cloth(1, t); }   // (opened far out: first back to the Earth)
+  else if (use === 'poluga' && m.k === 'pull') { const by = Math.sign(+m.by || 0) * Math.min(MAX, Math.abs(Math.round(+m.by || 0))), to = clamp(s.l.to + by, 0, MAX); if (fresh && (!s.c.on || (s.l.to && s.c.k < 1))) return; if (!s.c.on) { if (by < 0) return; cloth(1, t); pull(to, t + FEEL.CLOTH * (1 - s.c.k) + 0.4); return; } if (to === s.l.to) { if (by > 0 && leverAt(s.l, t).s > MAX - 0.01) s.end++; return; } pull(to, Math.max(t, t + (1 - curtainAt(s.c, t)) * FEEL.CLOTH)); }   // (end: how many times it was pulled past the last step: nothing hangs on it yet)
   else if (use === 'globus' && m.k === 'roll' && good(m.q, 4) && good(m.v, 3)) s.g = { q: m.q.map(Number), v: m.v.map((v) => clamp(+v, -6, 6)), t };
   else if (use === 'pogodi') { const o = leverAt(s.l, t).s; pogodi.rule(s, m, who, t, o > 0.01 ? homeIn(o) : 0); }   // (the guessing game: out by the planets the room comes home to the Earth first)
-  else if (use === 'prazno') Object.assign(s, start());                                  // (nobody is here: main.js)
+  else if (use === 'prazno') { const { c, l, end } = s; Object.assign(s, start(), { c, l, end }); }   // (nobody is here, main.js: the globe and the game go back; curtains and lever stay as they were left)
 }
 
 // --- what stops him: the round wall, the rails of the steps down, the globe itself (a round: he slides along it)
@@ -97,8 +108,8 @@ export const AMBIENT = { day: { lo: [0.05, 0.04, 0.05], hi: [0.055, 0.07, 0.13] 
 export default {
   far: { arrive: SPOTS, out: -1.05 },   // (a room that hangs on no door: main.js brings him in and out. out: so far down its steps he is gone)
   shape: { height: 7, floor, fences, doors: {}, solids: [], rounds: [[lever.x, lever.z, 0.2, 0.75], [BOX.x, BOX.z, 0.24, 1.1], [0, 0, NEAREST, 2.95]] },
-  ambient: { lo: [...AMBIENT.space.lo], hi: [...AMBIENT.space.hi] }, tint: 0x2a1c14, lights,
+  ambient: { lo: [...AMBIENT.day.lo], hi: [...AMBIENT.day.hi] }, tint: 0x2a1c14, lights,
   state: start, rule,
-  empty: (s) => !s.c.on || s.c.k < 1 || !!s.l.to || !!s.g.q || !!s.geo || !!s.see,     // (is there anything to put back when the last one has gone?)
+  empty: (s) => !!s.g.q || !!s.geo || !!s.see,     // (is there anything to put back when the last one has gone?)
   build: () => import('./build.js'),
 };

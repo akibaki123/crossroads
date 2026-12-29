@@ -80,7 +80,7 @@ export async function build(ctx) {
   // out of the dark, onto the place where one starts
   const out0 = ctx.place && ctx.place.start, first = out0 && out0.at && eyeOf ? out0.at.slice() : null, yawOut = first ? out0.yaw : 0, floor = at[1];
   const IN = -0.5, stepOut = (secs) => { const p = loc(first[0], first[2]), x = p.x, z = p.z; return me.carry({ points: [wor(x, IN), wor(x, IN * 0.4), wor(x, z * 0.55), [first[0], floor, first[2]]], secs, look: false, afoot: true }); };
-  if (first && Math.hypot(me.x - first[0], me.z - first[2]) < 0.3) { doorK = want = 1; hinge.rotation.y = -DOOR.open; hall.visible = true; const [x, , z] = wor(0, IN); me.x = x; me.z = z; me.yaw = yawOut; coming = S.wait(0.5).then(() => stepOut(3)).then(() => { coming = null; }); }
+  if (first && Math.hypot(me.x - first[0], me.z - first[2]) < 0.3) { doorK = want = 1; hinge.rotation.y = -DOOR.open; hall.visible = true; const [x, , z] = wor(0, IN); me.x = x; me.z = z; me.yaw = yawOut; coming = S.wait(ctx.home ? 0.02 : 0.5).then(() => stepOut(ctx.home ? 1.5 : 3)).then(() => { coming = null; }); }
   // the lever clanked: it opens; who pulled it walks in, the dark, and it lets him out again (in the house: it puts him back into the black passage, src/town.js)
   async function doorShow(who) {
     mood = 'wheel'; want = 1; moved = 1; bent = 1.12; ctx.look(0.35); const mine = who === ctx.me && first;

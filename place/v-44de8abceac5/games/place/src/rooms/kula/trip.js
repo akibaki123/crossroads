@@ -32,8 +32,8 @@ function along(a, b, k, o = []) { const la = Math.hypot(...a), lb = Math.hypot(.
 // HOW THEY COME (Akiman, 28 Dec 02:13: not "like someony is blowing up a balloon"; "the animation comes from floor right?"): nothing changes its size. They hang deep below from the first hole on, small because far, and rise past
 // the floor's edge to their places while the room melts, each in its own time, the Sun last. k: the moment the curtains shut (index.js SHOW). [from, till, how deep, how far out below, how far round it swings]. While one is at the
 // height of people it is outside the floor; only over their heads it glides in. Back the same way: they are down again before the floor closes
-export const RISE = { jupiter: [0.44, 0.87, 24, 20, 1.0], venera: [0.47, 0.89, 22, 17, -1.3], saturn: [0.46, 0.92, 28, 24, 0.9], mars: [0.48, 0.9, 18, 16, 1.5], merkur: [0.45, 0.86, 16, 15, -1.7], uran: [0.48, 0.93, 30, 25, -1.0], neptun: [0.5, 0.94, 30, 27, 1.1] };
-const SUNRISE = [0.6, 1, 30, 20], MOONRISE = [0.45, 0.96, 40], soft = (x) => { x = clamp(x); return x * x * x * (x * (x * 6 - 15) + 10); };
+export const RISE = { jupiter: [0.255, 0.827, 24, 20, 1.0], venera: [0.295, 0.854, 22, 17, -1.3], saturn: [0.282, 0.894, 28, 24, 0.9], mars: [0.308, 0.867, 18, 16, 1.5], merkur: [0.268, 0.814, 16, 15, -1.7], uran: [0.308, 0.907, 30, 25, -1.0], neptun: [0.335, 0.92, 30, 27, 1.1] };
+const SUNRISE = [0.468, 1, 30, 20], MOONRISE = [0.268, 0.947, 40], soft = (x) => { x = clamp(x); return x * x * x * (x * (x * 6 - 15) + 10); };
 function rise(R, spot, k) { const [a, b, deep, wide, swing] = R, e = soft((k - a) / (b - a)), g = sm(a + (b - a) * 0.88, 1, k); return [Math.max(mix(wide, 7.9, e), 7.6 + spot[3]) * (1 - g) + spot[0] * g, spot[1] + swing * (1 - e), mix(-deep, spot[2], e)]; }
 // how the solar system stands. day: days since 1 Jan 2000 (they run faster here: build.js). -> { earth, moon, sun, planets: [{ x y z r }] } round the room's middle, orbits: how strongly their ways are drawn, moonway
 export function bodiesAt(s, day, drift = 0, k = 1) {

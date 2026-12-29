@@ -9,6 +9,7 @@ export const UP = {
   VAN: 7.9,           // s: friends see the glass take him
   JUMP: 8.75,         // s: he is in the tower's room (the roof has closed over the pinball room, nothing of either is in the picture)
   LAND: 13.6,         // s: the Earth stands
+  MADE: 1.2,          // s: ... and so quickly what is in it, when the room is lit and is made round the Earth
   ROUND: [12.5, 15.0], // s: the room round it comes out of the dark
 };
 export const DOWN = { OPEN: 0.55, VAN: 0, JUMP: 0.7, LAND: 3.6, FROM: Math.log2(R * 9) };

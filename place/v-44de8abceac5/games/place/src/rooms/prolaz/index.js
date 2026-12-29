@@ -1,5 +1,5 @@
-// THE PASSAGE behind Mammoth (arcade.tajna; opened by the code: rooms/arcade/kod.js): straight, narrow, four steps, and no light at all. At its end is a wall nobody gets to: whoever walks into the black
-// comes out in the casino town, which is no room of the house (src/town.js: WAY). A door `dalje` with nothing on it is that wall.
+// THE PASSAGE behind Mammoth (arcade.tajna; opened by the code: rooms/arcade/kod.js): straight, narrow, four steps of rock with a crack of light far ahead. DARK.IN metres in it shuts behind whoever walks on, and from there on he is in a cave of his
+// own (src/wayin/), out of which he comes into the casino town, which is no room of the house (src/town.js). Nobody gets to the end wall; a door `dalje` with nothing on it is that wall.
 export const LONG = 3.2;
 export default {
   shape: {

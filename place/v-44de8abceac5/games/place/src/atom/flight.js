@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { Walker } from '../people/walker.js';
 import { floorAt, out as outOf, wrap } from '../plan.js';
 import { Zoom, PIC } from '../rooms/igre/kugla/zoom.js';
-import { curtainAt, leverAt, SHOW, smooth as sm01 } from '../rooms/kula/index.js';
+import { leverAt, SHOW, smooth as sm01 } from '../rooms/kula/index.js';
 import { WAY } from '../rooms/kula/shell.js';
 import { customOf } from '../../../mau-mau/src/view/custom.js';
 import { bodySteps } from '../../../mau-mau/src/view/bodies.js';
@@ -51,7 +51,7 @@ export class Flight {
   // every picture of the room the ball stands in: who comes near, how it burns
   near(dt, B, kit, api) {
     this.T += dt; const me = this.o.door.me, D = kit.door(), t = D.now(), F = (this.o.state.kula || {}).fly || {}; let lit = 0; for (const id in F) { const f = F[id], from = f.way > 0 ? WHERE : TOWER, to = f.way > 0 ? TOWER : WHERE; if (from === B.W) lit = Math.max(lit, sm01(f.t - 0.1, f.t + 0.35, t) * (1 - sm01(f.t + 0.5, f.t + 1.8, t))); if (to === B.W) lit = Math.max(lit, sm01(f.at - 0.9, f.at, t) * (1 - sm01(f.at + 0.3, f.at + 1.6, t))); }
-    let fade = 1; if (B.home && api.Z) fade = 1 - sm01(4.0, 5.2, sm01(...SHOW.melt, api.Z.k) * (WAY + 1.6)); B.frame(dt, lit, fade);
+    let fade = 1; if (B.home && api.Z) fade = api.Z.form != null ? sm01(4.0, 5.2, api.Z.form) : 1 - sm01(4.0, 5.2, sm01(...SHOW.melt, api.Z.k) * (WAY + 1.6)); B.frame(dt, lit, fade);
     const P = this.o.at(), d = P ? Math.hypot(P.x - B.O.x, P.z - B.O.z) : 99; if (d < 1.9) this.dwell = (this.dwell || 0) + dt; else if (d > 3) this.dwell = 0;
     this.heard(B, F, t, d, me);
     if (this.dwell > 0.35 && !B.home && me && me.person) { if (!this.twin || this.twin.who !== me.person) { if (this.sculpt !== me.person) { this.sculpt = me.person; this.formed = false; const spec = (customOf(me.person) || {}).spec, S = this; if (D.idle && spec) D.idle(function* () { yield 20; yield* bodySteps(spec, false); S.formed = true; }); else this.formed = true; } if (this.formed || this.on) this.body(); } else { this.order(); this.warm(); } this.tend(); }
@@ -81,7 +81,7 @@ export class Flight {
     if (!this.moved) u.uMist.value += ((t > 0 || this.wait < 0.5 ? 0 : 1) - u.uMist.value) * (1 - Math.exp(-dt * 3)); if (this.snd && t > 0) this.snd.ride(up ? 'up' : 'down', t);
     const v = !this.moved && t < (up ? UP.EYE : 9) ? this.glass(dt, t) : up ? (this.moved ? this.earth(t, base) : this.him(dt, t)) : this.fall(dt, t, base), r = { num: null, bar: 1, view: v, stay: this.sent || this.wait < 0.8, done: false };
     if (!this.sent && t > 0 && t >= W.VAN) this.go(W.LAND - t); if (!this.moved && t >= W.JUMP) { const me = o.door.me, f = me && o.state.kula.fly[me.id]; this.moved = r.jump = this.spot(f && f.way === this.way ? f.n : 0); this.arrive(); this.fresh = { t: 0 }; }
-    if (this.moved && t >= W.LAND) { r.done = true; if (!up) this.done(); else if (this.shut) { const k = o.house.live.get('kula'); if (k && k.alone) k.alone.open(2); this.shut = false; } } return r;
+    if (this.moved && t >= W.LAND) { r.done = true; if (!up) this.done(); else if (this.shut) { const k = o.house.live.get('kula'); if (k && k.alone) k.alone.out(leverAt(o.state.kula.l, o.door.now()).s > 0.001 || o.state.kula.l.to ? 2 : 0); this.shut = false; } } return r;
   }
   // who has just come out of a ball isn't asked at once whether he wants back in: only when he has gone a little way off and comes near again, or has looked straight at it for a while (HUSH.T s). -> true: not yet
   hush(q, eye, dt) {
@@ -127,19 +127,19 @@ export class Flight {
   above(h, fov) { const u = this.geo.u; this.fov = fov; this.h = h * R; u.uE.value.set(0, 0, h); u.uBx.value.set(1, 0, 0); u.uBy.value.set(0, 1, 0); u.uBz.value.set(0, 0, 1); u.uGoneG.value = 0; u.uLitK.value = 0; this.lens(); }
   // he is over there now
   arrive() {
-    const o = this.o, D = o.door, live = o.house.live.get('kula'), s = o.state.kula; if (this.twin) this.twin.show(false); this.near0(0.045); this.B.u.uOpen.value = this.B.u.uIn.value = this.B.u.uClear.value = 0; if (this.way < 0) { this.ph = 'over'; return; } this.ph = 'earth'; const now = D.now(); this.shut = false; this.globe();
-    if (live && live.alone && (curtainAt(s.c, now) < 1 || !s.c.on || leverAt(s.l, now).s > 0.001 || s.l.to)) { live.alone.shut(); this.shut = true; }   // (only his own page sees them shut)
+    const o = this.o, D = o.door, live = o.house.live.get('kula'); if (this.twin) this.twin.show(false); this.near0(0.045); this.B.u.uOpen.value = this.B.u.uIn.value = this.B.u.uClear.value = 0; if (this.way < 0) { this.ph = 'over'; return; } this.ph = 'earth'; this.shut = false; this.made = null; this.globe();
+    if (live && live.alone) { live.alone.home(); this.shut = true; }   // (the curtains are as everybody has them, lit or space; only the lever: the Earth he flies to must be there, so for his page alone the room is at the Earth till he has landed)
     // nobody there: the globe is turned so that this side of it looks at him (it is everybody's globe, and there is nobody to notice)
     const some = [...D.people.values()].some((p) => { if (D.me && p.id === D.me.id) return false; const a = D.at(p.id, 0); return a && Math.hypot(a.x - 400, a.z) < 12; }); if (!some) { const p = this.moved, r = o.H.rooms.get('kula'), e = V().set(p.x - r.x, 0.3, p.z - r.z).normalize(), up = e.clone().addScaledVector(Y, Math.tan(0.4)).normalize(), n = Y.clone().addScaledVector(up, -Y.dot(up)).normalize(), g = this.geo.on, M = new THREE.Matrix4(), q = new THREE.Quaternion().setFromRotationMatrix(M.makeBasis(V().crossVectors(n, up), n, up)), q0 = new THREE.Quaternion().setFromRotationMatrix(M.makeBasis(g.e, g.n, g.up)).invert(); q.multiply(q0); D.act('kula/globus', { k: 'roll', q: [q.x, q.y, q.z, q.w].map((x) => +x.toFixed(5)), v: [0, 0, 0] }); }
   }
   // the pictures the tower's globe wears
-  globe() { const l = this.o.house.live.get('kula'), b = l && l.group.getObjectByName('globe'); if (!b) return; const m = b.material.uniforms, u = this.geo.u; u.uEarth.value = m.uMap.value; u.uNight.value = m.uNight.value; this.sun = m.uSunD; }
+  globe() { const l = this.o.house.live.get('kula'), b = l && l.group.getObjectByName('globe'); if (!b) return; const m = b.material.uniforms, u = this.geo.u; u.uEarth.value = m.uMap.value; u.uNight.value = m.uNight.value; this.sun = m.uSunD; this.lamp = m.uRoom; this.day = m.uDay; }
   // over the real globe, from straight over the house to where he stands
   earth(t, base) {
     const o = this.o, live = o.house.live.get('kula'), G = live.globe(), c = V().set(G.x, G.y, G.z), q = new THREE.Quaternion(...G.q), on = this.geo.on, B = on.up.clone().applyQuaternion(q), N = on.n.clone().applyQuaternion(q), E = on.e.clone().applyQuaternion(q), e = V().set(base.x, base.y, base.z).sub(c), end = e.length() / EARTH - 1; e.normalize(); if (!this.far) { this.far = end; this.line = upLine(this.from, l2(this.rad * 0.5), l2(end * R)); } if (t >= UP.LAND) this.far = null;
     this.L = this.line(t); let h = 2 ** this.L / R; const w = swing(2 ** this.L); if (this.far) h *= (end / this.far) ** w; else h = end; const a = Math.acos(clamp(B.dot(e), -1, 1)), dir = a < 1e-4 ? B.clone() : B.clone().multiplyScalar(Math.sin((1 - w) * a) / Math.sin(a)).addScaledVector(e, Math.sin(w * a) / Math.sin(a)).normalize(); if (w >= 1) dir.copy(e);
     const flat = (v) => v.clone().addScaledVector(dir, -v.dot(dir)).normalize(), up = flat(N).lerp(flat(Y), w).normalize(), p = c.clone().addScaledVector(dir, EARTH * (1 + h)), v = this.look(p, dir, up, mix(64, base.fov, w)), u = this.geo.u, b = this.B3, way = (x, r) => r.set(x.dot(E), x.dot(N), x.dot(B)); this.h = h * R; if (w <= 0) this.above(h, this.fov); else { const d = V().subVectors(p, c).divideScalar(EARTH); u.uE.value.set(d.dot(E), d.dot(N), d.dot(B) - 1); way(b.r, u.uBx.value); way(b.u, u.uBy.value); way(b.b, u.uBz.value); } this.lens();
-    if (this.sun) way(this.sun.value, u.uSunG.value); u.uLitK.value = smooth(l2(0.12), l2(0.6), l2(h)); u.uGoneG.value = smooth(l2(0.5), l2(1.2), l2(h)); u.uBare.value = h < 0.05 ? 1 : 0; this.open = h < 0.05; v.aim = { yaw: v.yaw, pitch: v.pitch }; return v;
+    if (this.sun) { way(this.sun.value, u.uSunG.value); way(this.lamp.value, u.uRoomG.value); way(Y, u.uUpG.value); u.uDayG.value = this.day.value; } u.uLitK.value = smooth(l2(0.12), l2(0.6), l2(h)); u.uGoneG.value = smooth(l2(0.5), l2(1.2), l2(h)); u.uBare.value = h < 0.05 ? 1 : 0; this.open = h < 0.05; v.aim = { yaw: v.yaw, pitch: v.pitch }; return v;
   }
   // down again: first, unseen, one look at the room from over its roof for the hole in it; then the fall, through the hole, into his own eyes
   fall(dt, t, base) {
@@ -162,9 +162,9 @@ export class Flight {
   over3(k) { const E = this.ey, cam = this.o.cam, A = cam.aspect, I = this.iris, w = this.half = 2 ** this.L * Math.tan(this.fov * PI / 360) * A, s = 0.2 * this.rad, P = (a, b) => { const v = E.spot.clone().addScaledVector(E.rt, a).addScaledVector(E.up, b).project(cam); return [v.x, v.y / A]; }; cam.updateMatrixWorld(); const o = P(0, 0), x = P(s, 0), y = P(0, s), a = (x[0] - o[0]) / s, b = (y[0] - o[0]) / s, c = (x[1] - o[1]) / s, d = (y[1] - o[1]) / s, det = a * d - b * c, m = [d / det / w, -b / det / w, -c / det / w, a / det / w]; I.uMx.value.set(m[0], m[1], -(m[0] * o[0] + m[1] * o[1])); I.uMy.value.set(m[2], m[3], -(m[2] * o[0] + m[3] * o[1])); I.uEye.value.set(IRIS.x / IRIS.r * this.rad / w, -IRIS.y / IRIS.r * this.rad / w, this.rad / w, 1); I.uK.value = k; I.uAsp.value = 1 / A; this.z.u.uL.value = l2(w / (this.per * CORE)); }
   // the tower's room: only the Earth and the sky at first; then all of it, from the Earth outward
   space(g, A) {
-    if (this.h / R < 0.05) { this.geo.draw(g, A); return true; } const o = this.o, live = o.house.live.get('kula'), k = clamp((this.t - UP.ROUND[0]) / (UP.ROUND[1] - UP.ROUND[0])), away = []; if (k >= 1) { this.done(); return false; } const hide = (q) => { if (q.visible) { q.visible = false; away.push(q); } }, has = (q) => { let f = false; q.traverse((x) => { if (x.name === 'globe' || x.name === 'sky') f = true; }); return f; };
+    if (this.h / R < 0.05) { this.geo.draw(g, A); return true; } const o = this.o, live = o.house.live.get('kula'), round = this.t - UP.ROUND[0], away = []; if (round > 0 && this.made == null) this.made = live.alone.make(); const k = clamp(round / (this.made ? UP.MADE : UP.ROUND[1] - UP.ROUND[0]));   /* (into the lit room: people and ball come out of the dark at once, and the room is made from under the Earth, rooms/kula build.js; anything else: all of it from the Earth outward) */ if (k >= 1) { this.done(); return false; } const hide = (q) => { if (q.visible) { q.visible = false; away.push(q); } }, has = (q) => { let f = false; q.traverse((x) => { if (x.name === 'globe' || x.name === 'sky') f = true; }); return f; };
     for (const q of o.scene.children) if (q !== live.group && !q.isLight) hide(q); const strip = (G) => { for (const q of G.children) if (q.name === 'sky') continue; else if (!has(q)) hide(q); else if (!q.getObjectByName('globe') || q.children.some((x) => x.name === 'globe')) for (const x of q.children) { if (x.name === 'pins') hide(x); } else strip(q); }; strip(live.group);
-    g.render(o.scene, o.cam); for (const q of away) q.visible = true; if (this.geo.u.uGoneG.value < 1) this.not(() => this.geo.draw(g, A)); if (k <= 0) return true;
+    const back = live.openSky(); g.render(o.scene, o.cam); back(); for (const q of away) q.visible = true; if (this.geo.u.uGoneG.value < 1) this.not(() => this.geo.draw(g, A)); if (k <= 0) return true;
     const s = g.getDrawingBufferSize(new THREE.Vector2()); if (!this.shotA || this.shotA.image.width !== s.x || this.shotA.image.height !== s.y) { if (this.shotA) this.shotA.dispose(); this.shotA = new THREE.FramebufferTexture(s.x, s.y); } g.copyFramebufferToTexture(this.shotA); this.dark.uA.value = this.shotA; g.render(o.scene, o.cam);
     const G = live.globe(), p = V().set(G.x, G.y, G.z).project(o.cam), d = Math.max(1.001, o.cam.position.distanceTo(V().set(G.x, G.y, G.z)) / EARTH); this.dark.uC.value.set(p.x, p.y, Math.tan(Math.asin(1 / d)) / (Math.tan(o.cam.fov * PI / 360) * A)); this.dark.uAsp.value = 1 / A; this.dark.uK.value = k; this.not(() => g.render(this.veil, this.flat)); return true;
   }
