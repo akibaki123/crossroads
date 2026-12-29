@@ -1,6 +1,7 @@
-// The evening sky: from a burning horizon up to deep blue, a big low sun over the sea, long clouds, stars, far hills.
+// The evening sky: from a burning horizon up to deep blue, a low sun over the sea, big slow clouds, stars, and far out what far.js stands there.
 import * as THREE from 'three';
 import { NOISE, U } from './mat.js';
+import { buildFar } from './far.js';
 
 export const SUN_AT = new THREE.Vector3(-20, 17, 300).normalize();
 export function buildSky() {
@@ -17,14 +18,22 @@ export function buildSky() {
         c = mix(c, vec3(0.96, 0.28, 0.2), smoothstep(0.03, 0.12, y)); c = mix(c, vec3(0.55, 0.14, 0.27), smoothstep(0.1, 0.24, y));
         c = mix(c, vec3(0.14, 0.07, 0.34), smoothstep(0.22, 0.46, y)); c = mix(c, vec3(0.022, 0.024, 0.11), smoothstep(0.45, 0.85, y));
         float s = max(0.0, dot(d, uSun));
-        c += vec3(1.0, 0.42, 0.12) * pow(s, 24.0) * 0.55 + vec3(1.0, 0.7, 0.3) * pow(s, 220.0) * 0.6;
-        vec2 q = vec2(atan(d.x, d.z) * 3.2 + uTime * 0.004, y * 17.0);
-        float cl = smoothstep(0.52, 0.78, fbm(q * vec2(0.7, 1.0) + fbm(q * 2.0) * 0.5)) * smoothstep(0.03, 0.12, y) * (1.0 - smoothstep(0.32, 0.55, y));
-        float under = smoothstep(0.5, 0.9, fbm(q * vec2(0.7, 1.0) + vec2(0.0, 0.35)));
-        c = mix(c, mix(vec3(0.3, 0.09, 0.24), vec3(1.0, 0.45, 0.26), under * (0.4 + 0.6 * pow(s, 3.0))), cl * 0.85);
+        c += vec3(1.0, 0.42, 0.12) * pow(s, 24.0) * 0.5 + vec3(1.0, 0.62, 0.24) * pow(s, 180.0) * 0.55 + vec3(1.0, 0.8, 0.45) * pow(s, 900.0) * 0.6;
+        // big slow clouds on a flat ceiling (so they lie in depth, and there is no seam behind one), lit from below along their near edges
+        if (y > 0.05 && y < 0.6) {
+          vec2 q = d.xz / (y + 0.13) * vec2(1.0, 1.35) + vec2(uTime * 0.006, uTime * 0.002);
+          float w = fbm(q * 2.3), here = fbm(q * 0.95 + w * 0.55), under = fbm(q * 0.95 * 1.075 + w * 0.55);
+          float fade = smoothstep(0.05, 0.15, y) * (1.0 - smoothstep(0.36, 0.6, y));
+          float cl = smoothstep(0.5, 0.68, here) * fade, lip = clamp((here - under) * 7.0 + 0.12, 0.0, 1.0);
+          vec3 body = mix(vec3(0.36, 0.085, 0.23), vec3(0.13, 0.05, 0.27), smoothstep(0.15, 0.45, y));
+          vec3 lit = mix(vec3(0.95, 0.27, 0.22), vec3(1.35, 0.62, 0.22), pow(s, 3.0));
+          c = mix(c, mix(body, lit, lip * (0.6 + 0.4 * smoothstep(0.72, 0.52, here))), cl * 0.9);
+        }
         vec2 st = vec2(atan(d.x, d.z) * 130.0, y * 130.0); vec2 i = floor(st);
         c += vec3(0.9) * step(0.985, h2(i)) * smoothstep(0.16, 0.03, length(fract(st) - 0.5)) * smoothstep(0.25, 0.55, y) * (0.7 + 0.3 * sin(uTime * 2.0 + h2(i + 3.0) * 30.0));
-        c = mix(c, vec3(1.0, 0.82, 0.45) * 1.25, smoothstep(0.9963, 0.9969, s));
+        // the sun: whole, just over the water, brightest in the middle
+        float sd = length(d - uSun) / 0.047;
+        c = mix(c, mix(vec3(1.5, 1.25, 0.8), vec3(1.35, 0.68, 0.22), smoothstep(0.35, 1.0, sd)), 1.0 - smoothstep(0.93, 1.05, sd));
         gl_FragColor = vec4(c, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -33,8 +42,6 @@ export function buildSky() {
   const dome = new THREE.Mesh(new THREE.SphereGeometry(500, 24, 16), mat); dome.renderOrder = -5; dome.frustumCulled = false;
   dome.onBeforeRender = (r, s, cam) => { dome.position.setFromMatrixPosition(cam.matrixWorld); dome.updateMatrixWorld(); };
   g.add(dome);
-  // far hills in the haze, in metres
-  const hill = new THREE.MeshBasicMaterial({ color: '#5d3f74', fog: false });
-  for (const [x, z, h, r] of [[-150, 210, 24, 46], [95, 250, 34, 60], [-230, -20, 30, 52], [210, 60, 22, 48], [140, 215, 18, 40]]) { const m = new THREE.Mesh(new THREE.ConeGeometry(r, h, 9, 3), hill); const p = m.geometry.attributes.position; for (let i = 0; i < p.count; i++) if (p.getY(i) < h / 2 - 1) { const k = 1 + Math.sin(i * 7.3 + x) * 0.18; p.setXYZ(i, p.getX(i) * k, p.getY(i), p.getZ(i) * k); } m.position.set(x, h / 2 - 2, z); g.add(m); }
+  g.add(buildFar(SUN_AT));   // what stands out on the sea
   return g;
 }

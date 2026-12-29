@@ -6,7 +6,7 @@ import { openLine, store } from './core/line.js';
 import { createKeeper, spotsOf } from './core/keeper.js';
 import { rngOf, realSeed } from './core/rng.js';
 import { Walk, LEGS } from './core/walk.js';
-import { standUp } from './core/stand.js';
+import { standUp } from './core/stand.js'; import { freeSpot, Presses, Notice, ROOMY } from '../unstuck.js';
 import { Machine } from './core/show.js';
 import { createFolk } from './core/folk.js';
 import { createStake } from './core/stake.js';
@@ -219,7 +219,14 @@ const lock = () => { if (!STEP && canvas.requestPointerLock) { const p = canvas.
 // his test page only: K at the earthquake makes the next spin one of five drops; K at the cougar machine makes the next spin the one he comes out of
 if (window.BAY_ALONE) addEventListener('keydown', (e) => { if (e.code !== 'KeyK') return; if (seated === 'quake') { const g = keeper.games.quake, roll = g.roll; if (g.rigged || keeper.machine('quake').state.b) return; g.rigged = true; keeper.S.ev.quake = undefined; g.roll = (r, x, q) => { let R, k = 0; do R = roll(r, x, JSON.parse(JSON.stringify(q))); while (!R.show.big && ++k < 9000); g.roll = roll; g.rigged = false; return R; }; return; } if (seated !== 'cougars') return; const g = keeper.games.cougars, roll = g.roll, M = keeper.machine('cougars'), st = { fr: 1, free: 4, bet: 10, stay: [1, 1, 0] };
   if (M.state.free > 0 || g.rigged) return; g.rigged = true; M.state = { ...M.state, ...st, won: 0 }; g.roll = (r, x, q) => { let R, k = 0; do R = roll(r, x, { ...q, ...st }); while (!R.show.out && ++k < 5000); g.roll = roll; g.rigged = false; return R; }; });
+// stuck in something: BACKSPACE puts him beside it (src/unstuck.js); the fourth time in a row he stands where one comes in
+const presses = new Presses(), notice = new Notice();
+function unstuck() {
+  if (seated || hurt.on || me.ride || me.path || still()) return; const n = presses.press(T, me), stand = (x, z, y, wide) => { const f = place.floorAt(x, z, y + 0.3); return f && f.kind !== 'water' && Math.abs(f.y - y) < 0.5 && !place.blocked(x, z, f.y, wide ? 0.34 : 0.28) ? f.y : null; };
+  const q = (n < ROOMY.tries && freeSpot(presses.at, stand, n)) || { x: start.at[0], y: start.at[1], z: start.at[2] }; me.x = q.x; me.y = q.y; me.z = q.z; me.vx = me.vy = me.vz = 0; me.on = true; me.wet = false; notice.clear(me.x, me.z);
+}
 addEventListener('keydown', (e) => {
+  if (e.code === 'Backspace') { e.preventDefault(); if (!e.repeat) unstuck(); return; }
   if (e.ctrlKey || e.metaKey || e.altKey) return; if (['Tab', 'Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault(); if (e.repeat) return;
   if (hurt.on) return; if (map && map.open) { if (['KeyE', 'Tab', 'Escape'].includes(e.code)) { map.close(); return; } if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space'].includes(e.code) || /^Arrow/.test(e.code)) map.close(); }
   if (still()) { const h = keyOf(e.code); if (h) act(h); else if (['KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(e.code)) { getUp(); keys.add(e.code); } else if (e.code === 'Tab' || e.code === 'KeyE' || e.code === 'Escape') getUp(); else if (e.code === 'Space' || e.code === 'Enter') press(true); else if (e.code === 'ArrowLeft') bump(-1); else if (e.code === 'ArrowRight') bump(1); return; }
@@ -270,7 +277,7 @@ function frame(dt) {
   if (map && map.open) { mx = my = 0; if (me.path || hurt.on || seated) map.close(); }
   if (!still()) { const fine = me.scoped ? cam.fov / 70 : 1; me.yaw -= mx * 0.0022 * speed * fine; me.pitch = Math.max(-1.45, Math.min(1.45, me.pitch - my * 0.0022 * speed * fine)); } mx = my = 0;
   quakeFrame(dt); me.sink = sunkBy(); if (place.sail) place.sail(line.now());   // (the boat first: who is on it, and his eyes, go with it in the same picture)
-  const k = (a, b) => (keys.has(a) || keys.has(b) ? 1 : 0); const feet = hurt.on ? { f: 0, r: 0 } : BAY.walk || { f: k('KeyW', 'ArrowUp') - k('KeyS', 'ArrowDown'), r: k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft'), run: keys.has('ShiftLeft') || keys.has('ShiftRight'), jump: keys.has('Space') }; if (slow != null) { feet.top = slow; feet.jump = false; } if (!seated && me.ride) deck.step(dt, feet); if (seated && afloat(keeper.games[seated])) deck.sit(Math.max(0, keeper.machine(seated).seats.indexOf(line.me.id))); else if (!still()) me.step(dt, feet); if (slow != null) { floor.fit(me); floor.own(dt); }
+  const k = (a, b) => (keys.has(a) || keys.has(b) ? 1 : 0); const feet = hurt.on ? { f: 0, r: 0 } : BAY.walk || { f: k('KeyW', 'ArrowUp') - k('KeyS', 'ArrowDown'), r: k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft'), run: keys.has('ShiftLeft') || keys.has('ShiftRight'), jump: keys.has('Space') }; if (slow != null) { feet.top = slow; feet.jump = false; } if (!seated && me.ride) deck.step(dt, feet); if (seated && afloat(keeper.games[seated])) deck.sit(Math.max(0, keeper.machine(seated).seats.indexOf(line.me.id))); else if (!still()) { me.step(dt, feet); if (!me.path && !me.ride && !hurt.on && notice.frame(dt, me, feet.f, feet.r)) say(t('bay_stuck'), 5); } if (slow != null) { floor.fit(me); floor.own(dt); }
   outOfWater(dt); if (me.ride && !seated && deck.gone && !hurt.on) ashore();
   if (!still() && !me.path) for (const f of winds.values()) { const v = f(me.x, me.z); if (v) { me.vx += v[0] * dt; me.vz += v[1] * dt; } }
   if (me.landed > 3 && !me.wet) sound('land'); if (me.landed && me.wet) sound('splash');

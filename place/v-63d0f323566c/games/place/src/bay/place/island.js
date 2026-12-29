@@ -73,6 +73,7 @@ function cone(c, P) {
   const rand = rng(8); for (let i = 0; i < 26; i++) { const a = rand() * TAU, q = vp(a, 0, 1.0 + rand() * 2.6); if (MOUTHS.some((m) => Math.abs(a - m[0]) < 0.4) || FLOWS.some((f) => Math.abs(a - f[0]) < 0.14) || (a > A0 - 0.2 && a < A0 + 0.7) || Math.abs(a - 1.9) < 0.75 || Math.abs(a - 4.75) < 0.65) continue; const s = 0.25 + rand() * 0.6; P.rock(s, '#4a3642', q[0], 0.3, q[2], { ry: a, sy: 0.7 }); if (s > 0.5) c.col.circle(q[0], q[2], s, -1, 2); }
 }
 
+const QL = [6.3, 6.7];   // from where to where along the path the earthquake's wider spot runs
 const PATH_RAIL = 112 / 130;   // the share of the path's length its outer rail runs
 function path(c, P) {
   const N = 130, top = [], skirt = [], skirt2 = [], e = (a, o) => { const y = py(a), q = vp(a, y / VH, o); q[1] = y + BASE; return q; }, f = (a) => { if (py(a) > 3.6) return vp(a, (py(a) - 3.2) / VH, -0.3); const q = e(a, 2.9); q[1] = BASE - 0.06; return q; };
@@ -81,13 +82,13 @@ function path(c, P) {
     top.push(...i1, ...i2, ...o2, ...i1, ...o2, ...o1); (i % 4 < 2 ? skirt : skirt2).push(...o1, ...o2, ...d2, ...o1, ...d2, ...d1);
     // a timber edge on the path, and a post under it every few steps down to the foot
     { const u1 = [o1[0], o1[1] + 0.07, o1[2]], u2 = [o2[0], o2[1] + 0.07, o2[2]]; P.rod(u1, u2, 0.11, '#b9803e', { m: 'planks' }, 4); if (i % 6 === 3 && py(a) > 0.6) P.rod([o1[0] * 1.0, o1[1] - 0.05, o1[2]], [d1[0], d1[1], d1[2]], 0.13, '#8a5530', { m: 'planks' }, 5); }
-    if (i % 4 === 0 && i / N <= PATH_RAIL && py(a) > 1.2 && !(a > 4.5 && a < 4.93)) {
+    if (i % 4 === 0 && i / N <= PATH_RAIL && py(a) > 1.2 && !(a > 4.5 && a < 4.93) && !(a > QL[0] - 0.15 && a < QL[1] + 0.02)) {   // (none across the earthquake's wider spot)
       const n = e(a + (A1 - A0) * 4 / N, 2.4), p = e(a, 2.4), more = i / N < PATH_RAIL;
       P.cyl(0.07, 0.09, 1.15, '#8a5530', p[0], p[1], p[2], { m: 'planks' }, 5);
       if (i / N < PATH_RAIL) P.tube([[p[0], p[1] + 1.05, p[2]], [(p[0] + n[0]) / 2, (p[1] + n[1]) / 2 + 0.75, (p[2] + n[2]) / 2], [n[0], n[1] + 1.05, n[2]]], 0.05, '#d8a860', {}, 6, 3);
       if (more) c.col.wall([p[0], p[2]], [n[0], n[2]], 0.2, p[1], p[1] + 1.6);
     }
-    if (i % 13 === 6 && py(a) > 1) { const p = e(a, 2.35); P.cyl(0.05, 0.07, 1.6, '#3a2430', p[0], p[1], p[2], {}, 5).cyl(0.13, 0.06, 0.18, '#2a2024', p[0], p[1] + 1.55, p[2], {}, 6); flame(c, p[0], p[1] + 2.0, p[2], 0.36); c.lamp(p[0], p[1] + 1.8, p[2], '#ff9a40', 0.6, 6); }
+    if (i % 13 === 6 && py(a) > 1 && !(a > QL[0] && a < QL[1])) { const p = e(a, 2.35); P.cyl(0.05, 0.07, 1.6, '#3a2430', p[0], p[1], p[2], {}, 5).cyl(0.13, 0.06, 0.18, '#2a2024', p[0], p[1] + 1.55, p[2], {}, 6); flame(c, p[0], p[1] + 2.0, p[2], 0.36); c.lamp(p[0], p[1] + 1.8, p[2], '#ff9a40', 0.6, 6); }
   }
   P.tris(top, '#d0a672', { m: 'sand' }).tris(skirt, '#7d5450', { m: 'blocks' }).tris(skirt2, '#754c50', { m: 'blocks' });
   // green that has taken on the warm ground, and yellow crusts by the cracks
@@ -108,13 +109,15 @@ function path(c, P) {
   // the ledges: the roulette's, and a wider spot for the earthquake machine
   ledge(c, P, 1.5, 2.86, 4.4, 3, 14.3, 13, RL, '#d0a672', true, vp(A0 + (A1 - A0) * PATH_RAIL, py(A0 + (A1 - A0) * PATH_RAIL) / VH, 2.4));
   const a = 6.5, y = py(a), i = vp(a, y / VH, -0.6), o = vp(a, y / VH, 4.6);
-  ledge(c, P, a - TAU - 0.2, a - TAU + 0.2, (i[0] - VO[0]) / Math.cos(a), (i[2] - VO[1]) / Math.sin(a), (o[0] - VO[0]) / Math.cos(a), (o[2] - VO[1]) / Math.sin(a), y, '#c49a6a');
+  ledge(c, P, a - TAU - 0.2, a - TAU + 0.2, (i[0] - VO[0]) / Math.cos(a), (i[2] - VO[1]) / Math.sin(a), (o[0] - VO[0]) / Math.cos(a), (o[2] - VO[1]) / Math.sin(a), y, '#c49a6a', false, null, 0.006, 4);
+  // its two short sides, from the corners of its rail to where the path's own goes on
+  for (const [q, at] of [[QL[0], [6.195, 2.4]], [QL[1], [6.788, 2.4]]]) { const Y = y + BASE, b = [VO[0] + (o[0] - VO[0]) / Math.cos(a) * Math.cos(q) * 0.97, VO[1] + (o[2] - VO[1]) / Math.sin(a) * Math.sin(q) * 0.97], p = vp(at[0], py(at[0]) / VH, at[1]), h = py(at[0]) + BASE; P.cyl(0.08, 0.09, 1.15, '#8a5530', p[0], h - 0.05, p[2], { m: 'planks' }, 5).rod([p[0], h + 1.05, p[2]], [b[0], Y + 1.05, b[1]], 0.065, '#c98c4e'); c.col.wall([p[0], p[2]], b, 0.2, Math.min(h, Y) - 0.3, Y + 1.6); }
   // the long ladder up the east side (looks only: the path is the way)
   { const la = 0.93, H = (py(la + TAU) - 0.3) / VH; for (const q of [-0.03, 0.03]) { const pts = Array.from({ length: 9 }, (_, i) => vp(la + q * (1 + i * 0.12), i / 8 * H, 2.2 + 0.3 * i / 8)); for (let i = 0; i < 8; i++) P.rod(pts[i], pts[i + 1], 0.08, '#c98c4e'); } for (let i = 1; i <= 18; i++) { const t = i / 18; P.rod(vp(la - 0.03 * (1 + t), t * H, 2.2 + 0.3 * t), vp(la + 0.03 * (1 + t), t * H, 2.2 + 0.3 * t), 0.05, i > 13 ? '#ffd23f' : '#e2b06a'); } }
 }
-function ledge(c, P, a0, a1, r0x, r0z, r1x, r1z, y, color, railEnd, from) {
-  const n = 12, O = [], In = [], Y = y + BASE, side = [];
-  for (let i = 0; i <= n; i++) { const a = a0 + (a1 - a0) * i / n, w = 1 + 0.06 * Math.sin(i * 2.3); O.push([VO[0] + Math.cos(a) * r1x * w, VO[1] + Math.sin(a) * r1z * w]); In.unshift([VO[0] + Math.cos(a) * r0x, VO[1] + Math.sin(a) * r0z]); }
+function ledge(c, P, a0, a1, r0x, r0z, r1x, r1z, y, color, railEnd, from, wild = 0.06, n = 12) {   // wild: how uneven its edge is
+  const O = [], In = [], Y = y + BASE, side = [];
+  for (let i = 0; i <= n; i++) { const a = a0 + (a1 - a0) * i / n, w = 1 + wild * Math.sin(i * 2.3); O.push([VO[0] + Math.cos(a) * r1x * w, VO[1] + Math.sin(a) * r1z * w]); In.unshift([VO[0] + Math.cos(a) * r0x, VO[1] + Math.sin(a) * r0z]); }
   const poly = [...O, ...In];
   P.slab(poly, Y, 0.5, color, { m: 'sand' }); c.col.floor(poly, Y);
   const t = Math.max(0, (y - 5.5) / VH), tri = (a, b, d) => side.push(...a, ...b, ...d), U = (i) => [O[i][0], Y - 0.3, O[i][1]];

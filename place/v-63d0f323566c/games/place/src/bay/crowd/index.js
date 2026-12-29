@@ -5,7 +5,7 @@ import { readBodies } from './bodies.js';
 import { CrowdLook } from './look.js';
 import { navOf, LOST } from './hunt.js';
 import { Gore } from './gore.js';
-export const FIT = { people: CROWD.COUNT, HIDE: 14, BACK: 26, GUESTS: 40, SHORE: 8 };   // so many people in the bay, players among them; m from any player somebody may vanish behind his back, and come in again; so many at least on a shore no way leads to (the volcano)
+export const FIT = { people: CROWD.COUNT, HIDE: 14, BACK: 26, GUESTS: 40, SHORE: 4 };   // so many people in the bay, players among them; m from any player somebody may vanish behind his back, and come in again; so many at least on a shore no way leads to (the volcano)
 export async function createCrowd({ scene, place, count = FIT.people, bodies = null, extra = [] }) {
   if (!place.walks || !place.walks.length) return null;
   // extra: bodies a game brings along (its `people`): nobody of the town wears them until they come out of its door

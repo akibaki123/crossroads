@@ -14,7 +14,7 @@ import { buildIsland, BASE, VH, RX, RZ } from './island.js';
 import { buildIce } from './ice.js';
 import { buildStandins } from './standins.js';
 import { buildMapBoard } from './mapboard.js';
-import { buildSea, buildFall, BAY } from './water.js';
+import { buildSea, buildFall, buildUnder, BAY } from './water.js';
 import { buildSky, SUN_AT } from './sky.js';
 import { buildPuffs, buildBombs, lavaGeo, lavaMat } from './fx.js';
 import { buildSigns } from './signs.js';
@@ -127,6 +127,14 @@ export async function buildPlace({ scene, renderer, quality } = {}) {
   const signs = buildSigns(c.signs); if (signs) { signs.name = 'signs'; root.add(signs); }
   const tvs = buildTvs(c.tvs), wall = losersMesh(c), beam = lightBeam(c, U); for (const x of [tvs, wall, beam]) if (x) root.add(x);
   const sky = buildSky(); scene.add(sky);
+  const under = buildUnder(SUN_AT), deep = new THREE.Vector3(); scene.add(under);
+  // are his eyes under the water (the sea inside the bay goes down with the place, the open sea outside stays)
+  const dive = (dt, cam) => {
+    if (!cam) return; deep.setFromMatrixPosition(cam.matrixWorld);
+    const face = SEA * S - (Math.hypot(deep.x - BAY.x * S, deep.z - BAY.z * S) < BAY.r * S ? down : 0), d = face + 0.04 - deep.y, was = under.visible;
+    under.visible = d > 0; if (!under.visible) return;
+    const u = under.material.uniforms; u.uDeep.value = d; u.uIn.value = was ? u.uIn.value + dt : 0;
+  };
   scene.fog = new THREE.Fog(new THREE.Color('#8a4668'), 48, 460);
   const hemi = new THREE.HemisphereLight('#a99cf0', '#7a4650', 1.32), sun = new THREE.DirectionalLight('#ff9e58', 2.35);
   sun.position.set(-38, 50, 82); sun.target.position.set(-3, 0, 14); sun.castShadow = quality !== 'low';
@@ -181,7 +189,7 @@ export async function buildPlace({ scene, renderer, quality } = {}) {
     for (const id in sockets) if (inner.has(id)) sockets[id].visible = inside; still.visible = outside; sky.visible = outside; cats.mesh.visible = true;
   };
   const frame = (dt = 0.016, t = 0, cam, now = t) => {   // (now: the house's clock)
-    cats.frame(Math.min(dt, 0.1), cam); see(cam);
+    cats.frame(Math.min(dt, 0.1), cam); see(cam); dive(dt, cam);
     U.uTime.value = t; U.uLava.value = 0.9 + 0.1 * Math.sin(t * 5) + 0.07 * Math.sin(t * 13);
     sailTo(now);
     // the ice door stands open for whoever is right at it, and shuts behind him

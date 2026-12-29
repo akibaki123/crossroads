@@ -4,7 +4,7 @@ import { hunting, LOST } from './hunt.js';
 //   A person: st  walk idle | ice (frozen by a great cold) | out won (out of a door, glad) | play (at a machine) aside (he has made room for a player) | sit watch work (at a perch) | run freeze fall hold (fear) | back stare (after it) | gone, and what hunt.js adds (hurt people, those who clean up after it)       f 0..1 his fear      x y z, dx dz which way he faces
 export const DT = 0.2, LATE = 0.4;     // s a step; how far behind the clock the crowd lives, so a fright reaches every page before it happens
 export const CROWD = {
-  COUNT: 152, FREE: 2,                 // people; seats left free at every table
+  COUNT: 152, FREE: 2, QUIET: 0.12,                 // people; seats left free at every table
   WALK: [0.9, 1.45], RUN: [3.4, 5.2], BACK: [0.8, 1.15],       // m/s
   COLD: 5, ICED: [4, 6.5],             // m/s a great cold travels; s they stand frozen
   WAVE: 9, REACH: [7, 24],             // m/s a fright travels by itself; m it reaches at strength 0 and 1 more
@@ -43,6 +43,7 @@ export function createSim({ walks, perches = [], count = CROWD.COUNT, bodies = 1
   const occ = H.map(() => -1), tables = {}; H.forEach((h, i) => { if (h.do === 'sit' && h.spot) (tables[h.spot] = tables[h.spot] || []).push(i); });
   const machine = {}; H.forEach((h, i) => { if (h.do === 'play') machine[h.spot] = i; });
   const part = N.map(() => -1); N.forEach((n, i) => { if (part[i] >= 0) return; const q = [i]; part[i] = i; for (const k of q) for (const j of N[k].to) if (part[j] < 0) { part[j] = i; q.push(j); } });   // (which points one can walk to from which)
+  const big = (() => { const n = new Map(); for (const k of part) n.set(k, (n.get(k) || 0) + 1); return [...n].sort((a, b) => b[1] - a[1])[0][0]; })(), quiet = (node) => part[node] !== big;   // (the island: no way leads there, few are there, so that it stays something special: his 29 Dec 18:00)
   H.forEach((h, i) => { if (h.do === 'own') occ[i] = -2; });   // (a dealer the game itself draws: nobody of the crowd stands there)
   const isTaken = (i) => { const h = H[i], s = S.taken[h.spot]; return !!(s && s[h.seat]); }, free = (spot) => tables[spot].reduce((n, i) => n + (occ[i] < 0 && !isTaken(i) ? 1 : 0), 0);
   const sits = (i) => (H[i].do === 'sit' ? 'sit' : H[i].do === 'work' || H[i].do === 'play' ? H[i].do : 'watch');
@@ -55,8 +56,8 @@ export function createSim({ walks, perches = [], count = CROWD.COUNT, bodies = 1
   { // where everybody is when the evening opens
     let k = 0; const next = () => S.L[k++]; H.forEach((h, i) => { if ((h.do === 'work' || h.do === 'play') && k < count) settle(next(), i); });
     H.forEach((h, i) => { if (h.keep != null && h.spot && k < count && free(h.spot) > C.FREE) { const p = next(); p.b = h.keep % bodies; settle(p, i); } });   // (who belongs to his chair)
-    for (const s in tables) for (const i of tables[s]) if (k < count && H[i].keep === undefined && free(s) > C.FREE && rnd() < 0.92) settle(next(), i); H.forEach((h, i) => { if (h.do === 'sit' && !h.spot && k < count && rnd() < 0.72) settle(next(), i); }); H.forEach((h, i) => { if (h.do === 'watch' && k < count && rnd() < 0.62) settle(next(), i); });
-    const E = []; let all = 0; N.forEach((n, i) => { for (const j of n.to) if (j > i) { all += len(n.x - N[j].x, n.z - N[j].z) + 0.01; E.push([all, i, j]); } });
+    for (const s in tables) for (const i of tables[s]) if (k < count && H[i].keep === undefined && free(s) > C.FREE && rnd() < (quiet(H[i].node) ? 0.4 : 0.92)) settle(next(), i); H.forEach((h, i) => { if (h.do === 'sit' && !h.spot && k < count && rnd() < 0.72) settle(next(), i); }); H.forEach((h, i) => { if (h.do === 'watch' && k < count && rnd() < (quiet(h.node) ? C.QUIET : 0.62)) settle(next(), i); });
+    const E = []; let all = 0; N.forEach((n, i) => { for (const j of n.to) if (j > i) { all += (len(n.x - N[j].x, n.z - N[j].z) + 0.01) * (quiet(i) ? C.QUIET : 1); E.push([all, i, j]); } });
     while (k < count) { const p = next(), q = rnd() * all, [, a, b] = E.find((e) => e[0] >= q) || [0, 0, 0], u = rnd(); place(p, a); p.p = a; p.n = b; { const X = N[b].x - N[a].x, Z = N[b].z - N[a].z, l = len(X, Z) || 1, [lo, hi] = wide(a, b), o = Math.max(lo, hi * 0.5); p.x = Q(N[a].x - Z / l * o); p.z = Q(N[a].z + X / l * o); } p.x = Q(p.x + (N[b].x - N[a].x) * u); p.y = Q(p.y + (N[b].y - N[a].y) * u); p.z = Q(p.z + (N[b].z - N[a].z) * u); }
   }
   // no twins side by side: who has the same body as somebody near him swaps with one far off

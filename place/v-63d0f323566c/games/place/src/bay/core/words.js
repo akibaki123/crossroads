@@ -3,7 +3,7 @@ import { WORDS, t, lang, setLang } from '../../words.js';
 Object.assign(WORDS, {
   bay_gold: ['pare', 'money'], bay_pocket: ['u džepu', 'in your pocket'],
   bay_along: ['{n} ide sa tobom', '{n} comes along with you'], bay_taken: ['zauzeto, sačekaj', 'taken, wait'], bay_none: ['nemaš dovoljno para', 'not enough money'],
-  bay_walk: ['hodaj', 'walk'], bay_run: ['trči', 'run'], bay_jump: ['skoči', 'jump'], bay_use: ['probaj', 'use'], bay_wait: ['čekaj liniju', 'waiting for the line'],
+  bay_walk: ['hodaj', 'walk'], bay_run: ['trči', 'run'], bay_jump: ['skoči', 'jump'], bay_use: ['probaj', 'use'], bay_stuck: ['zaglavljen? BACKSPACE', 'stuck? BACKSPACE'], bay_wait: ['čekaj liniju', 'waiting for the line'],
   bay_dead: ['poginuo si', 'you died'], bay_dead_paid: ['poginuo si · iz mašine u tvoj džep: {n}', 'you died · from the machine into your pocket: {n}'], bay_dead_rest: ['ostatak bonusa se odigrao bez tebe i doneo {b}', 'the rest of the bonus played on without you and brought {b}'],
   bay_home: ['drži polugu dok ne klikne: nazad u kuću', 'hold the lever down till it clanks: back to the house'],
   bay_exit: ['izlaz: nazad u kuću', 'exit: back to the house'], bay_radio: ['radio: druga stanica &nbsp; točkić: glasnoća &nbsp; <span class="cap">Q</span> ugasi', 'radio: next station &nbsp; wheel: loudness &nbsp; <span class="cap">Q</span> off'], bay_radio_off: ['upali radio', 'turn the radio on'], bay_radio_is: ['radio: {n}', 'radio: {n}'], bay_radio_dead: ['radio ugašen', 'the radio is off'], bay_radio_seek: ['radio: tražim stanicu', 'radio: looking for a station'],

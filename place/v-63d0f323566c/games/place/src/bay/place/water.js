@@ -27,22 +27,19 @@ export function buildSea(lamps, sunDir) {
   const uL = Array.from({ length: 24 }, () => new THREE.Vector4(0, -99, 0, 0)), uLc = Array.from({ length: 24 }, () => new THREE.Color(0));
   lamps.slice(0, 24).forEach((l, i) => { uL[i].set(l[0], l[1], l[2], l[4] || 1); uLc[i].set(l[3]); });
   const mat = new THREE.ShaderMaterial({
-    fog: true,
-    uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uTime: U.uTime, uLava: U.uLava, uShore: { value: shoreMap() }, uL: { value: uL }, uLc: { value: uLc }, uSun: { value: sunDir } },
-    vertexShader: `varying vec3 vP, vW; 
-      #include <fog_pars_vertex>
-      void main() { vP = position; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; vec4 mvPosition = viewMatrix * w; gl_Position = projectionMatrix * mvPosition;
-        #include <fog_vertex>
-      }`,
+    uniforms: { uTime: U.uTime, uLava: U.uLava, uShore: { value: shoreMap() }, uL: { value: uL }, uLc: { value: uLc }, uSun: { value: sunDir } },
+    vertexShader: 'varying vec3 vP, vW; void main() { vP = position; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
     fragmentShader: `varying vec3 vP, vW; uniform float uTime, uLava; uniform sampler2D uShore; uniform vec4 uL[24]; uniform vec3 uLc[24]; uniform vec3 uSun;
       #include <common>
-      #include <fog_pars_fragment>
       ${NOISE}
-      float hgt(vec2 p) { return ns(p * 0.55 + vec2(uTime * 0.35, uTime * 0.21)) * 0.6 + ns(p * 1.3 - vec2(uTime * 0.5, -uTime * 0.3)) * 0.3 + ns(p * 3.1 + uTime * 0.7) * 0.12 + sin(p.x * 0.21 + p.y * 0.33 + uTime * 0.9) * 0.18; }
+      // k: how much of each size of wave a picture's point can still hold (a wave finer than the point would only twinkle)
+      float hgt(vec2 p, vec3 k) { return ns(p * 0.55 + vec2(uTime * 0.35, uTime * 0.21)) * 0.6 * k.x + ns(p * 1.3 - vec2(uTime * 0.5, -uTime * 0.3)) * 0.3 * k.y + ns(p * 3.1 + uTime * 0.7) * 0.12 * k.z + sin(p.x * 0.21 + p.y * 0.33 + uTime * 0.9) * 0.18; }
       void main() {
-        vec2 p = vP.xz; float dist = length(cameraPosition - vW); float e = 0.18, h = hgt(p);
-        float calm = 1.0 / (1.0 + dist * 0.035);
-        vec3 n = normalize(vec3(-(hgt(p + vec2(e, 0.0)) - h) / e * (0.2 + 0.5 * calm), 1.0, -(hgt(p + vec2(0.0, e)) - h) / e * (0.2 + 0.5 * calm)));
+        vec2 p = vP.xz; float dist = length(cameraPosition - vW); float e = 0.18;
+        float foot = max(length(dFdx(p)), length(dFdy(p)));
+        vec3 k = 1.0 - smoothstep(vec3(0.3), vec3(1.1), foot * vec3(0.55, 1.3, 3.1));
+        float h = hgt(p, k), amp = 0.03 + 0.67 * exp(-dist / 34.0);   // waves near, a calm sea far out
+        vec3 n = normalize(vec3(-(hgt(p + vec2(e, 0.0), k) - h) / e * amp, 1.0, -(hgt(p + vec2(0.0, e), k) - h) / e * amp));
         vec3 V = normalize(cameraPosition - vW), R = reflect(-V, n); R.y = abs(R.y);
         float fr = 0.04 + 0.96 * pow(1.0 - clamp(dot(V, n), 0.0, 1.0), 4.0);
         vec2 q = (p - vec2(${BOX[0]}.0, ${BOX[1]}.0)) / ${BOX[2]}.0;
@@ -51,7 +48,18 @@ export function buildSea(lamps, sunDir) {
         body *= 0.85 + 0.4 * h;
         vec3 sky = mix(vec3(1.0, 0.42, 0.16), vec3(0.62, 0.17, 0.27), smoothstep(0.02, 0.2, R.y)); sky = mix(sky, vec3(0.1, 0.065, 0.3), smoothstep(0.18, 0.5, R.y));
         vec3 c = mix(body, sky, fr * 0.85);
-        float s = max(0.0, dot(R, uSun)); c += vec3(1.0, 0.6, 0.22) * (pow(s, 90.0) * 1.3 + pow(s, 700.0) * 4.0);
+        float s = max(0.0, dot(R, uSun)); c += vec3(1.0, 0.6, 0.22) * (pow(s, 90.0) * 1.3 + pow(s, 700.0) * 4.0) * exp(-dist / 90.0);
+        // the sun's road on the water: broad and calm, wider towards him, broken into long level strokes that fade into one before they could twinkle
+        vec2 to = vW.xz - cameraPosition.xz; float fl = max(length(to), 0.001); vec2 sh = normalize(uSun.xz);
+        float off = length(to / fl - sh), wide = 0.045 + 2.6 / (fl + 16.0), road = exp(-off * off / (wide * wide)) * smoothstep(3.0, 40.0, fl);
+        float along = dot(vW.xz, sh), across = dot(vW.xz, vec2(-sh.y, sh.x)), fw = fwidth(along) * 0.55 + fwidth(across) * 0.12;
+        float stroke = smoothstep(0.42, 0.8, ns(vec2(across * 0.14, along * 0.55 - uTime * 0.45)) * 0.65 + ns(vec2(across * 0.4 + uTime * 0.2, along * 1.3 - uTime * 0.8)) * 0.35);
+        stroke = mix(stroke, 0.32, smoothstep(0.2, 0.9, fw));
+        c += vec3(1.0, 0.6, 0.24) * road * (0.12 + 0.95 * stroke) * smoothstep(20.0, 70.0, fl) + vec3(1.0, 0.55, 0.22) * road * stroke * 0.25;
+        // far out: the water takes the evening's haze, a few wide still patches lie on it, and at the very edge it is nearly the sky's own colour
+        float patch_ = ns(vW.xz * vec2(0.022, 0.06) + 7.0) * (1.0 - smoothstep(0.6, 1.6, fwidth(vW.z) * 0.06)) ;
+        c = mix(c, vec3(0.5, 0.15, 0.27), smoothstep(45.0, 260.0, dist) * (0.42 + 0.22 * patch_) * (1.0 - road));
+        c = mix(c, vec3(0.98, 0.36, 0.2), smoothstep(230.0, 560.0, dist) * 0.8);
         for (int i = 0; i < 24; i++) { vec3 L = uL[i].xyz - vP; float t = dot(L, R); if (t <= 0.0) continue; vec3 m = L - R * t; m.y *= 0.14; float w = uL[i].w * (0.5 + t * 0.012); c += uLc[i] * exp(-dot(m, m) / (w * w)) * 0.75 / (1.0 + t * 0.03); }
         { vec3 L = vec3(12.0, 17.0, 54.0) - vP; float t = dot(L, R); if (t > 0.0) { vec3 m = L - R * t; m.y *= 0.2; c += vec3(1.0, 0.25, 0.03) * exp(-dot(m, m) / 18.0) * 0.9 * uLava; } c += vec3(0.5, 0.11, 0.01) * uLava * smoothstep(22.0, 10.0, length(p - vec2(12.0, 54.0))) * (0.35 + 0.65 * ns(p * 0.8 + uTime * 0.4)); }
         float foam = smoothstep(1.5, 0.15, d) * smoothstep(0.25, 0.7, sin(d * 6.5 - uTime * 1.7) * 0.35 + ns(p * 2.2 + uTime * 0.3) * 0.9 - d * 0.18) + smoothstep(0.35, 0.05, d) * 0.6;
@@ -59,7 +67,6 @@ export function buildSea(lamps, sunDir) {
         gl_FragColor = vec4(c, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
-        #include <fog_fragment>
       }`,
   });
   const inner = new THREE.Mesh(disc(0, BAY.r, 24, 96), mat), outer = new THREE.Mesh(disc(BAY.r, 800, 8, 96), mat);
@@ -86,6 +93,54 @@ export function buildSea(lamps, sunDir) {
   })); wall.frustumCulled = false;
   wall.position.set(BAY.x, SEA, BAY.z); wall.visible = false;
   return { inner, outer, wall, mat };
+}
+
+// UNDER THE WATER (his 29 Dec): for the moment his eyes are below its face he sees water and nothing of the map's underside.
+// One triangle over the whole picture, drawn last and over everything: the face of the water seen from below with the evening in the
+// middle of it, light standing down from it, a sandy bed, the dark between, bubbles. uDeep: m his eyes are under; uIn: s since they went under
+export function buildUnder(sunDir) {
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
+  const mat = new THREE.ShaderMaterial({
+    transparent: true, depthTest: false, depthWrite: false, uniforms: { uTime: U.uTime, uDeep: { value: 0.3 }, uIn: { value: 0 }, uSun: { value: sunDir } },
+    vertexShader: `varying vec3 vR; varying vec2 vS;
+      void main() { vec3 q = vec3(position.x / projectionMatrix[0][0], position.y / projectionMatrix[1][1], -1.0); vR = transpose(mat3(viewMatrix)) * q; vS = q.xy; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
+    fragmentShader: `varying vec3 vR; varying vec2 vS; uniform float uTime, uDeep, uIn; uniform vec3 uSun;
+      #include <common>
+      ${NOISE}
+      void main() {
+        vec3 d = normalize(vR); float y = d.y, deep = max(uDeep, 0.05);
+        vec3 water = mix(vec3(0.001, 0.014, 0.04), vec3(0.006, 0.095, 0.13), smoothstep(-0.6, 0.05, y)); water = mix(water, vec3(0.02, 0.22, 0.26), smoothstep(0.0, 0.7, y));
+        vec3 c = water;
+        if (y > 0.02) {   // the face from below: a bright round window straight up, a mirror of the deep round it, both on the move
+          float t = deep / y; vec2 h = cameraPosition.xz + d.xz * t;
+          float a = ns(h * 1.7 + vec2(uTime * 0.9, uTime * 0.6)), b = ns(h * 3.9 - vec2(uTime * 1.2, -uTime * 0.7)), w = a * 0.65 + b * 0.35;
+          float win = smoothstep(0.5, 0.82, y + (w - 0.5) * 0.55);
+          vec3 sky = mix(vec3(0.95, 0.4, 0.24), vec3(0.42, 0.2, 0.55), smoothstep(0.7, 1.0, y)) + vec3(1.0, 0.7, 0.3) * pow(max(0.0, dot(d, normalize(uSun + vec3(0.0, 0.9, 0.0)))), 14.0) * 0.9;
+          vec3 face = mix(vec3(0.012, 0.15, 0.19) + vec3(0.1, 0.42, 0.44) * smoothstep(0.55, 0.85, w), sky, win);
+          face += vec3(0.5, 0.8, 0.75) * (1.0 - smoothstep(0.02, 0.09, abs(w - 0.5))) * 0.16;
+          c = mix(water, face, exp(-t * 0.14) * smoothstep(0.02, 0.2, y));
+        } else if (y < -0.03) {   // the bed, sand with the light's net on it
+          float t = max(0.3, 3.2 - deep) / -y; vec2 h = cameraPosition.xz + d.xz * t;
+          float n1 = ns(h * 1.3 + vec2(uTime * 0.35, 0.0)), n2 = ns(h * 1.3 * 1.4 - vec2(0.0, uTime * 0.4) + 5.0), net = pow(1.0 - abs(n1 - n2), 9.0);
+          vec3 sand = vec3(0.05, 0.085, 0.07) * (0.6 + 0.8 * ns(h * 0.45)) + vec3(0.12, 0.28, 0.22) * net;
+          c = mix(water, sand, exp(-t * 0.22) * smoothstep(0.03, 0.25, -y));
+        }
+        // shafts of light standing down from the face
+        vec2 r = d.xz / (abs(y) + 0.9);
+        float ray = ns(r * 7.0 + vec2(uTime * 0.35, -uTime * 0.2)) * ns(r * 13.0 - vec2(uTime * 0.25, uTime * 0.3));
+        c += vec3(0.07, 0.22, 0.2) * smoothstep(0.22, 0.62, ray) * smoothstep(-0.45, 0.55, y);
+        // bubbles going up, most just after he goes in
+        float many = 0.975 - 0.17 * exp(-uIn * 2.5);
+        for (int i = 0; i < 2; i++) { float z = i == 0 ? 7.0 : 13.0; vec2 q = vS * z + vec2(float(i) * 7.3, -uTime * (i == 0 ? 4.2 : 5.5)); vec2 id = floor(q); float on = step(many, h2(id + 0.7));
+          vec2 f = fract(q) - 0.5 - vec2(h2(id) - 0.5, h2(id + 3.1) - 0.5) * 0.45; f.x += sin(uTime * 3.0 + h2(id) * 6.0) * 0.07;
+          float rad = 0.07 + 0.13 * h2(id + 9.0), l = length(f); c += on * (vec3(0.35, 0.6, 0.62) * smoothstep(0.035, 0.0, abs(l - rad)) + vec3(0.8) * smoothstep(rad * 0.3, 0.0, length(f - vec2(-0.35, 0.4) * rad)) + vec3(0.03, 0.09, 0.1) * step(l, rad)); }
+        c *= 1.0 - 0.25 * smoothstep(0.5, 1.6, length(vS));
+        gl_FragColor = vec4(c, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  });
+  const m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.renderOrder = 1000; m.visible = false; m.name = 'under water'; return m;
 }
 
 // the water off the rock: ragged ribbons from the crest, over the lip, down into the bay
