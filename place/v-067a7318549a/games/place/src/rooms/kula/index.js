@@ -30,8 +30,11 @@ export const FORM = { RUN: 3.4, OPEN: [3.0, 4.7], LEN: 4.7 };
 export const R = 6.75, SILL = 0.14, TOP = 3.7, DOME = 3.3, GLOBE = { r: 1.75, y: 1.2, tilt: 0.40909 }, WATER = -0.65;
 // THE BASIN under the globe (Akiman, 28 Dec 00:53: nothing round the Earth; 00:56 the water may stay): the Earth hangs a hand over still water; two broad round steps go down to it. [how far from the middle, how high within it]
 export const BASIN = [[3.7, -0.25], [3.25, -0.5], [2.8, -0.75]], NEAREST = 1.72;     // NEAREST: where a body is softly stopped, an arm short of the globe
-export const BAYS = 20, FREE = 5;                                                     // (bays of the wall; the middle of bay i is at i / 20 of the way round. FREE: plain wall, kept for later)
-export const LEVER = { a: 0.5, r: 4.2, y: 0.75, long: 0.75, swing: 0.5 }, CORD = { a: 3.5 / 20 * TAU, r: 6.42, y: 1.36 };
+export const BAYS = 20;                                                               // (bays of the wall, every one of them glass: his 30 Dec, "why is every part of tower open in glass except this one thing"; the middle of bay i is at i / 20 of the way round)
+// FOUR THINGS IN A CROSS round the Earth (Akiman, 30 Dec: "these 4 things should be in 4 opposite sides of room", "both perfectly across the room just like lever and ball"): lever 36 degrees, cord 126, ball 216, map pin 306, each before the
+// middle of its window; lever and ball mirror each other, cord and pin too (OUTER: how far out those two stand)
+export const CROSS = 2 / 20 * TAU, OUTER = 6.05;
+export const LEVER = { a: CROSS, r: 4.2, y: 0.75, long: 0.75, swing: 0.5 }, CORD = { a: CROSS + TAU / 4, r: OUTER, y: 1.36, top: TOP + Math.sqrt(1 - (OUTER / (R - 0.05)) ** 2) * (DOME - 0.06) };   // (top: where the cord hangs from the dome)
 export const STEPS = { x: 1.3, z0: 4.62, z1: 5.92, n: 7, down: 1.75 };                // (the way out: down the steps, from x = +1.3 to -1.3)
 export const SUN = (() => { const v = [18, 20, 10], l = Math.hypot(...v); return v.map((q) => q / l); })();   // (by day, through the glass)
 export const lever = { x: Math.cos(LEVER.a) * LEVER.r, z: Math.sin(LEVER.a) * LEVER.r }, cord = { x: Math.cos(CORD.a) * CORD.r, z: Math.sin(CORD.a) * CORD.r };
@@ -39,8 +42,8 @@ export const lever = { x: Math.cos(LEVER.a) * LEVER.r, z: Math.sin(LEVER.a) * LE
 export const STAIRS = false;
 // kept free: straight across from the lever, on the other side of the Earth, for the magic ball that leads back (a later job): its stand here, and one line in build.js for its stars (signs.js ballOf)
 export const BALL = { x: -lever.x, z: -lever.z };
-// THE MAP PIN that starts the guessing game (pogodi/pin.js): by the glass, clear of the lever, the cord, the ball and every arrival spot. y: how high it stands
-export const BOX = (() => { const a = -0.78, r = 5.75; return { a, x: Math.cos(a) * r, z: Math.sin(a) * r, y: 1.75 }; })();
+// THE MAP PIN that starts the guessing game (pogodi/pin.js): by the glass, straight across from the cord, clear of every arrival spot. y: how high it stands
+export const BOX = (() => { const a = CROSS - TAU / 4, r = OUTER; return { a, x: Math.cos(a) * r, z: Math.sin(a) * r, y: 1.75 }; })();
 // where somebody arrives: eight spots round the basin, a pace back from its steps, facing the globe. (none at the lever)
 export const SPOTS = [-0.35, -1.2, -2.0, -3.1, 2.65, 2.0, 1.02, -1.6].map((a) => ({ x: Math.cos(a) * 4.75, z: Math.sin(a) * 4.75, yaw: Math.atan2(-Math.cos(a), -Math.sin(a)) }));
 
@@ -49,8 +52,8 @@ const hash = (x, y) => { const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
 export const noise = (x, y) => { const i = Math.floor(x), j = Math.floor(y), f = x - i, g = y - j, u = f * f * (3 - 2 * f), v = g * g * (3 - 2 * g); return (hash(i, j) * (1 - u) + hash(i + 1, j) * u) * (1 - v) + (hash(i, j + 1) * (1 - u) + hash(i + 1, j + 1) * u) * v; };
 export const fbm = (x, y) => noise(x, y) * 0.5 + noise(x * 2.1, y * 2.1) * 0.27 + noise(x * 4.3, y * 4.3) * 0.15 + noise(x * 9, y * 9) * 0.08;
 const angd = (a, b) => { const d = (((a - b) % TAU) + TAU + PI) % TAU - PI; return d; };
-export const VIEW = { H: 55, at: { sea: 0.65, desert: 2.05, storm: 3.07, snow: -2.2, green: -1.15, cloud: -0.2 }, low: 0.15,   // (low: how high the sun stands over the sea. The bay of wall, at 1.57, falls between two of them)
-  volcano: -3.02, deck: 27, giant: -0.3, roam: 0.62, far: 420, pace: 300 };   // (deck: the cloud sea's top, m under the floor; the giant: where he paces, how widely, how far off, s there and back)
+export const VIEW = { H: 55, at: { sea: 0.65, desert: 2.05, storm: 3.07, snow: -2.2, green: -1.15, cloud: -0.2 }, low: 0.15,   // (low: how high the sun stands over the sea.)
+  volcano: -3.02, deck: 27, giant: -0.3, roam: 0.62, far: 420, pace: 104 };   // (deck: the cloud sea's top, m under the floor; the giant: where he paces, how widely, how far off, s there and back)
 // how much of each biome at an angle (together 1): each goes over into its neighbour across most of the way between their middles, so that no join is a line
 const ROUND = Object.entries(VIEW.at).sort((p, q) => p[1] - q[1]);
 export function biomes(a, o = {}) { const n = ROUND.length, x = ROUND[0][1] + ((((a - ROUND[0][1]) % TAU) + TAU) % TAU); let i = 0; while (i < n - 1 && ROUND[i + 1][1] <= x) i++; const [p, from] = ROUND[i], [q, to] = ROUND[(i + 1) % n], k = smooth(0.08, 0.92, (x - from) / (i < n - 1 ? to - from : to + TAU - from)); for (const [m] of ROUND) o[m] = 0; o[p] = 1 - k; o[q] = k; return o; }

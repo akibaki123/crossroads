@@ -3,7 +3,7 @@
 // One more thing: one line in build.js, signs.add('kugla', ballOf(BALL)). A thing: { x, y, z (its foot), r (how far from there its edge is, 0), w (how far along the melting it stands: shell.js WAY), stars: [[x, y, z, how bright, colour?]], lines: [[i, j]],
 // pose(p, i): moves star i, in place }. Two draws for all of them.
 import * as THREE from 'three';
-import { LEVER, CORD, STEPS, TOP, lever, cord } from './index.js';
+import { LEVER, CORD, STEPS, lever, cord } from './index.js';
 import { sized, px } from './stars.js';
 export const NEAR = { FROM: 3.1, FULL: 2.0 };   // m: where the lines begin, where they are all there
 const TAU = Math.PI * 2, clamp = (v) => (v < 0 ? 0 : v > 1 ? 1 : v), sm = (a, b, v) => { const k = clamp((v - a) / (b - a)); return k * k * (3 - 2 * k); };
@@ -12,7 +12,7 @@ const WARM = [1, 0.62, 0.38], WHITE = [0.86, 0.92, 1], GOLD = [1, 0.86, 0.62];
 export const leverOf = (arm) => { const c = Math.cos(LEVER.a), s = Math.sin(LEVER.a), at = (o, y, e = 0) => [c * o - s * e, y, s * o + c * e], y = LEVER.y, S = [at(0.22, 0.02), at(-0.13, 0.02, 0.19), at(-0.13, 0.02, -0.19), at(0.19, y - 0.06), at(-0.11, y - 0.06, 0.16), at(-0.11, y - 0.06, -0.16), at(0, y), at(0, y), at(0, y), at(-0.17, y + 0.05), at(0, y + 0.17), at(0.17, y + 0.05)].map((p, i) => [...p, i === 8 ? 1.7 : i > 8 ? 0.55 : 0.8, i === 8 ? WARM : WHITE]);
   return { x: lever.x, y: 0, z: lever.z, w: LEVER.r, stars: S, lines: [[0, 1], [1, 2], [2, 0], [3, 4], [4, 5], [5, 3], [0, 3], [1, 4], [2, 5], [6, 7], [7, 8], [9, 10], [10, 11], [9, 6], [11, 6]], pose(p, i) { if (i !== 7 && i !== 8) return; const l = LEVER.long * (i === 7 ? 0.5 : 1), o = Math.sin(arm()) * l; p[0] = c * o; p[1] = y + Math.cos(arm()) * l; p[2] = s * o; } }; };
 // the cord: a string of stars with a tassel. tug(): how far it is pulled down, m
-export const cordOf = (tug) => { const n = 6, T = TOP - 0.12 - CORD.y, S = Array.from({ length: n }, (_, i) => [0.02 * Math.sin(i * 2.1), T * (1 - i / (n - 1)) + 0.05, 0, i ? 0.7 : 0.5, WHITE]); S.push([-0.075, -0.2, 0, 0.8, GOLD], [0.075, -0.2, 0, 0.8, GOLD], [0, -0.24, 0.07, 0.8, GOLD]); return { x: cord.x, y: CORD.y, z: cord.z, w: 6.75 + CORD.y, stars: S, lines: [...Array.from({ length: n - 1 }, (_, i) => [i, i + 1]), [5, 6], [5, 7], [5, 8], [6, 8], [8, 7], [6, 7]], pose(p) { p[1] -= tug(); } }; };
+export const cordOf = (tug) => { const n = 6, T = CORD.top - 0.12 - CORD.y, S = Array.from({ length: n }, (_, i) => [0.02 * Math.sin(i * 2.1), T * (1 - i / (n - 1)) + 0.05, 0, i ? 0.7 : 0.5, WHITE]); S.push([-0.075, -0.2, 0, 0.8, GOLD], [0.075, -0.2, 0, 0.8, GOLD], [0, -0.24, 0.07, 0.8, GOLD]); return { x: cord.x, y: CORD.y, z: cord.z, w: 6.75 + CORD.y, stars: S, lines: [...Array.from({ length: n - 1 }, (_, i) => [i, i + 1]), [5, 6], [5, 7], [5, 8], [6, 8], [8, 7], [6, 7]], pose(p) { p[1] -= tug(); } }; };
 // the steps down: three great steps, both their edges
 export const stairsOf = () => { const { x, z0, z1, down } = STEPS, P = [[x, 0], [x / 3, 0], [x / 3, -down / 3], [-x / 3, -down / 3], [-x / 3, -down * 2 / 3], [-x, -down * 2 / 3], [-x, -down]], zm = (z0 + z1) / 2, h = (z1 - z0) / 2, S = [], L = []; for (const e of [-1, 1]) P.forEach(([a, b], i) => { S.push([a, b, e * h, i % 2 ? 0.6 : 0.85, i === 6 ? GOLD : WHITE]); if (i) L.push([S.length - 2, S.length - 1]); }); P.forEach((_, i) => L.push([i, i + 7])); return { x: 0, y: 0, z: zm, w: zm, r: 1.15, stars: S, lines: L }; };
 // a ball on a stand, for the way back (a later job): { x, z, y?: its middle, r? }
