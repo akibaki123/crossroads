@@ -41,7 +41,7 @@ export function createGame({ kit, G: room, earth, he, snd, plainQ }) {
   const row = (no) => (D && D.need(no) ? D.row(no) : null), where = (no) => (D && D.need(no) ? D.where(no) : null), round = () => G && G.R[G.R.length - 1], mine = () => { const m = me(); return G && m && G.L.find((p) => p.id === m.id); };
   const live = () => !!G && !G.over, up = () => cov > 0.5, may = () => { const r = round(), p = mine(); return live() && !!r.t && !r.end && !!p && !p.out && p.from <= G.R.length - 1 && !r.lock[p.id] && now() > r.t; }, results = () => !!G && !!G.over && now() < G.over + PLAY.END;
   const colourOf = (person) => { const c = CAST_BY_ID[person] || CAST_BY_ID[customOf(person)?.base]; return (c && c.color) || '#ffc040'; };
-  const inRoom = (id) => { const m = me(); if (m && id === m.id) return true; const o = door().people.has(id) && door().at(id, 0); return !!o && Math.hypot(o.x - origin.x, o.z - origin.z) < 7.6; };
+  const inRoom = (id) => { const m = me(); if (m && id === m.id) return true; const o = door().people.has(id) && door().at(id, 0); return !!o && Math.hypot(o.x - origin.x, o.z - origin.z) < 60; };   // (whoever floats far out is in the room too)
   const notes = () => save.get('geo');
 
   // --- begin: everybody in the room is in it
@@ -153,8 +153,8 @@ export function createGame({ kit, G: room, earth, he, snd, plainQ }) {
 
   // --- his hands: before hands.js, which has them whenever nobody plays
   // is he looking at the pin, or at the map under it: the look against the upright the pin stands on, and where it meets the floor
-  const v = new THREE.Vector3(), atBox = (eye) => { if (!eye) return false; const cp = Math.cos(eye.pitch), d = [Math.sin(eye.yaw) * cp, Math.sin(eye.pitch), Math.cos(eye.yaw) * cp], ox = eye.x - origin.x - BOX.x, oy = eye.y - origin.y, oz = eye.z - origin.z - BOX.z, far = Math.hypot(ox, oz); if (far > 2.8) return false;
-    const h = d[0] * d[0] + d[2] * d[2], t = h > 1e-6 ? Math.max(0, -(ox * d[0] + oz * d[2]) / h) : 0, y = oy + d[1] * t; if (t > 0 && y > 0 && y < BOX.y + 0.08 && Math.hypot(ox + d[0] * t, oz + d[2] * t) < 0.3) return true; if (d[1] > -0.05) return false; const u = -oy / d[1]; return u < 3.2 && Math.hypot(ox + d[0] * u, oz + d[2] * u) < 0.6; };
+  const v = new THREE.Vector3(), atBox = (eye) => { if (!eye) return false; const cp = Math.cos(eye.pitch), d = [Math.sin(eye.yaw) * cp, Math.sin(eye.pitch), Math.cos(eye.yaw) * cp], ox = eye.x - origin.x - BOX.x, oy = eye.y - origin.y, oz = eye.z - origin.z - BOX.z, far = Math.hypot(ox, oz); if (far > 2.8 || oy > 3.6 || oy < -1.6) return false;
+    const h = d[0] * d[0] + d[2] * d[2], t = h > 1e-6 ? Math.max(0, -(ox * d[0] + oz * d[2]) / h) : 0, y = oy + d[1] * t; if (t > 0 && y > 0 && y < BOX.y + 0.08 && Math.hypot(ox + d[0] * t, oz + d[2] * t) < 0.3) return true; if (d[1] > -0.05) return false; const u = -oy / d[1]; return u > 0 && u < 3.2 && Math.hypot(ox + d[0] * u, oz + d[2] * u) < 0.6; };
   const onGlobe = (eye) => { const cp = Math.cos(eye.pitch), d = [Math.sin(eye.yaw) * cp, Math.sin(eye.pitch), Math.cos(eye.yaw) * cp], o = [eye.x - origin.x, eye.y - origin.y - C[1], eye.z - origin.z], b = o[0] * d[0] + o[1] * d[1] + o[2] * d[2]; return b < 0 && b * b - (o[0] * o[0] + o[1] * o[1] + o[2] * o[2]) + R * R > 0; };
   let box = false, ballAhead = false, free0 = true; const busy = () => live() || !!V || cov > 0.02 || L.on || L.k > 0, cap = (c) => `<span class="cap">${c}</span>`, SPACE = () => (lang() === 'en' ? 'SPACE' : 'RAZMAK');
   const wall = {
