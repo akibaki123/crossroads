@@ -2,6 +2,7 @@
 // people/crowd.js; the games and the line to the others: door/ (its shape: README.md).
 import { save } from './save.js';   // (first of all: what the house remembers of him, and a storage even where the browser has none)
 import './onetab.js';   // (the tab opened last has the house)
+import { both, parts } from './keep.js';
 import * as THREE from 'three';
 import { spotFor, comeBack, SPOT } from './spot.js';
 import { takeKey } from './boss.js';
@@ -109,8 +110,8 @@ door.on('state', (s) => { if (s) for (const k in s) if (state[k]) { for (const q
 // what lies on the floor because somebody dropped it, and going down on hands and knees for it (drops/)
 const floor = guests.floor = houseFloor({ H, scene, S: state.drops, door, save, store, house, snd, guests, crowd, t, me: () => me, say: (s) => say(s), can: () => mode === 'walk' && !trip.to && !floored() && !carded && !taken && !loaded() && !walk.up && !(pane && pane.still), before: (e) => { if (!e && held.it && held.it.own) return false; if (hand) putDown(true); press = false; } });
 // records outlive the evening: each browser keeps what a room says is worth keeping (`keep` in the room), and brings it along when it comes in
-function keepRoom(R, K, m) { const v = K.get(state[R]); if (v) store.set('keep/' + R, v); if (R === 'cards' && m.msg.k === 'ate') { const V = state[R].vuce, S7 = V.sed && V.sed.last && V.sed.last.t === m.t ? { ...V.sed.last, s: 1 } : null, L = S7 || (V.last && V.last.t === m.t ? { ...V.last, s: 2 } : null); if (L) { say(t(L.s === 1 ? 'record7' : 'record', { n: L.name, c: L.n, p: L.place })); if (door.tell) door.tell('record', L); } } }
-function bringKept() { for (const [id, r] of H.rooms) { const K = r.def.keep, v = K && store.get('keep/' + id, null); if (v && JSON.stringify(K.get(state[id])) !== JSON.stringify(v)) door.act(id + '/' + K.use, v); } }
+function keepRoom(R, K, m) { const v = K.get(state[R]); if (v) store.set('keep/' + R, both(store.get('keep/' + R, null), v)); if (R === 'cards' && m.msg.k === 'ate') { const V = state[R].vuce, S7 = V.sed && V.sed.last && V.sed.last.t === m.t ? { ...V.sed.last, s: 1 } : null, L = S7 || (V.last && V.last.t === m.t ? { ...V.last, s: 2 } : null); if (L) { say(t(L.s === 1 ? 'record7' : 'record', { n: L.name, c: L.n, p: L.place })); if (door.tell) door.tell('record', L); } } }
+function bringKept() { for (const [id, r] of H.rooms) { const K = r.def.keep, v = K && store.get('keep/' + id, null); if (v && JSON.stringify(K.get(state[id])) !== JSON.stringify(v)) for (const m of parts(v)) door.act(id + '/' + K.use, m); } }
 door.on('bay', ({ id, on }) => { const p = byId(id); if (p) say(t(on ? 'tobay' : 'frombay', { n: p.name })); });
 door.on('sign', ({ id, g }) => { crowd.sign(id, g); const o = door.at(id, 0); if (o) snd.sign(o.x, o.z, g); });
 door.on('join', ({ id }) => { const p = byId(id); if (p && door.me && id !== door.me.id) say(t('joined', { n: p.name })); });

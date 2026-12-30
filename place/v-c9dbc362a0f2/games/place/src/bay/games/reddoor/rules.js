@@ -30,8 +30,9 @@ export function settleDoor(rng, d) { // d: { win, x, num, rest, back, pick } -> 
   return { pay, wheel: { stops, used, lead, pick: d.pick } };
 }
 // s: the last key lies, so long after the bets close (the reel, then up to fifteen of them); the ball lies; from there to the open door; the wheel's first turn, one more; to pick a pointer. With the door a round is under 40 s to the money, without under 20
+// (30 Dec: OPEN has 2 s of the bonus in it (look.js `bonus`), a turn after DOUBLE 0.4; the count at the end runs while the chips are paid)
 // (29 Dec: the croupier goes in and comes back at a pace one can follow: OPEN from 4.8, the lever before the first turn, a longer way home)
-export const LAND = 7.3, BALL = 13, OPEN = 12.5, SPIN = [6, 4.6], PICK = 6, LEVER = 1.2;
-export const secsOf = (w) => 1.2 + LEVER + SPIN[0] + (w.stops.length - 1) * (SPIN[1] + 3.4) + 22.5;
+export const LAND = 7.3, BALL = 13, OPEN = 14.5, SPIN = [6, 4.6], PICK = 6, LEVER = 1.2;
+export const secsOf = (w) => 1.2 + LEVER + SPIN[0] + (w.stops.length - 1) * (SPIN[1] + 3.8) + 22.5;
 // what every bet of the cloth gives back, worked out (the check): not by the formula above but over every number, key and prize
 export function exact(on) { const nums = BETS[split(on)[1]].nums, one = isNum(on), key = DOOR, w = (1 - MULTI) * worth(1) + MULTI * times; let s = 0; for (let win = 0; win < 37; win++) { const hit = nums.includes(win), p = plain(on, 1, win); s += (1 - key) * p + key * (one && hit ? p + w : p); } return s / 37; }

@@ -37,7 +37,7 @@ export function paint(x, { town, hall: room }, games, en, place) {
   const dots = (P, c, l, gap, shut) => { x.save(); x.lineCap = 'round'; x.setLineDash([0.1, gap]); for (const [q, m] of [['#3a1810', l + 5], [c, l]]) { x.beginPath(); P.forEach(([a, b]) => x.lineTo(a, b)); if (shut) x.closePath(); x.strokeStyle = q; x.lineWidth = m; x.stroke(); } x.restore(); };
   dots(spline(BOAT_WAY, 80, true).map(([a, b]) => out(a, b)), '#e8f6f0', 4, 14, true);
   const [tx, ty] = out(SPOTS.treasure.at[0], SPOTS.treasure.at[2]); for (const [, a, b] of BONUS) { const [p, q] = out(a, b); dots([[tx, ty], [p, q]], '#ffe14a', 9, 17); }
-  const door = out(2.19, -8.6), [cx, cy] = out(2.5, -15), roomL = [C.x + 6, C.y + C.h * 0.55]; dots([[cx + 175, cy], roomL], '#fff4d8', 7, 18);
+  const door = out(2.19, -8.6), [cx, cy] = out(2.5, -15), roomL = [C.x + 6, C.y + C.h * 0.55]; dots([[cx + 175, Math.max(cy, T.y + 46)], roomL], '#fff4d8', 7, 18);
   // you are here: a red arrow whose foot is where the board stands
   const [hx, hy] = out(MAP_BOARD.at[0], MAP_BOARD.at[2]); solid.push([hx, hy, 20], [hx, hy + 38, 26]);
   for (const o of labels) for (const [a, b] of o.at) { icon(x, o.id, a, b, o.r, o.letter, ring(o.id)); marks.push({ id: o.key || o.id, x: a, y: b, r: o.r }); }

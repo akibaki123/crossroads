@@ -16,7 +16,7 @@ const soft = (() => { let t = null; return () => { if (t) return t; const [x, q]
 // opts: { board: [x, y, z] its middle, w: how wide (half as high), center, cw: where the slam and the total stand instead, and how wide (left out: on the board), tilt, top: [x, y, z] where the beacon stands, tall: how high its column, behind: how far behind the board's distance the dark begins (m), face: the board turns to whoever looks (a table people sit round), front: the board is drawn over what stands before it,
 //         bg, hot (css, the board), lamp: [r, g, b] the light on people, rays: css colour, note: semitones added to the hits }
 export function makeHype(ctx, G, opts) {
-  const o = { w: 2, tilt: 0, tall: 4, behind: 1.3, raysZ: -0.03, bg: '#1c0a1c', hot: '#c21a06', lamp: [1, 0.35, 0.15], rays: '#ffb030', ink: '#ffe14a', dim: 0.74, ...opts };
+  const o = { w: 2, tilt: 0, tall: 4, behind: 1.3, raysZ: -0.03, bg: '#1c0a1c', hot: '#c21a06', lamp: [1, 0.35, 0.15], rays: '#ffb030', ink: '#ffe14a', dim: 0.74, modeDim: 0.55, markFront: false, ...opts };
   const S = ctx.stage, root = new THREE.Group(); G.add(root); const own = [], keep = (m, order) => { m.frustumCulled = false; m.renderOrder = order; m.visible = false; own.push(m); root.add(m); return m; };
   const mid = new THREE.Vector3(...o.board), add = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false, toneMapped: false };
   // ---- the dark behind: a shell round whoever looks, a little farther than the machine; only near it (from across the hall the world stays as it is)
@@ -30,7 +30,7 @@ export function makeHype(ctx, G, opts) {
   // ---- the board
   const [x, tex] = canvas(1024, 512), board = keep(new THREE.Mesh(new THREE.PlaneGeometry(o.w, o.w / 2), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, depthTest: !o.front, fog: false, toneMapped: false })), 13); board.position.set(...o.board); board.rotation.x = o.tilt;
   // ---- the marks on what has won, the number that flies
-  const NM = 24, marks = keep(new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ ...add, map: soft() }), NM), 12.5), M = [], m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), sc = new THREE.Vector3(), K = new THREE.Color(); marks.count = 0; marks.setColorAt(0, K.set(0xffffff));
+  const NM = 24, marks = keep(new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ ...add, map: soft(), depthTest: !o.markFront }), NM), 12.5), M = [], m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), sc = new THREE.Vector3(), K = new THREE.Color(); marks.count = 0; marks.setColorAt(0, K.set(0xffffff));
   const [fx, ftex] = canvas(512, 192), flyer = keep(new THREE.Mesh(new THREE.PlaneGeometry(1, 0.375), new THREE.MeshBasicMaterial({ map: ftex, transparent: true, depthWrite: false, depthTest: false, fog: false, toneMapped: false })), 16);
 
   let T = 0, on = false, dim = 0, dimTo = 0, pop = 0, shake = 0, heat = 0, grown = 1, slow = false, shown = null, rayK = 0, rayTo = 0, state = {};
@@ -55,13 +55,13 @@ export function makeHype(ctx, G, opts) {
     get on() { return on; }, board, get heat() { return heat; }, get left() { return state.left; }, get of() { return state.of; },
     // 1: everything stops and it is quiet. The look dips its own lamps itself
     async hush(s = 1.05) { sound('hype_break'); dimTo = o.dim; veil.visible = true; await S.go(s, () => {}); },
-    // 2: the i-th thing that won it lights up (metres in G) and stays lit; size: how wide
+    // 2: the i-th thing that won it lights up (metres in G) and stays lit; size: how wide, or [wide, high]
     mark(at, size, i, colour = '#ffe880', quiet) { M.push({ at, size, t: 0, c: colour }); if (M.length > NM) M.shift(); if (!quiet) sound('hype_hit', { note: i }); marks.visible = true; },
     unmark() { M.length = 0; marks.count = 0; marks.visible = false; },
     // then the machine says it, huge: { big, under, side }
     async slam(s, hold = 1.7) { draw(drawSlam, s); shown = 'slam'; pop = 1.6; shake = 1; rayTo = 1; sound('hype_slam'); ctx.cheer(0.6); ctx.look(0.8); if (ctx.gather) ctx.gather(0.7); await S.go(hold, () => {}); rayTo = 0; },
     // 3: from now on the machine is another
-    mode(k) { on = k; beacon.visible = k; dimTo = k ? o.dim * 0.55 : 0; if (k) { veil.visible = true; } else { board.visible = false; shown = null; rayTo = 0; slow = false; H.unmark(); lampOn(0); } },
+    mode(k) { on = k; beacon.visible = k; dimTo = k ? o.dim * o.modeDim : 0; if (k) { veil.visible = true; } else { board.visible = false; shown = null; rayTo = 0; slow = false; H.unmark(); lampOn(0); } },
     plate(s) { state = { ...s }; heat = s.heat || 0; grown = 1 + 0.2 * heat; draw(drawPlate, state); shown = 'plate'; },
     set(s) { H.plate({ ...state, ...s }); },
     // the thing that matters has grown: it hits, higher every time
@@ -87,7 +87,7 @@ export function makeHype(ctx, G, opts) {
       rays.visible = rayK > 0.02; if (rays.visible) { const rc = o.center || o.board; rays.position.set(rc[0], rc[1], rc[2] + o.raysZ); rays.rotation.set(o.tilt, 0, t * 0.7); rays.scale.setScalar((o.cw || o.w) * 0.95 * (0.6 + 0.4 * rayK)); rays.material.color.set(o.rays).multiplyScalar(0.34 * rayK); }
       if (o.face && ctx.camera) { G.getWorldQuaternion(q).invert().multiply(ctx.camera.quaternion); board.quaternion.copy(q); q.identity(); }
       if (board.visible) { const j = shake * 0.02 + (shown === 'plate' ? Math.max(0, heat - 0.45) * 0.022 : 0); const big = o.center && shown !== 'plate', at = big ? o.center : o.board, wide = big ? o.cw : o.w, s = grown * (1 + 0.16 * pop * pop) * wide / o.w; board.scale.setScalar(s); board.position.set(at[0] + Math.sin(t * 61) * j, at[1] + o.w / 4 * (s - wide / o.w) + Math.sin(t * 47) * j, at[2]); if (!o.face) board.rotation.z = Math.sin(t * 39) * j * 0.7; board.material.color.setScalar(slow ? 0.75 + 0.35 * beat : 1); }
-      if (marks.visible) { let i = 0; for (const m of M) { m.t += dt; const k = 1 + 1.3 * Math.max(0, 1 - m.t * 4) ** 2 + 0.05 * Math.sin(T * 9 + i); m4.compose(v.set(...m.at), q, sc.setScalar(m.size * 1.3 * k)); marks.setMatrixAt(i, m4); marks.setColorAt(i, K.set(m.c).multiplyScalar(1 + Math.max(0, 0.8 - m.t * 2))); i++; } marks.count = i; marks.instanceMatrix.needsUpdate = marks.instanceColor.needsUpdate = true; }
+      if (marks.visible) { let i = 0; for (const m of M) { m.t += dt; const k = 1 + 1.3 * Math.max(0, 1 - m.t * 4) ** 2 + 0.05 * Math.sin(T * 9 + i); m4.compose(v.set(...m.at), q, Array.isArray(m.size) ? sc.set(m.size[0] * 1.3 * k, m.size[1] * 1.3 * k, 1) : sc.setScalar(m.size * 1.3 * k)); marks.setMatrixAt(i, m4); marks.setColorAt(i, K.set(m.c).multiplyScalar(1 + Math.max(0, 0.8 - m.t * 2))); i++; } marks.count = i; marks.instanceMatrix.needsUpdate = marks.instanceColor.needsUpdate = true; }
     },
     dispose() { lampOn(0); root.removeFromParent(); for (const m of own) { m.geometry.dispose(); m.material.dispose(); if (m.isInstancedMesh) m.dispose(); } tex.dispose(); ftex.dispose(); },
   };
