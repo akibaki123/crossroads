@@ -1,0 +1,49 @@
+// What the crowd needs and the place doesn't say: a perch for everybody who sits, works or watches, worked out from spots.js and checked against floorAt and blocked; and what E does at things that are no game (cannons, the slide).
+// A game that has dealers or watchers of its own changes a line here. x, z: metres in the spot's own frame, z towards its player.
+const SITS = { roulette: 0.57, reddoor: 0.57, fireball: 0.57, blackjack1: 0.57, blackjack2: 0.57, blackjack3: 0.57, poker: 0.62, bar1: 0.57, bar2: 0.57, cougars: 0.59 };
+const WORKS = { roulette: [[-2.42, -1.86], [2.42, -1.86]], bar1: [[0, 1.12]], bar2: [[0, 0.27]], cashier: [[0, -0.42]], aviator: [[0, -0.85]], pawn: [[0, 0.24]] };
+const FRONT = ['bar1', 'bar2', 'pawn'];   // behind their counters, facing who comes (the others face their table's middle)
+const JOBS = { roulette: ['roulette1', 'roulette2'], bar1: ['bar1'], bar2: ['bar2'], cashier: ['cashier'], aviator: ['plane'], pawn: ['pawn'] };   // what each of them has on (crowd/staff.js)
+const OWN = { reddoor: [[-0.74, -1.3]], fireball: [[-0.74, -1.3]], blackjack1: [[0, -0.6]], blackjack2: [[0, -0.6]], blackjack3: [[0, -0.6]], poker: [[0, -1.05]], fruit: [[0, -0.85]], fruit2: [[0, -0.85]], wheel: [[-2.13, 0.93]], kladionica: [[0, -0.77]] };   // dealers a game draws itself: nobody of the crowd stands there, but a cougar finds them (the game's look is told: hurt(e))
+// people who belong to their chair: the first ones there are these bodies (bodies.bin by number), one a chair (null: free at first), and nobody gets up from it on his own (poker: one learns who is who). They sit behind a table no way leads
+// round, too (hard); when room has to be made, those who can walk straight off go first.
+const REGULARS = { poker: [9, 2, 7, null, 1, null, 10, 3] };
+const WATCH = { giant: 9, fireball: 5, wheel: 6, plinko: 6, book: 4, losers: 3, roulette: 6, reddoor: 10, dice: 2, flats: 4, bighouse: 4, lift: 5, fruit: 3, fruit2: 3, aviator: 5, pusher: 3, kladionica: 4 };
+const WATCH_AT = { icefishing: [[-5.4, 1.5], [-6.0, 0.2], [-4.6, 2.5]], quake: [[1.5, 2.3], [-1.25, 2.1]], longdog: [[1.1, 2.7], [2.2, 2.5], [3.3, 2.8], [1.7, 3.6], [2.9, 3.7], [4.0, 3.5]], iceslot: [[3.4, 6.2], [4.5, 5.3], [-4.6, 5.6]], treasure: [[-3.7, 4.5], [-4.5, 3.3], [-4.0, 1.7], [-2.7, 5.5], [-1.8, 6.5], [-3.4, 6.6], [-4.7, 5.4]], fishslot: [[-2.5, 5.2], [-4.9, 4.9], [0.35, 8.2]] };   // watchers where the camera doesn't look: x, z as above, facing the spot
+// where nobody of the crowd ever stands: the plane's strip (a point of it, its direction, m along from and to, m to either side)
+const KEEP_OFF = [{ x: -13.98, z: 14.9, yaw: 0.16, from: -5.6, to: 11, side: 2.7 }], keptOff = (x, z) => KEEP_OFF.some((k) => { const X = x - k.x, Z = z - k.z, s = Math.sin(k.yaw), c = Math.cos(k.yaw), a = X * s + Z * c; return a > k.from && a < k.to && Math.abs(X * c - Z * s) < k.side; });
+// machines: the spots of the games for one that the crowd plays while no player is there: somebody stands on their first `stand`, and steps aside (to `off`) when a player comes
+export function perchesOf({ spots, floorAt, blocked, walks, balconies = [], seats = [] }, machines = []) {
+  const out = [], pts = walks.flatMap((w) => w.points), turn = (s, x, z) => { const c = Math.cos(s.yaw), n = Math.sin(s.yaw); return [s.at[0] + x * c + z * n, s.at[2] - x * n + z * c]; }, flat = (x, z, y) => { const f = floorAt(x, z, y); return f && f.kind !== 'water' && Math.abs(f.y - y) < 0.5 ? f.y : null; };
+  // the nearest point of the walks one gets to in a straight line; skip: m at the perch's end that may touch his own chair
+  const via = (x, y, z, skip) => { for (const p of pts.map((p) => [Math.hypot(p[0] - x, p[2] - z), p]).filter((q) => q[0] < 8 && Math.abs(q[1][1] - y) < 0.5).sort((a, b) => a[0] - b[0]).slice(0, 14)) { const [d, q] = p; let ok = true; for (let m = skip; m < d && ok; m += 0.25) { const X = x + (q[0] - x) * m / d, Z = z + (q[2] - z) * m / d; ok = !blocked(X, Z, y, 0.2) && flat(X, Z, y) != null; } if (ok) return q; } return null; };
+  const add = (id, x, z, o, skip = 0) => { const s = spots[id], y = flat(x, z, s.at[1]); if (y == null || keptOff(x, z)) return false; let v = via(x, y, z, skip); if (!v && o.keep !== undefined) { v = pts.filter((p) => Math.abs(p[1] - y) < 0.5).sort((a, b) => Math.hypot(a[0] - x, a[2] - z) - Math.hypot(b[0] - x, b[2] - z))[0]; o.hard = 1; } if (!v && o.do !== 'work') return false; const r = (q) => Math.round(q * 1000) / 1000; out.push({ at: [r(x), r(y), r(z)], yaw: r(Math.atan2(s.at[0] - x, s.at[2] - z)), via: v || [x, y, z], spot: id, ...o }); return true; };
+  for (const id in SITS) if (spots[id] && !machines.includes(id)) spots[id].stand.forEach(([x, z], seat) => add(id, x, z, { do: 'sit', h: SITS[id], seat, ...(spots[id].face ? { yaw: spots[id].face[seat] } : {}), ...(REGULARS[id] ? { keep: REGULARS[id][seat] } : {}) }, 1));
+  for (const id in REGULARS) { const L = out.filter((p) => p.spot === id && p.do === 'sit').sort((a, b) => (b.hard || 0) - (a.hard || 0) || a.seat - b.seat); let k = 0; out.forEach((p, i) => { if (p.spot === id && p.do === 'sit') out[i] = L[k++]; }); }
+  for (const id of machines) { const s = spots[id]; if (!s) continue; const [x, z] = s.stand[0], n = out.length, o = SITS[id] ? { do: 'play', h: SITS[id] } : { do: 'play' }; if (!add(id, x, z, o, 0.3) && !add(id, x, z, o, 1.2)) { console.warn('[bay] nobody of the crowd can get to', id); continue; }
+    const p = out[n], c = Math.cos(p.yaw), q = Math.sin(p.yaw); for (const [a, b] of [[1.15, -0.5], [-1.15, -0.5], [1, -1.1], [-1, -1.1], [0, -1.5]]) { const X = x + a * c + b * q, Z = z - a * q + b * c; if (!blocked(X, Z, p.at[1], 0.22) && flat(X, Z, p.at[1]) != null) { p.off = [Math.round(X * 1000) / 1000, Math.round(Z * 1000) / 1000]; break; } } }
+  for (const id in WORKS) if (spots[id]) WORKS[id].forEach((q, i) => add(id, ...turn(spots[id], ...q), { do: 'work', role: JOBS[id][i], ...(FRONT.includes(id) ? { yaw: Math.round(spots[id].yaw * 1000) / 1000 } : {}) }));
+  // what stands in the place itself: café chairs, benches, a counter with clerks (place: c.seat)
+  for (const p of seats) { const r = (q) => Math.round(q * 1000) / 1000, [x, y, z] = p.at, v = p.do === 'work' ? p.at.slice() : via(x, y, z, 0.35) || via(x, y, z, 1.1); if (!v) { if (typeof process !== 'undefined' && process.env.BAY_SAY) console.log('nobody gets to the seat', p.do, r(x), r(y), r(z)); continue; } out.push({ at: [r(x), r(y), r(z)], yaw: r(p.yaw), via: v, do: p.do, ...(p.do === 'sit' ? { h: p.h } : {}), ...(p.role ? { role: p.role } : {}) }); }
+  for (const b of balconies) out.push({ at: b.at.map((v) => Math.round(v * 1000) / 1000), yaw: b.yaw, via: b.at.slice(), do: 'work' });   // (somebody leans on a balcony's rail)
+  for (const id in OWN) if (spots[id]) for (const q of OWN[id]) { const s = spots[id], [x, z] = turn(s, ...q), r = (v) => Math.round(v * 1000) / 1000; out.push({ at: [r(x), s.at[1], r(z)], yaw: r(s.yaw), via: [r(x), s.at[1], r(z)], spot: id, do: 'own' }); }
+  for (const id in WATCH_AT) if (spots[id]) for (const q of WATCH_AT[id]) add(id, ...turn(spots[id], ...q), { do: 'watch' });
+  for (const id in WATCH) { const s = spots[id]; if (!s) continue; let n = 0; const all = Object.values(spots).flatMap((q) => q.stand); // before the thing, in two loose rows, off everybody's stand
+    for (let row = 0; row < 3 && n < WATCH[id]; row++) for (let i = 0; i < 12 && n < WATCH[id]; i++) { const a = (((i * 5) % 12) / 11 - 0.5) * 1.9 + row * 0.07, R = Math.max(s.size[2] / 2, 0.6) + 2.5 + row * 0.95 + ((i * 7) % 5) * 0.09, [x, z] = turn(s, Math.sin(a) * (R + s.size[0] * 0.2), Math.cos(a) * R);
+      if (all.some((q) => Math.hypot(q[0] - x, q[1] - z) < 0.95) || out.some((p) => Math.hypot(p.at[0] - x, p.at[2] - z) < 0.75) || blocked(x, z, s.at[1], 0.25)) continue; if (add(id, x, z, { do: 'watch' })) n++; } }
+  return out;
+}
+export function usesOf(place) {
+  const U = []; (place.cannons || []).forEach((c, i) => U.push({ id: 'cannon' + i, at: c.at, r: c.r + 0.5, word: 'bay_fly', cheer: 0.45, sounds: ['cannon_in', 'cannon', 'cannon_land'], path: { points: [[c.at[0], c.at[1] + 1.4, c.at[2]], [c.to[0], c.land ?? c.to[1], c.to[2]]], secs: 3, arc: 11 } }));
+  if (place.slide && place.slide.length > 3) U.push({ id: 'slide', at: place.slide[0], r: 1.8, word: 'bay_slide', path: { points: [['me'], ...place.slide], secs: 5, arc: 0 } });
+  // the bingo boat (his 28 Dec 01:45: "some option to go to bingo boat somehow else ... just a click somewhere"): a bell on the quay and one on the island; main.js takes him over and back
+  for (const [i, at] of (place.boatBells || []).entries()) U.push({ id: 'boat' + i, at, r: 2.2, word: 'bay_boat', boat: true });
+  // the lighthouse at the end of the quay: up its stair, down again, the telescope on its gallery (main.js: scope)
+  if (place.lightUp && place.lightUp.length > 3) { const L = place.lightUp; U.push({ id: 'light_up', at: L[0], r: 1.7, word: 'bay_climb', path: { points: [['me'], ...L.slice(1)], secs: 7, arc: 0 } }, { id: 'light_down', at: L[L.length - 1], r: 1.0, word: 'bay_down', path: { points: [['me'], ...L.slice(0, -1).reverse()], secs: 6, arc: 0 } }); }
+  // the board beside the ice slot (his 29 Dec 00:54), and the town's radio: E the next station, the wheel its loudness, R on and off (main.js)
+  if (place.exit) U.push({ id: 'exit', at: place.exit, r: 2.0, word: 'bay_exit', go: ({ leave }) => leave() });
+  for (const [i, at] of (place.radios || []).entries()) U.push({ id: 'radio' + i, at, r: 2.4, word: 'bay_radio', radio: true, go: ({ radio }) => radio.turn('E') });
+  if (place.map) U.push({ id: 'map', at: place.map.foot, r: 3.6, word: 'bay_map', go: ({ map }) => map && map.toggle() });   // (the big board: map/)
+  if (place.scope) U.push({ id: 'scope', at: place.scope.slice(0, 3), r: 1.0, word: 'bay_scope', go: ({ me }) => { me.scope = { t: 0 }; } });
+  return U;
+}
