@@ -24,7 +24,7 @@ export function createBook({ S, gold, now, wall, onBet = () => {} }) {
       while (!over(q)) {
         const k = R.outAt(q.r, t); if (!k) break; const D = R.draw(q.r), x = R.times(q.n, D, k), w = R.win(q.s, x), end = R.codeOut(q.r, t); let jack = 0, paid = 0;
         if (w > q.got) { paid = w - q.got; gold.give(who, paid, 'l6'); q.got = w; }
-        if (end) { if (R.codeOf(q.id, q.r) === D.code) { const late = q.r < cur; jack = late ? Math.max(R.POT, q.pot) : Math.floor(b.pot); gold.give(who, jack, 'l6 jackpot'); b.pot = R.POT; } q.log.push([Math.round(x * 100) / 100, q.got, jack]); }
+        if (end) { if (R.codeOf(q.id, q.r) === D.code) { const late = q.r < cur; jack = R.jackOf(late ? Math.max(R.POT, q.pot) : b.pot, q.s); gold.give(who, jack, 'l6 jackpot'); b.pot = R.afterJack(b.pot, jack); } q.log.push([Math.round(x * 100) / 100, q.got, jack]); }
         if (paid || jack || end) out.push({ id: q.id, r: q.r, x: Math.round(x * 100) / 100, n: paid, jack, end, w });
         if (!end) break; q.r++; q.got = 0; if (over(q)) out[out.length - 1].done = 1;
       }

@@ -24,4 +24,4 @@ import lift from './lift/index.js'; GAMES.push(lift);
 import pusher from './pusher/index.js'; GAMES.push(pusher);
 import scratch from './scratch/index.js'; GAMES.push(scratch);
 import fireball from './fireball/index.js'; GAMES.push(fireball);
-import lucky6 from './lucky6/index.js'; import { OPEN } from '../../lucky6/open.js'; if (OPEN) GAMES.push(lucky6);   // (not on the friends' page before his yes: lucky6/open.js)
+import lucky6 from './lucky6/index.js'; import { OPEN } from '../../lucky6/open.js'; if (OPEN) GAMES.push(lucky6);   // (the switch for the friends' page: lucky6/open.js)

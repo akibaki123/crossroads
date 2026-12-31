@@ -2,7 +2,7 @@
 //   lit(material, lamp)        the hall's painted light on a material of ours (lamp: [r, g, b] from ctx.lightAt)
 //   new Cards(group, n, lamp)  .make(face) -> { face, x, y, z, yaw, flip, tip, on }: put numbers in it, call .commit() once a frame. flip 0 face up, PI face down; tip: its near edge lifted (radians)
 //                              (thick: 26 makes half a pack of it; k: so many times as large)
-//   new Chips(group, n, lamp)  .make(gold) -> { n, x, y, z, on, of }: a pile worth n (of: so many chips of just that worth; n 'D': the dealer's button)
+//   new Chips(group, n, lamp)  .make(gold) -> { n, x, y, z, on, of }: a pile worth n (of: so many chips of just that worth; n 'D': the dealer's button; q: a quaternion, one chip any way up, see commit)
 //   new Signs(group, n)        .set(i, text, x, y, z, kind)  a small plate that faces the camera; kind 'n' plain, 'on' his turn, 'bad', 'good'
 // The faces are the house's own (games/mau-mau, card-art.js): suit S H D C * 13 + rank 2..A.
 import * as THREE from 'three';
@@ -28,7 +28,7 @@ function cardGeo() { // a thin slab with round corners, its face up, its top awa
   const b = P.length / 3; for (const [x, z, nx, nz] of R) { v(x, t / 2, z, nx, 0, nz, 2); v(x, -t / 2, z, nx, 0, nz, 2); } for (let i = 0; i < n; i++) { const a = b + i * 2, c = b + ((i + 1) % n) * 2; I.push(a, c, a + 1, c, c + 1, a + 1); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setAttribute('aSide', new THREE.Float32BufferAttribute(S, 1)); g.setIndex(I); return g;
 }
-const M4 = new THREE.Matrix4(), E = new THREE.Euler(0, 0, 0, 'YXZ'), Q = new THREE.Quaternion(), V = new THREE.Vector3(), SIZE = new THREE.Vector3();
+const HALF = new THREE.Quaternion(1, 0, 0, 0), M4 = new THREE.Matrix4(), E = new THREE.Euler(0, 0, 0, 'YXZ'), Q = new THREE.Quaternion(), V = new THREE.Vector3(), SIZE = new THREE.Vector3();
 class Many { // equal things in one draw: only those that are on are written
   constructor(o, g, m, n) { this.mesh = new THREE.InstancedMesh(g, m, n); this.mesh.userData.loose = true; this.mesh.frustumCulled = false; this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.mesh.count = 0; this.n = n; this.L = []; o.add(this.mesh); }
   drop(q) { const i = this.L.indexOf(q); if (i >= 0) this.L.splice(i, 1); }
@@ -60,7 +60,10 @@ export class Chips extends Many {
     this.mesh.material.onBeforeCompile = (s) => { was(s); s.fragmentShader = 'varying vec3 vEdge;\n' + s.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\nif (vEdge.z >= 0.0) { float e = abs(fract(vEdge.z) - 0.5), w = fwidth(vEdge.z); diffuseColor.rgb *= 1.0 - 0.55 * smoothstep(0.38, 0.5, e) * clamp(1.5 - w * 2.0, 0.0, 1.0); }'); };
   }
   make(n, p = {}) { const q = { n, x: 0, y: 0, z: 0, on: true, ...p }; this.L.push(q); return q; }
-  commit() { let k = 0; for (const c of this.L) { if (!c.on || !c.n) continue; Q.setFromEuler(E.set(0, c.yaw || 0, 0)); let y = c.y; if (c.n === 'D') { if (k < this.n) { M4.compose(V.set(c.x, y, c.z), Q, SIZE.set(1.3, 0.009, 1.3)); this.mesh.setMatrixAt(k, M4); this.chip.array[k * 2] = 4; this.chip.array[k++ * 2 + 1] = 1; } continue; } (c.of ? WORTH.map((v) => (v === c.n ? c.of : 0)) : count(c.n)).forEach((m, i) => { if (!m || k >= this.n) return; M4.compose(V.set(c.x, y, c.z), Q, SIZE.set(1, m * CHIP.h, 1)); y += m * CHIP.h; this.mesh.setMatrixAt(k, M4); this.chip.array[k * 2] = i; this.chip.array[k++ * 2 + 1] = m; }); } this.mesh.count = k; this.mesh.instanceMatrix.needsUpdate = this.chip.needsUpdate = true; }
+  commit() { let k = 0; for (const c of this.L) { if (!c.on || !c.n) continue;
+    if (c.q) { // one chip any way up: q its turn, x y z its MIDDLE, k so many times as large; tipped far enough its underside is a second, very thin one
+      const s = c.k || 1, i = WORTH.indexOf(c.n), h = CHIP.h * s; for (let f = 0; f < 2 && k < this.n; f++) { if (f) { if (1 - 2 * (c.q.x * c.q.x + c.q.z * c.q.z) > 0.96) break; Q.copy(c.q).multiply(HALF); } else Q.copy(c.q); V.set(0, f ? h / 2 - h * 0.02 : -h / 2, 0).applyQuaternion(Q); V.x += c.x; V.y += c.y; V.z += c.z; M4.compose(V, Q, SIZE.set(f ? s * 0.995 : s, f ? h * 0.03 : h, f ? s * 0.995 : s)); this.mesh.setMatrixAt(k, M4); this.chip.array[k * 2] = i; this.chip.array[k++ * 2 + 1] = 1; } continue; }
+    Q.setFromEuler(E.set(0, c.yaw || 0, 0)); let y = c.y; if (c.n === 'D') { if (k < this.n) { M4.compose(V.set(c.x, y, c.z), Q, SIZE.set(1.3, 0.009, 1.3)); this.mesh.setMatrixAt(k, M4); this.chip.array[k * 2] = 4; this.chip.array[k++ * 2 + 1] = 1; } continue; } (c.of ? WORTH.map((v) => (v === c.n ? c.of : 0)) : count(c.n)).forEach((m, i) => { if (!m || k >= this.n) return; M4.compose(V.set(c.x, y, c.z), Q, SIZE.set(1, m * CHIP.h, 1)); y += m * CHIP.h; this.mesh.setMatrixAt(k, M4); this.chip.array[k * 2] = i; this.chip.array[k++ * 2 + 1] = m; }); } this.mesh.count = k; this.mesh.instanceMatrix.needsUpdate = this.chip.needsUpdate = true; }
 }
 const LOOK = { n: ['rgba(28,15,10,.86)', '#ffeed2'], on: ['#ffc35a', '#1c0f0a'], bad: ['#8a231d', '#ffe6d8'], good: ['#f6e7c4', '#8a231d'] };
 export class Signs {

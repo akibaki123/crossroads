@@ -1,4 +1,5 @@
 // CHIPS AS THINGS: a pile knows which chips are in it, so what he bets are chips out of his own stack, the pot is what everybody has put there, and what the winner gets is the pot. Pure but for the drawing (cards-kit's Chips).
+//   vis: what of it is drawn, when the rest lies elsewhere just now (a friend plays with his: theirs.js)
 //   split(n) a man's stack worth n, small ones too        take(L, n) out of L exactly n (a big one is changed when there is no other way)
 import { WORTH, CHIP } from '../cards-kit/cards.js';
 export const sum = (L) => L.reduce((s, k, i) => s + k * WORTH[i], 0);
@@ -11,11 +12,11 @@ export class Pile {
   get x() { return this._x; } set x(v) { this._x = v; this.dirty = 1; } get z() { return this._z; } set z(v) { this._z = v; this.dirty = 1; } get y() { return this._y; } set y(v) { this._y = v; this.dirty = 1; }
   get n() { return sum(this.L); } get high() { return this.top * CHIP.h; }
   set() { if (this.gone) return this; // columns: of one colour side by side (his stack), or thrown together (a bet, the pot)
-    for (const q of this.it) this.chips.drop(q); this.it = []; this.top = 0; const C = []; if (this.row) this.L.forEach((k, i) => { for (; k > 0; k -= MAX) C.push([[i, Math.min(MAX, k)]]); }); else { let col = [], h = 0; const big = this.L.reduce((a, b) => a + b, 0) > 40 ? 20 : 12; this.L.forEach((k, i) => { while (k > 0) { const m = Math.min(k, big - h); col.push([i, m]); h += m; k -= m; if (h >= big) { C.push(col); col = []; h = 0; } } }); if (col.length) C.push(col); }
+    for (const q of this.it) this.chips.drop(q); this.it = []; this.top = 0; const C = []; if (this.row) (this.vis || this.L).forEach((k, i) => { for (; k > 0; k -= MAX) C.push([[i, Math.min(MAX, k)]]); }); else { let col = [], h = 0; const big = this.L.reduce((a, b) => a + b, 0) > 40 ? 20 : 12; this.L.forEach((k, i) => { while (k > 0) { const m = Math.min(k, big - h); col.push([i, m]); h += m; k -= m; if (h >= big) { C.push(col); col = []; h = 0; } } }); if (col.length) C.push(col); }
     C.forEach((col, j) => { let h = 0; const [u, v] = this.row ? [j - (C.length - 1) / 2, 0] : HEAP[j % 10]; for (const [i, k] of col) { const q = this.chips.make(WORTH[i], { of: k }); q.u = u * S; q.v = v * S; q.h = h * CHIP.h; q.yaw = ((i * 7 + j * 3) % 5) * 0.3; this.it.push(q); h += k; } this.top = Math.max(this.top, h); }); this.wide = C.length; this.dirty = 1; return this;
   }
-  add(L) { L.forEach((k, i) => { this.L[i] += k; }); return this.set(); }
-  take(n) { const r = take(this.L, n); this.set(); return r; }
+  add(L) { this.vis = null; L.forEach((k, i) => { this.L[i] += k; }); return this.set(); }
+  take(n) { this.vis = null; const r = take(this.L, n); this.set(); return r; }
   place(top) { if (!this.dirty) return; this.dirty = 0; const c = Math.cos(this.yaw), s = Math.sin(this.yaw); for (const q of this.it) { q.x = this._x + q.u * c + q.v * s; q.z = this._z - q.u * s + q.v * c; q.y = top + this._y + q.h; } }
   drop() { for (const q of this.it) this.chips.drop(q); this.it = []; this.gone = true; this.chips.piles.delete(this); }
 }
