@@ -1,12 +1,15 @@
 // SREĆNIH 6 (the draw he calls Lucky 6; his 30 Dec, claude/CASINO.md "Numbers"). Pure sums, no clock and no money of their own.
 //   48 numbers, 35 are drawn. A slip has 6 to 10 numbers; all six of a six must drop. What it pays goes by the place the sixth came in (PAY). Two of the 35 places wear a clover: one of his six on one of them x2, both x4.
 //   7 to 10 numbers are a system: every six in them plays, the stake is split over them. A colour ticket is the six numbers of one colour.
-//   CUT of the stake goes to the house, all of it together gives back 97% (by sum: exact(), test/house-lucky6.mjs). Outside of that the jackpot: every round each slip gets a code of four digits, the round draws one.
+//   CUT of the stake goes to the house: what is won with numbers gives back 96% (by sum: exact(), test/house-lucky6.mjs). On top the jackpot: every round each slip gets a code of four digits, the round draws one.
+//   THE JACKPOT PAYS BY THE BET (his 31 Dec, "Do both"; before, a bet of 10 won as much as one of 500 and gave back 147%): the chance is the same for all, the biggest stake takes the whole pot, a smaller one its share (jackOf), the rest stays in.
+//   So it is worth 1% of any stake while the pot stands at POT: 97% with the numbers. Every 50,000 that players' own stakes have put on top (POT_IN) are worth 1% more; by itself it settles at 98 to 99%.
 // WHAT A ROUND DRAWS IS WORKED OUT FROM ITS NUMBER, and its number from the clock: nobody has to be there, every page has the same balls, and slips of somebody who was away are settled exactly as if he had watched.
 // (Whoever reads this code can work out a draw ahead: he knows and said go, 30 Dec 23:32: a game among friends.)
-export const N = 48, DRAWN = 35, PICK = 6, MOST = 10, CUT = 0.05, CLOVERS = 2;
+export const N = 48, DRAWN = 35, PICK = 6, MOST = 10, CUT = 0.06, CLOVERS = 2;
 export const SLIPS = 4, ROUNDS = 10, STAKES = [10, 20, 30, 50, 100, 150, 200, 300, 400, 500];
-export const POT = 50000, POT_IN = 0.02, CODES = 10000;
+export const POT = 50000, POT_IN = 0.02, CODES = 10000, TOP = STAKES[STAKES.length - 1];
+export const jackOf = (pot, stake) => Math.floor(pot * stake / TOP + 1e-7), afterJack = (pot, paid) => Math.max(POT, Math.round((pot - paid) * 100) / 100);   // what a slip of this stake takes out of the pot; what is in it then (the house fills it up to POT)
 // what the sixth number pays, by the place it came in: 6th ... 35th, times the stake after the cut
 export const PAY = [7000, 5000, 3000, 1400, 700, 400, 200, 150, 100, 75, 65, 55, 50, 45, 40, 30, 20, 18, 15, 10, 8, 7, 6, 5, 4, 3, 3, 2, 2, 1];
 export const payAt = (place) => (place >= PICK && place <= DRAWN ? PAY[place - PICK] : 0);

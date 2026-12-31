@@ -22,7 +22,7 @@ export const BW = 1024, BH = 576, DRUM = { x: 168, y: 214, r: 118 }, BIG = { x: 
 export const cellAt = (place) => [GRID.x + ((place - 1) % GRID.n + 0.5) * GRID.w, GRID.y + (Math.floor((place - 1) / GRID.n) + 0.5) * GRID.h];
 export function board(x, s, w) {
   const D = R.draw(s.r), g = x.createLinearGradient(0, 0, 0, BH); g.addColorStop(0, '#1b2c6a'); g.addColorStop(1, DEEP); x.fillStyle = g; x.fillRect(0, 0, BW, BH);
-  x.fillStyle = '#0a1026'; x.fillRect(0, 0, BW, 66); x.fillStyle = '#ffc93a'; x.fillRect(0, 66, BW, 4); words(x, w(['SREĆNIH 6', 'SIX OF LUCK']), 22, 36, 42, '#ffd85a', 'left'); words(x, w(['KOLO ', 'ROUND ']) + (s.r % 10000), 330, 37, 26, '#b9c8ff', 'left', 700); words(x, w(['DŽEKPOT', 'JACKPOT']), 738, 37, 26, '#ff9a86', 'right'); words(x, money(s.pot), 1004, 37, 42, '#ffffff', 'right', 900, 250);
+  x.fillStyle = '#0a1026'; x.fillRect(0, 0, BW, 66); x.fillStyle = '#ffc93a'; x.fillRect(0, 66, BW, 4); words(x, w(['SREĆNIH 6', 'SIX OF LUCK']), 22, 36, 42, '#ffd85a', 'left'); words(x, w(['KOLO ', 'ROUND ']) + (s.r % 10000), 330, 37, 26, '#b9c8ff', 'left', 700); words(x, w([`DŽEKPOT ZA ULOG ${R.TOP}`, `JACKPOT AT ${R.TOP}`]), 738, 37, 22, '#ff9a86', 'right', 900, 232); words(x, money(s.pot), 1004, 37, 42, '#ffffff', 'right', 900, 250);
   for (let p = 1; p <= R.DRAWN; p++) { // the 35 places in their order: what the sixth number pays there, and the ball that came
     const [a, b] = cellAt(p), n = p <= s.out ? D.balls[p - 1] : 0, pay = R.payAt(p), my = n && s.mine && s.mine.has(n); rr(x, a - 43, b - 40, 86, 80, 12, my ? '#8a6a08' : n ? '#22357e' : D.clover.includes(p) ? '#14502e' : '#141f4c', p === s.out && s.left <= 0 ? '#ffffff' : my ? '#ffe27a' : null, 4);
     words(x, p + '.', a + 39, b - 29, 13, '#8fa0dc', 'right', 700); if (n) { if (pay) words(x, pay, a - 38, b - 28, 19, '#ffe9a0', 'left'); ball(x, n, a + 1, b + 9, 30); } else words(x, pay || '–', a, b + 9, pay >= 1000 ? 30 : pay >= 100 ? 40 : 44, pay ? '#ffe27a' : '#4a5c9e');
@@ -35,7 +35,7 @@ export function board(x, s, w) {
   x.fillStyle = '#0a1026'; x.fillRect(342, 520, 658, 44); const yes = s.code; words(x, yes ? w(['KOD DŽEKPOTA', 'JACKPOT CODE']) : w(['PROŠLI KOD', 'LAST CODE']), 356, 543, 22, '#ff9a86', 'left'); words(x, R.four(yes ? D.code : s.prev), 566, 543, 34, yes ? '#ffffff' : '#8a96c4', 'left'); clover(x, 690, 541, 12, '#4ee06a'); words(x, w(['tvoj broj: x2, oba: x4', 'your number: x2, both: x4']), 710, 543, 22, '#d8e2ff', 'left', 700, 284);
 }
 
-// ---- a slip, 640 by 256. q: the slip (book.js); s: { r, out, code, hot: { n: 0..1 how far the pen is across a number }, again: over the PONOVI button }
+// ---- a slip, 640 by 256. q: the slip (book.js); s: { r, out, code, pot, hot: { n: 0..1 how far the pen is across a number }, again: over the PONOVI button }
 export const SW = 640, SH = 256;
 export function slip(x, q, s, w) {
   x.save(); x.fillStyle = PAPER; x.fillRect(0, 0, SW, SH); x.fillStyle = '#e9dfc2'; x.fillRect(0, 0, SW, 50); x.strokeStyle = '#cbbd96'; x.setLineDash([9, 7]); x.lineWidth = 3; x.beginPath(); x.moveTo(0, SH - 2); x.lineTo(SW, SH - 2); x.stroke(); x.setLineDash([]);
@@ -46,7 +46,7 @@ export function slip(x, q, s, w) {
   if (live) { const m = R.times(q.n, D, k), c = q.n.filter((v) => D.at[v] && D.at[v] <= k).length; if (n <= 6) { words(x, m ? mult(m) : `${c}/6`, 562, 107, m ? 44 : 40, m ? '#1a8a34' : '#8a7a5a', 'center', 900, 140); } else if (m) { rr(x, SW / 2 - 90, 84, 180, 48, 10, '#1a8a34'); words(x, mult(m), SW / 2, 109, 36, '#fff'); } } else if (!done && n <= 6) words(x, w(['čeka', 'waits']), 562, 107, 24, '#a89a78', 'center', 700);
   for (let j = 0; j < q.of; j++) { const a = 12 + j * 41, L = q.log[j], won = L && L[1] > 0; rr(x, a, 160, 38, 34, 5, L ? (L[2] ? '#ffcf3a' : won ? '#cdeec4' : '#ece2c8') : '#fffdf4', j === q.log.length && !done ? RED : '#cbbd96', j === q.log.length && !done ? 3 : 1.5); if (L) words(x, won ? mult(L[0]) : '–', a + 19, 178, won ? 16 : 22, won ? '#14702a' : '#9a8a68', 'center', 900, 34); }
   const sum = q.log.reduce((t, L) => t + L[1] + L[2], 0) + (live ? q.got : 0); words(x, w(['DOBITAK', 'WON']), 14, 226, 24, '#6a5a3a', 'left', 700); words(x, sum ? '+' + money(sum) : '0', 140, 226, 38, sum ? '#14802e' : '#9a8a68', 'left');
-  if (done) { rr(x, 424, 158, 206, 88, 14, s.again ? '#28b04c' : '#1a8a34', '#0e5a20', 3); words(x, w(['PONOVI', 'AGAIN']), 527, 188, 34, '#fff'); words(x, money(q.s * q.of), 527, 224, 26, '#d8ffd8'); } else words(x, w(['par. ', '']) + '6/48', SW - 14, 228, 20, '#b8a880', 'right', 700); x.restore();
+  if (done) { rr(x, 424, 158, 206, 88, 14, s.again ? '#28b04c' : '#1a8a34', '#0e5a20', 3); words(x, w(['PONOVI', 'AGAIN']), 527, 188, 34, '#fff'); words(x, money(q.s * q.of), 527, 224, 26, '#d8ffd8'); } else words(x, w(['KOD VREDI ', 'CODE PAYS ']) + money(R.jackOf(s.pot, q.s)), SW - 14, 178, 23, RED, 'right', 900, 200); x.restore();
 }
 
 // ---- the form on the table, 1024 by 656. f: { n: [picked], s, of }, s: { hot: what the mouse is on, pot, left, draws, gold, slips: how many he has, no: why it can't be paid }
@@ -62,6 +62,6 @@ export function form(x, f, s, w, blank = false) {
   words(x, n > 6 ? w([`SISTEM 6/${n}`, `SYSTEM 6/${n}`]) : w([`${n} OD 6 BROJEVA`, `${n} OF 6 NUMBERS`]), 855, 68, 30, INK, 'center', 900, 300); words(x, n > 6 ? w([`${R.sixes(n)} šestica, ulog se deli`, `${R.sixes(n)} sixes share the stake`]) : w(['6 do 10 brojeva', '6 to 10 numbers']), 855, 100, 20, '#6a5a3a', 'center', 700, 300);
   words(x, w(['ULOG ZA KOLO', 'STAKE A ROUND']), 855, 134, 19, '#6a5a3a', 'center', 700); btn('sm', '–', '#2f5ec0', '#fff', 46); btn('sp', '+', '#2f5ec0', '#fff', 46); words(x, f.s, 855, 184, 52, INK);
   words(x, w(['KOLA ZAREDOM', 'ROUNDS']), 855, 246, 19, '#6a5a3a', 'center', 700); btn('om', '–', '#2f5ec0', '#fff', 46); btn('op', '+', '#2f5ec0', '#fff', 46); words(x, f.of, 855, 296, 52, INK);
-  words(x, w(['ako šesti broj padne prvih 6: x7000', 'the sixth number among the first 6: x7000']), 855, 362, 17, '#8a7a5a', 'center', 700, 300); words(x, w(['džekpot: ', 'jackpot: ']) + (blank ? '50.000+' : money(s.pot)), 855, 392, 24, RED, 'center', 900, 300); words(x, blank ? '' : w([`listića: ${s.slips} od 4`, `slips: ${s.slips} of 4`]), 855, 430, 21, '#6a5a3a', 'center', 700);
+  words(x, w(['ako šesti broj padne prvih 6: x7000', 'the sixth number among the first 6: x7000']), 855, 362, 17, '#8a7a5a', 'center', 700, 300); words(x, w([`DŽEKPOT ZA ULOG ${f.s}`, `JACKPOT AT ${f.s}`]), 855, 389, 18, RED, 'center', 900, 300); words(x, money(R.jackOf(blank ? R.POT : s.pot, f.s)), 855, 415, 32, RED, 'center', 900, 300); words(x, blank ? '' : w([`listića: ${s.slips} od 4`, `slips: ${s.slips} of 4`]), 855, 448, 19, '#6a5a3a', 'center', 700);
   const ok = n >= 6 && !s.no; btn('pay', s.no || (n < 6 ? w([`JOŠ ${6 - n}`, `${6 - n} MORE`]) : w(['UPLATI', 'PAY'])), ok ? '#1a8a34' : '#a89f88', '#fff', s.no ? 30 : 56, ok ? money(f.s * f.of) + w([' para', '']) : undefined);
 }

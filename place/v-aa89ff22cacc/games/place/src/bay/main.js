@@ -67,6 +67,7 @@ if (P.get('at') === 'bingo' && place.boat) { place.frame && place.frame(0, 0, nu
 
 // ---- who decides, who is here
 const keeper = createKeeper({ games: GAMES, rng: rngOf(+P.get('seed') || realSeed()), now: () => (line ? line.now() : 0) }), machines = new Map(), on = {}, tellOn = (n, d) => { for (const f of on[n] || []) f(d); };
+if (!HOUSE && P.has('puma') && P.has('solo')) { const g = keeper.games.cougars, roll = g.roll; g.roll = (r, bet, s) => { if (bet.folk) return roll(r, bet, s); let R; do R = roll(r, bet, { ...s, fr: 1, free: 4, bet: 10, won: 240, stay: [1, 1, 0] }); while (!R.show.out); return R; }; }   // (?solo&puma, alone and with that evening's own money: every press lets him out, to look at it. Never in the house)
 let map = null, line = null, hands = null, slips = null, early = [], crowd = null, seated = null, shake = 0, word = 0;
 const say = (s, secs = 2.6) => { $('word').textContent = s; $('word').classList.add('on'); word = secs; };
 // money that comes into his pocket without his taking it: it says so beside the number it goes into
