@@ -1,4 +1,4 @@
-// KUGAR, the sums. 5 x 3, 10 lines, left to right. A cat that lands on one of the three middle columns covers all of it and stands for everything but the paw. Three, four, five paws anywhere: 10, 15, 20 free spins,
+// PUMA (COUGAR in English), the sums. 5 x 3, 10 lines, left to right. A cat that lands on one of the three middle columns covers all of it and stands for everything but the paw. Three, four, five paws anywhere: 10, 15, 20 free spins,
 // two more for every paw in them; there a covered column stays covered. All three covered: he is out (look.js), and what is left of the bonus is played out in the same roll and paid.
 // Known of the real one (IGT): the lines, the cat's columns, 10/15/20 and +2, the pays for five and the best one's 50/500/2500. Not published: the strips, the other pays, how often. Those are ours.
 // state: { at: [5 stops], fr: 0 | 1 which strips they lie on, bet, free: spins left, stay: [0|1 x3], won: in this bonus, dead: how many he has had }

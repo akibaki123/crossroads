@@ -1,15 +1,13 @@
 // WHAT ONE DOES ON THE FAR LEVELS (Akiman, 30 Dec: "so that you really want to see the juicy stuff the universe can show in on some of these levels"). Pure: no three.js, no page (the check reads it).
-// The near stars: fly into them and they are strung together, a drawing of one's own that everybody sees and that comes apart when looked at from elsewhere. The Milky Way: a black hole in its middle that
+// The Milky Way: a black hole in its middle that
 // takes whoever comes near round and throws him out; clouds where stars are born round whoever is in them. The galaxies: two one takes and throws at each other, they tear into long tails and fall into one.
 // The web: its bright knots wake when somebody dives in; all of them awake and the whole of it lights.
 import { C } from './trip.js';
 const clamp = (v, a = 0, b = 1) => (v < a ? a : v > b ? b : v), PI = Math.PI, TAU = PI * 2;
 const sm = (a, b, v) => { const k = clamp((v - a) / (b - a)); return k * k * (3 - 2 * k); };
 // how much of each thing there is at lever s
-export const there = (s) => ({ stars: sm(2.75, 3, s) * (1 - sm(3.1, 3.4, s)), milky: sm(3.75, 4, s) * (1 - sm(4.12, 4.4, s)), pair: sm(4.7, 5, s) * (1 - sm(5.15, 5.4, s)), web: sm(5.65, 6, s) });
+export const there = (s) => ({ milky: sm(3.75, 4, s) * (1 - sm(4.12, 4.4, s)), pair: sm(4.7, 5, s) * (1 - sm(5.15, 5.4, s)), web: sm(5.65, 6, s) });
 
-// --- the string of stars
-export const STRING = { MOST: 32, NEAR: 0.38, REST: 0.35 };   // how many; how near one's chest or eyes a star is strung; s between two
 // --- the black hole: r its black, reach: from where it takes him, g: how hard, turn: how much of it round, kick: m/s out of the middle
 export const HOLE = { r: 0.34, reach: 2.6, g: 5.5, turn: 1.5, core: 0.7, kick: 9, axis: (() => { const v = [0.28, 0.92, 0.2], l = Math.hypot(...v); return v.map((q) => q / l); })() };
 // --- the clouds, round the middle: [out, angle, height over the middle, how big, colour]
@@ -18,12 +16,11 @@ export const CLOUDS = [[3.4, 0.2, 0.5, 1.25, [1.0, 0.32, 0.55]], [4.6, 1.75, -0.
 // --- the web: how near a knot wakes it; after all are awake, so long, then they sleep again
 export const WEB = { KNOTS: 12, NEAR: 0.55, FEAST: 45 };
 
-export const fresh = () => ({ n: [], g: null, w: {}, all: 0 });
+export const fresh = () => ({ g: null, w: {}, all: 0 });
 const good = (a, n) => Array.isArray(a) && a.length === n && a.every((v) => Number.isFinite(v));
 // the rule, on the state's `far`
 export function rule(p, use, m, who, t) {
-  if (use === 'niz') { const i = m.i | 0; if (m.k === 'star' && i >= 0 && i < 20000 && p.n[p.n.length - 1] !== i) { if (p.n.length > 2 && p.n[0] === p.n[p.n.length - 1]) p.n = [i]; else { p.n.push(i); if (p.n.length > STRING.MOST) p.n.shift(); } } }   // (back at the first one the drawing is closed: the next star begins a new one)
-  else if (use === 'baci' && m.k === 'throw' && (m.g === 0 || m.g === 1) && good(m.p, 3) && good(m.v, 3)) p.g = { t, g: m.g, p: m.p.map((v) => clamp(+v, -9, 9)), v: m.v.map((v) => clamp(+v, -PAIR.FAST, PAIR.FAST)) };
+  if (use === 'baci' && m.k === 'throw' && (m.g === 0 || m.g === 1) && good(m.p, 3) && good(m.v, 3)) p.g = { t, g: m.g, p: m.p.map((v) => clamp(+v, -9, 9)), v: m.v.map((v) => clamp(+v, -PAIR.FAST, PAIR.FAST)) };
   else if (use === 'cvor' && m.k === 'wake') { const i = m.i | 0; if (p.all && t > p.all + WEB.FEAST) { p.w = {}; p.all = 0; } if (i < 0 || i >= WEB.KNOTS || p.w[i] != null) return; p.w[i] = t; if (Object.keys(p.w).length >= WEB.KNOTS) p.all = t; }
 }
 

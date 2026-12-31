@@ -20,10 +20,10 @@ export const show = (s) => ({
 
 // the bodies. J: longitude on 1 Jan 2000 and degrees a day (true); r, size: the drawn way round and radius at step 2; spot: where it floats at step 0 [out, angle, height, radius] (the sketch he approved)
 export const BODIES = [
-  { id: 'merkur', J: [252.25, 4.09233], r: 1.3, size: 0.05, spot: [3.9, -1.9, 2.9, 0.13] }, { id: 'venera', J: [181.98, 1.60213], r: 1.85, size: 0.085, spot: [4.6, -0.75, 3.7, 0.22] },
-  { id: 'zemlja', J: [100.46, 0.98561], r: 2.5, size: 0.095 }, { id: 'mars', J: [355.43, 0.52403], r: 3.2, size: 0.07, spot: [4.6, 0.5, 3.35, 0.17] },
-  { id: 'jupiter', J: [34.35, 0.08309], r: 4.4, size: 0.36, spot: [5.8, -2.42, 4.3, 0.62] }, { id: 'saturn', J: [50.08, 0.03346], r: 5.75, size: 0.27, spot: [5.9, -1.35, 2.75, 0.44] },
-  { id: 'uran', J: [314.06, 0.01173], r: 7.2, size: 0.17, spot: [6.4, 1.9, 3.3, 0.27] }, { id: 'neptun', J: [304.35, 0.00598], r: 8.6, size: 0.165, spot: [6.6, -0.35, 2.9, 0.28] },
+  { id: 'merkur', J: [252.25, 4.09233], r: 1.3, size: 0.1, spot: [3.9, -1.9, 2.9, 0.13] }, { id: 'venera', J: [181.98, 1.60213], r: 1.85, size: 0.16, spot: [4.6, -0.75, 3.7, 0.22] },
+  { id: 'zemlja', J: [100.46, 0.98561], r: 2.5, size: 0.19 }, { id: 'mars', J: [355.43, 0.52403], r: 3.2, size: 0.13, spot: [4.6, 0.5, 3.35, 0.17] },
+  { id: 'jupiter', J: [34.35, 0.08309], r: 4.4, size: 0.55, spot: [5.8, -2.42, 4.3, 0.62] }, { id: 'saturn', J: [50.08, 0.03346], r: 5.75, size: 0.42, spot: [5.9, -1.35, 2.75, 0.44] },
+  { id: 'uran', J: [314.06, 0.01173], r: 7.2, size: 0.3, spot: [6.4, 1.9, 3.3, 0.27] }, { id: 'neptun', J: [304.35, 0.00598], r: 8.6, size: 0.29, spot: [6.6, -0.35, 2.9, 0.28] },
 ];
 const SUN0 = [7.6, -2.95, 3.35], MOON0 = [0.45, 2.7];                   // (the Sun at step 0: out, angle, height. The Moon's: turn, days a shown day)
 const polar = (r, a, y) => [Math.cos(a) * r - C[0], y - C[1], Math.sin(a) * r - C[2]];
@@ -44,9 +44,9 @@ export function bodiesAt(s, day, drift = 0, k = 1) {
     else { const q0 = k < 1 ? rise(RISE[B.id], B.spot, k) : B.spot, f = polar(q0[0], q0[1] + 0.05 * Math.sin(drift * 0.05 + i * 2), q0[2] + 0.05 * Math.sin(drift * 0.23 + i * 1.7)), l = Math.hypot(...f), sky = f.map((v) => v / l * 34); if (s <= 1) { p = along(f, sky, k1); r = B.spot[3]; } else { p = along(sky, orb, k2); r = lg(B.spot[3], B.size, k2); } }
     const q = { id: B.id, x: C[0] + p[0] * gone, y: C[1] + p[1] * gone, z: C[2] + p[2] * gone, r: r * gone * (0.001 + 0.999 * out) }; if (!B.spot) earth = q; P.push(q); });
   const eS = soft((k - SUNRISE[0]) / (SUNRISE[1] - SUNRISE[0])), S0 = polar(mix(SUNRISE[3], SUN0[0], eS), SUN0[1] - 0.5 * (1 - eS), mix(-SUNRISE[2], SUN0[2], eS)), Sf = S0.map((v) => v / Math.hypot(...S0) * 40), e = (Math.pow(0.012, sm(1, 1.98, s)) - 0.012) / 0.988, Sp = s <= 1 ? along(S0, Sf, k1) : Sf.map((v) => v * e);
-  const sun = { x: C[0] + Sp[0], y: C[1] + Sp[1], z: C[2] + Sp[2], r: (s <= 1 ? lg(0.34, 0.9, k1) : lg(0.9, 0.52, k2)) * Math.max(gone, 0.05), glow: (s <= 1 ? lg(3.6, 8, k1) : lg(8, 2.9, k2)) * Math.max(gone, 0.11), on: 1 - sm(3.75, 3.98, s) };
+  const sun = { x: C[0] + Sp[0], y: C[1] + Sp[1], z: C[2] + Sp[2], r: (s <= 1 ? lg(0.34, 0.9, k1) : lg(0.9, 0.7, k2)) * Math.max(gone, 0.05), glow: (s <= 1 ? lg(3.6, 8, k1) : lg(8, 2.9, k2)) * Math.max(gone, 0.11), on: 1 - sm(3.75, 3.98, s) };
   // (its way lies outside the floor: it never goes through anybody)
-  const m = MOON0[0] + drift * TAU / 90, md = s <= 1 ? lg(36, 7.7, u1 * u1 * (3 - 2 * u1)) : lg(7.7, 0.19, u2 * u2 * (3 - 2 * u2)), mt = 0.09, mx = Math.cos(m) * md, mz = Math.sin(m) * md, moon = { x: earth.x + mx * gone, y: earth.y + (mx * mt + (s < 1 ? (1 - k1) * 9 : 0) - MOONRISE[2] * (1 - soft((k - MOONRISE[0]) / (MOONRISE[1] - MOONRISE[0])))) * gone, z: earth.z + mz * gone, r: (s <= 1 ? lg(0.62, 0.2, k1) : lg(0.2, 0.026, k2)) * gone * (0.001 + 0.999 * out) };
+  const m = MOON0[0] + drift * TAU / 90, md = s <= 1 ? lg(36, 7.7, u1 * u1 * (3 - 2 * u1)) : lg(7.7, 0.42, u2 * u2 * (3 - 2 * u2)), mt = 0.09, mx = Math.cos(m) * md, mz = Math.sin(m) * md, moon = { x: earth.x + mx * gone, y: earth.y + (mx * mt + (s < 1 ? (1 - k1) * 9 : 0) - MOONRISE[2] * (1 - soft((k - MOONRISE[0]) / (MOONRISE[1] - MOONRISE[0])))) * gone, z: earth.z + mz * gone, r: (s <= 1 ? lg(0.62, 0.2, k1) : lg(0.2, 0.05, k2)) * gone * (0.001 + 0.999 * out) };
   return { earth, moon, sun, planets: P, orbits: sm(1.35, 1.9, s) * out, moonway: sm(0.35, 0.85, s) * (1 - sm(1.3, 1.7, s)), moonr: md, gone, out };
 }
 // (for the check) the most anything near moves toward or away from the middle, as a part of its size, in a second

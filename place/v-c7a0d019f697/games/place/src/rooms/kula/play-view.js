@@ -1,9 +1,9 @@
-// What play.js says, drawn: the string of stars, the black hole and its stars, the clouds and what is born in them, the two galaxies, the lights of the web. Nothing here decides anything.
+// What play.js says, drawn: the black hole and its stars, the clouds and what is born in them, the two galaxies, the lights of the web. Nothing here decides anything.
 import * as THREE from 'three';
 import { C, seat, FAR } from './trip.js';
 import { sized, px } from './stars.js';
 import { rnd, REACH } from './space.js';
-import { STRING, HOLE, CLOUDS, WEB, PAIR, Pair } from './play.js';
+import { HOLE, CLOUDS, WEB, PAIR, Pair } from './play.js';
 const PI = Math.PI, TAU = PI * 2, clamp = (v, a = 0, b = 1) => (v < a ? a : v > b ? b : v), ADD = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }, END = '\n#include <colorspace_fragment>\n }';
 const NOISE = 'float h2(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); } float ns(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h2(i), h2(i + vec2(1, 0)), f.x), mix(h2(i + vec2(0, 1)), h2(i + vec2(1, 1)), f.x), f.y); }';
 const attr = (g, n, a, k) => { const q = new THREE.BufferAttribute(a, k); g.setAttribute(n, q); return q; };
@@ -14,7 +14,6 @@ function dots(n, name, u = {}, extra = '') {
     fragmentShader: 'varying vec3 vC; void main() { vec2 q = gl_PointCoord * 2.0 - 1.0; float d = dot(q, q), a = max(0.0, 1.0 - d); gl_FragColor = vec4(vC * (a * a * a * 0.8 + smoothstep(0.12, 0.02, d) * 0.7), 1.0);' + END })));
   m.frustumCulled = false; m.renderOrder = 5; m.name = name; return { m, P, Co, S, u: m.material.uniforms, dirty() { P.needsUpdate = Co.needsUpdate = S.needsUpdate = true; } };
 }
-const lines = (n, name) => { const g = new THREE.BufferGeometry(), P = attr(g, 'position', new Float32Array(n * 6), 3), Co = attr(g, 'aC', new Float32Array(n * 6), 3), m = new THREE.LineSegments(g, new THREE.ShaderMaterial({ ...ADD, vertexShader: 'attribute vec3 aC; varying vec3 vC; void main() { vC = aC; gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(position, 1.0); gl_Position.z = min(gl_Position.z, gl_Position.w * 0.99999); }', fragmentShader: 'varying vec3 vC; void main() { gl_FragColor = vec4(vC, 1.0);' + END })); m.frustumCulled = false; m.renderOrder = 5; m.name = name; return { m, P, Co, g }; };
 
 // --- THE BLACK HOLE: black that nothing behind shows through, the ring of what falls in, and stars that whip round it, the nearer the faster (all worked out on the card from the clock)
 function hole() {
@@ -48,8 +47,6 @@ function clouds() {
 
 export function createPlay({ sky, web, names }) {
   const G = new THREE.Group(); G.name = 'far things';
-  // the string of stars
-  const str = lines(STRING.MOST, 'the string'), knot = dots(STRING.MOST, 'strung stars'); str.g.setDrawRange(0, 0);
   const bh = hole(), neb = clouds();
   // the two galaxies
   const pair = new Pair(), stars = dots(pair.n * 2, 'two galaxies'), cores = dots(2, 'their middles'); { const R = rnd(727); for (let j = 0; j < pair.n * 2; j++) { const g = j < pair.n ? 0 : 1, t = R(), rr = pair.seed[j % pair.n][0]; stars.Co.array.set(g ? [1.0, 0.62 + 0.25 * t * rr, 0.3 + 0.4 * rr] : [0.4 + 0.3 * (1 - rr), 0.6 + 0.2 * t, 1.0], j * 3); stars.S.array[j] = 0.03 + 0.035 * R() * R(); } cores.Co.array.set([0.75, 0.85, 1.0, 1.0, 0.8, 0.5]); cores.S.array.set([0.62, 0.62]); cores.dirty(); stars.dirty(); }
@@ -59,16 +56,12 @@ export function createPlay({ sky, web, names }) {
   // a light that runs along the threads from a knot that has woken
   const W = { uHit: { value: Array.from({ length: WEB.KNOTS }, () => new THREE.Vector4(0, 0, 0, -1)) }, uAll: { value: 0 } };
   { const th = web.m.getObjectByName('threads'), M = th.material; Object.assign(M.uniforms = { ...M.uniforms }, W); M.vertexShader = M.vertexShader.replace('attribute float aA;', `attribute float aA; uniform vec4 uHit[${WEB.KNOTS}]; uniform float uAll; varying float vW;`).replace('void main() {', `void main() { vW = 0.0; for (int i = 0; i < ${WEB.KNOTS}; i++) { vec4 h = uHit[i]; if (h.w < 0.0) continue; float d = distance(position, h.xyz) / ${REACH.toExponential(3)}, x = d - h.w * 0.28; vW += exp(-x * x * 260.0) * exp(-h.w * 0.25) * 3.0 + 0.5 * step(d, min(0.3, h.w * 0.28)) * (1.0 - d / 0.3); }`); M.fragmentShader = M.fragmentShader.replace('uniform float uLight;', 'uniform float uLight, uAll; varying float vW;').replace('vec3(0.05, 0.022, 0.1) * vA * uLight', '(vec3(0.05, 0.022, 0.1) * vA + vec3(0.42, 0.25, 0.07) * vW * (0.25 + vA) + vec3(0.2, 0.12, 0.025) * uAll * vA) * uLight'); M.needsUpdate = true; }
-  G.add(str.m, knot.m, bh.G, neb.m, neb.born.m, stars.m, cores.m, glow.m, burst.m);
+  G.add(bh.G, neb.m, neb.born.m, stars.m, cores.m, glow.m, burst.m);
   const _v = new THREE.Vector3(), core = [new THREE.Vector3(), new THREE.Vector3()], knots = pick.map(() => new THREE.Vector3());
   const self = {
     G, pair, core, knots, pick, hole: bh,
-    // where a strung star is drawn now
-    star: (i, v) => sky.at(i, v),
     // on: there(s); far: the shared state; t: the house's clock; T: this page's; dt; sc: metres a light year; people: [[x, y, z], ...] the chests of all who are here, room's metres; held: { g, p } a galaxy in somebody's hand; origin: the room's
     frame({ on, far, t, T, dt, sc, people, held, origin }) {
-      // the string
-      const S = on.stars > 0.004 ? far.n : []; str.m.visible = knot.m.visible = S.length > 0; { let m = 0; for (let k = 0; k < S.length; k++) { sky.at(S[k], _v); knot.P.array.set([_v.x, _v.y, _v.z], k * 3); knot.Co.array.set([1 * on.stars, 0.78 * on.stars, 0.38 * on.stars], k * 3); knot.S.array[k] = 0.16 + 0.03 * Math.sin(T * 3 + k); if (k) { sky.at(S[k - 1], _v); str.P.array.set([_v.x, _v.y, _v.z], m * 6); sky.at(S[k], _v); str.P.array.set([_v.x, _v.y, _v.z], m * 6 + 3); for (const e of [0, 3]) str.Co.array.set([0.9 * on.stars, 0.66 * on.stars, 0.3 * on.stars], m * 6 + e); m++; } } knot.S.array.fill(0, S.length); knot.Co.array.fill(0, S.length * 3); str.g.setDrawRange(0, m * 2); knot.dirty(); str.P.needsUpdate = str.Co.needsUpdate = true; }
       // the black hole and the clouds
       bh.G.visible = neb.m.visible = neb.born.m.visible = on.milky > 0.004; if (on.milky > 0.004) { let near = 9; for (const p of people) near = Math.min(near, Math.hypot(p[0] - C[0], p[1] - C[1], p[2] - C[2])); const feed = clamp((1.8 - near) / 1.1); bh.u.uFeed.value += (feed - bh.u.uFeed.value) * (1 - Math.exp(-dt * (feed > bh.u.uFeed.value ? 7 : 0.8))); bh.u.uT.value = T % 3600; bh.u.uOn.value = on.milky; neb.u.uOn.value = on.milky; neb.u.uO.value.copy(origin); neb.born.u.uOn.value = on.milky; neb.born.u.uT.value = T % 3600;
         CLOUDS.forEach((c, i) => { const inside = people.some((p) => Math.hypot(p[0] - c.x, p[1] - c.y, p[2] - c.z) < c.size * 1.05); neb.charge[i] = clamp(neb.charge[i] + (inside ? dt / 2.5 : -dt / 14)); }); }
