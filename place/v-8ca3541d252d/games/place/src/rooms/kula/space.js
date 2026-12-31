@@ -120,5 +120,5 @@ export function* everything(n = 38000) {
   const eu = { uR: { value: 40 }, uO: u.uO, uLight: { value: 0 } }, edge = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 32), new THREE.ShaderMaterial({ uniforms: eu, ...ADD, side: THREE.BackSide, vertexShader: 'uniform float uR; uniform vec3 uO; varying vec3 vD; void main() { vD = position; gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(uO + position * uR, 1.0); gl_Position.z = min(gl_Position.z, gl_Position.w * 0.99999); }',
     fragmentShader: `varying vec3 vD; uniform float uLight; ${NOISE} void main() { vec3 p = normalize(vD); float f = n3(p * 11.0) * 0.5 + n3(p * 23.0) * 0.3 + n3(p * 47.0) * 0.2; vec3 c = mix(vec3(0.004, 0.007, 0.03), vec3(0.034, 0.012, 0.014), smoothstep(0.2, 0.85, f)); gl_FragColor = vec4(c * uLight * 0.42, 1.0);
       #include <colorspace_fragment>
-    }` })); edge.frustumCulled = false; edge.renderOrder = 2; edge.name = 'the oldest light'; return { m, u, edge, eu };
+    }` })); edge.frustumCulled = false; edge.renderOrder = 2; edge.name = 'the oldest light'; return { m, u, edge, eu, K, E };
 }

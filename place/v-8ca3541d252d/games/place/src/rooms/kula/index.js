@@ -3,6 +3,7 @@
 // Here are the numbers and the rule, no three.js, no page (the check reads them): metres, y up, the globe's middle over 0 0, angles a: x = cos a, z = sin a. What the lever does to sizes: trip.js. What it looks like: build.js and beside it.
 import { MAX } from './trip.js';
 import * as pogodi from './pogodi/rule.js';
+import * as farThings from './play.js';
 const PI = Math.PI, TAU = PI * 2, clamp = (v, a = 0, b = 1) => (v < a ? a : v > b ? b : v);
 export const smooth = (a, b, v) => { const k = clamp((v - a) / (b - a)); return k * k * (3 - 2 * k); };
 
@@ -80,7 +81,7 @@ export function pointOf(lat, lon, q = null) { const a = lat * PI / 180, b = lon 
 
 // --- the rule. c: the curtains, l: the lever, g: the globe, geo: the guessing game, see: where a click on the globe has taken them (both: pogodi/)
 // (Akiman, 29 Dec: whoever comes in finds it lit, the curtains open; shutting them is the moment. But if somebody has switched it, it stays as he left it, also when nobody is there)
-export const start = () => ({ c: { on: 0, k: 0, t: -99 }, l: { to: 0, from: 0, v: 0, t: -99, d: 1 }, g: { q: null, v: [0, 0, 0], t: -99 }, end: 0, geo: null, see: null });
+export const start = () => ({ c: { on: 0, k: 0, t: -99 }, l: { to: 0, from: 0, v: 0, t: -99, d: 1 }, g: { q: null, v: [0, 0, 0], t: -99 }, end: 0, geo: null, see: null, far: farThings.fresh() });
 export const homeIn = (s) => 2.5 + 0.9 * s;   // s: from so far out back to the Earth
 const good = (a, n) => Array.isArray(a) && a.length === n && a.every((v) => Number.isFinite(v));
 export function rule(s, use, m, who, t) {
@@ -91,6 +92,7 @@ export function rule(s, use, m, who, t) {
   if (use === 'zavese' && m.k === 'cord') { const k = curtainAt(s.c, t); if (fresh || (!s.c.on && k > 0 && k < SHOW.cloth[1])) return; if (s.c.on) { let at = t; const now = leverAt(s.l, t); if (now.s > 0.01 || s.l.to) { const d = homeIn(now.s); s.l = { to: 0, from: now.s, v: 0, t, d }; at = t + d; } cloth(0, at); } else cloth(1, t); }   // (opened far out: first back to the Earth)
   else if (use === 'poluga' && m.k === 'pull') { const by = Math.sign(+m.by || 0) * Math.min(MAX, Math.abs(Math.round(+m.by || 0))), to = clamp(s.l.to + by, 0, MAX); if (fresh && (!s.c.on || (s.l.to && s.c.k < 1))) return; if (!s.c.on) { if (by < 0) return; cloth(1, t); pull(to, t + FEEL.CLOTH * (1 - s.c.k) + 0.4); return; } if (to === s.l.to) { if (by > 0 && leverAt(s.l, t).s > MAX - 0.01) s.end++; return; } pull(to, Math.max(t, t + (1 - curtainAt(s.c, t)) * FEEL.CLOTH)); }   // (end: how many times it was pulled past the last step: nothing hangs on it yet)
   else if (use === 'globus' && m.k === 'roll' && good(m.q, 4) && good(m.v, 3)) s.g = { q: m.q.map(Number), v: m.v.map((v) => clamp(+v, -6, 6)), t };
+  else if (use === 'niz' || use === 'baci' || use === 'cvor') farThings.rule(s.far, use, m, who, t);   // (what one does on the far levels: play.js)
   else if (use === 'pogodi') { const o = leverAt(s.l, t).s; pogodi.rule(s, m, who, t, o > 0.01 ? homeIn(o) : 0); }   // (the guessing game: out by the planets the room comes home to the Earth first)
   else if (use === 'prazno') { const { c, l, end } = s; Object.assign(s, start(), { c, l, end }); }   // (nobody is here, main.js: the globe and the game go back; curtains and lever stay as they were left)
 }
@@ -112,6 +114,6 @@ export default {
   shape: { height: 7, floor, fences, doors: {}, solids: [], rounds: [[lever.x, lever.z, 0.2, 0.75], [BOX.x, BOX.z, 0.2, 1.8], [0, 0, NEAREST, 2.95]] },
   ambient: { lo: [...AMBIENT.day.lo], hi: [...AMBIENT.day.hi] }, tint: 0x2a1c14, lights,
   state: start, rule,
-  empty: (s) => !!s.g.q || !!s.geo || !!s.see,     // (is there anything to put back when the last one has gone?)
+  empty: (s) => !!s.g.q || !!s.geo || !!s.see || s.far.n.length > 0 || !!s.far.g || Object.keys(s.far.w).length > 0,     // (is there anything to put back when the last one has gone?)
   build: () => import('./build.js'),
 };

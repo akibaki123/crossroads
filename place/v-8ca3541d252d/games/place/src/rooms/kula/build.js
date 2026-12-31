@@ -14,7 +14,9 @@ import { createGame } from './pogodi/index.js';
 import { pin, pinStars } from './pogodi/pin.js';
 import { t as word, lang } from '../../words.js';
 import { floorAt } from '../../plan.js';
-import { flight, flyStep } from './float.js';
+import { flight, flyStep, FLY, CARRY } from './float.js';
+import { there, HOLE, STRING, WEB } from './play.js';
+import { createPlay } from './play-view.js';
 const clamp = (v, a = 0, b = 1) => (v < a ? a : v > b ? b : v), mix = (a, b, k) => a + (b - a) * k, DAY0 = Math.floor(Date.now() / 864e5) - 10957;   // (days since 1 Jan 2000: the planets stand where they really do today)
 // the light in the middle at each step: the Earth, its dot, the Sun, the Sun's dot, the Milky Way, the galaxies, everything
 const CORE = [[0.62, 0.84, 1.25], [0.3, 0.36, 0.52], [1.0, 0.68, 0.38], [0.4, 0.36, 0.34], [0.5, 0.48, 0.62], [0.32, 0.32, 0.44], [0.4, 0.32, 0.42]];
@@ -25,6 +27,7 @@ export async function build(kit) {
   const [sky, earth, ink, names, lines] = await Promise.all([get(new URL('./data/marks.json', import.meta.url)).catch(() => []).then((marks) => createSky({ marks })), globe(), flat(new URL('./data/dome.jpg', import.meta.url)), flat(NAMES[tongue] || NAMES.sr), fetch(new URL('./data/lines.json', import.meta.url)).then((q) => q.json()).catch(() => ({}))]); await kit.breath();
   const map = starMap(lines, sky.data); await kit.breath(); const S = solids(); await kit.breath(); const pool = water(earth.u), feet = footRings(), fl = floor(map), cur = curtains(), dom = dome(ink, names), gl = glass(), view = await createView(lit, kit.breath), motes = dust(); await kit.breath(); const much = pin(lit, earth.u), cards = much.G;
   day.add(S.goes, S.arm, S.rope, cards, pool, cur, dom, gl, view.G, motes); await kit.breath(); const sol = planets(), gal = galaxy(); await kit.breath(); const gxs = galaxies(); await kit.breath(); const all = await breathe(everything());
+  const play2 = createPlay({ sky, web: all }); space.add(play2.G); await kit.breath(); const people = [], mine = { at: 0, star: -1 };
   const marks = createSigns(); marks.add('lever', leverOf(() => armX)); marks.add('cord', cordOf(() => 0.16 * Math.sin(tug * Math.PI) ** 2)); if (STAIRS) marks.add('steps', stairsOf()); marks.add('kugla', ballOf({ ...BALL, y: 1.0, r: 0.16 }));   // (the magic ball that leads back: src/atom)
   marks.add('karte', pinStars());   // (the map pin the guessing game starts from: pogodi/)
   space.add(sol.G, gal.disc, gal.dots, gxs.m, all.edge, all.m); day.add(fl); G.add(feet.m, marks.G, earth.G, sky.group);
@@ -35,7 +38,7 @@ export async function build(kit) {
   const following = () => { const f = door().follow(KEY); return f && f.v && f.v.length === 4 && f.age < 0.5 && !(door().me && f.id === door().me.id) ? f : null; };
   const theirs = () => { const f = door().follow(`${r.id}/poluga`); if (!f || !f.v || f.age > 0.4 || (door().me && f.id === door().me.id)) return 0; marks.use('lever', 0.6); return clamp(+f.v[0] || 0, -1, 1); };   // (how far somebody else holds the lever out of its notch)
   const near = { named: gxs.named, at: (g, v) => { v.set(g.x, g.y, g.z); const l = v.length(); return v.multiplyScalar(seat(l * gxs.u.uK.value) / l).add(gxs.u.uO.value); } };
-  const he = hands({ Z, sky, near, act, stream: (q) => door().stream(KEY, q.map((x) => +x.toFixed(4))), busy: () => !!following(), origin, tug: (v) => door().stream(`${r.id}/poluga`, [+v.toFixed(3)]) }), snd = sounds(kit);
+  const he = hands({ Z, sky, near, act, stream: (q) => door().stream(KEY, q.map((x) => +x.toFixed(4))), busy: () => !!following(), origin, tug: (v) => door().stream(`${r.id}/poluga`, [+v.toFixed(3)]), pair: { on: () => (Z.k >= 1 ? there(Z.s).pair : 0), core: (g) => play2.core[g], stream: (v) => door().stream(`${r.id}/baci`, v) } }), snd = sounds(kit);
   // the guessing game (pogodi/): it stands between his hands and hands.js, and takes the room out of the picture while they play; play: what it says of this picture
   const geo = createGame({ kit, G, earth, he, snd, plainQ: () => GQ }); geo.cuts(); let play = { cov: 0, drop: 0, gone: false, home: false, day: 0, motion: 0 }, atomed = false, auto = new URLSearchParams(location.search).has('geo') ? 1.2 : 0;
   const plug = { group: new THREE.Group(), frame: null }; day.add(plug.group);   // (the land's empty plug: what is put here is drawn, moved and hidden with the land)
@@ -45,10 +48,39 @@ export async function build(kit) {
   const air = (dt, walk, keys, floored) => {
     if (walk.room !== r) return false; const q = st(), want = !!q.c.on && Z.k >= SHOW.melt[1] && !floored && !form && !(play.home || play.cov > 0), held = geo.wall.still;
     const k = held ? { f: 0, r: 0, u: 0 } : { f: (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0), r: (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0), u: (keys.Space ? 1 : 0) - (keys.KeyC ? 1 : 0), fast: keys.ShiftLeft || keys.ShiftRight };
-    const up = flyStep(fly, dt, walk, kit.H, r, want, k, balls); earth.u.uFly.value = up ? 1 : 0;   /* (up close its air would fill his eyes) */ if (up && want && !hinted) hint(); return up;
+    const hole = there(Z.s).milky, well = hole > 0.5 ? { x: origin.x + C[0], y: origin.y + C[1], z: origin.z + C[2], core: HOLE.core, reach: HOLE.reach, g: HOLE.g * hole, turn: HOLE.turn, kick: HOLE.kick, axis: HOLE.axis } : null; const up = flyStep(fly, dt, walk, kit.H, r, want, k, balls, well); if (up && want) { beyond(dt, walk, k); touch(walk); } else out = 0; earth.u.uFly.value = up ? 1 : 0;   /* (up close its air would fill his eyes) */ if (up && want && !hinted) hint(); return up;
   };
   const hint = () => { const how = document.getElementById('how'); if (how) how.classList.add('off'); hinted = document.createElement('div'); hinted.style.cssText = 'position:fixed;left:0;right:0;bottom:8%;text-align:center;pointer-events:none;z-index:3;font:500 14px/1.6 system-ui,sans-serif;color:#d8d0ff;text-shadow:0 1px 4px #000,0 0 12px #000;transition:opacity 1.5s'; hinted.textContent = word('k_float'); document.body.append(hinted); setTimeout(() => { if (hinted) hinted.style.opacity = 0; }, 8000); };
-  geo.wall.air = air;
+  geo.wall.air = air; geo.wall.play = play2;   // (play: the check flies at what it shows)
+  // FAR ENOUGH OUT AND STILL GOING: on to the next level, for everybody (the lever's own pull), and he drifts back in while the sizes change
+  let out = 0, changed = 0, was = 0;
+  const beyond = (dt, walk, k) => {
+    const q = st(), L = leverAt(q.l, now()), p = [walk.x - origin.x - C[0], walk.y + FLY.CHEST - origin.y - C[1], walk.z - origin.z - C[2]], d = Math.hypot(...p), going = (fly.v[0] * p[0] + fly.v[1] * p[1] + fly.v[2] * p[2]) / (d || 1); if (q.l.to !== was) { was = q.l.to; changed = T; }
+    const can = q.l.to < MAX && Math.abs(L.s - q.l.to) < 0.01 && T - changed > 3 && !fly.home; far1 = can && d > CARRY.WARN && going > 0.3;
+    out = can && d > CARRY.AT && going > 0.3 && (k.f || k.r || k.u) ? out + dt : Math.max(0, out - dt * 2); if (out > CARRY.HOLD) { out = 0; changed = T; fly.home = CARRY.FOR; act('poluga', { k: 'pull', by: 1 }); }
+  };
+  let far1 = false;
+  // what he flies into: a star is strung on, a knot of the web wakes
+  const touch = (walk) => {
+    if (T < mine.at || Z.k < 1) return; const on = there(Z.s), at = [walk.x - origin.x, walk.y - origin.y, walk.z - origin.z], reach = (v, m) => Math.min(Math.hypot(v.x - at[0], v.y - at[1] - FLY.HEAD, v.z - at[2]), Math.hypot(v.x - at[0], v.y - at[1] - FLY.CHEST, v.z - at[2])) < m;
+    if (on.stars > 0.9) { const S = sky.data, q = st().far.n, last = q[q.length - 1]; let best = -1, bd = STRING.NEAR; for (let i = 0; i < S.n; i++) { if (i === last || i === mine.star || !(S.mag[i] < 5.5 || S.names[i])) continue; sky.at(i, _w); const d = Math.min(Math.hypot(_w.x - at[0], _w.y - at[1] - FLY.HEAD, _w.z - at[2]), Math.hypot(_w.x - at[0], _w.y - at[1] - FLY.CHEST, _w.z - at[2])); if (d < bd) { bd = d; best = i; } } if (best >= 0) { mine.at = T + STRING.REST; mine.star = best; act('niz', { k: 'star', i: best }); snd.pin(); he.say(S.names[best] || '', S.ly[best], (v) => sky.at(best, v)); } }
+    if (on.web > 0.9) { const F = st().far; for (let i = 0; i < WEB.KNOTS; i++) if ((F.w[i] == null || (F.all && now() > F.all + WEB.FEAST)) && reach(play2.knots[i], WEB.NEAR)) { mine.at = T + 0.5; act('cvor', { k: 'wake', i }); break; } }
+  };
+  // the lines under the middle that say what there is to do here, and how far it has got
+  let todo = null, todoSaid = '', todoFor = 0;
+  const tell = (dt) => {
+    const q = st().far, L = leverAt(st().l, now()), s = L.s, lv = Math.abs(L.v) < 1e-3 && Z.k >= 1 && fly.on ? Math.round(s) : -1; let text = '';
+    if (far1) text = word('k_beyond'); else if (lv >= 3) { const woken = q.all && now() >= q.all + WEB.FEAST ? 0 : Object.keys(q.w).length; text = lv === 6 ? (woken >= WEB.KNOTS ? word('k_all') : word('k_do6', { n: woken, m: WEB.KNOTS })) : word('k_do' + lv); }
+    if (text !== todoSaid) { todoSaid = text; todoFor = 0; } todoFor += dt; const show = !!text && (far1 || lv === 6 || todoFor < 14);
+    if (show && !todo) { todo = document.createElement('div'); todo.style.cssText = 'position:fixed;left:0;right:0;top:9%;text-align:center;pointer-events:none;z-index:3;font:600 16px/1.5 system-ui,sans-serif;color:#ffe2b0;text-shadow:0 1px 4px #000,0 0 14px #000;transition:opacity 1s'; document.body.append(todo); }
+    if (todo) { if (todo.textContent !== text && text) todo.textContent = text; todo.style.opacity = show ? 1 : 0; }
+  };
+  // what the far levels show, every picture
+  const things = (dt, t, s) => {
+    people.length = 0; for (const p of door().people.values()) { const b = kit.body(p.id), B = b && b.b; if (B) people.push([B.x - origin.x, B.y - origin.y + FLY.CHEST, B.z - origin.z]); }
+    let held = he.galaxy; if (held) held = { g: held.g, p: held.p }; else { const f = door().follow(`${r.id}/baci`); if (f && f.v && f.v.length === 4 && f.age < 0.5 && !(door().me && f.id === door().me.id)) held = { g: f.v[0] ? 1 : 0, p: f.v.slice(1) }; }
+    const on = Z.k >= 1 ? there(s) : there(0); play2.frame({ on, far: st().far, t, T, dt, sc: scaleAt(s), people, held, origin }); tell(dt);
+  };
   let own = null, form = null, ours = 1, T = 0, armV = 0, armX = -LEVER.swing, tug = 0, said = -1, cap = null, capT = 0, shown = false, slow = 0; const GQ = [0, 0, 0, 1];
 
   const walks = new Map(), ring = Array.from({ length: DROPS }, () => ({ x: 0, z: 0, y: 0, age: 99, k: 0 })); let rn = 0; const drop = (x, z, k) => { const d = ring[rn++ % DROPS]; d.x = x; d.z = z; d.y = (floorAt(kit.H, x + origin.x, z + origin.z, true, r.id) ?? origin.y) - origin.y; d.age = 0; d.k = k; };
@@ -79,6 +111,7 @@ export async function build(kit) {
     earth.G.position.set(ship.earth.x, ship.earth.y, ship.earth.z); earth.G.scale.setScalar(Math.max(1e-4, ship.earth.r)); earth.G.quaternion.set(...GQ); pool.userData.u.uTurn.value.set(...GQ); earth.G.position.y -= play.drop; earth.u.uWet.value = play.drop > 0 ? origin.y + WATER : -1e4; pool.userData.u.uEy.value = GLOBE.y - play.drop; earth.G.visible = ship.out > 0.001 && !play.gone; earth.u.uDay.value = mix(1 - out, 1, play.day); earth.u.uSmall.value = smooth(0.5, 1, s); earth.u.uSunD.value.set(ship.sun.x - ship.earth.x, ship.sun.y - ship.earth.y, ship.sun.z - ship.earth.z).normalize(); earth.air.visible = s < 2.2;
     gal.dots.visible = W.milky > 0.004; gal.disc.visible = W.disc > 0.004; gal.u.uK.value = kg; gal.u.uO.value.copy(O); gal.u.uLight.value = W.milky; gal.u.uSize.value = mix(1, 0.16, smooth(4.1, 5, s)); gal.du.uLight.value = W.disc;
     gxs.m.visible = W.galaxies > 0.004; gxs.u.uK.value = sc; gxs.u.uO.value.set(...C); gxs.u.uLight.value = W.galaxies * Math.sqrt(W.small); gxs.u.uSize.value = W.small; all.m.visible = W.web > 0.004; all.edge.visible = W.edge > 0.004; all.u.uK.value = sc; all.u.uO.value.set(...C); all.u.uLight.value = W.web; all.eu.uR.value = Math.max(9.6, seat(REACH * 1.12 * sc)); all.eu.uLight.value = W.edge;
+    things(dt, t, s);
     // the lever, the cord
     { const want = -LEVER.swing + (q.l.to + (he.held === 'lever' ? he.pull : theirs()) * 0.5) / MAX * LEVER.swing * 2; armV += ((want - armX) * 90 - armV * 15) * Math.min(dt, 0.03); armX += armV * Math.min(dt, 0.03); Z.arm = armX; S.arm.rotation.set(0, -LEVER.a, -armX, 'YXZ'); tug = Math.max(0, tug - dt / 0.5); S.rope.position.y = 1.36 - 0.2 * Math.sin(tug * Math.PI) ** 2; S.rope.rotation.z = 0.022 * Math.sin(T * 0.9); }
     // whoever stands here is lit by the same light
@@ -93,7 +126,7 @@ export async function build(kit) {
   { const g = kit.gl && kit.gl(); if (g && g.renderer && g.renderer.compile) { await kit.breath(); try { frame(0.001); } catch (e) { console.warn('kula', e); } for (const x of [...view.maps, map, ink, names, earth.u.uMap.value, earth.u.uNight.value, sky.u.uPic.value]) if (x) { g.renderer.initTexture(x); await kit.breath(); } const was = []; G.traverse((o) => { was.push([o, o.visible]); o.visible = true; }); g.renderer.compile(G, g.cam, g.scene); for (const [o, v] of was) o.visible = v; await kit.breath(); } }   // (every shader made ready before he sees it)
   return {
     frame, wall: geo.wall, pogodi: geo, see() { geo.wall.see(kit.gl().cam); },
-    hear() { if (!shown) return; shown = false; he.hide(); geo.away(); if (hinted) hinted.style.opacity = 0; if (cap) { cap.style.opacity = 0; capT = 0; } snd.off(); },
+    hear() { if (!shown) return; shown = false; he.hide(); geo.away(); if (hinted) hinted.style.opacity = 0; if (todo) todo.style.opacity = 0; todoSaid = ''; if (cap) { cap.style.opacity = 0; capT = 0; } snd.off(); },
     on(use, m, who) { if (use === 'pogodi') { geo.heard(m, who); const o = door().me; if (m.k === 'lock' && o && who !== o.id) snd.lock(); return; } const b = kit.body(who); if (m.k === 'cord') { tug = 1; lit.uPull.value = 0; snd.cord(); marks.use('cord'); drop(cord.x * 0.93, cord.z * 0.93, 1); } if (m.k === 'pull') { snd.lever(); marks.use('lever'); } if (b && b.sign && (m.k === 'cord' || m.k === 'pull')) b.sign('shove', m.k === 'cord' ? { x: origin.x + cord.x, z: origin.z + cord.z } : { x: origin.x + lever.x, z: origin.z + lever.z }); },
     // --- the plugs
     globe: () => ({ q: GQ.slice(), x: origin.x + C[0], y: origin.y + C[1], z: origin.z + C[2], r: GLOBE.r }), pointOf, placeOf: (x, y, z) => placeOf(GQ, x, y, z), looked: () => he.place(), spots: SPOTS, sky,
