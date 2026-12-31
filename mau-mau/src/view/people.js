@@ -8,7 +8,7 @@ import { lambert, basic, markShared } from './gfx.js';
 import { buildBody, lookOf, RED } from './bodies.js';
 import { seatGeo, seatMat } from './seat-kinds.js'; // (the room round) what he sits on
 import { Sleeve } from './sleeves.js';
-import { bodyIdOf } from './custom.js';
+import { shapeIdOf } from './custom.js';
 import { SHOULDER_R, isJacket } from './clothes.js';
 import { BONES } from './heads.js';
 import { M as MATS, Q } from './mats.js';
@@ -50,7 +50,7 @@ function armFor(id, B, look, shirt, skin, low) {
             : id === 'sef' ? (s, u, kind) => (kind === 1 ? white : null) : null;
   const arm = new Sleeve({ sides: low ? 8 : 12, step: 1.1, rSh: B.armR * 1.02, rEl: B.armR * 0.82, rWr: B.armR1, top: SHOULDER_R(B, look) * (look.collar === 'vest' ? 1.09 : 1.04), loose: { zip: 0.7, hood: 1, cardigan: 0.9, chef: 0.8, vest: 0.9, blouse: 0.55, denim: 0.6, suit: 0.45, blazer: 0.3 }[look.collar] ?? 0.3, sleeveEnd: long ? 1.9 : 2 * (look.sleeve ?? 0.4) + 0.06, sleeve: sc, cuff, skin,
     dome: SHOULDER_R(B, look) / B.upper, crush: { zip: 0.5, chef: 0.2, hood: 0.24, vest: 0.2, denim: 0.2, suit: 0.16, blazer: 0.14 }[look.collar] ?? 0.1,
-    cloth: jacket ? 0.2 : long ? 0.16 : 0.12, cuffW: long ? 0.075 : 0.05, paint, muscle: look.muscle, fast: true, fab: FAB_OF[look.collar] ?? 1 });
+    cloth: jacket ? 0.2 : long ? 0.16 : 0.12, cuffW: long ? 0.075 : 0.05, paint, muscle: look.muscle, quilt: look.quilt, fast: true, fab: FAB_OF[look.collar] ?? 1 });
   // a little of its own colour given back in the shade, so a sleeve on the far side of the light is never a black stick
   { const m = arm.mesh.material, base = m.onBeforeCompile, key = m.customProgramCacheKey, u = { uMark: { value: look.stripes ? 1 : id === 'laki' ? 2 : id === 'sef' ? 3 : 0 } };
     m.onBeforeCompile = (sh) => { base(sh); softSh(sh); Object.assign(sh.uniforms, u); sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uMark;').replace('#include <color_fragment>', MARKS); }; m.customProgramCacheKey = () => key() + '|soft'; }
@@ -125,9 +125,9 @@ export class Person {
     // arms and hands
     const skin = look.redface ? RED : spec.skin;
     this.skin = skin;
-    this.tubes = [0, 1].map(() => armFor(bodyIdOf(spec.id), B, look, spec.shirt, skin, low)); this.gripW = [0, 0];
+    this.tubes = [0, 1].map(() => armFor(shapeIdOf(spec.id), B, look, spec.shirt, skin, low)); this.gripW = [0, 0];
     for (const t of this.tubes) scene.add(t.mesh);
-    this.hands = [1, -1].map((side) => { const h = personHand(side, skin, B.handScale || 1, bodyIdOf(spec.id)); h.userData.lay = layOnCloth; scene.add(h); return h; });   // (youarm.js: a LiveHand at the others' detail)
+    this.hands = [1, -1].map((side) => { const h = personHand(side, skin, B.handScale || 1, shapeIdOf(spec.id)); h.userData.lay = layOnCloth; scene.add(h); return h; });   // (youarm.js: a LiveHand at the others' detail)
     // the chair
     this.chair = new THREE.Mesh(seatGeo(actor.sk.id), actor.sk.plastic ? dress(lambert({ side: THREE.DoubleSide }), { code: 8 }) : seatMat()); this.chair.matrixAutoUpdate = false; scene.add(this.chair);
     // the face, in the head bone's frame

@@ -40,7 +40,7 @@ const rnd = (a, b) => a + Math.random() * (b - a);
 export const CUE_LEVEL = { chime: 0.4, sting: 0.56, tick: 0.7, lastbell: 0.54 };
 export function createCues(opts) {
   const injected = (opts && opts.context) || null;
-  let ctx = null, out = null, vol = 0.35, muted = false, sfx = 1, dst = null;
+  let ctx = null, out = null, vol = 0.35, muted = false, sfx = 1, dst = null, belled = null;
   const C = {
     unlock() {
       try {
@@ -61,10 +61,11 @@ export function createCues(opts) {
     setSfx(v) { sfx = Math.max(0, Math.min(1, v)); apply(); }, // (his own cues are sounds: ZVUCI)
     set muted(m) { muted = !!m; apply(); }, get muted() { return muted; },
     // your turn: a bright bell, A5 then E6 (a fifth up), glassy and short
-    chime(at) {
+    // stay: heard also with the page hidden (online: the others wait for him; shared/away.js)
+    chime(at, stay = false) {
       C.calls++;
       if (!ok()) return;
-      const t = T(at); lane(CUE_LEVEL.chime);
+      const t = T(at); lane(CUE_LEVEL.chime); if (stay && globalThis.AWAY) { if (!belled) { belled = globalThis.AWAY.stay(ctx.createGain()); belled.connect(ctx.destination); apply(); } dst.disconnect(); dst.connect(belled); }
       bell(t, 880, 0.5, 0.9);
       bell(t + 0.13, 1318.5, 0.62, 1.1);
       dst = null;
@@ -107,7 +108,7 @@ export function createCues(opts) {
     calls: 0,
     get state() { return ctx ? ctx.state : 'none'; },
   };
-  function apply() { if (out) out.gain.value = muted ? 0 : 0.85 * vol * sfx; }
+  function apply() { for (const g of [out, belled]) if (g) g.gain.value = muted ? 0 : 0.85 * vol * sfx; }
   const ok = () => !!ctx && (injected ? ctx.state !== 'closed' : ctx.state === 'running') && !muted;
   const T = (at) => (Number.isFinite(at) ? Math.max(ctx.currentTime, at) : ctx.currentTime) + 0.005;
   function env(p, t, peak, a, dec) {
@@ -138,7 +139,7 @@ export function createCues(opts) {
   return C;
 }
 
-export function createSoundDirector({ audio, me, castOf, nSeats, cueContext, stadium }) {
+export function createSoundDirector({ audio, me, castOf, nSeats, cueContext, stadium, online = () => false }) {   // online: others wait for him, his bell is heard with the page hidden too
   const A = audio || { play() {}, crowd() {}, stack() {}, unlock() {}, setVolume() {} };
   const cues = createCues({ context: cueContext });
   let excite = 0.15, lastNow = 0, hunt = 0, sevenStack = 0, myTurnRunning = false, lastTick = null;
@@ -271,6 +272,13 @@ export function createSoundDirector({ audio, me, castOf, nSeats, cueContext, sta
     },
     // the view may call this when it shows a speech bubble: silent now (no made-up voices)
     say() {},
+    // his turn begins: the bell. By itself, without a picture, when nobody sees the page (main.js netTick)
+    turn(snap) {
+      const m = me(), S = snap && snap.seats && snap.seats[m]; if (!S) return;
+      const running = snap.phase === 'play' && snap.winner < 0 && snap.turn === m && snap.turnDeadline != null && !(S.owes && S.owes.active);
+      if (running && !myTurnRunning) cues.chime(undefined, online());
+      myTurnRunning = running;
+    },
     frame(snap, now) {
       // the football: hook on by itself once the picture has a stadium (main.js may call attachStadium instead)
       if (--lookT <= 0) {
@@ -294,9 +302,7 @@ export function createSoundDirector({ audio, me, castOf, nSeats, cueContext, sta
       else if (snap.pickingSuit === m && snap.pickDeadline != null) dl = snap.pickDeadline;
       else if (snap.phase === 'play' && snap.turn === m && snap.turnDeadline != null && snap.winner < 0) dl = snap.turnDeadline;
       else if (snap.phase === 'cut' && snap.cutter === m && snap.cutDeadline != null) dl = snap.cutDeadline;
-      const running = snap.phase === 'play' && snap.winner < 0 && snap.turn === m && snap.turnDeadline != null && !(S.owes && S.owes.active);
-      if (running && !myTurnRunning) cues.chime();
-      myTurnRunning = running;
+      SD.turn(snap);
       if (dl != null) {
         const left = dl - now, sec = Math.ceil(left);
         if (left > 0 && sec <= 3 && (!lastTick || lastTick.dl !== dl || lastTick.sec !== sec)) { cues.tick(sec === 1); lastTick = { dl, sec }; }

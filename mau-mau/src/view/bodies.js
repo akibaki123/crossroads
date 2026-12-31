@@ -9,6 +9,7 @@ import { buildTorso } from './clothes.js';
 import { headMap, personTex } from './skins.js';
 import { faceOf } from './faces.js';
 import { customOf, kept } from './custom.js';
+import { WEAR } from './more-bodies.js';
 
 const WHITE = 0xf4f2ec;
 export const RED = 0xee9280;   // Tony's skin
@@ -32,6 +33,7 @@ const LOOK = {
   straza1: { pants: 0x101015, shoes: 0x09090a, sleeve: 1.0, collar: 'blazer', pads: true, lapel: 0x23232c, hair: 'bald', brow: 1.0, lips: 0x5a302a },
   straza2: { pants: 0x101015, shoes: 0x09090a, sleeve: 1.0, collar: 'blazer', pads: true, lapel: 0x23232c, hair: 'buzz', brow: 1.0, lips: 0x4a2620, shadow: 0.4 },
 };
+for (const id in WEAR) LOOK[id] = { hair: 'buzz', brow: 1, ...WEAR[id] };
 export function lookOf(id) { return LOOK[id] || customOf(id)?.look || LOOK.zoki; }
 
 // ------------------------------------------------------------------------------------------------

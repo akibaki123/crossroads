@@ -92,7 +92,7 @@ async function loadView() {
   view.onPhoto = (url) => addPhonePhoto(url);   // (the phone round: R on his phone's camera puts the photo in the frame, in SOBA)
   window.addEventListener('resize', () => view.resize && view.resize());
   // the sound: the events played through audio.js (sound-director.js), unlocked by every click or key
-  sound = createSoundDirector({ audio, me: () => ses.me, castOf: (s) => (ses.table[s] ? bodyIdOf(ses.table[s].cast) : null), nSeats: () => ses.table.length });
+  sound = createSoundDirector({ audio, me: () => ses.me, castOf: (s) => (ses.table[s] ? bodyIdOf(ses.table[s].cast) : null), nSeats: () => ses.table.length, online: onLine });
   sound.setVolume(settings.volume); sound.setSfx(settings.sfx); sound.setPeople(settings.people); sound.setMusic(settings.music); sound.muted = settings.muted;
   view.onVoice = (q) => sound.voice(q);   // (the talk round: a person's voice, asked for by his own beat as his mouth opens: view/talk.js)
   const unlock = () => sound.unlock();
@@ -1453,11 +1453,17 @@ function frameWork() {
 // host looked at another window): a worker's clock isn't slowed, so it does the calling (the online round). The same clock sends the hands gathered and
 // watches who is still there
 const NET_TICK = 33;
+function onLine() { return !!((ses.mode === 'host' && ses.host && ses.host.friends.length) || (ses.mode === 'friend' && ses.guest && ses.me >= 0)); }
+// nobody sees the page: his bell all the same when it is his turn online, and the radio does what the table did to it (it plays on: shared/away.js)
+function unseen() {
+  if (!ses.snap || (SEAT && SEAT.frozen)) return; if (sound && onLine()) sound.turn(ses.snap);
+  const g = view && view.gimmicks, R = g && g._radio, q = ses.snap.radio; if (R && q && ((q.on ? 1 : 0) !== R.state.on || (q.on && q.st !== R.st) || q.vol !== R.vol)) g.radioSet(q);
+}
 function netTick() {
   if (document.hidden || (SEAT && SEAT.frozen)) tickTable(); // (he got up from the table he runs: it goes on, not drawn)
   if (ses.mode === 'host' && ses.host) { ses.host.beat(); if (realNow() - savedAt > 4) saveTable(); }
   else if (ses.mode === 'friend' && ses.guest) ses.guest.beat();
-  awayTick();
+  awayTick(); if (document.hidden) unseen();
 }
 try { const w = new Worker(URL.createObjectURL(new Blob([`setInterval(() => postMessage(0), ${NET_TICK})`], { type: 'text/javascript' }))); let on = false; w.onmessage = () => { on = true; netTick(); }; setTimeout(() => { if (!on) setInterval(netTick, NET_TICK); }, 4000); }
 catch { setInterval(netTick, NET_TICK); }

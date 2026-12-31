@@ -66,3 +66,6 @@ Object.defineProperty(CAST_BY_ID, 'bata', { value: { id: 'bata', name: '', color
   k: 0.7, damp: 1.2, bounce: 0.7, lean: 0.7, lookYou: 0.2, blink: 0.16, jit: 0, late: 0.2, laugh: 'huff', place: 'plop', fav: ['point'], temper: 'heavy' } });
 // The two at the door of the street outside the club (games/place/src/street; his 27 Dec): `bata`'s build in black suits. In no list: nobody can pick them.
 for (const [id, skin, hair] of [['straza1', 0x6a432d, 0x120c0a], ['straza2', 0x55342a, 0x0e0a08]]) Object.defineProperty(CAST_BY_ID, id, { value: { ...CAST_BY_ID.bata, id, color: '#101014', shirt: 0x101015, skin, hair, leg: 0.1, waist: 0.9, belly: 0.13, armR: 0.072, temper: 'heavy' } });
+// Ten more bodies for made people (more-bodies.js, 30 Dec): in no list of the twelve either.
+import { MORE } from './more-bodies.js';
+for (const id in MORE) Object.defineProperty(CAST_BY_ID, id, { value: MORE[id] });

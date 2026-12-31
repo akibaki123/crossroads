@@ -233,7 +233,7 @@ export function createAudio(opts) {
   const onError = (opts && opts.onError) || null;      // the check listens here; the page never does
   let base = (opts && opts.base) || null;
   let placeId = 'stadion', roomSnd = null, crowdHP = null, crowdLP = null;   // the place's sound
-  let ctx = null, master = null, buses = null, bedBus = null, bedTone = null, sfxOut = null, musicOut = null, folkOut = null, peopleLevel = 1, sfxLevel = 1, musicLevel = 1;
+  let ctx = null, master = null, buses = null, bedBus = null, bedTone = null, sfxOut = null, musicOut = null, radioOut = null, radioDuck = null, folkOut = null, peopleLevel = 1, sfxLevel = 1, musicLevel = 1;
   let radioGain = null, radioVol = null, radioLP = null, radioHP = null, radioWant = 1, radioOn = false, ducks = null, bedDuck = null;   // the table radio's bus (his 18 Dec 00:04, 00:28): built when a stream is first routed; radioVol is its own volume buttons
   let volume = START_VOLUME, isMuted = false;
   let roomIn = null, roomSend = null, radioBreath = null;   // (22 Dec: the room's answer, the radio's breath)
@@ -294,13 +294,13 @@ export function createAudio(opts) {
     shaper.curve = softClipCurve();
     try { shaper.oversample = '2x'; } catch (e) { /* older engines */ }
     // (his 18 Dec 00:35 "we need sound and music volume"): ZVUCI and MUZIKA, each its own knob before the master
-    sfxOut = ctx.createGain(); sfxOut.gain.value = sfxLevel; sfxOut.connect(master);
-    musicOut = ctx.createGain(); musicOut.gain.value = musicLevel; musicTrip = ctx.createGain(); musicTrip.gain.value = 1; musicOut.connect(musicTrip); musicTrip.connect(master);   // (musicTrip: the heartbeat ducks the music, the drunk-high round)
+    sfxOut = ctx.createGain(); sfxOut.gain.value = sfxLevel; const dim = globalThis.AWAY && !injected ? globalThis.AWAY.dim(ctx) : ctx.createGain(); dim.connect(master); sfxOut.connect(dim);   // (dim: all but the radio dies away while the page is hidden, shared/away.js)
+    musicOut = ctx.createGain(); musicOut.gain.value = musicLevel; musicTrip = ctx.createGain(); musicTrip.gain.value = 1; musicOut.connect(musicTrip); musicTrip.connect(dim); radioOut = ctx.createGain(); radioOut.gain.value = musicLevel; radioDuck = ctx.createGain(); radioOut.connect(radioDuck); radioDuck.connect(master);   // (musicTrip: the heartbeat ducks the music, the drunk-high round)
     // (the drunk-high round) the whole mix's low-pass (muffled, breathing), an echo on the table's sounds (card slaps, voices), the trip's own sounds
     mixLP = ctx.createBiquadFilter(); mixLP.type = 'lowpass'; mixLP.frequency.value = 20000; mixLP.Q.value = 0.5;
     sfxSend = ctx.createGain(); sfxSend.gain.value = 0; sfxEchoFb = ctx.createGain(); sfxEchoFb.gain.value = 0;
-    if (ctx.createDelay) { const sd = ctx.createDelay(1); sd.delayTime.value = 0.27; sfxOut.connect(sfxSend); sfxSend.connect(sd); sd.connect(sfxEchoFb); sfxEchoFb.connect(sd); sd.connect(master); }   // (a test's pretend context may have no delay)
-    tripOut = ctx.createGain(); tripOut.gain.value = 1; tripOut.connect(master);
+    if (ctx.createDelay) { const sd = ctx.createDelay(1); sd.delayTime.value = 0.27; sfxOut.connect(sfxSend); sfxSend.connect(sd); sd.connect(sfxEchoFb); sfxEchoFb.connect(sd); sd.connect(dim); }   // (a test's pretend context may have no delay)
+    tripOut = ctx.createGain(); tripOut.gain.value = 1; tripOut.connect(dim);
     buses = {}; ducks = {}; folkOut = {};
     for (const k of Object.keys(BUS)) {
       const d = ctx.createGain(); d.gain.value = radioOn ? DUCK[k] : 1; d.connect(isFolk(k) ? (folkOut[k] = ctx.createGain()) : sfxOut); if (isFolk(k)) { folkOut[k].gain.value = FOLK_K * peopleLevel; folkOut[k].connect(sfxOut); } const g = ctx.createGain(); g.gain.value = BUS[k];
@@ -449,7 +449,7 @@ export function createAudio(opts) {
       radioLP = ctx.createBiquadFilter(); radioLP.type = 'lowpass'; radioLP.frequency.value = RADIO_LP; radioLP.Q.value = 0.7;
       radioVol = ctx.createGain(); radioVol.gain.value = radioWant;
       radioGain = ctx.createGain(); radioGain.gain.value = bedsHeld ? 0.0001 : RADIO_LEVEL;
-      radioHP.connect(radioLP); if (ctx.createDelay) radioT = radioTrip(ctx, radioLP, radioVol); else radioLP.connect(radioVol); radioBreath = ctx.createGain(); radioBreath.gain.value = 1; radioVol.connect(radioBreath); radioBreath.connect(radioGain); radioGain.connect(musicOut || master); if (tripWant) applyRadioTrip(ctx, radioT, tripWant);   // (the drunk-high round: the trip's chain between the speaker and the volume)
+      radioHP.connect(radioLP); if (ctx.createDelay) radioT = radioTrip(ctx, radioLP, radioVol); else radioLP.connect(radioVol); radioBreath = ctx.createGain(); radioBreath.gain.value = 1; radioVol.connect(radioBreath); radioBreath.connect(radioGain); radioGain.connect(radioOut || master); if (tripWant) applyRadioTrip(ctx, radioT, tripWant);   // (the drunk-high round: the trip's chain between the speaker and the volume)
     }
     const src = ctx.createMediaElementSource(el); src.connect(radioHP); return src;
   }
@@ -790,7 +790,7 @@ export function createAudio(opts) {
       mixLP.frequency.setTargetAtTime(Math.max(250, p.mixLP || 20000), t, p.fast ? 0.12 : 0.4);
       sfxSend.gain.setTargetAtTime(0.5 * (p.sfxEcho || 0), t, 0.3); sfxEchoFb.gain.setTargetAtTime(0.4 * (p.sfxEcho || 0), t, 0.3);
       if (crowdTrip) { crowdTrip.gain.setTargetAtTime(p.crowd ?? 1, t, 0.5); crowdTLP.frequency.setTargetAtTime(Math.max(200, p.crowdLP || 20000), t, 0.5); }
-      musicTrip.gain.setTargetAtTime(p.music ?? 1, t, p.fast ? 0.06 : 0.3);
+      for (const g of [musicTrip, radioDuck]) g.gain.setTargetAtTime(p.music ?? 1, t, p.fast ? 0.06 : 0.3);
       applyRadioTrip(ctx, radioT, p);
     } catch (e) { if (onError) onError(e); }
   }
@@ -805,7 +805,7 @@ export function createAudio(opts) {
   function setHaze(k) { if (!ctx || !bedTone) return; try { const kk = Math.max(0, Math.min(1, k)); bedTone.frequency.setTargetAtTime(2500 - 1900 * kk, ctx.currentTime, 0.4); if (radioLP) radioLP.frequency.setTargetAtTime(RADIO_LP - (RADIO_LP - 800) * kk, ctx.currentTime, 0.4); } catch (e) { /* ignore */ } }
   // ZVUCI (every sound but the loops) and MUZIKA (the loops, and the table's radio through musicNode()), 0..1 each
   function setSfx(v) { sfxLevel = clamp(Number.isFinite(v) ? v : 1, 0, 1); if (ctx && sfxOut) try { sfxOut.gain.setTargetAtTime(sfxLevel, ctx.currentTime, 0.02); } catch (e) { /* ignore */ } }
-  function setMusic(v) { musicLevel = clamp(Number.isFinite(v) ? v : 1, 0, 1); if (ctx && musicOut) try { musicOut.gain.setTargetAtTime(musicLevel, ctx.currentTime, 0.02); } catch (e) { /* ignore */ } }
+  function setMusic(v) { musicLevel = clamp(Number.isFinite(v) ? v : 1, 0, 1); if (ctx && musicOut) try { for (const g of [musicOut, radioOut]) g.gain.setTargetAtTime(musicLevel, ctx.currentTime, 0.02); } catch (e) { /* ignore */ } }
   // LJUDI (his 22 Dec 18:37): everything out of a person, voice and body, 0..1, under ZVUCI
   function setPeople(v) { peopleLevel = clamp(Number.isFinite(v) ? v : 1, 0, 1); if (ctx && folkOut) try { for (const k of Object.keys(folkOut)) folkOut[k].gain.setTargetAtTime(FOLK_K * peopleLevel, ctx.currentTime, 0.02); } catch (e) { /* ignore */ } }
   function musicNode() { return musicOut; }

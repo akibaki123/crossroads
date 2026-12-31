@@ -18,6 +18,7 @@
 
 import * as THREE from 'three';
 import { Field, Clay, placed, shoot, normalAt, columns, clamp, mix, sm, V } from './sculpt.js';
+import { NECK } from './more-bodies.js';
 import { customOf, kept } from './custom.js';
 
 const PI = Math.PI, TAU = PI * 2;
@@ -46,7 +47,7 @@ const HEADS = {
   straza1: { cran: [0.9, 0.84, 0.9, 0.2, -0.1], face: [0.8, 0.66, 0.74, -0.36, 0.1], chin: [-0.85, 0.55, 0.2, 1.55], cheek: [0.45, -0.28, 0.52, 0.22], bone: 0.13, brow: 0.11, browY: 0.21, neck: [0.74, 0.92], muz: [0.4, 0.26, 0.25], ear: [0.2, -0.02, 0.45], nose: { y: -0.31, r: 0.14, w: 1.15, h: 0.9, len: 0.36, out: 0.55, wing: 0.6 } },
   straza2: { cran: [0.89, 0.82, 0.88, 0.2, -0.1], face: [0.86, 0.66, 0.76, -0.36, 0.08], chin: [-0.82, 0.55, 0.21, 1.5], cheek: [0.48, -0.28, 0.52, 0.27], brow: 0.1, jowl: 0.14, neck: [0.76, 0.94], muz: [0.42, 0.26, 0.25], ear: [0.2, -0.02, 0.45], nose: { y: -0.31, r: 0.15, w: 1.18, h: 0.9, len: 0.34, out: 0.55, wing: 0.62 } },
 };
-export const headOf = (id) => { const h = HEADS[id] || customOf(id)?.head || HEADS.sef; return { ...D, ...h, nose: { ...D.nose, ...h.nose } }; };
+export const headOf = (id) => { const h = HEADS[id] || customOf(id)?.head || (NECK[id] ? { ...HEADS.sef, neck: NECK[id] } : HEADS.sef); return { ...D, ...h, nose: { ...D.nose, ...h.nose } }; };
 
 // the skin of one head as a field, in shares; the neck goes down to `foot`
 export function skullField(H, foot) {

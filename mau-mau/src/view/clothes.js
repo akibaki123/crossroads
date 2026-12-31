@@ -7,11 +7,12 @@ import { Field, Clay, shoot, normalAt, columns, clamp, mix, sm, V } from './scul
 import { headShape, SHOULDER } from './heads.js';
 import { SEAT_Y } from './rig.js';
 import { FAB_OF } from './fabric.js';
-import { bodyIdOf, kept } from './custom.js';
+import { shapeIdOf, kept } from './custom.js';
 import { TEX, css, brush } from './skins.js';
+import { MOREOUT, PRINT, CUT, QUILT, HEM } from './more-bodies.js';
 
 const PI = Math.PI, TAU = PI * 2;
-const JACKET = { zip: 1, blazer: 1, suit: 1, hood: 1, denim: 1, cardigan: 1, blouse: 1, chef: 1 };
+const JACKET = { zip: 1, blazer: 1, suit: 1, hood: 1, denim: 1, cardigan: 1, blouse: 1, chef: 1, puffer: 1, biker: 1 };
 export const isJacket = (L) => !!JACKET[L.collar];
 
 // how thick the sleeve is at the shoulder: the torso's shoulder ball and the sleeve's first rings agree on it
@@ -19,21 +20,26 @@ export const SHOULDER_R = (B, L) => B.armR * (isJacket(L) ? 1.24 : 1.14) * (L.pa
 
 const SHAPES = kept(new Map());
 export function torsoShape(who, B, L) {
-  const key = who + '|' + (B.k || 1).toFixed(4); let S = SHAPES.get(key); if (S) return S; const id = bodyIdOf(who);
+  const key = who + '|' + (B.k || 1).toFixed(4); let S = SHAPES.get(key); if (S) return S; const id = shapeIdOf(who);
   const hip = B.hipY, cj = hip + B.l1, F = new Field(), bc = B.bellyC, br = B.bellyR, cc = B.chestC, cr = B.chestR, sr = SHOULDER_R(B, L), shY = cj + B.shY, nk = headShape(who, B).H.neck[1] * B.headR;
   F.ell(bc.x, hip + bc.y, bc.z, br.x, br.y, br.z, 0.05);
   F.ell(cc.x, cj + cc.y, cc.z, cr.x, cr.y, cr.z, 0.055);
-  if (id === 'bata') F.ell(0, SEAT_Y + 0.1, -0.012, br.x * 0.86, 0.1, br.z * 0.86, 0.05); else F.ell(0, SEAT_Y + 0.1, -0.05, br.x * 0.94, 0.1, br.z * 0.95 + 0.02, 0.05);   // (he never sits)
+  if (id === 'bata') F.ell(0, SEAT_Y + 0.1, -0.012, br.x * 0.86, 0.1, br.z * 0.86, 0.05); else F.ell(0, SEAT_Y + 0.1, -0.05, Math.max(br.x * 0.94, B.hipR), 0.1, br.z * 0.95 + 0.02, 0.05);   // (he never sits)
   F.ell(B.shW, shY, B.shZ, sr, sr, sr * 0.98, 0.03, { m: 1 });
   F.cap([0.02, cj + B.l2 * 0.9, B.shZ - 0.005], [B.shW * 0.92, shY + sr * 0.18, B.shZ], Math.max(nk * 0.9, sr * 0.9), sr * 0.72, 0.045, { m: 1 });      // the slope from the neck to the shoulder
   if (id === 'mica' || id === 'cica') F.ell(B.shW * 0.42, cj + B.l2 * 0.36, cr.z * 0.62, B.shW * 0.42, B.l2 * 0.3, cr.z * 0.6, 0.05, { m: 1 });
   if (id === 'baja' || id === 'kum') F.ell(B.shW * 0.42, cj + B.l2 * 0.36, cr.z * 0.52, B.shW * 0.44, B.l2 * 0.3, cr.z * 0.6, 0.035, { m: 1 });
   if (id === 'bata') { F.ell(B.shW * 0.44, cj + B.l2 * 0.5, cr.z * 0.5, B.shW * 0.46, B.l2 * 0.33, cr.z * 0.66, 0.03, { m: 1 }); F.cap([B.shW * 0.2, shY + sr * 0.75, B.shZ - 0.03], [B.shW * 0.8, shY + sr * 0.35, B.shZ - 0.01], 0.05, 0.045, 0.05, { m: 1 }); }   // (a chest, and no neck to speak of)
   if (id === 'gaga' || id === 'zoki') F.ell(B.shW * 0.42, cj + B.l2 * 0.5, cr.z * 0.55, B.shW * 0.44, B.l2 * 0.32, cr.z * 0.52, 0.04, { m: 1 });
+  if (B.bust) F.ell(B.shW * 0.43, cj + B.l2 * 0.36, cr.z * 0.62, B.shW * 0.42, B.l2 * 0.3, cr.z * (0.42 + 0.2 * B.bust), 0.05, { m: 1 });
+  if (B.pecs) F.ell(B.shW * 0.42, cj + B.l2 * 0.5, cr.z * 0.55, B.shW * 0.45, B.l2 * 0.32, cr.z * 0.52 * B.pecs, 0.035, { m: 1 });
+  if (B.soft) F.ell(B.shW * 0.42, cj + B.l2 * 0.32, cr.z * 0.52, B.shW * 0.44, B.l2 * 0.28, cr.z * 0.6 * B.soft, 0.035, { m: 1 });
   if (L.pads) F.cap([B.shW * 0.62, shY + sr * 0.62, B.shZ], [B.shW * 1.0, shY + sr * 0.58, B.shZ], sr * 0.55, sr * 0.55, 0.02, { m: 1 });
   // the folds a seated body makes in its shirt: one deep crease over the belly, pulls out of each armpit. They are in the surface, not on it
   const cy = cj - 0.055 + (bc.y - 0.12) * 0.2, wob = id.charCodeAt(1), soft = isJacket(L) ? 1 : 0.8;
+  const seam0 = shY - 0.02, puff = L.collar === 'puffer';
   F.warp = (x, y, z) => {
+    if (puff) { const t = Math.abs(Math.sin(PI * (y - seam0) / QUILT)), near = sm(shY + sr * 0.6, shY - 0.01, y); return (0.021 * (1 - t ** 0.5) - 0.01) * near; }   // (rolls of down, a seam between them, all the way round)
     if (z < -0.03) return 0; const a = Math.abs(x) / B.shW, fr = sm(-0.03, 0.05, z);
     const y1 = cy + 0.012 * Math.sin(x * 26 + wob) + 0.05 * a * a, y2 = cy - 0.052 + 0.01 * Math.sin(x * 31 + wob * 2) + 0.04 * a * a;
     let d = 0.0085 * Math.exp(-(((y - y1) / 0.017) ** 2)) + 0.005 * Math.exp(-(((y - y2) / 0.018) ** 2));
@@ -42,7 +48,7 @@ export function torsoShape(who, B, L) {
     return d * fr * soft;
   };
   const f = (x, y, z) => F.d(x, y, z);
-  S = { F, f, cj, hip, sr, shY, nk }; SHAPES.set(key, S); return S;
+  S = { F, f, cj, hip, sr, shY, nk, seam0 }; SHAPES.set(key, S); return S;
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -87,7 +93,7 @@ export function buildTorso(id, B, L, spec, low) {
   // a turned-down collar in two wings: it stands up along the neck, folds and falls, longer toward its points in front
   const wings = (o) => { for (const s of [-1, 1]) collarRing(o.nu || 14, 6, s * PI, s * (o.open ?? 0.3), (a, v, u) => { const pt = sm(0.55, 1, u), len = (o.len || 0.03) + (o.point || 0.028) * pt, st = o.stand || 0.024; const w = v < 0.4 ? v / 0.4 : 1; if (v < 0.4) return [0.002 + 0.003 * w, st * w]; const t = (v - 0.4) / 0.6; return [0.006 + (o.out || 0.02) * Math.sin(t * 1.6) + 0.012 * pt * t, st - len * t * t + 0.003 * Math.sin(t * PI)]; }, { color: o.color, code: o.code ?? FS, shade: (u, v) => (v < 0.4 ? 0.8 : 1), paint: o.paint }); };
   const X = { id, B, L, spec, m, f, cj, hip, nb, sr, shY, strip, button, lift, nrm, front, wings, collarRing, ringAt, rn, W, chestW, FS, FP, low, S, at, cr: B.chestR, l2: B.l2, cloth, rows, far };
-  (OUT[L.collar] || OUT.crew)(X);
+  (OUT[L.collar] || MOREOUT[L.collar] || OUT.crew)(X);
   legs(X);
   return { clay: m, paint: (x) => paintTorso(x, X), nb, hp, cj, hip };
 }
@@ -115,11 +121,12 @@ const OUT = {
     for (let k = 0; k < 4; k++) button(-0.044 + 0.004 * k, cj + l2 * 0.42 - k * 0.055, 0.0095, 0xfff0f6, { h: 0.009 });
     for (let k = 0; k < 19; k++) { const a = (k / 18 * 2 - 1) * 1.7, p = ringAt(a, 0.014 + 0.012 * Math.cos(a / 1.7 * PI / 2), -0.004 - 0.026 * Math.cos(a / 1.7 * PI / 2) ** 1.4, V(0, 0, 0)); m.ball(p, 0.0088, { ...chestW, code: 6, color: k % 2 ? 0xfdf6e8 : 0xf3e6d6, ws: 5, hs: 4 }); }
   },
-  zip({ m, nb, cj, l2, strip, spec, lift, nrm, collarRing, W, ringAt, chestW }) {
+  zip({ m, L, nb, cj, l2, strip, spec, lift, nrm, collarRing, W, ringAt, chestW }) {
     collarRing(26, 4, -PI + 0.0, PI, (a, v) => { const o = sm(0.75, 0.2, Math.abs(a)); return [0.007 + 0.026 * v + 0.03 * o * v, -0.006 + 0.052 * v - 0.055 * o * v]; }, { color: spec.shirt, paint: (u, v) => (v > 0.8 ? 0xf6f4ee : spec.shirt), code: 7 });
     const y0 = nb.y - 0.03, ym = cj + l2 * 0.36, y1 = cj - 0.14;
     for (const s of [-1, 1]) strip([[s * 0.045, y0], [s * 0.026, mix(y0, ym, 0.5)], [s * 0.002, ym]], [[s * 0.066, y0], [s * 0.044, mix(y0, ym, 0.5)], [s * 0.014, ym - 0.01]], 0.006, { color: col(spec.shirt, 0.9), nu: 7 });
     strip([[-0.006, ym], [-0.006, y1]], [[0.006, ym], [0.006, y1]], 0.004, { color: 0xd8dade, code: 9, nu: 8 }); { const p = lift(0, ym - 0.004, 0.01); m.put(new THREE.BoxGeometry(0.011, 0.026, 0.004), { at: p, dir: nrm(0, ym), color: 0xf0f2f4, code: 9, w: W }); }
+    if (L.plain) return;
     // the chain, and what hangs on it: a gold ace of spades as big as a coaster
     for (let k = 0; k < 15; k++) { const a = (k / 14 * 2 - 1) * 1.2, h = Math.cos(a / 1.2 * PI / 2), x = Math.sin(a) * 0.052, y = nb.y - 0.012 - 0.062 * h ** 1.2, p = lift(x, y, 0.007); m.put(new THREE.TorusGeometry(0.0085, 0.003, 3, 7), { at: p, dir: k % 2 ? V(1, 0.2, 0.4) : nrm(x, y), color: 0xffc62e, code: 9, w: W }); }
     { const y = nb.y - 0.092, p = lift(0, y, 0.008), n = nrm(0, y); m.put(new THREE.CylinderGeometry(0.021, 0.021, 0.005, 16).rotateX(PI / 2), { at: p, dir: n, color: 0xffc62e, code: 9, w: W }); const q = p.clone().addScaledVector(n, 0.004); for (const s of [-1, 1]) m.ball(V(q.x + s * 0.0055, q.y - 0.002, q.z), [0.0068, 0.0068, 0.002], { code: 6, color: 0x6a3a08, w: W, ws: 7, hs: 4 }); m.put(new THREE.ConeGeometry(0.0115, 0.014, 4), { at: V(q.x, q.y + 0.006, q.z), color: 0x6a3a08, code: 6, w: W, size: [1, 1, 0.2] }); m.put(new THREE.BoxGeometry(0.003, 0.01, 0.002), { at: V(q.x, q.y - 0.01, q.z), color: 0x6a3a08, code: 6, w: W }); }
@@ -200,7 +207,7 @@ function lapels({ strip, nb, cj, l2, hip, B }, o) {
 
 // ------------------------------------------------------------------------------------------------ the legs: one tube of cloth each, a shoe that is a shoe
 function legs({ m, B, L, FP, low, cj, hip }) {
-  const tr = clamp(B.bellyR.x * 0.36, 0.058, 0.1), lx = Math.max(tr + 0.012, B.bellyR.x * 0.5), feet = m.feet = [], pc = new THREE.Color(L.pants), o = { bone: 0, code: FP, color: pc, seg: low ? 7 : 10 };
+  const tr = B.seatLeg || clamp(B.bellyR.x * 0.36, 0.058, 0.1), lx = Math.max(tr + 0.012, Math.max(B.bellyR.x, B.hipR) * 0.5), feet = m.feet = [], pc = new THREE.Color(L.pants), o = { bone: 0, code: FP, color: pc, seg: low ? 7 : 10 };
   for (const s of [-1, 1]) {
     const y = SEAT_Y + tr * 0.92, kz = 0.36 + B.belly * 0.25, az = kz + 0.06, ax = s * (lx + 0.02);
     m.lock([V(s * lx, y, -0.08), V(s * (lx + 0.006), y, kz * 0.55), V(s * (lx + 0.012), y - tr * 0.12, kz - tr * 0.1), V(s * (lx + 0.014), y - tr * 1.15, kz + tr * 0.32), V(ax, 0.24, az - 0.01), V(ax, 0.095, az)], [tr, tr * 1.02, tr * 0.98, tr * 0.88, tr * 0.8, tr * 0.86], { ...o, n: low ? 9 : 12, up: (t) => (t < 0.5 ? V(0, 1, 0.3) : V(0, 0.2, 1)), grad: 0.25, shade: (t, a) => 1 - 0.12 * Math.max(0, Math.sin(t * 70)) * (t > 0.42 && t < 0.62 ? 1 : t > 0.88 ? 0.9 : 0) });
@@ -212,12 +219,12 @@ function legs({ m, B, L, FP, low, cj, hip }) {
     feet.push([ax, z0]);
   }
   // the seat of the trousers, the belt
-  if (B.id !== 'bata') m.ball(V(0, SEAT_Y + 0.08, -0.06), [Math.max(B.bellyR.x * 0.9, lx + tr * 0.9), 0.085, 0.15], { bone: 1, code: FP, color: pc, ws: 12, hs: 6 });
+  if (B.id !== 'bata') m.ball(V(0, SEAT_Y + 0.08, -0.06), [Math.max(B.bellyR.x * 0.9, lx + tr * 0.9, B.hipR * 0.96), 0.085, 0.15], { bone: 1, code: FP, color: pc, ws: 12, hs: 6 });
 }
 
 // ------------------------------------------------------------------------------------------------ what is painted on the cloth
 function paintTorso(x, X) {
-  const id = bodyIdOf(X.id), { B, L, spec, at, cj, hip, nb, l2, shY, sr } = X, b = brush(x, at), y0 = TEX.HEAD, W = TEX.W, H = TEX.H, sh = new THREE.Color(spec.shirt), dk = (k) => css(col(sh, k));
+  const id = shapeIdOf(X.id), { B, L, spec, at, cj, hip, nb, l2, shY, sr } = X, b = brush(x, at), y0 = TEX.HEAD, W = TEX.W, H = TEX.H, sh = new THREE.Color(spec.shirt), dk = (k) => css(col(sh, k));
   const base = L.collar === 'vest' ? new THREE.Color(0x8c929c) : sh;
   x.fillStyle = css(base); x.fillRect(0, y0, W, H - y0);
   if (X.cloth) { // skin everywhere, then the undershirt read off its cut: worked out on a coarse grid, drawn sharp at every pixel
@@ -236,6 +243,7 @@ function paintTorso(x, X) {
   // the seams every garment has: down the sides, round the armholes, over the shoulders
   for (const s of [-1, 1]) { x.strokeStyle = css(0x000000, 0.22); x.lineWidth = 3; x.beginPath(); x.moveTo(W * (0.5 + s * 0.255), y0 + 170); x.lineTo(W * (0.5 + s * 0.26), H); x.stroke(); b.line([[s * B.shW * 0.8, shY - sr * 0.9], [s * B.shW * 0.7, shY - sr * 0.1], [s * B.shW * 0.72, shY + sr * 0.6]], 3, css(0x000000, 0.28), 0.6); }
   const text = (t, px, py, size, c, o = {}) => { const q = at(px, py); x.save(); x.translate(q[0], q[1]); x.rotate(o.rot || 0); x.scale(o.sx || 1, 1); x.font = `900 ${size}px "Arial Black", Impact, system-ui, sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; if (o.line) { x.lineJoin = 'round'; x.lineWidth = o.lw || 8; x.strokeStyle = o.line; x.strokeText(t, 0, 0); } x.fillStyle = c; x.fillText(t, 0, 0); x.restore(); };
+  if (CUT[L.collar] || L.print || L.hem) { const q = { x, b, at, cj, hip, nb, l2, shY, sr, B, L, spec, text, vee, css, W, H, y0, dk, S: X.S }; if (L.print) PRINT[L.print](q); if (CUT[L.collar]) CUT[L.collar](q); if (L.hem) HEM(q); }   // (more-bodies.js)
   switch (L.collar) {
     case 'polo': { // a stripe across the chest, a spade where other shirts have an animal
       const y = cj + l2 * 0.24; b.line([[-B.shW, y], [-B.shW * 0.5, y], [0, y], [B.shW * 0.5, y], [B.shW, y]], 34, css(L.collarCol)); b.line([[-B.shW, y - 0.026], [0, y - 0.026], [B.shW, y - 0.026]], 8, css(0xf2efe4));
@@ -251,7 +259,7 @@ function paintTorso(x, X) {
     case 'zip': {
       vee(0.05, cj + l2 * 0.36, css(0xf6f2ea), 0.2);
       for (const s of [-1, 1]) { b.line([[s * B.shW * 0.98, shY + sr * 0.2], [s * B.shW * 0.72, cj + l2 * 0.5], [s * B.shW * 0.66, cj], [s * B.shW * 0.64, hip]], 11, '#f8f6f0'); b.line([[s * B.shW * 0.86, shY + sr * 0.4], [s * B.shW * 0.58, cj + l2 * 0.5], [s * B.shW * 0.53, cj], [s * B.shW * 0.51, hip]], 11, '#f8f6f0'); }
-      text('ŠAMPION', -B.shW * 0.33, cj + l2 * 0.4, 17, '#ffd23a');   // (he printed it himself)
+      if (!L.plain) text('ŠAMPION', -B.shW * 0.33, cj + l2 * 0.4, 17, '#ffd23a');   // (he printed it himself)
       break;
     }
     case 'crew': text('MALI', 0, cj + l2 * 0.34, 96, '#fff3c0', { line: '#134a16', lw: 16, sx: 0.94 }); b.line([[-0.09, cj + l2 * 0.02], [0, cj + l2 * 0.0], [0.09, cj + l2 * 0.02]], 7, '#fff3c0'); b.glow(0.0, hip + B.bellyC.y - 0.01, 15, 12, 0x0c3a10, 0.75); b.dot(0.07, cj - 0.07, 13, 9, css(0x7a4a14, 0.45)); b.dot(0.085, cj - 0.082, 6, 5, css(0x7a4a14, 0.45)); break;   // MALI: "Tiny" in Serbian; a spot of what he ate
@@ -259,7 +267,7 @@ function paintTorso(x, X) {
     case 'suit': vee(0.06, cj - 0.035, css(0xfbf4e6), 0.4); for (let k = 0; k < 40; k++) { x.fillStyle = css(0xd8a8f0, 0.16); x.fillRect(k * 25.6 + 6, y0, 2.4, H - y0); } // chalk stripes
       for (let k = 0; k < 10; k++) { const a = k / 10 * TAU, q = at(0, cj - 0.06); x.strokeStyle = css(k % 2 ? 0x000000 : 0xe0b0f0, k % 2 ? 0.3 : 0.14); x.lineWidth = 6; x.beginPath(); x.moveTo(q[0] + Math.cos(a) * 16, q[1] + Math.sin(a) * 12); x.lineTo(q[0] + Math.cos(a) * 92, q[1] + Math.sin(a) * 30); x.stroke(); } // the button that holds it all
       break;
-    case 'hood': b.line([[-B.shW * 0.9, hip + 0.02], [0, hip + 0.012], [B.shW * 0.9, hip + 0.02]], 26, dk(0.82)); { const q = at(-0.05, cj + l2 * 0.36); x.fillStyle = css(0xb8241c, 0.9); x.beginPath(); x.ellipse(q[0], q[1], 14, 11, 0.3, 0, TAU); x.fill(); x.beginPath(); x.ellipse(q[0] + 5, q[1] + 18, 4, 12, 0, 0, TAU); x.fill(); x.beginPath(); x.ellipse(q[0] - 20, q[1] + 6, 4, 4, 0, 0, TAU); x.fill(); } // ketchup
+    case 'hood': b.line([[-B.shW * 0.9, hip + 0.02], [0, hip + 0.012], [B.shW * 0.9, hip + 0.02]], 26, dk(0.82)); if (L.plain) break; { const q = at(-0.05, cj + l2 * 0.36); x.fillStyle = css(0xb8241c, 0.9); x.beginPath(); x.ellipse(q[0], q[1], 14, 11, 0.3, 0, TAU); x.fill(); x.beginPath(); x.ellipse(q[0] + 5, q[1] + 18, 4, 12, 0, 0, TAU); x.fill(); x.beginPath(); x.ellipse(q[0] - 20, q[1] + 6, 4, 4, 0, 0, TAU); x.fill(); } // ketchup
       text('98', B.shW * 0.42, cj + l2 * 0.36, 52, '#ffffff', { line: '#1c5a9a', lw: 9 }); break;
     case 'vest': {
       vee(0.07, cj + l2 * 0.08, css(0xfbf9f2), 0.32);
@@ -292,6 +300,7 @@ function paintTorso(x, X) {
       break;
     }
   }
+  if (L.collar === 'puffer') return;
   // the light and the shade of the folds, soft
   const cy = cj - 0.055 + (B.bellyC.y - 0.12) * 0.2, wob = id.charCodeAt(1), fl = (d) => Array.from({ length: 9 }, (_, i) => { const px = (i / 8 * 2 - 1) * B.shW * 0.9, a = Math.abs(px) / B.shW; return [px, cy + d + 0.012 * Math.sin(px * 26 + wob) + 0.05 * a * a]; });
   b.line(fl(0), 7, css(0x000000, 0.24), 3); b.line(fl(0.014), 7, css(0xffffff, 0.1), 3); b.line(fl(-0.05), 6, css(0x000000, 0.15), 3);

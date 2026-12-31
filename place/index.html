@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <html lang="sr">
 <head>
-<meta name="place-build" content="8ca3541d252d 1798685959517">
-<base href="v-8ca3541d252d/games/place/">
+<meta name="place-build" content="88c22c849d2f 1798686521872">
+<base href="v-88c22c849d2f/games/place/">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Igraonica</title>
@@ -34,12 +34,12 @@
   .go { width: 100%; font: 900 max(20px, 3.3vh) "Trebuchet MS", system-ui, sans-serif; color: #fff; background: var(--red); border: 0; border-radius: .9vh; padding: .45em; cursor: pointer; box-shadow: 0 .7vh 0 #6e1a14; } .go:active { transform: translateY(.4vh); box-shadow: 0 .3vh 0 #6e1a14; }
   #flashes { margin: 1.7vh 0 -.7vh; text-align: center; font-weight: 800; font-size: max(12px, 1.6vh); opacity: .75; }
   .lang { position: absolute; right: 2vw; top: 2.4vh; font: 900 max(14px, 2vh) "Trebuchet MS", system-ui, sans-serif; background: var(--paper); color: var(--ink); border: 0; border-radius: .7vh; padding: .35em .8em; cursor: pointer; z-index: 2; }
-  #menu { background: rgba(12, 7, 6, .55); } #menu .box { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(56vh, 90vw); background: var(--paper); color: var(--ink); border-radius: 1.4vh; padding: 3vh; box-shadow: 0 1.2vh 0 #7a4a26, 0 2.4vh 6vh rgba(0,0,0,.6); font-weight: 800; font-size: max(15px, 2.1vh); } #menu .row { display: flex; justify-content: space-between; align-items: center; margin: 1.7vh 0; gap: 2vh; } #menu input[type=range] { width: 55%; accent-color: var(--red); } #menu .link { display: flex; gap: 1vh; } #menu .link input { flex: 1; min-width: 0; font: 700 max(13px, 1.8vh) ui-monospace, monospace; padding: .5em; border: .25vh solid var(--ink); border-radius: .6vh; background: #fffaf0; } #menu .link button { font: 900 max(14px, 1.9vh) "Trebuchet MS", system-ui, sans-serif; border: 0; background: #2a6a5e; color: #fff; border-radius: .6vh; padding: 0 1.1em; cursor: pointer; }
-  #menu .seg { display: flex; gap: .6vh; } #menu .seg button { font: 900 max(12px, 1.7vh) "Trebuchet MS", system-ui, sans-serif; border: 0; background: #e6d2a6; color: var(--ink); border-radius: .6vh; padding: .45em .7em; cursor: pointer; } #menu .seg button.on { background: var(--ink); color: var(--paper); }
+  #menu { background: rgba(12, 7, 6, .55); }   /* (what is in it: src/menu.js) */
   #black { position: fixed; inset: 0; z-index: 7; background: #050202; opacity: 0; pointer-events: none; }
   #card2 { position: fixed; inset: 0; z-index: 12; display: none; background: rgba(12, 7, 6, .55); } #card2.on { display: block; } #card2 .box { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: flex; gap: 3vh; background: var(--paper); color: var(--ink); border-radius: 1.4vh; padding: 3vh; box-shadow: 0 1.2vh 0 #7a4a26, 0 2.4vh 6vh rgba(0,0,0,.6); font-weight: 800; font-size: max(14px, 2vh); } #card2 canvas { height: 46vh; border-radius: .5vh; box-shadow: 0 .5vh 1.5vh rgba(0,0,0,.35); } #card2 .col { display: flex; flex-direction: column; gap: 1.8vh; width: 32vh; min-width: 200px; justify-content: center; } #card2 .col > button:not(.go) { font: 900 max(14px, 2vh) "Trebuchet MS", system-ui, sans-serif; border: 0; background: #2a6a5e; color: #fff; border-radius: .7vh; padding: .7em; cursor: pointer; } #card2 .col > .tiny { background: #e6d2a6 !important; color: var(--ink) !important; } #card2 .line { width: 100%; box-sizing: border-box; font: 900 max(17px, 2.6vh) "Trebuchet MS", system-ui, sans-serif; padding: .3em .5em; margin-top: .4em; border: .3vh solid var(--ink); border-radius: .7vh; background: #fffaf0; color: var(--ink); text-transform: uppercase; } #card2 p { margin: 0; font-size: max(12px, 1.6vh); opacity: .75; }
   #stats { position: fixed; right: 8px; top: 8px; z-index: 20; display: none; font: 12px/1.4 ui-monospace, monospace; background: rgba(0,0,0,.6); padding: 5px 9px; border-radius: 6px; white-space: pre; pointer-events: none; }
 </style>
+<script src="../../shared/away.js"></script>
 <script type="importmap">
 { "imports": { "three": "../../vendor/three/three.module.js", "three/addons/": "../../vendor/three/addons/", "peerjs": "../../vendor/peerjs/peerjs.min.js", "rapier": "../../vendor/rapier/rapier.mjs" } }
 </script>
@@ -55,6 +55,8 @@
 <link rel="modulepreload" href="./src/people/far.js">
 <link rel="modulepreload" href="../../vendor/three/three.module.js">
 <link rel="modulepreload" href="../../vendor/three/three.core.js">
+<link rel="modulepreload" href="./src/menu.js">
+<link rel="modulepreload" href="./src/words.js">
 <link rel="modulepreload" href="./src/entry.js">
 <link rel="modulepreload" href="./src/start/index.js">
 <link rel="modulepreload" href="./src/street/index.js">
@@ -139,7 +141,6 @@
 <link rel="modulepreload" href="./src/atom/place.js">
 <link rel="modulepreload" href="./src/rooms/kula/index.js">
 <link rel="modulepreload" href="./src/rooms/kula/trip.js">
-<link rel="modulepreload" href="./src/words.js">
 <link rel="modulepreload" href="./src/atom/ball.js">
 <link rel="modulepreload" href="./src/rooms/igre/kugla/zoom.js">
 <link rel="modulepreload" href="./src/atom/geo.js">
@@ -427,9 +428,9 @@
 <body>
 <canvas id="room" tabindex="0"></canvas>
 <div id="layer"></div>
-<div id="hud"><div id="dot"></div><div id="hint"></div><div id="word"></div><div id="how" class="off"></div><div id="small"><span></span><div class="bar"><i></i></div></div><div id="signs"></div><div id="note"></div></div>
+<div id="hud"><div id="dot"></div><div id="hint"></div><div id="word"></div><div id="how" class="off"></div><div id="small"><span></span><div class="bar"><i></i></div></div><div id="signs"></div><div id="note"></div><button id="mark"></button></div>
 <div id="title"><h1>IGRAONICA<small></small></h1><button class="lang"></button><div id="card"><label></label><input id="name" maxlength="14" autocomplete="off" spellcheck="false"><div id="who"></div><button class="go"></button><p id="flashes"></p></div></div>
-<div id="menu"><div class="box"></div></div>
+<div id="menu"></div>
 <div id="card2"><div class="box"></div></div>
 <div id="black"></div>
 <div id="stats"></div>

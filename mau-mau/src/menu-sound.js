@@ -39,7 +39,7 @@ export function createMenuSound(settings) {
         ctx = new AC();
         master = ctx.createGain(); master.gain.value = 0.5;
         const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -16; comp.ratio.value = 5;
-        master.connect(comp); comp.connect(ctx.destination);
+        master.connect(comp); if (globalThis.AWAY) globalThis.AWAY.stay(comp); comp.connect(ctx.destination);   // (the tune has a timer of its own: it plays on with the page hidden)
         musicBus = ctx.createGain(); musicBus.gain.value = 0; musicBus.connect(master);
         noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 0.5, ctx.sampleRate);
         const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;

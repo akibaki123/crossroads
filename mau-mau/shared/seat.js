@@ -23,7 +23,7 @@
   window.cancelAnimationFrame = (k) => { held.delete(k); if (real.has(k)) { caf(real.get(k)); real.delete(k); } };
 
   // ---- the sound: one knob for the whole game, and silence while frozen. A context the game itself had stopped stays stopped
-  const AC = window.AudioContext, ctxs = new Set(), outs = new WeakMap(), connect = AudioNode.prototype.connect;
+  const AC = window.AudioContext, ctxs = new Set(), outs = new WeakMap(), stays = new WeakMap(), connect = AudioNode.prototype.connect;
   const suspend = AC.prototype.suspend, resume = AC.prototype.resume;
   window.AudioContext = window.webkitAudioContext = class extends AC {
     constructor(...a) { super(...a); ctxs.add(this); this.seatOn = true; if (frozen) suspend.call(this); }
@@ -34,7 +34,7 @@
   AudioNode.prototype.connect = function (d, ...a) {
     const c = this.context;
     if (d !== c.destination || !(c instanceof AC)) return connect.call(this, d, ...a);
-    let g = outs.get(c); if (!g) { g = c.createGain(); g.gain.value = vol; outs.set(c, g); connect.call(g, c.destination); }
+    const O = this.awayStay ? stays : outs; let g = O.get(c); if (!g) { g = c.createGain(); g.gain.value = vol; O.set(c, g); if (this.awayStay) window.AWAY.stay(g); connect.call(g, c.destination); }   // (awayStay: heard also when the page is hidden, shared/away.js)
     connect.call(this, g, ...a); return d;
   };
   const media = new Set(), MP = HTMLMediaElement.prototype, play = MP.play, V = Object.getOwnPropertyDescriptor(MP, 'volume'); // (the radio's stream is an <audio> of its own)
@@ -119,7 +119,7 @@
     },
     still(b) { if (still === !!b) return; still = !!b; if (!still) { const L = [...waits.values()]; waits.clear(); for (const f of L) try { f(); } catch (err) { console.error('[seat]', err); } } },
     end() { for (const c of ctxs) try { AC.prototype.close.call(c); } catch { /* closed */ } for (const g of gls) try { g.getExtension('WEBGL_lose_context').loseContext(); } catch { /* none */ } gls.clear(); }, // (thrown away: the graphics card's memory is given back now, not when the browser gets round to it)
-    volume(v) { vol = Math.max(0, Math.min(1, v)); for (const c of ctxs) { const g = outs.get(c); if (g) g.gain.setTargetAtTime(vol, c.currentTime, 0.03); } for (const m of media) V.set.call(m, (m.seatVol ?? 1) * vol); },
+    volume(v) { vol = Math.max(0, Math.min(1, v)); for (const c of ctxs) for (const O of [outs, stays]) { const g = O.get(c); if (g) g.gain.setTargetAtTime(vol, c.currentTime, 0.03); } for (const m of media) V.set.call(m, (m.seatVol ?? 1) * vol); },
     shoot: (w, h, q) => new Promise((done) => { if (shot) { done(null); return; } shot = { w, h, q, done }; }),
   };
 })();

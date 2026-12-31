@@ -25,7 +25,8 @@ export class Sleeve extends ArmSkin {
     const se = this.se - (o.cuffW || 0.075), long = this.se > 1.5;
     const body = r * (1 + o.cloth), hem = long ? 0 : 0.16 * Math.max(0, (s - 0.35) / Math.max(0.2, this.se - 0.35)) ** 1.5;   // (a short sleeve opens toward its hem)
     const bag = long ? L * (0.16 * G(se - 0.085 - s, 0.085) - 0.1 * G(se - s, 0.028)) : 0, folds = long ? L * (0.05 * Math.sin((s - se) * 2 * PI / 0.085) * G(s - se + 0.09, 0.1) + 0.022 * Math.sin(s * 2 * PI / 0.19 + 1)) : 0.02 * Math.sin(s * 20);
-    return (body + (top - body) * t) * (1 + hem + bag + folds) * (g.edge === 0 ? 0.985 : 1);
+    const quilt = o.quilt ? o.quilt * (Math.abs(Math.sin(Math.PI * (s * 0.3 + 0.02) / 0.062)) ** 0.55 - 0.6) * (1 - G(s, 0.12)) : 0;
+    return (body + (top - body) * t) * (1 + hem + bag + folds + quilt) * (g.edge === 0 ? 0.985 : 1);
   }
   set(S, E, W, X, Y) {
     _u.subVectors(E, S).normalize(); this.bd.subVectors(W, E).normalize(); const c = this.bd.dot(_u); this.phi = Math.acos(Math.min(1, Math.max(-1, c))); this.bd.addScaledVector(_u, -c); if (this.bd.lengthSq() > 1e-8) this.bd.normalize(); else this.bd.set(0, 1, 0);

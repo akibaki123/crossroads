@@ -70,6 +70,7 @@ export function makeBuild(c, k = 1) {
   B.reach = B.upper + B.fore;
   B.leanRest = 0.17;
   B.chairW = Math.max(1, (B.bellyR.x + 0.03) / 0.22);
+  B.hipR = (c.hipW || 0) * k; B.bust = c.bust || 0; B.pecs = c.pecs || 0; B.soft = c.soft || 0; B.seatLeg = c.seatLeg || 0; B.legX = c.legX || 0; if (c.stoop) B.stoop = c.stoop; if (c.handR) { B.handScale = Math.min(1.08, Math.max(0.84, 0.9 * (0.5 * (headR / k) / 0.16 + 0.5 * c.handR / 0.045))) * k; B.armR1 = 0.0265 * B.handScale; B.grip = 0.064 * B.handScale; B.handLen = 0.13 * B.handScale; }   // (more-bodies.js; none of the twelve has any of it)
   return B;
 }
 
