@@ -1,0 +1,18 @@
+// THE LOW SHELF beside the bookcase that is a door (?klub; places.js POLICA): the same old wood, half as high, nearly empty, so that the big one stands with something and what is looked at is still the big one: nothing on it is red.
+// On top a little lamp whose light reaches the red book. In the hall's own metres.
+const PI = Math.PI, WOOD = 0x4a2814, DARK = 0x2c170c;
+export function polica(p, S) {
+  const W = S.z[1] - S.z[0], H = S.h, D = S.d, wd = { color: WOOD, mat: 'wood', gloss: 0.4, fine: 0.35 }, brass = { color: 0xc89a48, mat: 'chrome' };
+  p.at(S.x, 0, (S.z[0] + S.z[1]) / 2, PI / 2);   // (it looks into the hall along its +z; its +x is toward the bookcase)
+  for (const s of [-1, 1]) p.box(0.028, H - 0.03, D - 0.02, { x: s * (W / 2 - 0.014), y: (H - 0.03) / 2, z: D / 2 - 0.01, ...wd }); p.box(W + 0.03, 0.032, D + 0.01, { y: H - 0.016, z: D / 2 - 0.002, ...wd, color: 0x5a3018 }); p.box(W - 0.05, H - 0.1, 0.008, { y: H / 2, z: 0.006, color: 0x1c0e07, mat: 'wood', bright: 0.6 }); p.box(W - 0.05, 0.07, 0.02, { y: 0.035, z: D - 0.04, ...wd, color: DARK });
+  const Y = [0.085, 0.42, 0.75]; for (const y of Y) p.box(W - 0.056, 0.022, D - 0.04, { y: y - 0.011, z: D / 2 - 0.012, ...wd });
+  const book = (x, y, w, h, c, rz = 0) => { p.box(w * 0.94, h, 0.155, { x, y: y + h / 2, z: 0.115, rz, color: c, mat: 'cloth' }); p.box(w * 0.8, 0.003, 0.145, { x, y: y + h + 0.0005, z: 0.111, rz, color: 0xcfc0a0, mat: 'paint' }); }, flat = (x, y, w, h, d, ry, c) => { p.box(w, h, d, { x, y: y + h / 2, z: 0.125, ry, color: c, mat: 'cloth' }); p.box(w * 0.97, h * 0.7, d * 0.98, { x: x + 0.006, y: y + h / 2, z: 0.127, ry, color: 0xcfc0a0, mat: 'paint' }); };
+  // bottom: a crate of old records and nothing else; middle: three books that fell over, a gap, a ball; above: two lying, a tin of darts
+  p.box(0.3, 0.17, 0.19, { x: -0.18, y: Y[0] + 0.085, z: 0.125, color: 0x7a5430, mat: 'wood', gloss: 0.1 }); for (let i = 0; i < 9; i++) p.box(0.011, 0.215, 0.17, { x: -0.3 + i * 0.027, y: Y[0] + 0.122, z: 0.125, rz: 0.03 * ((i % 3) - 1), color: [0x3a4a52, 0xb8a878, 0x5a5a40, 0x2c3a34, 0x8a7a58][i % 5], mat: 'paint' });
+  book(-0.31, Y[1], 0.036, 0.235, 0x3c4a3a); book(-0.272, Y[1], 0.03, 0.215, 0x6a5a40); book(-0.222, Y[1], 0.034, 0.225, 0x2c3a52, 0.2); p.ball(0.052, { x: 0.2, y: Y[1] + 0.052, z: 0.13, color: 0xd8ccae, mat: 'lacquer', gloss: 0.9 }, 16, 10);
+  flat(0.16, Y[2], 0.21, 0.034, 0.16, 0.12, 0x55402c); flat(0.15, Y[2] + 0.034, 0.19, 0.028, 0.15, -0.2, 0x384048); p.cyl(0.042, 0.042, 0.1, 14, { x: -0.24, y: Y[2] + 0.05, z: 0.14, color: 0x4a5a4a, top: 0x8a8a78, mat: 'lacquer' });
+  // on top: the lamp on the bookcase's side, a plant that manages without the sun
+  const lx = (S.z[0] + S.z[1]) / 2 - S.lamp[2]; p.cyl(0.062, 0.07, 0.02, 18, { x: lx, y: H + 0.01, z: 0.14, ...brass }); p.cyl(0.008, 0.008, 0.2, 8, { x: lx, y: H + 0.12, z: 0.14, ...brass }); p.lathe([[0.1, 0], [0.085, 0.06], [0.055, 0.13]], 20, { x: lx, y: H + 0.2, z: 0.14, color: 0xffa850, top: 0xffd8a0, mat: 'glow', bright: 1.0, pulse: 1 }); p.halo(0.85, 0.85, { x: lx, y: H + 0.26, z: 0.1, color: 0xff9a40, bright: 0.3, pulse: 1 });
+  const gx = -0.22; p.lathe([[0.05, 0], [0.066, 0.1], [0.07, 0.105], [0.06, 0.105], [0, 0.095]], 14, { x: gx, y: H, z: 0.14, color: 0x8a7a62, mat: 'lacquer', gloss: 0.3 }); for (let i = 0; i < 9; i++) { const a = i * 2.4, r = 0.05 + 0.014 * (i % 4), h = 0.13 + 0.022 * (i % 5); p.tube([[gx, H + 0.09, 0.14], [gx + Math.cos(a) * r * 0.5, H + 0.09 + h * 0.8, 0.14 + Math.sin(a) * r * 0.5], [gx + Math.cos(a) * r * 1.7, H + 0.09 + h * 0.75, 0.14 + Math.sin(a) * r * 1.5]], 0.009, { color: i % 2 ? 0x3a6a34 : 0x2c5a30, mat: 'cloth', n: 7, seg: 4 }); }
+  p.end();
+}

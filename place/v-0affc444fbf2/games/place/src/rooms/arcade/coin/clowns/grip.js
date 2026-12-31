@@ -1,0 +1,16 @@
+// A HAND ON THE SMALL BALL, fitted to it as basketball's hand is to its own (../basket/grip.js): it lies in the roots of the fingers, each is closed bone by bone till it touches, the thumb is turned till it does. No finger inside it (check.mjs "coin clowns").
+import * as THREE from 'three';
+import { handBones, FING, THUMB, newBones } from '../../../../../../mau-mau/src/view/hand-rig.js';
+import { POSES } from '../../../../../../mau-mau/src/view/youarm.js';
+import { R } from './rule.js';
+const _a = new THREE.Vector3(), _b = new THREE.Vector3(), B = newBones(), GAP = 0.0008, got = new Map();
+const seg = (b, l, r0, r1, c, k) => { _a.set(0, 0, 0).applyMatrix4(b); _b.set(0, 0, l * k).applyMatrix4(b); let m = 9; for (let i = 0; i <= 8; i++) { const u = i / 8; m = Math.min(m, Math.hypot(_a.x + (_b.x - _a.x) * u - c[0], _a.y + (_b.y - _a.y) * u - c[1], _a.z + (_b.z - _a.z) * u - c[2]) - R - (r0 + (r1 - r0) * u) * k); } return m; };
+export function gaps(pose, c, k) { handBones(pose, k, B); const o = { fing: [], palm: 9 }; FING.forEach((F, f) => o.fing.push([0, 1, 2].map((j) => seg(B[1 + f * 3 + j], F.l[j], F.r[j], F.r[j + 1], c, k)))); o.thumb = [0, 1, 2].map((j) => seg(B[13 + j], THUMB.l[j], THUMB.r[j], THUMB.r[j + 1], c, k)); for (const x of [0.024, 0, -0.022]) for (let i = 0; i <= 8; i++) { const z = 0.012 + 0.073 * i / 8; o.palm = Math.min(o.palm, Math.hypot(x * k - c[0], -0.001 * k - c[1], z * k - c[2]) - R - 0.0165 * k); } return o; }
+// { name (of the pose, for a hand of this size), at (the ball's middle in the hand's frame, a right hand) }
+export function gripOf(k = 1) {
+  const key = k.toFixed(2); let g = got.get(key); if (g) return g; k = +key; const p = Float32Array.from(POSES.open), c = [0.006 * k, 0, 0.094 * k]; p[12] = 0.7; c[1] = -R * 0.6; { const q = () => { const z = gaps(p, c, k); return Math.min(z.palm, ...z.fing.map((f) => f[0])); }; for (let f = 0; f < 4; f++) p[f * 3] = p[f * 3 + 1] = p[f * 3 + 2] = 0; for (let i = 0; i < 200 && q() < GAP; i++) c[1] -= 0.0004; }
+  for (let f = 0; f < 4; f++) for (let j = 0; j < 3; j++) { const i = f * 3 + j; p[i] = j ? 0.02 : -0.1; if (!j) p[i + 1] = p[i + 2] = 0.02; for (; p[i] < (f === 3 ? 1.3 : 1.45); p[i] += 0.01) if (Math.min(...gaps(p, c, k).fing[f].slice(j)) < GAP) { p[i] -= 0.01; break; } }
+  let best = null, m = 9; for (const y of [0.55, 0.75, 0.95, 1.15]) for (let x = -0.3; x < 1.4; x += 0.05) for (const z of [-1.1, -0.8, -0.5]) { p[13] = y; p[14] = x; p[15] = z; p[16] = p[17] = 0.03; let t = gaps(p, c, k).thumb; if (Math.min(...t) < GAP) continue; for (const j of [1, 2]) for (let n = 0; n < 50; n++) { if (gaps(p, c, k).thumb[j] < GAP) { p[15 + j] -= 0.02; break; } p[15 + j] += 0.02; } t = gaps(p, c, k).thumb; const w = Math.max(0, t[1]) * 0.6 + Math.max(0, t[2]) * 2 + 50 * Math.max(0, -Math.min(...t)) + 0.012 * (Math.abs(p[16]) + Math.abs(p[17])); if (w < m) { m = w; best = [p[13], p[14], p[15], p[16], p[17]]; } }
+  if (best) for (let i = 0; i < 5; i++) p[13 + i] = best[i]; const name = 'loptica' + key; POSES[name] = p; g = { name, at: c, pose: p }; got.set(key, g); return g;
+}
+export const inHand = (u, g, o) => o.copy(u.W).addScaledVector(u.X, g.at[0]).addScaledVector(u.Y, g.at[1]).addScaledVector(u.Z, g.at[2]);

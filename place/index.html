@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <html lang="sr">
 <head>
-<meta name="place-build" content="ab9cf3285bc3 1798754421713">
-<base href="v-ab9cf3285bc3/games/place/">
+<meta name="place-build" content="0affc444fbf2 1798758532187">
+<base href="v-0affc444fbf2/games/place/">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Igraonica</title>
@@ -60,6 +60,8 @@
 <link rel="modulepreload" href="./src/menu.js">
 <link rel="modulepreload" href="./src/lucky6/open.js">
 <link rel="modulepreload" href="./src/words.js">
+<link rel="modulepreload" href="./src/who.js">
+<link rel="modulepreload" href="./src/door/names.js">
 <link rel="modulepreload" href="./src/entry.js">
 <link rel="modulepreload" href="./src/start/index.js">
 <link rel="modulepreload" href="./src/street/index.js">
@@ -184,10 +186,18 @@
 <link rel="modulepreload" href="./src/rooms/arcade/coin/claw/rule.js">
 <link rel="modulepreload" href="./src/rooms/arcade/coin/claw/look.js">
 <link rel="modulepreload" href="./src/rooms/arcade/coin/claw/machine.js">
+<link rel="modulepreload" href="./src/rooms/arcade/coin/clowns/index.js">
+<link rel="modulepreload" href="./src/rooms/arcade/coin/clowns/rule.js">
+<link rel="modulepreload" href="./src/rooms/arcade/coin/clowns/look.js">
+<link rel="modulepreload" href="./src/rooms/arcade/coin/light/rec.js">
+<link rel="modulepreload" href="./src/rooms/arcade/wave.js">
+<link rel="modulepreload" href="./src/rooms/arcade/coin/clowns/head.js">
+<link rel="modulepreload" href="./src/rooms/arcade/coin/clowns/face.js">
+<link rel="modulepreload" href="./src/rooms/arcade/coin/clowns/booth.js">
+<link rel="modulepreload" href="./src/rooms/arcade/coin/clowns/grip.js">
 <link rel="modulepreload" href="./src/rooms/arcade/coin/light/index.js">
 <link rel="modulepreload" href="./src/rooms/arcade/coin/light/rule.js">
 <link rel="modulepreload" href="./src/rooms/arcade/coin/light/look.js">
-<link rel="modulepreload" href="./src/rooms/arcade/coin/light/rec.js">
 <link rel="modulepreload" href="./src/rooms/arcade/coin/whack/index.js">
 <link rel="modulepreload" href="./src/rooms/arcade/coin/whack/rule.js">
 <link rel="modulepreload" href="./src/rooms/arcade/coin/whack/look.js">
@@ -198,7 +208,6 @@
 <link rel="modulepreload" href="./src/rooms/arcade/build.js">
 <link rel="modulepreload" href="./src/kit/uneven-draw.js">
 <link rel="modulepreload" href="./src/kit/machine.js">
-<link rel="modulepreload" href="./src/rooms/arcade/wave.js">
 <link rel="modulepreload" href="./src/rooms/pc/together.js">
 <link rel="modulepreload" href="./src/rooms/arcade/look.js">
 <link rel="modulepreload" href="./src/rooms/arcade/wild.js">
@@ -277,6 +286,7 @@
 <link rel="modulepreload" href="./src/rooms/igre/table/sound.js">
 <link rel="modulepreload" href="./src/rooms/igre/table/driver.js">
 <link rel="modulepreload" href="./src/rooms/igre/boards/sah/think.js">
+<link rel="modulepreload" href="./src/rooms/igre/crackle.js">
 <link rel="modulepreload" href="./src/rooms/igre/table/play.js">
 <link rel="modulepreload" href="./src/rooms/igre/table/view.js">
 <link rel="modulepreload" href="./src/rooms/igre/boards/bezi/look.js">
@@ -333,6 +343,8 @@
 <link rel="modulepreload" href="./src/ride/looks/plain.js">
 <link rel="modulepreload" href="./src/ride/sound.js">
 <link rel="modulepreload" href="./src/ride/rec.js">
+<link rel="modulepreload" href="./src/rooms/sala/places.js">
+<link rel="modulepreload" href="./src/rooms/klub/plan.js">
 <link rel="modulepreload" href="./src/charm/index.js">
 <link rel="modulepreload" href="./src/charm/cat.js">
 <link rel="modulepreload" href="./src/charm/cat-way.js">
@@ -345,12 +357,15 @@
 <link rel="modulepreload" href="./src/wayin/cave.js">
 <link rel="modulepreload" href="./src/wayin/tunnel.js">
 <link rel="modulepreload" href="./src/wayin/sound.js">
+<link rel="modulepreload" href="./src/door/build.js">
 <link rel="modulepreload" href="./src/watch/index.js">
 <link rel="modulepreload" href="./src/watch/feel.js">
 <link rel="modulepreload" href="./src/watch/look.js">
 <link rel="modulepreload" href="./src/watch/eyes.js">
 <link rel="modulepreload" href="./src/watch/arm.js">
 <link rel="modulepreload" href="./src/watch/sound.js">
+<link rel="modulepreload" href="./src/watch/table.js">
+<link rel="modulepreload" href="./src/watch/cheat.js">
 <link rel="modulepreload" href="./src/rooms/ulaz/cams.js">
 <link rel="modulepreload" href="./src/held/index.js">
 <link rel="modulepreload" href="./src/held/list.js">
@@ -367,10 +382,78 @@
 <link rel="modulepreload" href="../mau-mau/src/view/tipsy.js">
 <link rel="modulepreload" href="../mau-mau/src/view/tipsy-fx.js">
 <link rel="modulepreload" href="../mau-mau/src/view/tipsy-jokes.js">
+<link rel="modulepreload" href="./src/rooms/cards/boards.js">
 <link rel="modulepreload" href="./src/rooms/cards/build.js">
 <link rel="modulepreload" href="./src/rooms/cards/index.js">
 <link rel="modulepreload" href="./src/rooms/cards/vuce.js">
 <link rel="modulepreload" href="./src/charm/street.js">
+<link rel="modulepreload" href="./src/rooms/klub/bar.js">
+<link rel="modulepreload" href="./src/rooms/klub/build.js">
+<link rel="modulepreload" href="./src/rooms/klub/draw.js">
+<link rel="modulepreload" href="./src/rooms/klub/hall.js">
+<link rel="modulepreload" href="./src/rooms/klub/sets.js">
+<link rel="modulepreload" href="./src/rooms/klub/tables.js">
+<link rel="modulepreload" href="./src/rooms/poker/lay.js">
+<link rel="modulepreload" href="./src/bay/games/poker/seats.js">
+<link rel="modulepreload" href="./src/rooms/poker/club.js">
+<link rel="modulepreload" href="./src/bay/games/poker/hand.js">
+<link rel="modulepreload" href="./src/bay/games/poker/eval.js">
+<link rel="modulepreload" href="./src/bay/games/poker/bots.js">
+<link rel="modulepreload" href="./src/bay/games/poker/rules.js">
+<link rel="modulepreload" href="./src/rooms/klub/dancer/dancer.js">
+<link rel="modulepreload" href="./src/rooms/klub/dancer/moves.js">
+<link rel="modulepreload" href="./src/rooms/klub/dancer/face.js">
+<link rel="modulepreload" href="../../vendor/three/addons/libs/meshopt_decoder.module.js">
+<link rel="modulepreload" href="./src/rooms/klub/guests.js">
+<link rel="modulepreload" href="./src/rooms/poker/play.js">
+<link rel="modulepreload" href="./src/bay/sound/index.js">
+<link rel="modulepreload" href="./src/bay/sound/engine.js">
+<link rel="modulepreload" href="./src/bay/sound/list.js">
+<link rel="modulepreload" href="./src/bay/sound/mammoth.js">
+<link rel="modulepreload" href="./src/bay/sound/kit.js">
+<link rel="modulepreload" href="./src/bay/sound/slots.js">
+<link rel="modulepreload" href="./src/bay/sound/tables.js">
+<link rel="modulepreload" href="./src/bay/sound/town.js">
+<link rel="modulepreload" href="./src/bay/sound/hype.js">
+<link rel="modulepreload" href="./src/bay/sound/his.js">
+<link rel="modulepreload" href="./src/bay/core/sounds.js">
+<link rel="modulepreload" href="./src/bay/core/line.js">
+<link rel="modulepreload" href="./src/door/room.js">
+<link rel="modulepreload" href="../mau-mau/src/net/smooth.js">
+<link rel="modulepreload" href="./src/door/lines.js">
+<link rel="modulepreload" href="./src/door/self.js">
+<link rel="modulepreload" href="./src/bay/core/cheat.js">
+<link rel="modulepreload" href="./src/bay/sound/panel.js">
+<link rel="modulepreload" href="./src/rooms/poker/seat.js">
+<link rel="modulepreload" href="./src/bay/games/poker/look.js">
+<link rel="modulepreload" href="./src/bay/games/cards-kit/cards.js">
+<link rel="modulepreload" href="../mau-mau/src/view/card-art.js">
+<link rel="modulepreload" href="./src/bay/games/cards-kit/dealer.js">
+<link rel="modulepreload" href="./src/bay/crowd/bodies.js">
+<link rel="modulepreload" href="./src/bay/crowd/skin.js">
+<link rel="modulepreload" href="./src/bay/crowd/staff.js">
+<link rel="modulepreload" href="./src/bay/core/rng.js">
+<link rel="modulepreload" href="./src/bay/games/poker/table.js">
+<link rel="modulepreload" href="./src/bay/games/poker/piles.js">
+<link rel="modulepreload" href="./src/bay/games/poker/peek.js">
+<link rel="modulepreload" href="./src/bay/games/poker/folk.js">
+<link rel="modulepreload" href="./src/bay/crowd/look.js">
+<link rel="modulepreload" href="./src/bay/core/many.js">
+<link rel="modulepreload" href="./src/bay/crowd/wear.js">
+<link rel="modulepreload" href="./src/bay/crowd/sim.js">
+<link rel="modulepreload" href="./src/bay/crowd/hunt.js">
+<link rel="modulepreload" href="./src/bay/games/poker/rack.js">
+<link rel="modulepreload" href="./src/bay/games/poker/tricks.js">
+<link rel="modulepreload" href="./src/bay/games/poker/theirs.js">
+<link rel="modulepreload" href="./src/bay/games/poker/hands.js">
+<link rel="modulepreload" href="./src/bay/core/mine.js">
+<link rel="modulepreload" href="./src/bay/core/show.js">
+<link rel="modulepreload" href="./src/watch/seated.js">
+<link rel="modulepreload" href="./src/rooms/poker/panel.js">
+<link rel="modulepreload" href="./src/rooms/poker/scene.js">
+<link rel="modulepreload" href="./src/rooms/poker/drag.js">
+<link rel="modulepreload" href="./src/rooms/klub/index.js">
+<link rel="modulepreload" href="./src/rooms/poker/brain.js">
 <link rel="modulepreload" href="./src/rooms/pc/boot-pic.js">
 <link rel="modulepreload" href="./src/rooms/pc/power.js">
 <link rel="modulepreload" href="./src/rooms/pc/boot.js">
@@ -385,6 +468,8 @@
 <link rel="modulepreload" href="./src/rooms/pc/decor.js">
 <link rel="modulepreload" href="./src/rooms/pc/tire.js">
 <link rel="modulepreload" href="./src/door/choice.js">
+<link rel="modulepreload" href="./src/rooms/poker/build.js">
+<link rel="modulepreload" href="./src/rooms/poker/index.js">
 <link rel="modulepreload" href="./src/rooms/predsoblje/build.js">
 <link rel="modulepreload" href="./src/wanted.js">
 <link rel="modulepreload" href="../mau-mau/src/frame-pics.js">
@@ -418,10 +503,10 @@
 <link rel="modulepreload" href="./src/rooms/sala/pikado/look.js">
 <link rel="modulepreload" href="./src/rooms/sala/pikado/sound.js">
 <link rel="modulepreload" href="./src/rooms/sala/uskoro.js">
-<link rel="modulepreload" href="./src/rooms/sala/places.js">
 <link rel="modulepreload" href="./src/rooms/sala/lit.js">
 <link rel="modulepreload" href="./src/rooms/sala/lista.js">
 <link rel="modulepreload" href="./src/rooms/sala/index.js">
+<link rel="modulepreload" href="./src/rooms/sala/polica.js">
 <link rel="modulepreload" href="./src/charm/ball.js">
 <link rel="modulepreload" href="./src/rooms/stairs/build.js">
 <link rel="modulepreload" href="./src/rooms/stairs/index.js">
