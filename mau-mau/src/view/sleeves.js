@@ -19,6 +19,7 @@ export class Sleeve extends ArmSkin {
   radiusAt(g) {
     const o = this.o, s = Math.max(0, g.s), r = this.bare(s), top = o.top || o.rSh, k = Math.max(0, 1 - s / 0.62), t = k * k * (3 - 2 * k), L = o.loose ?? 0.5;
     if (g.s < 0) return top * Math.sqrt(1 - (g.s / o.dome) ** 2);
+    if (g.kind === 2 && o.muscle) return (r + (top * 0.94 - o.rSh) * t) * (1 + o.muscle * (0.3 * G(s - 0.52, 0.2) + 0.26 * G(s - 1.24, 0.17) - 0.05 * G(s - 0.98, 0.07)));
     if (g.kind === 2) return (r + (top * 0.9 - o.rSh) * t) * (g.edge === 3 ? 1.01 : 1);
     if (g.kind === 1) return r * (1 + o.cloth * 0.75) + 0.0022;
     const se = this.se - (o.cuffW || 0.075), long = this.se > 1.5;

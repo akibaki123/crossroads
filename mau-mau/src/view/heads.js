@@ -18,6 +18,7 @@
 
 import * as THREE from 'three';
 import { Field, Clay, placed, shoot, normalAt, columns, clamp, mix, sm, V } from './sculpt.js';
+import { customOf, kept } from './custom.js';
 
 const PI = Math.PI, TAU = PI * 2;
 // bones: 0 body, 1 pelvis, 2 chest, 3 neck, 4 head, 5 jaw, 6 / 7 the cheeks (his left / right), 8 / 9 the shoulders
@@ -41,27 +42,31 @@ const HEADS = {
   deda: { cran: [0.9, 0.78, 0.88, 0.2, -0.08], face: [0.8, 0.6, 0.72, -0.34, 0.1], chin: [-0.86, 0.6, 0.16, 1.25], cheek: [0.46, -0.24, 0.54, 0.22], brow: 0.13, browY: 0.22, jowl: 0.26, neck: [0.32, 0.42], neckZ: -0.02, adam: 0.8, ear: [0.37, -0.1, 0.75], nose: { y: -0.39, r: 0.2, w: 0.98, h: 1.18, len: 0.42, out: 0.62, wing: 0.55 } },
   zile: { cran: [0.86, 0.8, 0.86, 0.2, -0.1], face: [0.6, 0.7, 0.68, -0.36, 0.12], chin: [-0.93, 0.52, 0.135, 1.25], cheek: [0.42, -0.4, 0.44, 0.1], bone: 0.18, brow: 0.1, browY: 0.2, sock: 0.17, neck: [0.28, 0.34], adam: 0.8, ear: [0.2, -0.02, 0.4], nose: { y: -0.35, r: 0.112, w: 0.85, h: 1.1, len: 0.5, out: 0.95, wing: 0.4 } },
   sef: { cran: [0.88, 0.8, 0.88, 0.2, -0.1], face: [0.82, 0.62, 0.76, -0.34, 0.1], chin: [-0.82, 0.54, 0.18, 1.2], cheek: [0.48, -0.26, 0.55, 0.32], brow: 0.08, jowl: 0.18, neck: [0.4, 0.46], ear: [0.24, -0.02, 0.6], nose: { y: -0.32, r: 0.155, w: 0.95, h: 1.05, len: 0.4, out: 0.8, wing: 0.55, up: 0.3 } },
+  bata: { cran: [0.88, 0.82, 0.88, 0.2, -0.1], face: [0.85, 0.64, 0.75, -0.38, 0.08], chin: [-0.87, 0.56, 0.23, 1.75], cheek: [0.46, -0.28, 0.52, 0.21], bone: 0.13, brow: 0.14, browY: 0.21, jowl: 0.13, neck: [0.8, 1.02], muz: [0.38, 0.24, 0.23], ear: [0.19, -0.02, 0.6], nose: { y: -0.31, r: 0.135, w: 1.15, h: 0.9, len: 0.4, out: 0.6, wing: 0.55 } },   // the bouncer, about thirty-five: a fist with eyes
+  straza1: { cran: [0.9, 0.84, 0.9, 0.2, -0.1], face: [0.8, 0.66, 0.74, -0.36, 0.1], chin: [-0.85, 0.55, 0.2, 1.55], cheek: [0.45, -0.28, 0.52, 0.22], bone: 0.13, brow: 0.11, browY: 0.21, neck: [0.74, 0.92], muz: [0.4, 0.26, 0.25], ear: [0.2, -0.02, 0.45], nose: { y: -0.31, r: 0.14, w: 1.15, h: 0.9, len: 0.36, out: 0.55, wing: 0.6 } },
+  straza2: { cran: [0.89, 0.82, 0.88, 0.2, -0.1], face: [0.86, 0.66, 0.76, -0.36, 0.08], chin: [-0.82, 0.55, 0.21, 1.5], cheek: [0.48, -0.28, 0.52, 0.27], brow: 0.1, jowl: 0.14, neck: [0.76, 0.94], muz: [0.42, 0.26, 0.25], ear: [0.2, -0.02, 0.45], nose: { y: -0.31, r: 0.15, w: 1.18, h: 0.9, len: 0.34, out: 0.55, wing: 0.62 } },
 };
-export const headOf = (id) => { const h = HEADS[id] || HEADS.sef; return { ...D, ...h, nose: { ...D.nose, ...h.nose } }; };
+export const headOf = (id) => { const h = HEADS[id] || customOf(id)?.head || HEADS.sef; return { ...D, ...h, nose: { ...D.nose, ...h.nose } }; };
 
 // the skin of one head as a field, in shares; the neck goes down to `foot`
-function skullField(H, foot) {
+export function skullField(H, foot) {
   const F = new Field(), [cw, ch, cd, cy, cz] = H.cran, [fw, fh, fd, fy, fz] = H.face, [kx, ky, kz, kr] = H.cheek, [hy, hz, hr, hw] = H.chin;
   F.ell(0, cy, cz, cw, ch, cd, 0.1);
   F.ell(0, fy, fz, fw, fh, fd, 0.22);
-  F.cap([0, -0.55, H.neckZ], [0, foot - 0.1, H.neckZ - 0.06], H.neck[0], H.neck[1], 0.12);
-  F.ell(0, hy, hz, hr * hw, hr * 0.95, hr * 1.05, 0.16);
+  F.cap([0, -0.55, H.neckZ], [0, foot - 0.1, H.neckZ - 0.06], H.neck[0], H.neck[1], 0.12, { ix: H.neckX });
+  F.ell(0, hy, hz, hr * hw, hr * 0.95, hr * 1.05, H.chinK ?? 0.16);
   if (H.cleft) { F.ell(0.1, hy + 0.01, hz + 0.13, 0.115, 0.13, 0.1, 0.07, { m: 1 }); F.cap([0, hy + 0.07, hz + 0.27], [0, hy - 0.1, hz + 0.24], 0.018, 0.018, 0.05, { cut: 1 }); }
   F.ell(kx, ky, kz, kr, kr * 0.92, kr, 0.16, { m: 1 });
   if (H.bone) F.cap([0.4, -0.2, 0.7], [0.72, -0.03, 0.28], H.bone * 0.8, H.bone, 0.13, { m: 1 });           // a cheekbone
   if (H.jowl) F.ell(0.5, -0.66, 0.26, H.jowl, H.jowl * 0.82, H.jowl * 1.1, 0.16, { m: 1 });
   if (H.chins) { F.ell(0, -1.0, 0.28, 0.62, 0.2, 0.5, 0.09); F.ell(0, -1.24, 0.2, 0.7, 0.2, 0.52, 0.09); }
-  const [mw, mh, md] = H.muz; F.ell(0, -0.6, 0.62, mw, mh, md, 0.16);
+  const [mw, mh, md] = H.muz; F.ell(0, H.muzY ?? -0.6, 0.62, mw, mh, md, 0.16);
   F.cap([0.06, H.browY - 0.02, 0.8], [0.52, H.browY + 0.02, 0.62], H.brow * 1.1, H.brow * 0.8, 0.12, { m: 1 });
   if (H.sock) F.ell(0.36, -0.07, 1.04, 0.25, 0.22, H.sock + 0.12, 0.12, { m: 1, cut: 1 });
+  if (H.pad) F.ell(H.pad[0], H.pad[1], H.pad[2], H.pad[3], H.pad[4], H.pad[5], 0.17, { m: 1 });   // (custom.js: skin round an eye that is bigger or further out than a skull has room for)
   if (H.adam) F.ell(0, -1.16, H.neckZ + H.neck[0] * 0.92, 0.07, 0.1, 0.075 * H.adam, 0.07);
   const N = H.nose, z0 = 0.86, zt = z0 + N.r * N.out, r = N.r;
-  if (N.len) F.cap([0, N.y + N.len, z0 - 0.06], [0, N.y + r * 0.3, zt - r * 0.25], r * 0.4 * Math.min(1, N.w), r * 0.55, 0.07, { tag: 'nose' });
+  if (N.len) F.cap([0, N.y + N.len, z0 - 0.06], [0, N.y + r * 0.3, zt - r * 0.25], r * 0.4 * Math.min(1, N.w), r * (N.stem ?? 0.55), 0.07, { tag: 'nose' });
   F.ell(0, N.y + r * 0.25 * N.up, zt, r * N.w * 0.86, r * N.h, r, 0.06, { tag: 'nose' });
   if (N.wing) F.ell(r * N.w * 0.74, N.y - r * N.h * 0.28, zt - r * 0.5, r * 0.62 * N.wing + r * 0.12, r * 0.5 * N.wing + r * 0.14, r * 0.62, 0.045, { m: 1, tag: 'nose' });
   return F;
@@ -87,12 +92,16 @@ export function jawK(ny, nz, my) { return sm(my + 0.09, my - 0.2, ny) * sm(0.12,
 export const CHEEK_AT = [0.5, 0.25, 0.62], CHEEK_R = 0.36;   // (x, how far over the mouth, z), their reach
 export function cheekK(nx, ny, nz, my) { const dx = Math.abs(nx) - CHEEK_AT[0], dy = ny - my - CHEEK_AT[1], dz = nz - CHEEK_AT[2]; const d = Math.sqrt(dx * dx + dy * dy * 1.3 + dz * dz) / CHEEK_R; return d < 1 ? (1 - d * d) ** 2 : 0; }
 
-const SHAPES = new Map();
+// a crooked face (custom.js only): the nose goes one way, the chin the other, one eye sits higher. k 0 to 1; shares in, shares out
+export const bendX = (ny, nx = 0) => 0.1 * Math.exp(-(((ny + 0.3) / 0.17) ** 2) - (nx / 0.26) ** 2) - 0.15 * sm(-0.6, -0.98, ny) * (1 - sm(-1.0, -1.35, ny)), bendY = (nx) => 0.085 * Math.tanh(5 * nx);
+const bent = (f, c, r, k) => (x, y, z, skip) => { const w = k * sm(-0.1, 0.6, (z - c.z) / r.z); return w ? f(x - w * r.x * bendX((y - c.y) / r.y, (x - c.x) / r.x), y - w * r.y * bendY((x - c.x) / r.x), z, skip) : f(x, y, z, skip); };
+
+const SHAPES = kept(new Map(), null, true);
 // a head's skin, once per person and size: { f (metres, head frame), front, H, eyeZ(x, y) }
 export function headShape(id, B, k = B.k || 1) {
   const key = id + '|' + k.toFixed(4); let S = SHAPES.get(key); if (S) return S;
   const H = headOf(id), c = B.headC, r = B.headR3, foot = (-B.neck - c.y) / r.y;
-  const F = skullField(H, foot), f = placed(F, c, r, B.headR);
+  const F = skullField(H, foot), f0 = placed(F, c, r, B.headR), f = H.bend ? bent(f0, c, r, H.bend) : f0;
   S = { H, F, f, foot, front: new Front(f, c, r) }; SHAPES.set(key, S); return S;
 }
 
@@ -109,44 +118,49 @@ export function buildHead(id, B, L, skinHex, hairHex, my, low, uvOf) {
   };
   const blush = (x, y, z) => { const nx = (x - c.x) / r.x, ny = (y - c.y) / r.y, zz = (z - c.z) / r.z; const d = Math.hypot((Math.abs(nx) - 0.5) / 0.34, (ny + 0.3) / 0.3), n = Math.hypot(nx / 0.2, (ny - H.nose.y) / 0.22); return clamp(0.35 * sm(-1.6, -0.3, ny) + 0.65 * (zz > 0 ? Math.max(1 - d * d, 1 - n * n, 0) : 0), 0, 1); };
   // ---- the skin: rows from the foot of the neck up over the crown, close together over the face
-  const rows = [], z0 = 0, N = low ? 0.62 : 1;
+  const fine = !low && L.fine || 1, rows = [], z0 = 0, N = low ? 0.62 : fine;   // (fine: a head seen as big as the screen, the face editor's)
   const add = (n, a, b) => { n = Math.max(1, Math.round(n * N)); for (let i = 0; i < n; i++) { const t = i / n; rows.push({ y: c.y + mix(a[0], b[0], t) * r.y, el: mix(a[1], b[1], t), z: z0 }); } };
   add(3, [S.foot - 0.12, -0.35], [Math.min(-0.95, S.foot + 0.12), 0]); add(2, [Math.min(-0.95, S.foot + 0.12), 0], [-0.86, -0.42]); add(3, [-0.86, -0.42], [0, -1.12]);
   add(15, [0, -1.12], [0, -0.1]); add(8, [0, -0.1], [0, 0.5]); add(6, [0, 0.5], [0, PI / 2 - 0.02]); rows.push({ y: c.y, el: PI / 2 - 0.004, z: z0 });
-  const cols = columns(Math.round(42 * (low ? 0.65 : 1)), 2.3);
-  m.field(f, rows, cols, { far: Math.max(r.x, r.y, r.z) * 2.1, w: W, blush, code: 0, uv: uvOf, reach: R * 0.22, ao: 0.6, color: 0xffffff, keep: L.hair === 'horseshoe' ? null : (p) => { const y = (p.y - c.y) / r.y, z = (p.z - c.z) / r.z; return y < 0.8 && (z > -0.35 || y < (L.hair === 'toque' ? 0.62 : 0.25)); } });   // (the scalp under the hair is not drawn)
+  const cols = columns(Math.round(42 * (low ? 0.65 : fine)), L.scalp ? 3.0 : 2.3);
+  if (L.scalp) { const a = Math.atan(H.nose.r * H.nose.w * r.x / r.z), n = low ? 4 : 13; for (const s of [-1, 1]) for (let i = 0; i < n; i++) cols.push(s * a * mix(0.55, 1.45, (i + 0.5) / n)); cols.sort((p, q) => p - q); }   // (the side of a nose is steep: more of the grid stands there)
+  m.field(f, rows, cols, { far: Math.max(r.x, r.y, r.z) * 2.1, w: W, blush, code: 0, uv: uvOf, reach: R * 0.22, ao: 0.6, color: 0xffffff, keep: L.hair === 'horseshoe' || L.hair === 'bald' || L.scalp ? null : (p) => { const y = (p.y - c.y) / r.y, z = (p.z - c.z) / r.z; return y < 0.8 && (z > -0.35 || y < (L.hair === 'toque' ? 0.62 : 0.25)); } });   // (the scalp under the hair is not drawn)
   // ---- the tools the hair is made with
-  const P = (x, y, z) => V(c.x + x * r.x, c.y + y * r.y, c.z + z * r.z), n3 = V(0, 0, 0);
+  const hc = L.hatUp ? V(c.x, c.y + L.hatUp * r.y, c.z) : c;   // (custom.js: a hat sits higher over eyes that do)
+  const n3 = V(0, 0, 0), out = (p, by = 0.05) => { for (let i = 0; i < 6; i++) { const d = f(p.x, p.y, p.z); if (d >= by * R) break; normalAt(f, p.x, p.y, p.z, n3); p.addScaledVector(n3, by * R - d + 0.0004); } return p; };
+  const P = L.scalp ? (x, y, z) => out(V(hc.x + x * r.x, hc.y + y * r.y, hc.z + z * r.z)) : (x, y, z) => V(c.x + x * r.x, c.y + y * r.y, c.z + z * r.z);   // (custom.js: a strand goes round a cheek, never through it)
   // the spot on the skin in a direction from the head's middle, lifted by `up` (shares of R)
   const on = (x, y, z, up = 0) => { const l = Math.hypot(x, y, z) || 1, dx = x / l, dy = y / l, dz = z / l, t = shoot(f, c.x, c.y, c.z, dx, dy, dz, R * 1.7); const p = V(c.x + dx * t, c.y + dy * t, c.z + dz * t); if (up) { normalAt(f, p.x, p.y, p.z, n3); p.addScaledVector(n3, up * R); } return p; };
   const face = (x, y, up = 0) => { const X = c.x + x * r.x, Y = c.y + y * r.y; const p = V(X, Y, S.front.at(X, Y)); normalAt((a, b, q) => f(a, b, q, 'nose'), p.x, p.y, p.z, n3); return p.addScaledVector(n3, up * R); };
   const hair = new THREE.Color(hairHex), tone = (k, col = hair) => new THREE.Color(col).multiplyScalar(k);
-  const lk = (n) => (low ? Math.max(3, Math.round(n * 0.66)) : n);
-  const lock = (pts, w, o = {}) => m.lock(pts, Array.isArray(w) ? w.map((q) => q * R) : (t) => w(t) * R, { code: 5, bone: 4, color: hair, flat: 0.55, ...o, seg: low ? 4 : o.seg || 5, n: lk(Math.max(3, Math.round((o.n || 6) * 0.85))) });
+  const lk = (n) => (low ? Math.max(3, Math.round(n * 0.66)) : fine > 1 ? Math.round(n * fine) : n);
+  const lock = (pts, w, o = {}) => m.lock(pts, Array.isArray(w) ? w.map((q) => q * R) : (t) => w(t) * R, { code: 5, bone: 4, color: hair, flat: 0.55, ...o, seg: low ? 4 : (o.seg || 5) + (fine > 1 ? 4 : 0), n: lk(Math.max(3, Math.round((o.n || 6) * 0.85))) });
   // a shell of hair or cloth: a field of its own (shares), read from the head's middle; what lies under the skin is not drawn
   const shell = (build, o = {}) => {
-    const G = new Field(); build(G); if (o.warp) G.warp = o.warp; const g = placed(G, c, r, R), rs = [], n = lk(o.rows || 18), e0 = o.from ?? -0.9;
-    for (let i = 0; i <= n; i++) rs.push({ y: c.y + (o.y || 0) * r.y, z: c.z, el: mix(e0, PI / 2 - 0.004, i / n) });
+    const G = new Field(); build(G); if (o.warp) G.warp = o.warp; const g = placed(G, hc, r, R), rs = [], n = lk(o.rows || 18), e0 = o.from ?? -0.9;
+    for (let i = 0; i <= n; i++) rs.push({ y: hc.y + (o.y || 0) * r.y, z: c.z, el: mix(e0, PI / 2 - 0.004, i / n) });
     m.field(g, rs, columns(lk(o.cols || 34), o.front || 1), { far: R * (o.far || 2.2), code: o.code ?? 5, bone: 4, color: o.color ?? hair, reach: R * (o.reach || 0.12), w: o.w, uv: o.uv, shade: o.shade, paint: o.paint, keep: (p) => f(p.x, p.y, p.z) > (o.min ?? -0.0012) });
     return g;
   };
   // ---- ears: a rim, a lobe and a dark hollow
-  { const [es, ey, eo] = H.ear, s = es * R, hide = L.hair === 'long' || L.hair === 'beanie' || L.hair === 'perm' || L.hair === 'capback' && false;
+  { const [es0, ey0, eo] = H.ear, hide = L.scalp ? L.earsUnder && es0 < 0.36 : L.hair === 'long' || L.hair === 'beanie' || L.hair === 'perm' || L.hair === 'capback' && false;
     if (!hide || L.hair === 'beanie') for (const sx of [-1, 1]) {
+      const q = (H.bend || 0) * sx, es = es0 * (1 + 0.16 * q), ey = ey0 + 0.13 * q, s = es * R;
       const a = on(sx, ey, -0.12, -0.02), out = V(sx * (0.35 + eo * 0.5), 0, -0.65 + eo * 0.1).normalize(), up = V(0, 1, -0.12).normalize();
       const at = (o, u) => a.clone().addScaledVector(out, o * s).addScaledVector(up, u * s), sk = new THREE.Color(skinHex), eb = { code: 0, bone: 4, blush: 0.8 };
       const nn = V(0, 0, 0).crossVectors(out, up).multiplyScalar(sx).negate(); if (nn.z < 0) nn.negate();
-      m.lock([at(-0.05, 0.55), at(0.42, 0.98), at(0.95, 0.75), at(1.02, 0.1), at(0.72, -0.5), at(0.3, -0.95), at(-0.05, -0.75)], [s * 0.2, s * 0.24, s * 0.22, s * 0.24, s * 0.1], { ...eb, color: sk, seg: low ? 4 : 6, n: low ? 7 : 12, up: nn, grad: 0.1 });
-      m.sheet(4, 4, (u, v, p) => { const an = u * TAU, q = v * 0.9; p.copy(at(0.42 + Math.cos(an) * 0.5 * q, 0.1 + Math.sin(an) * 0.72 * q)).addScaledVector(nn, -s * 0.05 * (1 - v)); }, { ...eb, color: sk.clone().multiplyScalar(0.62), both: true });
+      m.lock([at(-0.05, 0.55), at(0.42, 0.98), at(0.95, 0.75), at(1.02, 0.1), at(0.72, -0.5), at(0.3, -0.95), at(-0.05, -0.75)], [s * 0.2, s * 0.24, s * 0.22, s * 0.24, s * 0.1], { ...eb, color: sk, seg: low ? 4 : fine > 1 ? 10 : 6, n: low ? 7 : fine > 1 ? 24 : 12, up: nn, grad: 0.1 });
+      m.sheet(fine > 1 ? 14 : 4, 4, (u, v, p) => { const an = u * TAU, q = v * 0.9; p.copy(at(0.42 + Math.cos(an) * 0.5 * q, 0.1 + Math.sin(an) * 0.72 * q)).addScaledVector(nn, -s * 0.05 * (1 - v)); }, { ...eb, color: sk.clone().multiplyScalar(0.62), both: true });
     } }
-  dressHead({ id, B, L, m, H, S, f, P, on, face, hair, tone, lock, shell, lk, low, c, r, R, skinHex, my });
+  dressHead({ id, B, L, m, H, S, f, P, on, face, hair, tone, lock, shell, lk, low, fine, c: hc, c0: c, r, R, skinHex, my, W, uvOf, out });
   return m;
 }
 
 // ------------------------------------------------------------------------------------------------ hair, hats, glasses, what hangs on an ear
 const fall = (len) => (x, y, z) => y; // (kept for reading: a lock hangs with the head)
 function dressHead(X) {
-  const { id, B, L, m, H, S, f, P, on, face, hair, tone, lock, shell, low, c, r, R, skinHex } = X;
+  const { id, B, L, m, H, S, f, P, on, hair, tone, lock, shell, low, fine, c, r, R, skinHex } = X;
+  const face = L.hatUp ? (x, y, up) => X.face(x, y + L.hatUp, up) : X.face;
   const az = (x, z) => Math.atan2(x, z), W5 = { code: 5, bone: 4 };
   // hair that hangs past the jaw goes partly with the neck and the chest, so a turned head doesn't drag it through a shoulder
   const hang = (y0, y1) => (x, y, z) => { const t = 0.75 * (1 - sm(c.y + y1 * r.y, c.y + y0 * r.y, y)); return [4, 1 - t, 2, t]; };
@@ -198,15 +212,15 @@ function dressHead(X) {
       // the hole over the strap, on his forehead: skin in it, and the tuft that lives there
       m.sheet(10, 3, (u, v, p) => { const a = PI * (1 - u), q = face(Math.cos(a) * 0.3 * v, 0.47 + Math.sin(a) * 0.3 * v, 0); p.set(q.x, q.y, 0); const ex = (q.x - c.x) / r.x / 0.99, ey = ((q.y - c.y) / r.y - 0.34) / 0.8; p.z = c.z - 0.1 * r.z + 0.99 * r.z * Math.sqrt(Math.max(0, 1 - ex * ex - ey * ey)) + R * 0.012; }, { bone: 4, code: 0, color: new THREE.Color(skinHex).multiplyScalar(0.8), both: true });
       m.lock(Array.from({ length: 9 }, (_, i) => { const a = PI * i / 8, x = Math.cos(a) * 0.31, y = 0.47 + Math.sin(a) * 0.31, ey = (y - 0.34) / 0.8, ex = x / 0.99; return V(c.x + x * r.x, c.y + y * r.y, c.z - 0.1 * r.z + 0.99 * r.z * Math.sqrt(1 - ex * ex - ey * ey) + R * 0.02); }), R * 0.028, { bone: 4, code: 1, color: dk, n: 14, seg: 5 });
-      for (let k = 0; k < 7; k++) { const u = k / 6 * 2 - 1; const b = P(u * 0.2, 0.51, 0.83); lock([b, P(u * 0.28, 0.77 - Math.abs(u) * 0.05, 1.02), P(u * 0.36 + 0.05, 0.82 - Math.abs(u) * 0.12, 1.18), P(u * 0.4 + 0.14, 0.56 + 0.1 * ((k * 5) % 3) / 2, 1.24 - 0.06 * Math.abs(u))], [0.06, 0.12, 0.105, 0.012], { n: 8, flat: 0.75, color: tone(0.9 + 0.3 * ((k * 0.618) % 1)) }); }
+      if (!L.under) for (let k = 0; k < 7; k++) { const u = k / 6 * 2 - 1; const b = P(u * 0.2, 0.51, 0.83); lock([b, P(u * 0.28, 0.77 - Math.abs(u) * 0.05, 1.02), P(u * 0.36 + 0.05, 0.82 - Math.abs(u) * 0.12, 1.18), P(u * 0.4 + 0.14, 0.56 + 0.1 * ((k * 5) % 3) / 2, 1.24 - 0.06 * Math.abs(u))], [0.06, 0.12, 0.105, 0.012], { n: 8, flat: 0.75, color: tone(0.9 + 0.3 * ((k * 0.618) % 1)) }); }
       // the peak, behind; the button
       m.sheet(8, 5, (u, v, p) => { const x = u * 2 - 1, w = 0.62 * Math.sqrt(1 - 0.35 * v * v); p.set(c.x + x * w * r.x, c.y + r.y * (0.24 - 0.2 * v - 0.12 * x * x), c.z - r.z * (0.88 + 0.72 * v * Math.sqrt(1 - 0.72 * x * x) - 0.24 * x * x)); }, { bone: 4, code: 1, color: cap, both: true, thick: 0.006 });
       m.ball(P(0, 1.14, -0.1), [R * 0.07, R * 0.04, R * 0.07], { bone: 4, code: 1, color: dk });
-      for (const sx of [-1, 1]) for (let k = 0; k < 3; k++) lock([on(sx, 0.16, 0.1 - k * 0.22, 0.0), on(sx, -0.1, 0.06 - k * 0.25, 0.05), on(sx, -0.34 - 0.05 * k, 0.1 - k * 0.3, 0.06)], [0.1, 0.09, 0.005], { flat: 0.45, up: V(sx, 0, 0), n: 4, color: tone(0.85 + 0.15 * k) });
+      if (!L.under) for (const sx of [-1, 1]) for (let k = 0; k < 3; k++) lock([on(sx, 0.16, 0.1 - k * 0.22, 0.0), on(sx, -0.1, 0.06 - k * 0.25, 0.05), on(sx, -0.34 - 0.05 * k, 0.1 - k * 0.3, 0.06)], [0.1, 0.09, 0.005], { flat: 0.45, up: V(sx, 0, 0), n: 4, color: tone(0.85 + 0.15 * k) });
       break;
     }
     case 'parting': {
-      shell((G) => { G.ell(0, 0.3, -0.14, 1.0, 0.8, 0.92, 0.1); G.ell(-0.05, 0.12, 1.12, 0.72, 0.52, 0.56, 0.06, { cut: 1 }); G.ell(1.04, -0.55, 0.22, 0.4, 0.55, 0.62, 0.05, { m: 1, cut: 1 }); G.cap([0.5, 0.86, 0.72], [0.42, 1.14, -0.5], 0.03, 0.03, 0.05, { cut: 1 }); }, { rows: 20, cols: 46, front: 1.3, warp: (x, y, z) => 0.012 * Math.sin((z + 0.25 * x) * 24), shade: (p) => (Math.abs(p.x - c.x) / r.x > 0.82 ? 1.35 : 1) });
+      shell((G) => { G.ell(0, 0.3, -0.14, 1.0, 0.8, 0.92, 0.1); G.ell(-0.05, 0.12, 1.12, 0.72, 0.52, 0.56, 0.06, { cut: 1 }); G.ell(1.04, -0.55, 0.22, 0.4, 0.55, 0.62, 0.05, { m: 1, cut: 1 }); G.cap([0.5, 0.86, 0.72], [0.42, 1.14, -0.5], 0.03, 0.03, 0.05, { cut: 1 }); }, { rows: 20, cols: 46, front: 1.3, warp: (x, y, z) => 0.012 * Math.sin((z + 0.25 * x) * 24), shade: (p) => (!L.scalp && Math.abs(p.x - c.x) / r.x > 0.82 ? 1.35 : 1) });
       for (let k = 0; k < 6; k++) { const z = 0.66 - k * 0.2; lock([on(0.44, 0.94, z * 0.9, 0.02), on(0.1, 1.0, z, 0.15 - 0.012 * k), on(-0.42, 0.88, z * 1.02, 0.12), on(-0.84, 0.46, z * 0.9 - 0.02, 0.05)], [0.05, 0.11, 0.11, 0.01], { n: 8, flat: 0.6, up: (t, p) => p.clone().sub(c), color: tone(0.94 + 0.22 * ((k * 0.618) % 1)) }); }
       lock([on(0.3, 1, -0.55, 0), on(0.34, 1.1, -0.7, 0.16), on(0.24, 1.0, -1.0, 0.24)], [0.03, 0.03, 0.004], { n: 5, seg: 4 });   // the one the ruler missed
       break;
@@ -219,9 +233,9 @@ function dressHead(X) {
     }
     case 'beanie': {
       const bc = new THREE.Color(L.beanie), dk = bc.clone().multiplyScalar(0.84);
-      for (const sx of [-1, 1]) for (let k = 0; k < 4; k++) { const z = 0.34 - k * 0.3; lock([on(sx * 0.95, 0.24, z, 0.0), P(sx * (1.0 - 0.02 * k), -0.35, z * 0.95), P(sx * (0.92 - 0.02 * k), -0.92, z * 0.86 + 0.02), P(sx * (0.84 + 0.05 * k), -1.5 + 0.08 * ((k * 3) % 2), z * 0.8 + 0.05)], [0.13, 0.17, 0.16, 0.012], { n: 7, seg: 6, up: V(sx, 0, 0.1), flat: 0.42, color: tone(1 + 0.7 * ((k * 0.618) % 1)), w: hang(-0.9, -0.3) }); }
-      for (let k = 0; k < 6; k++) { const u = k / 5 * 2 - 1; lock([face(u * 0.5, 0.62, 0.0), face(u * 0.56, 0.48, 0.05), face(u * 0.6 + 0.05, 0.36 - 0.12 * Math.abs(u), 0.05)], [0.1, 0.11, 0.014], { n: 4, flat: 0.4, color: tone(1 + 0.6 * ((k * 0.37) % 1)) }); }
-      for (let k = 0; k < 4; k++) { const a = PI + (k / 3 * 2 - 1) * 0.8, sx = Math.sin(a), cz = Math.cos(a); lock([on(sx, 0.1, cz, 0), P(sx, -0.5, cz), P(sx * 0.94, -1.35, cz * 0.94)], [0.18, 0.24, 0.02], { n: 5, flat: 0.4, up: V(sx, 0, cz), w: hang(-0.9, -0.3) }); }
+      if (!L.under) for (const sx of [-1, 1]) for (let k = 0; k < 4; k++) { const z = 0.34 - k * 0.3; lock([on(sx * 0.95, 0.24, z, 0.0), P(sx * (1.0 - 0.02 * k), -0.35, z * 0.95), P(sx * (0.92 - 0.02 * k), -0.92, z * 0.86 + 0.02), P(sx * (0.84 + 0.05 * k), -1.5 + 0.08 * ((k * 3) % 2), z * 0.8 + 0.05)], [0.13, 0.17, 0.16, 0.012], { n: 7, seg: 6, up: V(sx, 0, 0.1), flat: 0.42, color: tone(1 + 0.7 * ((k * 0.618) % 1)), w: hang(-0.9, -0.3) }); }
+      if (!L.under) for (let k = 0; k < 6; k++) { const u = k / 5 * 2 - 1; lock([face(u * 0.5, 0.62, 0.0), face(u * 0.56, 0.48, 0.05), face(u * 0.6 + 0.05, 0.36 - 0.12 * Math.abs(u), 0.05)], [0.1, 0.11, 0.014], { n: 4, flat: 0.4, color: tone(1 + 0.6 * ((k * 0.37) % 1)) }); }
+      if (!L.under) for (let k = 0; k < 4; k++) { const a = PI + (k / 3 * 2 - 1) * 0.8, sx = Math.sin(a), cz = Math.cos(a); lock([on(sx, 0.1, cz, 0), P(sx, -0.5, cz), P(sx * 0.94, -1.35, cz * 0.94)], [0.18, 0.24, 0.02], { n: 5, flat: 0.4, up: V(sx, 0, cz), w: hang(-0.9, -0.3) }); }
       const rib = (x, z) => Math.sin(az(x, z) * 24);
       shell((G) => { G.ell(0, 0.62, -0.16, 1.02, 0.74, 1.0, 0.1); G.ell(-0.1, 1.06, -0.46, 0.68, 0.42, 0.62, 0.3); G.ell(0, -0.32, 0, 1.6, 0.74, 1.6, 0.03, { cut: 1 }); }, { rows: 13, cols: 48, y: 0.45, from: -0.12, code: 3, color: bc, min: -0.01, warp: (x, y, z) => 0.012 * rib(x, z) });
       m.sheet(48, 3, (u, v, p) => { const a = -u * TAU, k = 1.03 + 0.07 * Math.sin(clamp(v * 1.15, 0, 1) * PI) + (Math.round(u * 48) % 2 ? 0.014 : 0) - (v > 0.99 ? 0.1 : 0), y = 0.37 + 0.33 * v; p.set(c.x + Math.cos(a) * r.x * k, c.y + r.y * (y + 0.03 * Math.sin(a)), c.z + Math.sin(a) * r.z * k - 0.05 * r.z); }, { bone: 4, code: 3, color: dk, shade: (u) => (Math.round(u * 48) % 2 ? 1.08 : 0.86) });
@@ -231,9 +245,9 @@ function dressHead(X) {
     }
     case 'flatcap': {
       const cap = new THREE.Color(L.capCol), dk = cap.clone().multiplyScalar(0.7);
-      for (const sx of [-1, 1]) for (let k = 0; k < 5; k++) lock([on(sx, 0.2, 0.12 - k * 0.24, 0.0), on(sx, -0.02, 0.08 - k * 0.26, 0.09), on(sx, -0.24 - 0.04 * (k % 2), 0.02 - k * 0.28, 0.13)], [0.1, 0.12, 0.012], { flat: 0.5, up: V(sx, 0, 0), n: 4, color: tone(0.9 + 0.1 * (k % 2)) });
+      if (!L.under) for (const sx of [-1, 1]) for (let k = 0; k < 5; k++) lock([on(sx, 0.2, 0.12 - k * 0.24, 0.0), on(sx, -0.02, 0.08 - k * 0.26, 0.09), on(sx, -0.24 - 0.04 * (k % 2), 0.02 - k * 0.28, 0.13)], [0.1, 0.12, 0.012], { flat: 0.5, up: V(sx, 0, 0), n: 4, color: tone(0.9 + 0.1 * (k % 2)) });
       shell((G) => { G.ell(0, 0.68, -0.2, 1.1, 0.46, 1.02, 0.1); G.ell(0, 0.68, 0.44, 0.88, 0.26, 0.56, 0.24); G.ell(0, -0.3, 0.06, 1.7, 0.74, 1.8, 0.04, { cut: 1 }); }, { rows: 16, cols: 44, y: 0.4, from: -0.2, code: 4, color: cap, min: -0.01, shade: (p) => { const x = Math.abs((p.x - c.x) / r.x); return Math.abs(x - 0.4 - 0.12 * (p.z - c.z) / r.z) < 0.03 && p.y > c.y + r.y * 0.6 ? 0.72 : 1; } });
-      m.sheet(12, 5, (u, v, p) => { const x = u * 2 - 1, k = Math.sqrt(Math.max(0, 1 - 0.55 * x * x)); p.set(c.x + x * 0.8 * r.x, c.y + r.y * (0.55 - 0.05 * v - 0.15 * x * x), c.z + r.z * (0.62 * k + 0.12 + 0.36 * v * k)); }, { bone: 4, code: 4, color: dk, both: true, thick: 0.007 });
+      m.sheet(fine > 1 ? 30 : 12, 5, (u, v, p) => { const x = u * 2 - 1, k = Math.sqrt(Math.max(0, 1 - 0.55 * x * x)); p.set(c.x + x * 0.8 * r.x, c.y + r.y * (0.55 - 0.05 * v - 0.15 * x * x), c.z + r.z * (0.62 * k + 0.12 + 0.36 * v * k)); }, { bone: 4, code: L.scalp ? 1 : 4, color: dk, both: true, thick: 0.007 });
       m.ball(P(0, 1.14, -0.2), [R * 0.07, R * 0.035, R * 0.07], { bone: 4, code: 4, color: dk });
       break;
     }
@@ -247,14 +261,15 @@ function dressHead(X) {
     }
     case 'toque': {
       const w = 0xfbfaf6;
-      for (const sx of [-1, 1]) for (let k = 0; k < 3; k++) lock([on(sx, 0.22, 0.06 - k * 0.26, 0.0), on(sx, 0.0, 0.04 - k * 0.28, 0.03), on(sx, -0.22, 0.02 - k * 0.3, 0.0)], [0.11, 0.12, 0.03], { flat: 0.4, up: V(sx, 0, 0), n: 4 });
+      if (!L.under) for (const sx of [-1, 1]) for (let k = 0; k < 3; k++) lock([on(sx, 0.22, 0.06 - k * 0.26, 0.0), on(sx, 0.0, 0.04 - k * 0.28, 0.03), on(sx, -0.22, 0.02 - k * 0.3, 0.0)], [0.11, 0.12, 0.03], { flat: 0.4, up: V(sx, 0, 0), n: 4 });
       m.sheet(34, 4, (u, v, p) => { const a = -u * TAU, k = 0.985 + 0.02 * Math.sin(v * PI); p.set(c.x + Math.cos(a) * r.x * k, c.y + r.y * (0.43 + 0.33 * v), c.z + Math.sin(a) * r.z * k - 0.08 * r.z); }, { bone: 4, code: 1, color: 0xf2efe8, shade: (u, v) => (v < 0.02 ? 0.8 : 1) });
       // the crown: pleats that run up into a soft puff, flopped to one side like a tired cloud
       shell((G) => { G.ell(0, 0.8, -0.08, 0.96, 0.26, 0.96, 0.1); G.ell(0.06, 1.16, -0.12, 1.16, 0.4, 1.12, 0.2); G.ell(0.4, 1.36, -0.02, 0.62, 0.32, 0.62, 0.12); G.ell(-0.36, 1.4, -0.3, 0.62, 0.33, 0.6, 0.12); G.ell(0.12, 1.4, -0.62, 0.5, 0.28, 0.44, 0.1); }, { rows: 16, cols: 48, y: 0.8, from: -0.3, code: 1, color: w, min: -0.02, reach: 0.25, warp: (x, y, z) => 0.026 * Math.sin(az(x, z + 0.08) * 15) * (1 - sm(1.15, 1.7, y)) });
       break;
     }
   }
-  tache(X); shades(X);
+  if (L.tx) tache({ ...X, face: (x, y, up) => X.face(x * L.tx + (L.mx || 0), y + (L.mTilt || 0) * x, up) }); else tache(X);
+  shades(X); if (L.wear) L.wear(X);   // (what else custom.js people have on their heads: games/place/src/face/wear.js)
   // ---- ears and the rest of the hardware
   if (L.hoops) for (const sx of [-1, 1]) { const q = on(sx, -0.3, -0.06, 0.1), s = R * 0.24; m.sheet(14, 5, (u, v, p) => { const a = u * TAU, b = -v * TAU, k = s + Math.cos(b) * R * 0.03; p.set(q.x + sx * R * 0.05 + Math.sin(b) * R * 0.026, q.y - s + Math.cos(a) * k, q.z + 0.35 * sx * 0 + Math.sin(a) * k); }, { bone: 4, code: 9, color: 0xffcc3a }); }
   if (L.earring === 'stud') for (const sx of [-1, 1]) { const q = on(sx, -0.24, -0.04, 0.09); m.ball(q, R * 0.07, { bone: 4, code: 6, color: 0xfaf4e6 }); m.ball(V(q.x, q.y - R * 0.13, q.z + R * 0.02), R * 0.085, { bone: 4, code: 6, color: 0xfaf4e6 }); }
@@ -279,19 +294,23 @@ function tache({ L, id, m, face, lock, tone, hair, R, r, c, H, my, P }) {
 export const EX = 0.36, EY = -0.045;
 export function lensSpots(id, B) {
   const S = headShape(id, B), c = B.headC, r = B.headR3, R = B.headR, huge = id === 'mica', er = R * 0.3, out = [];
+  const G = customOf(id)?.glass; if (G) { // on the eyes as they are, and clear of the cheeks and the brow under the rim
+    for (const sx of [1, -1]) { const x = sx * G.x * r.x, y = c.y + (G.y + sx * G.dy) * r.y, rx = G.rx * R, ry = G.ry * R; let z = S.front.at(x, y) + G.out * R; for (let i = 0; i < 12; i++) { const a = i / 6 * PI, dx = Math.cos(a) * rx; z = Math.max(z, S.front.at(x + dx, y + Math.sin(a) * ry) + 0.05 * R + dx * Math.sin(sx * 0.2)); } out.push({ at: V(x, y, z), rx, ry, sq: G.sq, yaw: sx * 0.2 }); }
+    return out;
+  }
   for (const sx of [1, -1]) { const x = sx * (huge ? 0.4 : 0.37) * r.x, y = c.y + (EY - 0.0) * r.y; out.push({ at: V(x, y, S.front.at(x * 0.9, y) + R * (huge ? 0.2 : 0.19)), rx: er * (huge ? 1.32 : 1.2), ry: er * (huge ? 1.3 : 0.94), sq: huge ? 2 : 3.4, yaw: sx * 0.2 }); }
   return out;
 }
-const rimPt = (l, a, k, p) => { const ca = Math.cos(a), sa = Math.sin(a), e = 2 / l.sq, x = Math.sign(ca) * Math.abs(ca) ** e * l.rx * k, y = Math.sign(sa) * Math.abs(sa) ** e * l.ry * k; return p.set(l.at.x + x * Math.cos(l.yaw), l.at.y + y, l.at.z - x * Math.sin(l.yaw)); };
+export const rimPt = (l, a, k, p) => { const ca = Math.cos(a), sa = Math.sin(a), e = 2 / l.sq, x = Math.sign(ca) * Math.abs(ca) ** e * l.rx * k, y = Math.sign(sa) * Math.abs(sa) ** e * l.ry * k; return p.set(l.at.x + x * Math.cos(l.yaw), l.at.y + y, l.at.z - x * Math.sin(l.yaw)); };
 export function lensGeo(id, B) { // two shallow domes
   const m = new Clay(); for (const l of lensSpots(id, B)) m.sheet(20, 3, (u, v, p) => { rimPt(l, u * TAU, 1 - v, p); p.z += l.rx * 0.13 * (1 - (1 - v) * (1 - v)); }, { color: 0xffffff }); return m.build();
 }
-function shades({ id, L, m, B, on, P, R, r, c, f }) {
+function shades({ id, L, m, B, on, P, R, r, c, f, out }) {
   if (L.glasses) {
-    const col = L.glasses === 'huge' ? 0xa0268e : 0x241c18, t = R * (L.glasses === 'huge' ? 0.052 : 0.042), Ls = lensSpots(id, B), o = { bone: 4, code: 6, color: col };
+    const col = L.frame ?? (L.glasses === 'huge' ? 0xa0268e : 0x241c18), t = R * (L.glasses === 'huge' ? 0.052 : 0.042), Ls = lensSpots(id, B), o = { bone: 4, code: 6, color: col };
     for (const l of Ls) m.sheet(24, 6, (u, v, p) => { const b = -v * TAU; rimPt(l, u * TAU, 1 + Math.cos(b) * t / l.rx * 1.0, p); p.z += Math.sin(b) * t * 0.8; }, o);
-    for (const l of Ls) { const sx = Math.sign(l.at.x), a = rimPt(l, sx > 0 ? 0.3 : PI - 0.3, 1.03, V(0, 0, 0)), e = on(sx, 0.02, -0.1, 0.05); m.lock([a, V(sx * Math.max(Math.abs(a.x), r.x * 0.97), a.y, a.z - R * 0.25), e], [t * 0.75, t * 0.7], { ...o, seg: 5, n: 4 }); }
-    { const a = rimPt(Ls[0], PI - 0.35, 1.0, V(0, 0, 0)), b = rimPt(Ls[1], 0.35, 1.0, V(0, 0, 0)), q = a.clone().lerp(b, 0.5); q.y += R * 0.03; q.z += R * 0.04; m.lock([a, q, b], [t * 0.8, t * 0.8], { ...o, seg: 5, n: 4 }); }
+    for (const l of Ls) { const sx = Math.sign(l.at.x), a = rimPt(l, sx > 0 ? 0.3 : PI - 0.3, 1.03, V(0, 0, 0)), e = on(sx, 0.02, -0.1, 0.05); if (L.scalp) m.lock([a, ...[0.12, 0.3, 0.5, 0.7, 0.86].map((k) => out(a.clone().lerp(e, k).setX(sx * mix(Math.max(Math.abs(a.x), Math.abs(e.x)), Math.abs(e.x), k)), 0.045)), e], [t * 0.75, t * 0.7], { ...o, seg: 5, n: 12 }); else m.lock([a, V(sx * Math.max(Math.abs(a.x), r.x * 0.97), a.y, a.z - R * 0.25), e], [t * 0.75, t * 0.7], { ...o, seg: 5, n: 4 }); }
+    { const a = rimPt(Ls[0], PI - 0.35, 1.0, V(0, 0, 0)), b = rimPt(Ls[1], 0.35, 1.0, V(0, 0, 0)), q = a.clone().lerp(b, 0.5); q.y += R * 0.03; q.z += R * 0.04; if (L.scalp) q.z = Math.max(q.z, B.headC.z + shoot(f, q.x, q.y, B.headC.z, 0, 0, 1, R * 2) + t * 0.7); m.lock([a, q, b], [t * 0.8, t * 0.8], { ...o, seg: 5, n: 4 }); }
     if (id === 'mica') for (const l of Ls) { const sx = Math.sign(l.at.x), n = 11, a = rimPt(l, sx > 0 ? 0.3 : PI - 0.3, 1.1, V(0, 0, 0)), pts = []; // the cord of beads that keeps them on her: down past the cheeks to the back of the neck
       for (let i = 0; i <= n; i++) { const t2 = i / n; pts.push(V(mix(a.x + sx * R * 0.06, sx * r.x * 0.62, t2 * t2) + sx * R * 0.05 * Math.sin(t2 * PI), mix(a.y, c.y - r.y * 1.1, Math.sin(t2 * PI / 2)), mix(a.z - R * 0.12, c.z - r.z * 0.45, t2))); }
       pts.forEach((p, i) => m.ball(p, R * 0.034, { code: 6, color: i % 2 ? 0xffd23a : 0x35c2b0, ws: 5, hs: 4, w: () => { const k = 0.6 * i / n; return [4, 1 - k, 2, k]; } })); }

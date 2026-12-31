@@ -132,7 +132,7 @@ const SIG_FB = { kissFlick: 'kiss', blowSmoke: 'gun', windupFist: 'fist', coy: '
 class Killer extends Act {
   constructor(a, o) { super(a, o, 2.4); this.tag = 'killer'; this.peak = [0.3, 1.8]; this.slamAt = -1; }
   run(t, add) {
-    const a = this.a, v = this.target, T = this.main, e = env(t, 0.1, T, 0.45), at = this.at(v), id = a.spec.id;
+    const a = this.a, v = this.target, T = this.main, e = env(t, 0.1, T, 0.45), at = this.at(v), id = a.id;
     this.eyes(v);
     if (this.slamAt < 0 && this.free() && t < 0.7) this.slamAt = t; // the hand comes free from the card
     const ts = this.slamAt < 0 ? -1 : t - this.slamAt, up = ts >= 0 ? win(ts, 0, 0.42, 0.18, 0.06) : 0, hit = ts >= 0 ? win(ts, 0.36, 0.8, 0.03, 0.3) : 0;

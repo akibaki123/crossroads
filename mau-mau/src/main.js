@@ -23,6 +23,7 @@ import { createWorld, upOf } from './things/world.js';
 import { KINDS, kindOf } from './things/kinds.js'; // the things' physics, on the host's page (the things round) // the keymap (what sits on which key, the chip text)
 import { installEtiketa, SOUND_ICON } from './etiketa.js'; import { loadLettering } from './lettering.js'; // (the looks round) the matchbox labels everything flat is made of, and the game's own letters
 import { createAway } from './away.js'; // was the page away (the snap round)
+import { bodyIdOf, customOf, isCustom } from './view/custom.js'; // (people made in the place he walks in; alone there are none)
 import { createQuality, gpuName, LEVELS } from './quality.js'; // KVALITET (the looks round)
 import * as MM from './mouse-map.js'; // the things' mouse: which button takes, uses, tosses (the table-life round; his to edit)
 
@@ -30,6 +31,7 @@ export const PUBLIC_URL = 'https://akibaki123.github.io/crossroads/mau-mau/';
 const KEY = 'game-review/mau-mau/settings';
 const params = new URLSearchParams(location.search);
 let QUAL = null; // KVALITET (quality.js), once the 3D table is there
+let lentQ = null; const seatQuality = (q) => { if (!QUAL || q === lentQ || params.has('q')) return; lentQ = q; QUAL.lend(q); }; // (the place's own setting: 0, 1, 2, or -1 for none; said again only when it changed)
 const PLAIN = params.has('plain'), FILM = params.has('film');
 const SEAT = !FILM && window.SEAT || null; // (the place, 22 Dec: this page is open over the room he walks in: shared/seat.js, seat-play.js; null when the game runs alone)
 const $ = (id) => document.getElementById(id);
@@ -37,7 +39,7 @@ installEtiketa(); const LETTERS = loadLettering(); // (awaited before the view p
 const canvas = $('game'), hud = $('hud'), menu = $('menu');
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
-const save = (o) => { try { localStorage.setItem(KEY, JSON.stringify(o)); } catch { /* this visit only */ } };
+const save = (o) => { try { localStorage.setItem(KEY, JSON.stringify(isCustom(o.cast) ? { ...o, cast: load().cast || 'zoki' } : o)); } catch { /* this visit only */ } };
 const settings = { place: DEFAULT_PLACE, uletanje: true, scoring: 'wins', target: 300, seats: 4, cast: 'zoki', name: '', muted: false, volume: 0.6, sfx: 0.8, people: 1, music: 1, ...load() };
 // his 18 Dec 02:38 ("set the default volume here for everyone"): the mix defaults are JAČINA 0.6, ZVUCI 0.8, MUZIKA 1, and every player gets them ONCE, saved settings
 // included (the marker soundMix says it happened); a change he makes afterwards sticks. His mute is left as it is.
@@ -90,7 +92,7 @@ async function loadView() {
   view.onPhoto = (url) => addPhonePhoto(url);   // (the phone round: R on his phone's camera puts the photo in the frame, in SOBA)
   window.addEventListener('resize', () => view.resize && view.resize());
   // the sound: the events played through audio.js (sound-director.js), unlocked by every click or key
-  sound = createSoundDirector({ audio, me: () => ses.me, castOf: (s) => (ses.table[s] ? ses.table[s].cast : null), nSeats: () => ses.table.length });
+  sound = createSoundDirector({ audio, me: () => ses.me, castOf: (s) => (ses.table[s] ? bodyIdOf(ses.table[s].cast) : null), nSeats: () => ses.table.length });
   sound.setVolume(settings.volume); sound.setSfx(settings.sfx); sound.setPeople(settings.people); sound.setMusic(settings.music); sound.muted = settings.muted;
   view.onVoice = (q) => sound.voice(q);   // (the talk round: a person's voice, asked for by his own beat as his mouth opens: view/talk.js)
   const unlock = () => sound.unlock();
@@ -131,7 +133,7 @@ function spillsTick(W, dt, out) {
   }
 }
 const castList = () => (view && view.cast) || (viewMod && viewMod.cast) || CAST_IDS.map((id) => ({ id, name: id[0].toUpperCase() + id.slice(1), color: '#999' }));
-const castName = (id) => { const c = castList().find((x) => x.id === id); return c ? c.name : id; };
+const castName = (id) => { const c = castList().find((x) => x.id === bodyIdOf(id)); return c ? c.name : id; };
 
 // ---------------------------------------------------------------------------------------------
 // the session: solo (him and bots), host (him, friends, bots), friend, film
@@ -262,7 +264,7 @@ function setTable(table, fresh = false) {
 }
 // the seats of a new table: him first, then bots drawn from the other characters
 function makeSeats(n, myCast, myName, seed) {
-  const r = E.mulberry(seed), others = CAST_IDS.filter((c) => c !== myCast);
+  const r = E.mulberry(seed), others = CAST_IDS.filter((c) => c !== bodyIdOf(myCast));   // (a person made in the place wears the body of one of them: that one stays away)
   for (let i = others.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [others[i], others[j]] = [others[j], others[i]]; }
   return [{ name: myName || castName(myCast), cast: myCast, human: true }, ...others.slice(0, n - 1).map((c) => ({ name: castName(c), cast: c, human: false }))];
 }
@@ -290,7 +292,7 @@ const netFor = () => (params.get('net') === 'bc' ? bcTransport({ delayMs: Math.m
 function keepTest(u) { for (const k of ['net', 'delay', 'jitter', 'loss', 'sig', 'plain']) if (params.has(k)) u.searchParams.set(k, params.get(k)); return u; }
 async function startHost(old = null) {
   if (old) oldTable(old); else newTable('host');
-  ses.host = createHost({ runner: ses.runner, hostSeat: 0, now: realNow, castName, onChange: () => { if (ses.host.lobby) showLobby(); }, onEvents: (evs) => deliver(evs, E.snapshotFor(ses.g, 0)) });
+  ses.host = createHost({ runner: ses.runner, hostSeat: 0, now: realNow, castName, people: { all: CAST_IDS, base: bodyIdOf, made: isCustom, ok: (c) => CAST_IDS.includes(c) || !!customOf(c) }, onChange: () => { if (ses.host.lobby) showLobby(); }, onEvents: (evs) => deliver(evs, E.snapshotFor(ses.g, 0)) });
   ses.host.frame = FP.srcOf(FRAMES, FRAMES.last); // (the table's frame is the host's picture: the welcome carries it)
   ses.host.frame2 = FP.srcOf(FRAMES_OF.N, FRAMES_OF.N.last); // (and the north frame's, in its own message)
   ses.host.place = myPlace(); ses.host.picks = view && view.placeId === 'soba' && view.place.effective ? picksLine(view.place.effective()) : ''; // (the room round: the welcome carries the host's place; his picks and frame follow it)
@@ -445,7 +447,7 @@ async function startFriend(id) {
   let link; const K = early && early.id === id ? early : knock(id); early = null;
   try { link = await K.p; } catch (err) { if (SEAT) { SEAT.say('failed', { why: 'line' }); return; } M.error(err, () => startFriend(id)); return; }
   const rec = ses.seatRec && ses.seatRec.id === id ? ses.seatRec : await loadSeat(id);
-  sitDown(id, link, { tok: rec ? rec.tok : undefined, name: rec ? rec.name : settings.name, cast: rec ? rec.cast : settings.cast }, !!rec || !!SEAT);
+  sitDown(id, link, { tok: rec ? rec.tok : undefined, name: rec ? rec.name : settings.name, cast: rec && !isCustom(settings.cast) ? rec.cast : settings.cast }, !!rec || !!SEAT);
 }
 // a link to the host: the form (his name, his person), or straight back to his own chair (back)
 function sitDown(id, link, who, back) {
@@ -1189,7 +1191,7 @@ function showHit(ev, snap) {
 // ---- what just happened: the last 5 things, newest at the bottom, each fading after about 8 s
 const feedEl = $('feed'), FEED_N = 3, FEED_LIFE = 4;
 const feed = [];
-const colorOf = (seat) => { const t = ses.table[seat]; const c = t && castList().find((x) => x.id === t.cast); return c ? c.color : '#999'; };
+const colorOf = (seat) => { const t = ses.table[seat]; const c = t && castList().find((x) => x.id === bodyIdOf(t.cast)); return c ? c.color : '#999'; };
 // a seat's colour as text on the dark plates: the very dark ones (Zile's black) lightened so the name reads
 const textColorOf = (seat) => { const c = colorOf(seat), v = parseInt(c.slice(1), 16); const l = (0.3 * ((v >> 16) & 255) + 0.59 * ((v >> 8) & 255) + 0.11 * (v & 255)) / 255; return l < 0.42 ? '#e8e4da' : c; };
 const nameOf = (seat) => (ses.table[seat] ? ses.table[seat].name : '?');
@@ -1520,7 +1522,7 @@ await Promise.all([loadView(), params.has('join') ? null : loadRapier()]); // (a
 view.sinceFrame = () => Math.max(0, Math.min(1, realNow() - last));
 window.__mm = { radio: MENU_RADIO, menuRadio, snapGap: () => snapGap(), help: HELP, pointLinger: (sec) => { POINT_LINGER = sec; }, ses, E, view: () => view, snap: () => ses.snap, sendIntent, deliver, sound: () => sound, setPointing, openWheel, closeWheel, leanWheel, INSULTS, SIGNS, pauseToggle, pauseInfo, pauseMenu };
 if (FILM) { if (params.has('warm') && view.warm) view.warm({ seats: Number(params.get('seats')) || 4 }); setupFilm(); } // (?film&warm: test/hitch-page.mjs)
-else if (SEAT) (await import('./seat-play.js')).seatPlay({ SEAT, SAVED, E, ses, settings, menu, closeMenu, showHud, hideBanner, startHost, startFriend, banner, tr, early: (id) => { if (id) early = knock(id, 1); else if (early) { const K = early; K.p.then((L) => { K.link = L; }, () => { K.link = { closed: true }; }); return K; } return early; }, noEarly: () => { const K = early; early = null; if (K) K.p.then((L) => L.close(), () => {}); }, setMenuPanel, tryNewGame, endTable, makeSeats, curPlace, realNow, phys: () => RAPIER, view });
+else if (SEAT) (await import('./seat-play.js')).seatPlay({ setQuality: seatQuality, SEAT, SAVED, E, ses, settings, menu, closeMenu, showHud, hideBanner, startHost, startFriend, banner, tr, early: (id) => { if (id) early = knock(id, 1); else if (early) { const K = early; K.p.then((L) => { K.link = L; }, () => { K.link = { closed: true }; }); return K; } return early; }, noEarly: () => { const K = early; early = null; if (K) K.p.then((L) => L.close(), () => {}); }, setMenuPanel, tryNewGame, endTable, makeSeats, curPlace, realNow, phys: () => RAPIER, view });
 else if (params.has('join')) startFriend(params.get('join'));
 else if (SAVED) startHost(SAVED);
 else if (params.has('host') && !onlineBlockedHere()) { showMenu(); startHost(); }

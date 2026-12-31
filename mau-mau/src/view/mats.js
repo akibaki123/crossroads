@@ -175,7 +175,7 @@ export const kitKey = (name = '') => 'kit' + (Q.low || !KIT.env.value ? 'L|' : Q
 { // every Lambert in the game, whoever makes it
   const P = THREE.MeshLambertMaterial.prototype;
   P.onBeforeCompile = function (sh) { bindKit(sh, this); };
-  P.customProgramCacheKey = function () { return kitKey(this.userData.glass ? 'glass' : ''); };
+  P.customProgramCacheKey = function () { return kitKey(this.userData.glass ? 'glass' : '') + (Object.prototype.hasOwnProperty.call(this, 'onBeforeCompile') ? this.onBeforeCompile.toString() : ''); };   // (one with code of its own and no name of its own goes by its code: else all of those had one program, the first one's)
 }
 // what keeps three's plain Lambert (the far stadium: nothing there is close enough to show it)
 export function plain(mat) { mat.onBeforeCompile = () => {}; mat.customProgramCacheKey = () => 'plain'; return mat; }

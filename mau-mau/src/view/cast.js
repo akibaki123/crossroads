@@ -58,3 +58,11 @@ export const CAST = [
 ];
 
 export const CAST_BY_ID = Object.fromEntries(CAST.map((c) => [c.id, c]));
+
+// Somebody who never sits at this table: the bouncer of games/place (people/bouncer.js; his 24 Dec 00:15). 1.88 m, 100 kg, all of it above the belt: `leg` how thick
+// his legs are, `tall` how long. Found by his id like the others, but in no list: nobody can pick him.
+Object.defineProperty(CAST_BY_ID, 'bata', { value: { id: 'bata', name: '', color: '#e8e6de', shirt: 0xe9e6dc, skin: 0xe0a27c, hair: 0x2a1c14,
+  h: 1.235, shW: 0.285, waist: 0.8, belly: 0.115, chestD: 0.17, headR: 0.137, head: [1.0, 1.02, 1.0], neck: 0.0, arm: 1.12, armR: 0.07, leg: 0.042, tall: 1.225,
+  k: 0.7, damp: 1.2, bounce: 0.7, lean: 0.7, lookYou: 0.2, blink: 0.16, jit: 0, late: 0.2, laugh: 'huff', place: 'plop', fav: ['point'], temper: 'heavy' } });
+// The two at the door of the street outside the club (games/place/src/street; his 27 Dec): `bata`'s build in black suits. In no list: nobody can pick them.
+for (const [id, skin, hair] of [['straza1', 0x6a432d, 0x120c0a], ['straza2', 0x55342a, 0x0e0a08]]) Object.defineProperty(CAST_BY_ID, id, { value: { ...CAST_BY_ID.bata, id, color: '#101014', shirt: 0x101015, skin, hair, leg: 0.1, waist: 0.9, belly: 0.13, armR: 0.072, temper: 'heavy' } });

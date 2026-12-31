@@ -3,12 +3,15 @@
 // table undrawn; he sits back and they are his. Only loaded when shared/seat.js found the place (window.SEAT).
 // From the place (SEAT.on): start { role: 'host' | 'join' | 'back', join } · leave. To it (SEAT.say): table { join } · live (the cards are there) ·
 // seats { who, turn } (who sits, how many cards: never which) · radio { on, st, vol, url, name } · ate { name, n } (a person ate n cards in one go: the board on the room's wall) · save · hostgone / hostback · failed { why } · up.
-export function seatPlay({ SEAT, SAVED, E, ses, settings, view, endTable, makeSeats, curPlace, realNow, phys, menu, closeMenu, showHud, hideBanner, startHost, startFriend, banner, tr, early, noEarly, setMenuPanel, tryNewGame }) {
+import { customOf } from './view/custom.js';
+import { CAST_IDS } from './bots.js';
+await globalThis.window?.SEAT?.made?.(); // (people made in the place: whoever's id is a whole face can be drawn here from now on)
+export function seatPlay({ setQuality, SEAT, SAVED, E, ses, settings, view, endTable, makeSeats, curPlace, realNow, phys, menu, closeMenu, showHud, hideBanner, startHost, startFriend, banner, tr, early, noEarly, setMenuPanel, tryNewGame }) {
   let trip = 0, standing = Promise.resolve();
   // the empty menu layer stays up unseen until there is a table (main.js draws the place behind it slowly and cheaply)
   menu.style.visibility = 'hidden'; menu.classList.remove('off');
   const frames = async (n) => { for (let k = 0; k < n; k++) await new Promise((r) => requestAnimationFrame(r)); };
-  const me = () => { const w = SEAT.who; settings.name = String(w.name || '').slice(0, 16); if (w.cast) settings.cast = w.cast; const p = Number(w.people) || 1; settings.seats = p >= 5 ? 6 : p === 4 ? 5 : 4; }; // (in memory: his own game's saved choices stay as they were until he changes something)
+  const me = () => { const w = SEAT.who; settings.name = String(w.name || '').slice(0, 16); if (w.cast && (CAST_IDS.includes(w.cast) || customOf(w.cast))) settings.cast = w.cast; if (w.quality != null && setQuality) setQuality(w.quality); const p = Number(w.people) || 1; settings.seats = p >= 5 ? 6 : p === 4 ? 5 : 4; }; // (in memory: his own game's saved choices stay as they were until he changes something)
   // the picture shows the table: said once it has been drawn
   async function whenLive(k) { while (k === trip) { if (ses.snap && ses.snap.phase !== 'lobby' && ses.me >= 0 && (ses.mode !== 'friend' || (ses.guest && ses.guest.snap && ses.guest.me >= 0))) { await frames(3); if (k === trip) SEAT.say('live'); return; } await frames(1); } }
   function noGuest() { if (ses.syncTimer) clearInterval(ses.syncTimer); ses.back = null; const G = ses.guest; ses.guest = null; if (G) { G.onClosed = null; try { G.leave(true); } catch { /* gone */ } } hideBanner(); }
@@ -62,16 +65,16 @@ export function seatPlay({ SEAT, SAVED, E, ses, settings, view, endTable, makeSe
   // the table's radio, for the ones who walk by and for the big one on the counter, which keeps quiet for whoever sits here while this one plays
   let radWas = '', radAt = 0; setInterval(() => { const q = ses.mode === 'host' ? ses.g : ses.snap, r = q && q.radio; if (!r) return; const V = view, R = V && V.gimmicks && V.gimmicks._radio, L = R && R.list, s = r.on && L && L.length ? L[r.st % L.length] : null, d = { on: r.on ? 1 : 0, st: r.st, vol: r.vol, url: s ? s.url : null, name: s ? s.name : '' }, j = JSON.stringify(d); if (j === radWas && performance.now() - radAt < 5000) return; radWas = j; radAt = performance.now(); SEAT.say('radio', d); }, 120);
   // how many cards somebody ate in one go, from the game's own log (`eaten` in 'draw' and 'paid'); said once, when it is over. People only
-  let G0 = null, seen = null; const eat = new Map(), over = (s) => { const e = eat.get(s); eat.delete(s); if (e && e.n >= 3) SEAT.say('ate', { name: e.name, n: e.n }); };
+  let G0 = null, seen = null; const eat = new Map(), over = (s) => { const e = eat.get(s); eat.delete(s); if (e && e.n >= 3) SEAT.say('ate', { name: e.name, n: e.n, ...(e.k === 'seven' ? { s: 1 } : e.k === 'diamonds' ? { s: 2 } : {}) }); };   // (s: 1 all of them for sevens, 2 on a 2 of diamonds)
   setInterval(() => {
     if (ses.mode !== 'host' || !ses.g) return; const g = ses.g, L = g.log; if (g !== G0) { G0 = g; seen = L[L.length - 1] || null; eat.clear(); return; }
     let i = L.length; while (i > 0 && L[i - 1] !== seen) i--; if (!L.length) return;
-    for (; i < L.length; i++) { const ev = L[i], S = ev.seat != null && g.seats[ev.seat]; if (!S || !(ev.eaten > 0)) continue; const e = eat.get(ev.seat); if (e && ev.eaten < e.n) over(ev.seat); if (S.human) eat.set(ev.seat, { name: S.name, n: ev.eaten, t: g.now }); if (ev.type === 'paid') over(ev.seat); }
+    for (; i < L.length; i++) { const ev = L[i], S = ev.seat != null && g.seats[ev.seat]; if (!S || !(ev.eaten > 0)) continue; const e = eat.get(ev.seat); if (e && (ev.eaten < e.n || ev.kind !== e.k)) over(ev.seat); if (S.human) eat.set(ev.seat, { name: S.name, n: ev.eaten, k: ev.kind, t: g.now }); if (ev.type === 'paid') over(ev.seat); }
     seen = L[L.length - 1]; for (const [s, e] of eat) if (g.now - e.t > 9) over(s);                       // (an ace's hunt has no 'paid')
   }, 400);
   // it changed the board: said over the table, never over something the game itself is saying there
   let recT = 0; SEAT.on('record', (o) => {
-    const b = document.getElementById('banner'); if (!b || !b.classList.contains('off')) return; banner(`${o.name}: ${o.n}`, tr(o.place === 1 ? 'NOVI REKORD U VUČI' : 'NA TABLI REKORDA'));
+    const b = document.getElementById('banner'); if (!b || !b.classList.contains('off')) return; banner(`${o.name}: ${o.n}`, tr(o.place === 1 ? (o.s === 1 ? 'NOVI REKORD NA SEDMICE' : 'NOVI REKORD OD DVOJKE') : 'NA TABLI REKORDA'));
     const mine = b.textContent; clearTimeout(recT); recT = setTimeout(() => { if (b.textContent === mine) hideBanner(); }, 4200);
   });
   SEAT.game({ manual: true });

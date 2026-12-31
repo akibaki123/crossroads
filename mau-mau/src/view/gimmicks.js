@@ -13,6 +13,7 @@
 // This file: the props' hover and their local performance (his own right hand, first person), the effects every screen
 // draws (smoke, flames, seeds in flight, spinning chips) and the sounds. Pure math where it can be (Node runs it in the checks).
 
+import { bodyIdOf } from './custom.js';
 import { lipsOf } from './lips.js';
 import * as THREE from 'three';
 import { RH, blendSign } from './youhands.js';
@@ -415,7 +416,7 @@ export class Gimmicks {
   }
 
   // ---------------------------------------------------------------- things that live in the world on every screen
-  sfx(name, o) { const a = this.v.audio; if (o && o.seat != null) { const S = this.v.snap && this.v.snap.seats && this.v.snap.seats[o.seat]; if (S) o = { ...o, who: S.cast }; } if (a && a.play) { try { if ((name === 'pour' || name === 'gulp') && a.hold) a.hold(name, o); else a.play(name, o); } catch (e) { /* no sound */ } } }
+  sfx(name, o) { const a = this.v.audio; if (o && o.seat != null) { const S = this.v.snap && this.v.snap.seats && this.v.snap.seats[o.seat]; if (S) o = { ...o, who: bodyIdOf(S.cast) }; } if (a && a.play) { try { if ((name === 'pour' || name === 'gulp') && a.hold) a.hold(name, o); else a.play(name, o); } catch (e) { /* no sound */ } } }
   // a chip (or any flat disc object) spinning on the table at (x, z); `obj` is moved by the spin; c0 = how far its centre sits above its own origin
   spin(obj, x, z, y0, a, h, c0, o = {}) {
     const old = this.spins.find((q) => q.obj === obj);

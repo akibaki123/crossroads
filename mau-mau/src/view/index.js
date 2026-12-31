@@ -5,6 +5,7 @@ import { HandTrack, mix, glide } from '../net/smooth.js';
 import { WhoView } from './who-view.js';
 import * as THREE from 'three';
 import { CAST, CAST_BY_ID } from './cast.js';
+import { customOf, bodyIdOf, sweep } from './custom.js';
 import { Actor, hash } from './actor.js';
 import { Person, nameTex } from './people.js';
 import { CardSet, faceIndex, flatMatrix, FAN_C, cardAtlas, atlasSteps } from './cards.js';
@@ -123,7 +124,7 @@ export function* viewSteps(canvas, opts = {}) { // (a step at a time inside the 
     const used = new Set(), specs = [];
     for (const s of seats) {
       if (s.seat === you) continue;
-      let spec = CAST_BY_ID[s.cast]; if (!spec || used.has(spec.id)) spec = CAST.find((c) => !used.has(c.id));
+      const P = customOf(s.cast); let spec = P ? P.spec : CAST_BY_ID[s.cast]; if (!spec || (used.has(spec.id) && !P)) spec = CAST.find((c) => !used.has(c.id));
       used.add(spec.id); specs[s.seat] = spec;
     }
     const angles = arrange(n, you, specs.map((sp) => sp && makeBuild(sp).seatR));
@@ -145,7 +146,7 @@ export function* viewSteps(canvas, opts = {}) { // (a step at a time inside the 
         emptyChair.matrixAutoUpdate = false; emptyChair.matrix.makeRotationY(th + PI + 0.28).setPosition(Math.sin(th) * R, 0, Math.cos(th) * R); emptyChair.matrixWorldNeedsUpdate = true; emptyChair.frustumCulled = false;
         emptyChair.userData.kind = es.kind; scene.add(emptyChair);
       } }
-    yield 15; { const me = seats.find((s) => s.seat === you), sp = CAST_BY_ID[me && me.cast] || CAST[0], L = lookOf(sp.id); youHands.setLook(L.redface ? RED : sp.skin, L.sleeveCol || sp.shirt, L.sleeve ?? 1, FAB_OF[L.collar] ?? 1, sp.id); }
+    yield 15; { const me = seats.find((s) => s.seat === you), sp = customOf(me && me.cast)?.spec || CAST_BY_ID[me && me.cast] || CAST[0], L = lookOf(sp.id); youHands.setLook(L.redface ? RED : sp.skin, L.sleeveCol || sp.shirt, L.sleeve ?? 1, FAB_OF[L.collar] ?? 1, bodyIdOf(sp.id)); }
     if (view.turnFx) view.turnFx.dispose(); view.turnFx = buildTurn(view, scene); if (view.cardFx) view.cardFx.dispose(); view.cardFx = buildCardFx(view, scene);
     yield 10; table = yield* tableSteps(scene, n, you, (seat) => (seat === you ? seatAngle(you, n) : angles[seat] ?? viewAngle(seat, n, you)), stadium && stadium.clothMaker ? stadium.clothMaker() : null);
     // the camera: your head
@@ -168,7 +169,7 @@ export function* viewSteps(canvas, opts = {}) { // (a step at a time inside the 
     shown = new Shown(view);
     view.flow = flow; view.reactions = reactions; view.pileFx = flow.fx; view.shown = shown;
     view.readable = new Readable(view, flow); // what the others do, readable from here (readable.js)
-    letGo(old, held([scene, overlay]));
+    letGo(old, held([scene, overlay])); sweep(seats.map((s) => s.cast));
     resize();
   };
   // nobody at the table (the menu): the people, the table and everything on it go; the place stays. The next setTable() builds a table as the first one did

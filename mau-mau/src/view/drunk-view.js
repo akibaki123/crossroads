@@ -3,6 +3,7 @@
 // DEAD: actor.js reads actor.drunk), a neighbour leaning away from somebody Drunk, and the table's answers to the moments: a gasp and "polako!"
 // when a person starts chugging the bottle, the cough, everyone laughing at OUT, a gasp and the ambulance at DEAD. Every screen the same.
 // The weed is nobody else's business (his own screen only).
+import { bodyIdOf } from './custom.js';
 import { poolAt, drunkStage, SOUSE } from '../drunk.js';
 
 export class DrunkView {
@@ -38,7 +39,7 @@ export class DrunkView {
     }
     if (ev.type !== 'drunk') return;
     this.log.push({ T: v.T, act: ev.act, seat: ev.seat });
-    if (ev.act === 'cough' && A && A.play) try { A.play('gl_cough', { gain: 1, small: !me, pan: me ? 0 : pan(ev.seat), who: ((v.snap && v.snap.seats && v.snap.seats[ev.seat]) || {}).cast }); } catch (e) { /* none */ }
+    if (ev.act === 'cough' && A && A.play) try { A.play('gl_cough', { gain: 1, small: !me, pan: me ? 0 : pan(ev.seat), who: bodyIdOf(((v.snap && v.snap.seats && v.snap.seats[ev.seat]) || {}).cast) }); } catch (e) { /* none */ }
     if (ev.act === 'out') {   // face-down on the table, everyone laughing
       if (A && A.play) { try { if (!me) A.play('pass_out', { gain: 0.8, pan: pan(ev.seat) }); } catch (e) { /* none */ } }
       if (R) for (const w of others(ev.seat)) { const d = 0.4 + rr() * 0.8; try { R.play(w, 'watch', { size: 2, target: ev.seat, delay: d, seed: Math.floor(rr() * 1e6), openMin: 0.9 }, 1.5); } catch (e) { /* busy */ } }

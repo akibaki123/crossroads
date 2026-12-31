@@ -23,6 +23,7 @@ export const WHO = {
   deda: { spots: 16, old: 1, veins: 1, yellow: true, rings: [[2, 0.017, 'band']] },
   zile: { nails: 0x16141c, len: 0.0008, letters: ['M', 'A', 'U', '!'] },
   sef: { plasters: [[0, 1, 0.011], [2, 2, 0.007]], burn: true, hair: 0x1a1210 },
+  bata: { hair: 0x2a1c14, scab: true, rings: [[3, 0.013, 'signet']], veins: 0.4 },
 };
 const NONE = {};
 export const whoOf = (id) => WHO[id] || NONE;

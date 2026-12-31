@@ -21,7 +21,7 @@ export class Field {
   constructor() { this.p = []; this.warp = null; }
   ell(x, y, z, rx, ry, rz, k = 0.1, o = {}) { this.p.push({ t: 0, x, y, z, rx, ry, rz, k, m: !!o.m, cut: !!o.cut, c: Math.cos(o.tilt || 0), s: Math.sin(o.tilt || 0), tag: o.tag }); return this; }
   // a rod with a radius at each end
-  cap(a, b, ra, rb, k = 0.1, o = {}) { const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2]; this.p.push({ t: 1, x: a[0], y: a[1], z: a[2], dx, dy, dz, l2: dx * dx + dy * dy + dz * dz || 1e-9, ra, rb, k, m: !!o.m, cut: !!o.cut, tag: o.tag }); return this; }
+  cap(a, b, ra, rb, k = 0.1, o = {}) { const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2]; this.p.push({ t: 1, x: a[0], y: a[1], z: a[2], dx, dy, dz, l2: dx * dx + dy * dy + dz * dz || 1e-9, ra, rb, k, m: !!o.m, cut: !!o.cut, tag: o.tag, ix: o.ix ?? 1 }); return this; }
   // the distance at a point (roughly metres of whatever unit the masses are in; negative inside). skip: leave out the masses with this tag
   d(x, y, z, skip = null) {
     let d = 1e3; const P = this.p, ax = x < 0 ? -x : x;
@@ -34,7 +34,7 @@ export class Field {
         e = k1 < 1e-9 ? -Math.min(q.rx, q.ry, q.rz) : k0 * (k0 - 1) / k1;
       } else {
         let h = (px * q.dx + py * q.dy + pz * q.dz) / q.l2; h = h < 0 ? 0 : h > 1 ? 1 : h;
-        const vx = px - q.dx * h, vy = py - q.dy * h, vz = pz - q.dz * h; e = Math.sqrt(vx * vx + vy * vy + vz * vz) - (q.ra + (q.rb - q.ra) * h);
+        const vx = (px - q.dx * h) * q.ix, vy = py - q.dy * h, vz = pz - q.dz * h; e = Math.sqrt(vx * vx + vy * vy + vz * vz) - (q.ra + (q.rb - q.ra) * h);
       }
       const k = q.k;
       if (q.cut) { e = -e; const h = clamp(0.5 - 0.5 * (d - e) / k, 0, 1); d = d + (e - d) * h + k * h * (1 - h); }

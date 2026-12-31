@@ -12,6 +12,7 @@ import * as THREE from 'three';
 import { markShared } from './gfx.js';
 import { M as MATS, kind, bindKit, kitKey } from './mats.js';
 import { lookOf, buildOne } from './bodies.js';
+import { customOf } from './custom.js';
 import { headShape, jawK, cheekK, CHEEK_AT } from './heads.js';
 
 const PI = Math.PI, TAU = PI * 2, EZ = 0.8;
@@ -46,19 +47,20 @@ const CH = {
   deda: { er: 0.25, ex: 0.37, eh: 0.95, iris: 0x4a6c88, lid0: 0.28, slant: -0.18, bLen: 0.3, bTh: 0.08, bTaper: 0.0, bArch: 0.04, bTilt: -0.22, bY: 1.25, bMax: 0.5, mY: -0.69, ll: 0.06, teeth: 'few' },
   zile: { grit: 'shout', er: 0.28, eh: 1.04, iris: 0x4aa2dc, irisR: 0.6, shadow: 0x2a2030, shadowK: 0.42, lash: 0.1, lashLow: 0.06, bMax: 0.6, bY: 1.16, bLen: 0.27, bTh: 0.05, bTaper: 0.55, bTilt: 0.18, bArch: 0.02, mW: 1.1, tongue: 1.5 },
   sef: { grit: 'shout', er: 0.29, eh: 1.1, iris: 0x6a4420, bLen: 0.3, bTh: 0.045, bTaper: 0.65, bArch: 0.07, bLift: 0.05, bY: 1.18, bMax: 0.7, mW: 0.9 },
+  bata: { grit: 'snarl', er: 0.245, ex: 0.35, eh: 0.96, iris: 0x4a6a80, lid0: 0.16, low0: 0.1, bLen: 0.27, bTh: 0.055, bTaper: 0.35, bArch: 0.01, bTilt: 0.16, bLift: -0.04, bY: 1.2, bMax: 0.6, mY: -0.64, mW: 0.95 },
 };
-export function faceOf(id) { return { ...D, ...(CH[id] || {}) }; }
+export function faceOf(id) { return { ...D, ...(CH[id] || customOf(id)?.face || {}) }; }
 
 // the face parts' sizes and spots, in the head bone's frame (index 0 = his left, +x). Everything is measured on the sculpted head (heads.js), at the
 // person's own size k
 export function faceSpots(spec, B) {
   const k = B.k || 1, B1 = buildOne(spec), H = headShape(spec.id, B1), r = B.headR3, R = B.headR, c = B1.headC.clone().multiplyScalar(k), C = faceOf(spec.id), L = lookOf(spec.id);
   const er = R * C.er * 1.06, z = (x, y) => H.front.at(x / k, y / k) * k;
-  const eye = (sx) => { const x = sx * C.ex * r.x, y = c.y + C.ey * r.y; return new THREE.Vector3(x, y, z(x, y) - er * C.sink); };
+  const eye = (sx) => { const x = sx * C.ex * r.x, y = c.y + C.ey * r.y + (C.dy || 0) * sx * r.y; return new THREE.Vector3(x, y, z(x, y) - er * C.sink); };
   return {
     er, c, z, eyes: [eye(1), eye(-1)], eyeR: new THREE.Vector3(er * C.ew, er * C.eh, er * EZ), // a flattened ball: it bulges less from the side seats
-    mouthY: c.y + C.mY * r.y, mw: R * C.mW,
-    browCol: L.tache === 'white' || L.hair === 'flatcap' ? 0xf4f0e8 : spec.id === 'mica' ? 0x5a2f8c : new THREE.Color(spec.hair).multiplyScalar(0.6).getHex(),
+    mouthY: c.y + C.mY * r.y, mx: (C.mx || 0) * r.x, mw: R * C.mW,
+    browCol: L.browCol ?? (L.tache === 'white' || L.hair === 'flatcap' ? 0xf4f0e8 : spec.id === 'mica' ? 0x5a2f8c : new THREE.Color(spec.hair).multiplyScalar(0.6).getHex()),
     lips: L.lips || 0,
   };
 }
@@ -226,7 +228,7 @@ export class Face {
     for (let i = 0; i < 2; i++) {
       const mat = eyeMaterial(), u = mat.userData.u;
       u.uIrisCol.value.set(C.iris); u.uLidCol.value.copy(lidC); u.uSkinCol.value.copy(bare); u.uSide.value = i ? -1 : 1;
-      u.uLash.value.set(C.lash, C.lashLow, C.wing, 0);
+      u.uLash.value.set(C.lash, C.lashLow, C.wing, 0); if (C.bruise && i === 0) { u.uLidCol.value.lerp(_c.set(0x4a2050), 0.55); u.uSkinCol.value.lerp(_c.set(0x4a2050), 0.55); }
       const e = new THREE.Mesh(eyeGeo, mat); e.position.copy(S.eyes[i]); e.scale.copy(S.eyeR); headG.add(e);
       this.eyes.push(e); this.eu.push(u);
     }
@@ -277,6 +279,7 @@ export class Face {
       let c = tooth, on = 0;
       if (C.teeth === 'gold' && q === 5) { c = gold; on = 1; }
       if (C.teeth === 'buck' && (q === 3 || q === 4)) { c = big; on = 2; }
+      if (C.teeth === 'gap' && q === 3) { c = cavTop; on = 1; }
       if (few && (q === 2 || q === 5)) { c = toothLo; on = 1; }
       this.slots[q] = on;
       for (let k = 0; k < 4; k++) set(SLOT0 + q * 4 + k, c, k < 2 ? 0.92 : 1.08);
@@ -432,12 +435,12 @@ export class Face {
   // the mouth: lips, the dark inside, teeth, tongue, on the curve of the face (and of the dropped jaw)
   buildMouth(T) {
     const p = this.mp, S = this.S, M = S.mw, R = this.R, k = R / 0.16;
-    const y0 = S.mouthY + p.y * M, x0 = p.x * M, W = p.w * M, LINE = 0.013 * M * p.line;
+    const y0 = S.mouthY + p.y * M, x0 = p.x * M + (S.mx || 0), tip = (this.C.mTilt || 0) * M, W = p.w * M, LINE = 0.013 * M * p.line;
     const lipW = 0.0058 * k * p.prot;
     let cU = 0, cL = 0; // the opening's top and bottom at the middle (for the tongue)
     for (let i = 0; i <= NC; i++) {
       const t = -1 + (2 * i) / NC, at = Math.abs(t), o = MOUTH0 + i * ROWS;
-      const base = y0 + (t > 0 ? p.cL : p.cR) * Math.pow(at, 1.7) * M + (p.wave > 0.02 ? p.wave * 0.02 * M * Math.sin(t * 7.5 + T * 28) : 0);
+      const base = y0 + (t > 0 ? p.cL : p.cR) * Math.pow(at, 1.7) * M + (p.wave > 0.02 ? p.wave * 0.02 * M * Math.sin(t * 7.5 + T * 28) : 0) + tip * t;
       const lt = Math.sqrt(Math.max(0, 1 - t * t));
       const upT = p.up * M * (1 - Math.pow(at, p.pu)) * (1 + p.skew * t), dnT = p.dn * M * (1 - Math.pow(at, p.pd));
       const yU = base + LINE * lt + upT, yL = base - LINE * lt - dnT, x = x0 + t * W;

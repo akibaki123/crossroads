@@ -57,7 +57,7 @@ export function makeBuild(c, k = 1) {
   // the belly: an ellipsoid in the pelvis frame. Its front is `belly` ahead of the hip joint.
   const rbz = 0.075 + 0.5 * belly;
   B.bellyC = new V(0, 0.1 + belly * 0.2, belly - rbz);
-  B.bellyR = new V(shW * 0.78 + belly * 0.25, 0.14 + belly * 0.2, rbz);
+  B.bellyR = new V((shW * 0.78 + belly * 0.25) * (c.waist || 1), 0.14 + belly * 0.2, rbz);
   // the chest: an ellipsoid in the chest frame
   B.chestC = new V(0, B.l2 * 0.4, -0.01);
   B.chestR = new V(shW * 0.95, B.l2 * 0.6, B.chestD);

@@ -72,7 +72,7 @@ export const STY = {
   sef: { lw: 'belly', lf: 3.4, chin: -0.16, m2: 'flourish', m3: 'headhand', huge: 'drama', did: 'kiss', eat: 'sky' },
 };
 const BYLAUGH = { bark: 'zoki', cackle: 'mica', whoop: 'gaga', wheeze: 'baja', titter: 'cica', giggle: 'laki', huff: 'profa', belly: 'kum', deadpan: 'seka' };
-export const styleOf = (a) => STY[a.spec.id] || STY[BYLAUGH[a.spec.laugh]] || STY.zoki;
+export const styleOf = (a) => STY[a.id] || STY[BYLAUGH[a.spec.laugh]] || STY.zoki;
 export function sizeOf(n) { return n <= 3 ? 1 : n <= 7 ? 2 : n <= 13 ? 3 : 4; }
 
 // The side neighbours sit at the edge of the picture: thrown back in the chair, their head would leave
@@ -254,7 +254,7 @@ class Watch extends Act {
     // falling onto a neighbour (huge, the ones who do): which side and how far, from the director
     this.fall = (o.lean ?? 1) * (o.leanAmt ?? 0.42);
     this.kind = s >= 4 ? (o.huge || S.huge) : '';
-    this.sm = SNORT[a.spec.id] || SNORT[BYLAUGH[a.spec.laugh]] || SNORT.zoki;
+    this.sm = SNORT[a.id] || SNORT[BYLAUGH[a.spec.laugh]] || SNORT.zoki;
     this.peak = s === 1 ? [0.25, 0.7] : s === 2 ? [0.5, 1.2] : s === 3 ? [0.6, 2.0] : (HUGE_PEAK[this.kind] || [1.0, 2.0]);
   }
   wait(add) { const a = this.a; if ((a.spec.late || 0) > 0.5 && this.size >= 3) { a.sleepy = 0.75; add.hPitch += 0.22; add.lean += 0.05; } } // Deda has not noticed yet

@@ -13,7 +13,7 @@ import { bindKit, kitKey, MAT } from './mats.js';
 
 export const FAB = { none: 0, jersey: 1, denim: 2, rib: 3, wool: 4, hair: 5, gloss: 6, satin: 7 };
 // what each outfit is made of (bodies.js collar names)
-export const FAB_OF = { polo: 1, blouse: 3, zip: 7, crew: 1, blazer: 4, suit: 4, hood: 1, vest: 4, denim: 2, cardigan: 3, band: 1, chef: 1 };
+export const FAB_OF = { polo: 1, blouse: 3, zip: 7, crew: 1, blazer: 4, suit: 4, hood: 1, vest: 4, denim: 2, cardigan: 3, band: 1, chef: 1, tank: 3 };
 
 // what the kit (mats.js) makes of each code: its highlights, its rim, the light creeping round it
 const KIND_OF = ['skin', 'cloth', 'cloth', 'wool', 'wool', 'hair', 'leather', 'nylon', 'plastic', 'chrome'];

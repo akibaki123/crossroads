@@ -12,6 +12,7 @@
 //
 // TONIGHT remembers the evening by person (cast), not by seat, so a rebuilt table (a friend joining) and a new game keep it.
 // Choices are seeded from the event and from how many lines were said, never from Math.random, so every screen hears nearly the same evening.
+import { bodyIdOf } from './custom.js';
 import { options, SAYS, STORIES, RESUME, parse } from '../lines.js';
 import { REPLIES } from '../insults.js';
 import { slur } from './drunk-view.js';
@@ -87,7 +88,7 @@ export class Talk {
   }
   get T() { return this.v.T; }
   A(seat) { return this.v.actors[seat] || null; }
-  idOf(seat) { const s = this.v.snap && this.v.snap.seats && this.v.snap.seats[seat], a = this.A(seat); return a ? a.id : s ? s.cast || 'you' : 'you'; }
+  idOf(seat) { const s = this.v.snap && this.v.snap.seats && this.v.snap.seats[seat], a = this.A(seat); return a ? a.id : s ? bodyIdOf(s.cast) || 'you' : 'you'; }
   seatOf(id) { const s = this.v.snap && this.v.snap.seats; if (!s) return -1; for (const st of s) if (this.idOf(st.seat) === id) return st.seat; return -1; }
   can(a) { return !!a && !a.human && !(a.drunk && a.drunk.out); }                 // (a friend's own mouth is his: his person only says what he does on purpose)
   facts(to, extra = {}) { return to >= 0 ? { name: this.R.nameOf(to), about: this.idOf(to), she: WOMEN.has(this.idOf(to)), ...extra } : { ...extra }; }

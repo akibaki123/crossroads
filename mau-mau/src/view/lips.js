@@ -3,7 +3,8 @@
 // too high (the joint sat beside the nose) and, on a jaw that stands out, up to 3 cm inside.
 import { faceOf } from './faces.js';
 import { headShape } from './heads.js';
-const M = new Map();
+import { kept } from './custom.js';
+const M = kept(new Map(), null, true);
 export function lipsOf(B) {
   const key = B.id + '|' + (B.k || 1).toFixed(4); let L = M.get(key); if (L) return L;
   const k = B.k || 1, B1 = { ...B, k: 1, headC: B.headC.clone().divideScalar(k), headR3: B.headR3.clone().divideScalar(k), headR: B.headR / k, neck: B.neck / k };

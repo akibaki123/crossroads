@@ -3,6 +3,7 @@
 // and the moment itself in big letters when something happens. Drawn to a canvas only when what it
 // shows changes; between redraws only its brightness moves (a pulse on a new message).
 
+import { bodyIdOf } from './custom.js';
 import * as THREE from 'three';
 import { Mesher, lambert, basic } from './gfx.js';
 import { SCREEN } from './stadium-bowl.js';
@@ -106,7 +107,7 @@ export function buildScreen(root) {
   const S = { msg: null, key: '', pulse: 0, check: 0, t: 0, flash: 0 };
   const colorOf = (view, seat) => {
     const s = view && (view.snapshot || view.snap) && (view.snapshot || view.snap).seats ? (view.snapshot || view.snap).seats[seat] : null;
-    const c = s && view.cast ? view.cast.find((k) => k.id === s.cast) : null;
+    const c = s && view.cast ? view.cast.find((k) => k.id === bodyIdOf(s.cast)) : null;
     return (c && c.color) || FALLBACK[seat % FALLBACK.length];
   };
   const nameOf = (view, seat) => {

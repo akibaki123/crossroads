@@ -55,6 +55,14 @@
   for (const t of ['keydown', 'keyup']) window.addEventListener(t, (e) => { if (e.code !== 'Tab' || e.altKey || e.ctrlKey || e.metaKey) return; e.preventDefault(); e.stopImmediatePropagation(); if (t === 'keydown' && !e.repeat) SEAT.up('tab'); }, true);
 
   // getting up takes the mouse and the keyboard away, and every game answers that with its own PAUSED over the picture: said to it only once nobody sees it
+  // ---- standing still, whole: its timers and its workers' words wait, as if the computer slept; for a match he left that nobody else is in (the place asks for it only where the game is such a one: Midlane takes a sleep and goes on where it was)
+  let still = false; const waits = new Map(), run = (k, f, a) => { if (still) waits.set(k, () => f(...a)); else f(...a); };
+  if (P.stills && P.stills(me)) {
+    const T = window.setTimeout.bind(window), I = window.setInterval.bind(window); for (const [n, g] of [['setTimeout', T], ['setInterval', I]]) window[n] = (f, ms, ...a) => { if (typeof f !== 'function') return g(f, ms); const k = g(() => run(k, f, a), ms); return k; };
+    for (const n of ['clearTimeout', 'clearInterval']) { const g = window[n].bind(window); window[n] = (k) => { waits.delete(k); g(k); }; }
+    const WK = window.Worker, D = Object.getOwnPropertyDescriptor(WK.prototype, 'onmessage'); window.Worker = class extends WK { set onmessage(f) { D.set.call(this, f && ((e) => run(this, (q) => f.call(this, q), [e]))); } get onmessage() { return D.get.call(this); } };
+  }
+
   let quiet = false; const hush = (e) => { if (quiet && (e.type !== 'blur' || e.target === window)) e.stopImmediatePropagation(); };
   window.addEventListener('blur', hush, true); document.addEventListener('pointerlockchange', hush, true);
 
@@ -81,7 +89,7 @@
 
   const on = {};
   const SEAT = window.SEAT = {
-    get who() { return P.who(me); },             // { name, cast, use, place, table: { join } ... }: who sits here, and at what
+    get who() { return P.who(me); },             // { name, cast, quality: -1 (none) | 0 | 1 | 2, use, place, table: { join } ... }: who sits here, and at what
     get frozen() { return frozen; }, get frames() { return frames; }, get score() { return G && G.score ? G.score() : null; }, get held() { return G; },
     game(o) { G = o || {}; if (!G.manual) readyIn = 3; tell('here'); setInterval(poll, 200); },
     ready() { if (SEAT.isReady) return; SEAT.isReady = true; tell('ready'); }, isReady: false,
@@ -93,6 +101,8 @@
     rest: (ms = 8) => (P.rest ? P.rest(me, ms) : Promise.resolve()),
     get hurry() { return !P.now || P.now(me); }, // (he is sitting there waiting: nothing extra, straight on)
     async slices(gen) { let t = performance.now(); for (;;) { const q = gen.next(); if (q.done) return q.value; if (!SEAT.hurry || performance.now() - t > 60) { await SEAT.rest(q.value || 8); t = performance.now(); } } }, // (a builder written as a generator: each yield says how long the next step is)
+    // people who were made in the place (not one of the twelve): after this Mau Mau's bodies can be drawn from their ids too. false: there are none here
+    made: () => (P.maker ? import(P.maker).then((m) => { m.use(); return true; }).catch((err) => { console.warn('[seat]', err); return false; }) : Promise.resolve(false)),
     built, hold(b) { holding = b; if (!b && !frozen) { const L = [...held]; held.clear(); for (const [k, fn] of L) ask(k, fn); } },
     prepare: () => import(new URL('ahead.js', src)).then((m) => m.prepare()).catch((err) => console.warn('[seat]', err)),
     shaders: (...a) => import(new URL('ahead.js', src)).then((m) => m.shaders(...a)).catch((err) => console.warn('[seat]', err)),
@@ -107,6 +117,7 @@
       SEAT.emit(frozen ? 'freeze' : 'wake');
       if (!frozen && !holding) { const L = [...held]; held.clear(); for (const [k, fn] of L) ask(k, fn); }
     },
+    still(b) { if (still === !!b) return; still = !!b; if (!still) { const L = [...waits.values()]; waits.clear(); for (const f of L) try { f(); } catch (err) { console.error('[seat]', err); } } },
     end() { for (const c of ctxs) try { AC.prototype.close.call(c); } catch { /* closed */ } for (const g of gls) try { g.getExtension('WEBGL_lose_context').loseContext(); } catch { /* none */ } gls.clear(); }, // (thrown away: the graphics card's memory is given back now, not when the browser gets round to it)
     volume(v) { vol = Math.max(0, Math.min(1, v)); for (const c of ctxs) { const g = outs.get(c); if (g) g.gain.setTargetAtTime(vol, c.currentTime, 0.03); } for (const m of media) V.set.call(m, (m.seatVol ?? 1) * vol); },
     shoot: (w, h, q) => new Promise((done) => { if (shot) { done(null); return; } shot = { w, h, q, done }; }),

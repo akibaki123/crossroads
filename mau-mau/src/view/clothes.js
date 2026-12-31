@@ -7,6 +7,7 @@ import { Field, Clay, shoot, normalAt, columns, clamp, mix, sm, V } from './scul
 import { headShape, SHOULDER } from './heads.js';
 import { SEAT_Y } from './rig.js';
 import { FAB_OF } from './fabric.js';
+import { bodyIdOf, kept } from './custom.js';
 import { TEX, css, brush } from './skins.js';
 
 const PI = Math.PI, TAU = PI * 2;
@@ -16,17 +17,18 @@ export const isJacket = (L) => !!JACKET[L.collar];
 // how thick the sleeve is at the shoulder: the torso's shoulder ball and the sleeve's first rings agree on it
 export const SHOULDER_R = (B, L) => B.armR * (isJacket(L) ? 1.24 : 1.14) * (L.pads ? 1.06 : 1);
 
-const SHAPES = new Map();
-export function torsoShape(id, B, L) {
-  const key = id + '|' + (B.k || 1).toFixed(4); let S = SHAPES.get(key); if (S) return S;
-  const hip = B.hipY, cj = hip + B.l1, F = new Field(), bc = B.bellyC, br = B.bellyR, cc = B.chestC, cr = B.chestR, sr = SHOULDER_R(B, L), shY = cj + B.shY, nk = headShape(id, B).H.neck[1] * B.headR;
+const SHAPES = kept(new Map());
+export function torsoShape(who, B, L) {
+  const key = who + '|' + (B.k || 1).toFixed(4); let S = SHAPES.get(key); if (S) return S; const id = bodyIdOf(who);
+  const hip = B.hipY, cj = hip + B.l1, F = new Field(), bc = B.bellyC, br = B.bellyR, cc = B.chestC, cr = B.chestR, sr = SHOULDER_R(B, L), shY = cj + B.shY, nk = headShape(who, B).H.neck[1] * B.headR;
   F.ell(bc.x, hip + bc.y, bc.z, br.x, br.y, br.z, 0.05);
   F.ell(cc.x, cj + cc.y, cc.z, cr.x, cr.y, cr.z, 0.055);
-  F.ell(0, SEAT_Y + 0.1, -0.05, br.x * 0.94, 0.1, br.z * 0.95 + 0.02, 0.05);
+  if (id === 'bata') F.ell(0, SEAT_Y + 0.1, -0.012, br.x * 0.86, 0.1, br.z * 0.86, 0.05); else F.ell(0, SEAT_Y + 0.1, -0.05, br.x * 0.94, 0.1, br.z * 0.95 + 0.02, 0.05);   // (he never sits)
   F.ell(B.shW, shY, B.shZ, sr, sr, sr * 0.98, 0.03, { m: 1 });
   F.cap([0.02, cj + B.l2 * 0.9, B.shZ - 0.005], [B.shW * 0.92, shY + sr * 0.18, B.shZ], Math.max(nk * 0.9, sr * 0.9), sr * 0.72, 0.045, { m: 1 });      // the slope from the neck to the shoulder
   if (id === 'mica' || id === 'cica') F.ell(B.shW * 0.42, cj + B.l2 * 0.36, cr.z * 0.62, B.shW * 0.42, B.l2 * 0.3, cr.z * 0.6, 0.05, { m: 1 });
   if (id === 'baja' || id === 'kum') F.ell(B.shW * 0.42, cj + B.l2 * 0.36, cr.z * 0.52, B.shW * 0.44, B.l2 * 0.3, cr.z * 0.6, 0.035, { m: 1 });
+  if (id === 'bata') { F.ell(B.shW * 0.44, cj + B.l2 * 0.5, cr.z * 0.5, B.shW * 0.46, B.l2 * 0.33, cr.z * 0.66, 0.03, { m: 1 }); F.cap([B.shW * 0.2, shY + sr * 0.75, B.shZ - 0.03], [B.shW * 0.8, shY + sr * 0.35, B.shZ - 0.01], 0.05, 0.045, 0.05, { m: 1 }); }   // (a chest, and no neck to speak of)
   if (id === 'gaga' || id === 'zoki') F.ell(B.shW * 0.42, cj + B.l2 * 0.5, cr.z * 0.55, B.shW * 0.44, B.l2 * 0.32, cr.z * 0.52, 0.04, { m: 1 });
   if (L.pads) F.cap([B.shW * 0.62, shY + sr * 0.62, B.shZ], [B.shW * 1.0, shY + sr * 0.58, B.shZ], sr * 0.55, sr * 0.55, 0.02, { m: 1 });
   // the folds a seated body makes in its shirt: one deep crease over the belly, pulls out of each armpit. They are in the surface, not on it
@@ -56,7 +58,8 @@ export function buildTorso(id, B, L, spec, low) {
   for (let i = 0; i <= n2; i++) rows.push({ y: yo, z: B.shZ, el: mix(0, 1.42, i / n2) });
   const fy = rows.map((R) => { const t = shoot(f, 0, R.y, R.z, 0, Math.sin(R.el), Math.cos(R.el), 0.7); return R.y + Math.sin(R.el) * t; });
   const cols = columns(Math.round(40 * N), 1.4), far = Math.max(B.bellyR.z + Math.abs(B.bellyC.z), B.shW + sr) + 0.14;
-  m.field(f, rows, cols, { far, w: W, code: FS, shadeF, reach: 0.05, uv: (a, b, p, out, th) => { out[0] = th / TAU + 0.5; out[1] = 0.046 + 0.452 * clamp(b, 0, 1); } });
+  const cloth = L.collar === 'tank' ? tankCut(B, S) : null, FO = { far, w: W, code: FS, shadeF, reach: 0.05, uv: (a, b, p, out, th) => { out[0] = th / TAU + 0.5; out[1] = 0.046 + 0.452 * clamp(b, 0, 1); if (cloth) FO.code = cloth(p.x, p.y, p.z) > 0 ? FS : 0; } };   // (an undershirt: skin where there is none of it)
+  m.field(f, rows, cols, FO);
   // the picture's map: a spot on his front (metres, x to his left, y up) -> pixels
   const at = (x, y) => { let i = 0; while (i < fy.length - 2 && fy[i + 1] < y) i++; const t = clamp(i + (y - fy[i]) / Math.max(1e-4, fy[i + 1] - fy[i]), 0, fy.length - 1), k = Math.min(rows.length - 2, t | 0), zr = mix(rows[k].z, rows[k + 1].z, t - k), z = Math.max(0.03, front(x, y).p.z - zr); return [(Math.atan2(x, z) / TAU + 0.5) * TEX.W, TEX.H * (0.954 - 0.452 * t / (fy.length - 1))]; };
   // the front of the cloth at (x, y)
@@ -83,12 +86,19 @@ export function buildTorso(id, B, L, spec, low) {
   const collarRing = (nu, nv, a0, a1, fn, o) => m.sheet(low ? Math.ceil(nu * 0.6) : nu, nv, (u, v, p) => { const a = mix(a0, a1, u), q = fn(a, v, u); ringAt(a, q[0], q[1], p); }, { ...chestW, code: FS, both: true, ...o });
   // a turned-down collar in two wings: it stands up along the neck, folds and falls, longer toward its points in front
   const wings = (o) => { for (const s of [-1, 1]) collarRing(o.nu || 14, 6, s * PI, s * (o.open ?? 0.3), (a, v, u) => { const pt = sm(0.55, 1, u), len = (o.len || 0.03) + (o.point || 0.028) * pt, st = o.stand || 0.024; const w = v < 0.4 ? v / 0.4 : 1; if (v < 0.4) return [0.002 + 0.003 * w, st * w]; const t = (v - 0.4) / 0.6; return [0.006 + (o.out || 0.02) * Math.sin(t * 1.6) + 0.012 * pt * t, st - len * t * t + 0.003 * Math.sin(t * PI)]; }, { color: o.color, code: o.code ?? FS, shade: (u, v) => (v < 0.4 ? 0.8 : 1), paint: o.paint }); };
-  const X = { id, B, L, spec, m, f, cj, hip, nb, sr, shY, strip, button, lift, nrm, front, wings, collarRing, ringAt, rn, W, chestW, FS, FP, low, S, at, cr: B.chestR, l2: B.l2 };
+  const X = { id, B, L, spec, m, f, cj, hip, nb, sr, shY, strip, button, lift, nrm, front, wings, collarRing, ringAt, rn, W, chestW, FS, FP, low, S, at, cr: B.chestR, l2: B.l2, cloth, rows, far };
   (OUT[L.collar] || OUT.crew)(X);
   legs(X);
   return { clay: m, paint: (x) => paintTorso(x, X), nb, hp, cj, hip };
 }
 
+// how far inside the undershirt a spot of the trunk is (m, about; under 0: skin): a low scoop before and behind, two straps, deep armholes
+function tankCut(B, { cj, shY }) {
+  const y0 = shY + 0.05, sw = B.shW; return (x, y, z) => {
+    const ax = Math.abs(x), front = z > -0.012, b = front ? 0.2 : 0.135, a = sw * 0.4, u = ax / a, v = y < y0 ? (y0 - y) / b : 0, neck = (Math.hypot(u, v) - 1) * a;
+    const q = (sw * 1.2 - ax) / (sw * 0.56), w = y < shY ? (shY - y) / 0.2 : 0, arm = (Math.hypot(Math.max(0, q), w) - 1) * sw * 0.56; return Math.min(neck, arm);
+  };
+}
 const col = (c, k) => new THREE.Color(c).multiplyScalar(k);
 // ------------------------------------------------------------------------------------------------ what stands off the cloth
 const OUT = {
@@ -114,6 +124,8 @@ const OUT = {
     for (let k = 0; k < 15; k++) { const a = (k / 14 * 2 - 1) * 1.2, h = Math.cos(a / 1.2 * PI / 2), x = Math.sin(a) * 0.052, y = nb.y - 0.012 - 0.062 * h ** 1.2, p = lift(x, y, 0.007); m.put(new THREE.TorusGeometry(0.0085, 0.003, 3, 7), { at: p, dir: k % 2 ? V(1, 0.2, 0.4) : nrm(x, y), color: 0xffc62e, code: 9, w: W }); }
     { const y = nb.y - 0.092, p = lift(0, y, 0.008), n = nrm(0, y); m.put(new THREE.CylinderGeometry(0.021, 0.021, 0.005, 16).rotateX(PI / 2), { at: p, dir: n, color: 0xffc62e, code: 9, w: W }); const q = p.clone().addScaledVector(n, 0.004); for (const s of [-1, 1]) m.ball(V(q.x + s * 0.0055, q.y - 0.002, q.z), [0.0068, 0.0068, 0.002], { code: 6, color: 0x6a3a08, w: W, ws: 7, hs: 4 }); m.put(new THREE.ConeGeometry(0.0115, 0.014, 4), { at: V(q.x, q.y + 0.006, q.z), color: 0x6a3a08, code: 6, w: W, size: [1, 1, 0.2] }); m.put(new THREE.BoxGeometry(0.003, 0.01, 0.002), { at: V(q.x, q.y - 0.01, q.z), color: 0x6a3a08, code: 6, w: W }); }
   },
+  // the bouncer's undershirt has nothing that stands off it but his chain
+  tank({ m, nb, cj, l2, lift, nrm, W }) { for (let k = 0; k < 21; k++) { const a = (k / 20 * 2 - 1) * 1.25, h = Math.cos(a / 1.25 * PI / 2), x = Math.sin(a) * 0.078, y = nb.y + 0.004 - 0.085 * h ** 1.2; m.put(new THREE.TorusGeometry(0.0088, 0.0034, 3, 7), { at: lift(x, y, 0.006), dir: k % 2 ? V(1, 0.2, 0.4) : nrm(x, y), color: 0xffc62e, code: 9, w: W }); } },
   crew({ spec, collarRing }) { collarRing(26, 5, -PI, PI, (a, v) => { const b = v * PI; return [0.006 + 0.012 * v + 0.004 * Math.sin(b), 0.002 + 0.007 * Math.sin(b) - 0.008 * v]; }, { color: col(spec.shirt, 0.7), both: false, code: 3 }); },
   blazer(X) {
     const { m, L, nb, cj, l2, strip, button, spec, lift, nrm, W, wings } = X, yb = cj - 0.035;
@@ -200,14 +212,24 @@ function legs({ m, B, L, FP, low, cj, hip }) {
     feet.push([ax, z0]);
   }
   // the seat of the trousers, the belt
-  m.ball(V(0, SEAT_Y + 0.08, -0.06), [Math.max(B.bellyR.x * 0.9, lx + tr * 0.9), 0.085, 0.15], { bone: 1, code: FP, color: pc, ws: 12, hs: 6 });
+  if (B.id !== 'bata') m.ball(V(0, SEAT_Y + 0.08, -0.06), [Math.max(B.bellyR.x * 0.9, lx + tr * 0.9), 0.085, 0.15], { bone: 1, code: FP, color: pc, ws: 12, hs: 6 });
 }
 
 // ------------------------------------------------------------------------------------------------ what is painted on the cloth
 function paintTorso(x, X) {
-  const { id, B, L, spec, at, cj, hip, nb, l2, shY, sr } = X, b = brush(x, at), y0 = TEX.HEAD, W = TEX.W, H = TEX.H, sh = new THREE.Color(spec.shirt), dk = (k) => css(col(sh, k));
+  const id = bodyIdOf(X.id), { B, L, spec, at, cj, hip, nb, l2, shY, sr } = X, b = brush(x, at), y0 = TEX.HEAD, W = TEX.W, H = TEX.H, sh = new THREE.Color(spec.shirt), dk = (k) => css(col(sh, k));
   const base = L.collar === 'vest' ? new THREE.Color(0x8c929c) : sh;
   x.fillStyle = css(base); x.fillRect(0, y0, W, H - y0);
+  if (X.cloth) { // skin everywhere, then the undershirt read off its cut: worked out on a coarse grid, drawn sharp at every pixel
+    const n = X.rows.length, GX = 128, GY = 64, G = new Float32Array((GX + 1) * (GY + 1)), P = V(0, 0, 0), sk = new THREE.Color(spec.skin), top = H * 0.502, tall = H * 0.452, f = X.f;
+    for (let j = 0; j <= GY; j++) { const t = (1 - j / GY) * (n - 1), k = Math.min(n - 2, t | 0), q = t - k, A = X.rows[k], Z = X.rows[k + 1], y = mix(A.y, Z.y, q), z = mix(A.z, Z.z, q), el = mix(A.el, Z.el, q), ce = Math.cos(el); for (let i = 0; i <= GX; i++) { const th = (i / GX - 0.5) * TAU, dx = Math.sin(th) * ce, dy = Math.sin(el), dz = Math.cos(th) * ce, d = shoot(f, 0, y, z, dx, dy, dz, X.far); P.set(dx * d, y + dy * d, z + dz * d); G[j * (GX + 1) + i] = X.cloth(P.x, P.y, P.z); } }
+    x.fillStyle = css(sk); x.fillRect(0, y0, W, H - y0); const wm = sk.clone().multiply(new THREE.Color(0xc07058)), hc = css(0x2a1c14, 0.75); let sd = 7; const rn = () => { sd = (sd * 16807) % 2147483647; return sd / 2147483647; };
+    b.line([[0, cj + l2 * 0.95], [0, cj + l2 * 0.3]], 9, css(wm, 0.5), 4); for (const s of [-1, 1]) { b.glow(s * B.shW * 0.45, cj + l2 * 0.92, 90, 34, wm, 0.3); b.line([[s * 0.02, nb.y - 0.03], [s * B.shW * 0.4, nb.y - 0.012], [s * B.shW * 0.72, nb.y + 0.0]], 5, css(wm, 0.5), 2.4); }
+    for (let k = 0; k < 24; k++) { const px = (rn() * 2 - 1) * 0.06, py = cj + l2 * (0.42 + 0.42 * rn()); b.line([[px, py], [px + 0.007 * (rn() - 0.5), py - 0.006], [px + 0.014 * (rn() - 0.5), py - 0.013]], 1.7, hc); }   // his chest wants out
+    const sx = x.canvas.width / W, w = x.canvas.width, h = Math.round(tall * sx), Y = Math.round(top * sx), I = x.getImageData(0, Y, w, h), D = I.data, R8 = (c) => [(c >> 16) & 255, (c >> 8) & 255, c & 255], c0 = R8(sh.getHex());
+    for (let j = 0; j < h; j++) { const v = j / (h - 1) * GY, jj = Math.min(GY - 1, v | 0), fv = v - jj; for (let i = 0; i < w; i++) { const u = i / (w - 1) * GX, ii = Math.min(GX - 1, u | 0), fu = u - ii, a = jj * (GX + 1) + ii, d = (G[a] * (1 - fu) + G[a + 1] * fu) * (1 - fv) + (G[a + GX + 1] * (1 - fu) + G[a + GX + 2] * fu) * fv; if (d < -0.012) continue; const o = (j * w + i) * 4; if (d < 0) { const q = 1 - 0.3 * (1 + d / 0.012); D[o] *= q; D[o + 1] *= q; D[o + 2] *= q; continue; } const e = d < 0.011 ? (d > 0.0085 ? 0.8 : 0.93) : 0.97 + 0.03 * Math.sin(i / sx * 1.15); D[o] = c0[0] * e; D[o + 1] = c0[1] * e; D[o + 2] = c0[2] * e; } }
+    x.putImageData(I, 0, Y); { const q = at(0.05, cj - 0.03); x.fillStyle = css(0xb87838, 0.3); x.beginPath(); x.ellipse(q[0], q[1], 17, 12, 0.4, 0, TAU); x.fill(); } return;   // (somebody ate a burek)
+  }
   const poly = (pts, c, blur) => b.shape(pts, c, blur), mir = (pts) => [...pts, ...pts.slice().reverse().map(([a, y]) => [-a, y])];
   const vee = (w0, yv, c, w1 = 0.5) => poly(mir([[w0, nb.y + 0.03], [w0, nb.y - 0.01], [w0 * (0.4 + w1), mix(nb.y, yv, 0.5)], [0.002, yv]]), c);
   const stitch = (pts, c) => { x.save(); x.setLineDash([7, 5]); b.line(pts, 2.2, c); x.restore(); };

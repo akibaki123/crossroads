@@ -18,11 +18,13 @@ export function gpuName(renderer) {
 // fixed: a level a test asks for (?q=0|1|2) or the film mode's, which neither his settings nor the watch touch
 export function createQuality({ settings, save = () => {}, apply = () => {}, gpu = '', fixed = null }) {
   const Q = { level: ok(fixed) ? fixed : ok(settings.quality) ? settings.quality : ok(settings.qAuto) ? settings.qAuto : guess(gpu) };
-  let n = 0, t = 0, skip = WATCH.GRACE, bad = [];
+  let lent = false, n = 0, t = 0, skip = WATCH.GRACE, bad = [];
   const go = (q) => { if (q === Q.level) return; Q.level = q; apply(q); };
   const clear = () => { n = 0; t = 0; bad = []; skip = WATCH.GRACE; };
   Q.auto = () => !ok(fixed) && !ok(settings.quality);
   Q.set = (q) => { if (!ok(q)) return; settings.quality = q; save(settings); clear(); go(q); };
+  // (from the place he walks in) a level for this visit, nothing of it kept here; anything that is no level: his own again. What he then presses in the game's menu counts
+  Q.lend = (q) => { const had = lent; lent = ok(q); if (!lent && !had) return; fixed = lent ? q : null; clear(); go(lent ? q : ok(settings.quality) ? settings.quality : ok(settings.qAuto) ? settings.qAuto : guess(gpu)); };
   // once a frame: the time since the last one, s. playing: a game is on the screen. Returns the new level when it steps down
   Q.frame = (gap, playing = true) => {
     if (!Q.auto() || Q.level === 0) return null;

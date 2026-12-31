@@ -4,6 +4,7 @@
 // code to measure wrists, elbows and collisions. Everything rides on springs (gfx.spring: underdamped
 // on purpose: a move overshoots a little and settles), each person on their own clocks.
 
+import { bodyIdOf } from './custom.js';
 import * as THREE from 'three';
 import { spring, clamp, lerp, rng } from './gfx.js';
 import {
@@ -49,7 +50,7 @@ const FACE_HAND = new Set(['chin', 'cheek', 'dab', 'cover', 'face', 'hush', 'nos
 export class Actor {
   constructor(spec, seat, n, seed = 1, you = -1, angle = null, scale = 1, seatKind = 'stadium') {
     this.sk = seatOf(seatKind); // (the room round) a seat that does not tip turns an act's rocking into a lean back; one with no back has no arm hung over it
-    this.spec = spec; this.id = spec.id; this.seat = seat; this.n = n; this.you = you;
+    this.spec = spec; this.id = bodyIdOf(spec.id); this.seat = seat; this.n = n; this.you = you;
     this.B = makeBuild(spec, scale);
     this.angle = angle ?? viewAngle(seat, n, you);
     this.seatM = seatMatrix(seat, n, this.B.seatR, undefined, you, this.angle);

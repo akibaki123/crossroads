@@ -63,7 +63,7 @@ export class WhoView {
       const r = this.at[s], a = this.v.actors[s], p = this.v.persons[s];
       r.k += ((r.on ? 1 : 0) - r.k) * Math.min(1, dt * (r.on ? 7 : 11));
       if (!a || !p || (!r.on && r.k < 0.02)) { this.scene.remove(r.note, r.word); r.note.material.dispose(); r.word.material.dispose(); delete this.at[s]; continue; }
-      const B = a.B, S = B.headR3.x * 0.95 * r.k, cap = OUT[a.spec.id] || 1.2, sway = 0.1 * Math.sin(this.T * 2.1 + s * 2), y = B.headC.y + B.headR3.y * 1.12, z = B.headC.z + B.headR3.z * (cap - 0.22);
+      const B = a.B, S = B.headR3.x * 0.95 * r.k, cap = OUT[a.id] || 1.2, sway = 0.1 * Math.sin(this.T * 2.1 + s * 2), y = B.headC.y + B.headR3.y * 1.12, z = B.headC.z + B.headR3.z * (cap - 0.22);
       r.note.matrix.copy(a.k.head).multiply(_m.makeTranslation(0, y, z)).multiply(_m.makeRotationX(-0.3 - 0.35 * (1 - r.k) + sway * 0.4)).multiply(_m.makeRotationZ(0.09 + sway * 0.3)).multiply(_m.makeScale(S, S, S)); r.note.matrixWorldNeedsUpdate = true;
       const h = 0.045 * r.k, tg = p.tag; r.word.position.copy(tg.position); r.word.position.y += tg.scale.y * 0.5 + h * 0.62 + 0.012 + (this.v.turnFx && this.v.turnFx.nextSeat === +s ? 0.062 : 0); /* over SLEDEĆI */ r.word.scale.set(h * r.asp, h, 1);
     }
