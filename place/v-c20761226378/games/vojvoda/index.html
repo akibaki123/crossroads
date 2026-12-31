@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="sr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vojvoda</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="src/style.css">
+<script src="../../shared/away.js"></script>
+<script src="../../shared/seat.js"></script>
+<script type="importmap">{ "imports": { "three": "../../vendor/three/three.module.js", "peerjs": "../../vendor/peerjs/peerjs.min.js" } }</script>
+<link rel="modulepreload" href="./src/main.js">
+<link rel="modulepreload" href="./src/view/board.js">
+<link rel="modulepreload" href="./src/view/bake.js">
+<link rel="modulepreload" href="./src/look.js">
+<link rel="modulepreload" href="../../vendor/three/three.module.js">
+<link rel="modulepreload" href="../../vendor/three/three.core.js">
+<link rel="modulepreload" href="./src/view/over.js">
+<link rel="modulepreload" href="./src/i18n.js">
+<link rel="modulepreload" href="./src/view/show.js">
+<link rel="modulepreload" href="./src/feel.js">
+<link rel="modulepreload" href="./src/engine.js">
+<link rel="modulepreload" href="./src/maps/index.js">
+<link rel="modulepreload" href="./src/maps/world.js">
+<link rel="modulepreload" href="./src/hud.js">
+<link rel="modulepreload" href="./src/sound.js">
+<link rel="modulepreload" href="./src/net/session.js">
+<link rel="modulepreload" href="./src/bots.js">
+<link rel="modulepreload" href="../mau-mau/src/net/transports.js">
+<link rel="modulepreload" href="../mau-mau/src/net/pack.js">
+<link rel="modulepreload" href="./src/seat-play.js">
+<link rel="modulepreload" href="../../shared/ahead.js">
+<link rel="modulepreload" href="../../vendor/three/addons/postprocessing/EffectComposer.js">
+<link rel="modulepreload" href="../../vendor/three/addons/shaders/CopyShader.js">
+<link rel="modulepreload" href="../../vendor/three/addons/postprocessing/ShaderPass.js">
+<link rel="modulepreload" href="../../vendor/three/addons/postprocessing/Pass.js">
+<link rel="modulepreload" href="../../vendor/three/addons/postprocessing/MaskPass.js">
+</head>
+<body>
+<canvas id="game"></canvas><canvas id="over"></canvas>
+<div id="hud" class="off">
+  <div id="top"></div>
+  <div id="corner"><button id="bMenu" title="">≡</button><button id="bSound"></button><button id="bLang"></button></div>
+  <div id="feed"></div>
+  <div id="regions"></div>
+  <div id="bar"><div id="steps"></div><div id="say"></div><div id="send"></div><button id="next"></button></div>
+  <div id="cards"></div>
+  <div id="stepper" class="off"><button data-d="-1">−</button><b></b><button data-d="1">+</button><button id="stepOk" class="off">✓</button></div>
+  <div id="tip" class="off"></div>
+</div>
+<div id="banner"></div>
+<div id="panel"></div>
+<div id="note" class="off"></div>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
