@@ -12,7 +12,7 @@
 //                   table { table }                       names/characters changed (someone joined or left)
 //                   sync { c, h }                         answer to his clock sync: h = host seconds
 //                   closed { why }                        the host left: the room is over ('version': another build; 'chair': the host gave his chair to a bot)
-//                   who { w: [[seat, st, ms, ready]] }    how everyone is: st 'here' | 'away' (another window) | 'bad' (nothing heard for LINE.BAD s) | 'gone' (his chair is kept, a bot plays), his ping, ready for a new game
+//                   who { w: [[seat, st, ms, ready, build]] }    how everyone is: st 'here' | 'away' (another window) | 'bad' (nothing heard for LINE.BAD s) | 'gone' (his chair is kept, a bot plays), his ping, ready for a new game
 //                   no { g: 'beer', id, why }             his beer throw was refused (the bottle was gone, his 5 s, a race lost): his hand puts it back
 //   friend -> host  hello { name, cast, v, tok }, intent { i, at }, sync { c, rtt }, bye { soon }, away { on }, ready { on }
 //   (tok: his seat's own secret, made on his page: whoever comes back with it gets that seat back, its hand, name and all, whether his page was
@@ -165,7 +165,7 @@ export const tableOf = (g) => g.seats.map((S) => ({ seat: S.seat, name: S.name, 
 // now(): the host's real clock in seconds (the runner's realNow).
 export function createHost({ runner, hostSeat = 0, now, castName = (c) => c, people = null, onChange = null, onEvents = null }) { // people: { all, base(cast), made(cast), ok(cast) }: who may sit here, and whose body somebody made in the place wears (view/custom.js)
   const g = runner.g;
-  const H = { friends: [], closed: false, notes: [], onChange, onEvents, onHand: null, onSel: null, place: null, picks: '', frame: null, frame2: null }; // (the room round: the host's place, his room picks line and frame picture, sent to every friend: no PROTO bump, an older build ignores them)
+  const H = { friends: [], closed: false, notes: [], onChange, onEvents, onHand: null, onSel: null, place: null, picks: '', frame: null, frame2: null, build: '' }; // (the room round: the host's place, his room picks line and frame picture, sent to every friend: no PROTO bump, an older build ignores them)
   let ids = 0;
   const seated = () => H.friends.filter((f) => f.seat >= 0);
   // ---- who sits where when someone is not there (the online round, 22 Dec; "a friend who drops keeps his seat and comes back to it")
@@ -174,8 +174,8 @@ export function createHost({ runner, hostSeat = 0, now, castName = (c) => c, peo
   H.kept = kept; H.ready = new Set(); H.away = false; H.batch = false;
   const stateOf = (f) => (f.away ? 'away' : now() - f.seen > LINE.BAD && f.synced ? 'bad' : 'here');
   H.who = () => {
-    const w = [[hostSeat, H.away || H.up ? 'away' : 'here', 0, 1]];
-    for (const f of seated()) w.push([f.seat, stateOf(f), f.oneWay >= 0 ? Math.round(f.oneWay * 200) * 10 : -1, H.ready.has(f.seat) ? 1 : 0]);
+    const w = [[hostSeat, H.away || H.up ? 'away' : 'here', 0, 1, H.build]];
+    for (const f of seated()) w.push([f.seat, stateOf(f), f.oneWay >= 0 ? Math.max(1, Math.round(f.oneWay * 2000)) : -1, H.ready.has(f.seat) ? 1 : 0, f.build || '']);
     for (const S of g.seats) if (keptAt(S.seat)) w.push([S.seat, 'gone', -1, 0]);
     return w.sort((a, b) => a[0] - b[0]);
   };
@@ -270,7 +270,7 @@ export function createHost({ runner, hostSeat = 0, now, castName = (c) => c, peo
     if (!m || typeof m !== 'object' || H.closed) return;
     if (m.t === 'hello' && f.seat < 0 && m.v !== PROTO) { f.link.sendCtl({ t: 'closed', why: 'version' }); f.link.close(); return; } // a page of another build: its hands would not read here (PROTO)
     if (m.t === 'hello' && f.seat < 0) {
-      f.name = cleanName(m.name, 'Friend'); f.tok = typeof m.tok === 'string' && m.tok.length >= 8 ? m.tok.slice(0, 40) : null;
+      f.build = typeof m.b === 'string' ? m.b.slice(0, 24) : ''; f.name = cleanName(m.name, 'Friend'); f.tok = typeof m.tok === 'string' && m.tok.length >= 8 ? m.tok.slice(0, 40) : null;
       if (f.tok) { // somebody who sat here: his own chair again, whoever his old line still says is in it
         const old = H.friends.find((o) => o !== f && o.tok === f.tok);
         if (old) { const seat = old.seat; old.seat = -1; H.friends.splice(H.friends.indexOf(old), 1); old.link.close(); if (seat >= 0) { sit(f, seat, old.name, own(m, old.cast, seat), true); return; } }
@@ -425,7 +425,7 @@ export function createGuest({ link, name, cast, nowLocal, tok = newToken() }) {
   };
   link.onClose = () => { if (!S.closed) { S.closed = true; if (S.onClosed) S.onClosed('gone'); } };
   if (link.gone) link.onClose();
-  S.join = () => link.sendCtl({ t: 'hello', name: S.name, cast: S.cast, v: PROTO, tok: S.tok });
+  S.join = () => link.sendCtl({ t: 'hello', name: S.name, cast: S.cast, v: PROTO, tok: S.tok, ...(S.build ? { b: S.build } : {}) });
   S.setAway = (on) => { if (!S.closed) link.sendCtl({ t: 'away', on: !!on }); };
   S.setReady = (on) => { if (S.me >= 0 && !S.closed) link.sendCtl({ t: 'ready', on: !!on }); };
   S.sync = () => link.sendCtl({ t: 'sync', c: nowLocal(), rtt: S.rtt });

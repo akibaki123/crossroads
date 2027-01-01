@@ -7,6 +7,7 @@
 // Only the loopback may be touched in Node: the others reach for window only when called.
 
 import { packLink } from './pack.js';
+import { wire, wireTransport, serverAt } from './wire.js';
 
 const rand = (n = 10) => { let s = ''; while (s.length < n) s += Math.random().toString(36).slice(2); return s.slice(0, n); };
 
@@ -76,18 +77,19 @@ export function peerTransport({ sig = 0 } = {}) {
   return {
     kind: 'peer',
     // Opens the table: resolves with its id once the signalling server has it.
-    async host({ onLink, onStatus, id = 'maumau-' + rand(12) }) { // (id: the same table opened again after the host's page was refreshed)
+    async host({ onLink, onStatus, onKnock = null, onPeer = null, patience = 30000, id = 'maumau-' + rand(12) }) { // (id: the same table opened again after the host's page was refreshed)
       const Peer = await peerLib();
       return new Promise((resolve, reject) => {
-        const peer = new Peer(id, opts);
+        const peer = new Peer(id, opts); if (onPeer) onPeer(peer);
         const pend = new Map();
         let opened = false;
         peer.on('open', () => { opened = true; if (onStatus) onStatus('open'); resolve({ id, close: () => peer.destroy() }); });
         peer.on('connection', (c) => {
+          if (onKnock) onKnock(c, peer); // (somebody knocks; whether his line will open isn't known yet: the house's door/lines.js)
           const tok = c.metadata && c.metadata.token;
           if (typeof tok !== 'string') { c.close(); return; }
           let p = pend.get(tok);
-          if (!p) { p = { done: false }; pend.set(tok, p); setTimeout(() => { if (!p.done) { pend.delete(tok); try { p.ctl && p.ctl.close(); p.rt && p.rt.close(); } catch { /* */ } } }, 30000); }
+          if (!p) { p = { done: false }; pend.set(tok, p); setTimeout(() => { if (!p.done) { pend.delete(tok); try { p.ctl && p.ctl.close(); p.rt && p.rt.close(); } catch { /* */ } } }, patience); }
           p[c.label === 'rt' ? 'rt' : 'ctl'] = c;
           c.on('open', () => { if (!p.done && p.ctl && p.rt && p.ctl.open && p.rt.open) { p.done = true; pend.delete(tok); onLink(packLink(wrapPeer(p.ctl, p.rt))); } });
         });
@@ -116,6 +118,17 @@ export function peerTransport({ sig = 0 } = {}) {
     },
   };
 }
+
+// A table inside the house (games/place): the house gives the way, its own server, where there is one (wire.js); a table there is called w-... Alone in a page (`alone`: Mau Mau's own link), the page asks the server itself.
+// Where there is none, or it doesn't answer: `old`.
+let T = null, W = null;
+export function inHouse(old, alone = false) {
+  let H = null; try { H = window.parent !== window && window.parent.placeTable; } catch { /* another site's frame */ }
+  if (typeof H !== 'function') { if (!alone || window.parent !== window) return old; H = async () => { const urls = await serverAt(new URL('../../../server/address.json', import.meta.url)); if (!urls.length) return null; const w = wire(urls).start(); if (!await w.ready(6000)) { w.end(); return null; } W = w; return wireTransport(w); }; }
+  const own = async () => { const t = T || (T = Promise.resolve(H()).then((x) => { if (x) addEventListener('pagehide', () => x.end()); return x; })); let x = null; try { x = await t; } catch { /* none */ } if (!x && T === t) T = null; return x; }, other = (o) => old.host(/^w-/.test(o.id || '') ? { ...o, id: undefined } : o);
+  return { kind: old.kind, async host(o) { const t = await own(); if (!t) return other(o); try { return await t.host(o); } catch (e) { if (!alone) throw e; return other(o); } }, async join(id, o) { if (!/^w-/.test(String(id))) return old.join(id, o); const t = await own(); if (!t) throw new Error('signal'); return t.join(id, o); } };
+}
+export const ownLine = () => (W ? { up: W.up, ping: W.ping, cuts: W.cuts } : null);   // (this page's own socket to the server, for the list on Tab)
 
 // ---------------------------------------------------------------------------------------------
 // BroadcastChannel: host and friends as tabs of one browser (the local test). delayMs is one way.
