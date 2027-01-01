@@ -4,7 +4,7 @@
 //   O held: to the new version now, alone (door/update.js takes everybody over together).
 // Everything it says comes from door.roll(); `tell` and `rows` are pure (check.mjs "door told").
 import { versionName } from './door/names.js';
-export const TELL = { COMING: 45, SLOW: 2, OFF: 8, LOST: 2, HOLD: 0.8, OK: 7 };   // SLOW: s the introducing server may take for one answer before it is called slow; COMING: s a knock may take before it counts as one that doesn't get through; s without a line till it is said; s O is held; s good news stands
+export const TELL = { COMING: 45, SLOW: 5, OFF: 8, LOST: 2, HOLD: 0.8, OK: 7 };   // SLOW: s the introducing server may take for one answer before it is called slow; COMING: s a knock may take before it counts as one that doesn't get through; s without a line till it is said; s O is held; s good news stands
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const list = (L, en) => { const N = [...new Set(L)]; return N.length < 2 ? N[0] || (en ? 'Somebody' : 'Neko') : N.slice(0, -1).join(', ') + (en ? ' and ' : ' i ') + N[N.length - 1]; };
 // what is wrong or about to happen: [{ c: 'bad' | 'new' | 'wait', s: the text, short: for over a game }]

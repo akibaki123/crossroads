@@ -76,10 +76,10 @@ export function peerTransport({ sig = 0 } = {}) {
   return {
     kind: 'peer',
     // Opens the table: resolves with its id once the signalling server has it.
-    async host({ onLink, onStatus, onKnock = null, patience = 30000, id = 'maumau-' + rand(12) }) { // (id: the same table opened again after the host's page was refreshed)
+    async host({ onLink, onStatus, onKnock = null, onPeer = null, patience = 30000, id = 'maumau-' + rand(12) }) { // (id: the same table opened again after the host's page was refreshed)
       const Peer = await peerLib();
       return new Promise((resolve, reject) => {
-        const peer = new Peer(id, opts);
+        const peer = new Peer(id, opts); if (onPeer) onPeer(peer);
         const pend = new Map();
         let opened = false;
         peer.on('open', () => { opened = true; if (onStatus) onStatus('open'); resolve({ id, close: () => peer.destroy() }); });
