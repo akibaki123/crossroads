@@ -6,7 +6,8 @@ import * as E from './engine.js';
 import { createBots, CAST_IDS } from './bots.js';
 import { parseTipsy } from './drunk.js';   // (the drunk-high round: ?tipsy=)
 import { createRunner, createHost, createGuest, tableOf, PROTO } from './net/session.js';
-import { peerTransport, bcTransport, inHouse } from './net/transports.js';
+import { peerTransport, bcTransport, inHouse, ownLine } from './net/transports.js';
+import { createWhoHere, BUILD } from './who-here.js';
 import { createSoundDirector } from './sound-director.js';
 import { createMenu } from './menu.js';
 import { createHelp } from './help.js'; // the ? button's help: tags by everything clickable, a note by every button
@@ -289,11 +290,12 @@ export function onlineBlockedHere() {
   if (/^(localhost|127\.|\[?::1\]?$)/.test(h) || h.endsWith('github.io')) return false;
   return /claude|anthropic/i.test(h) || location.origin === 'null' || location.protocol === 'blob:' || location.protocol === 'data:' || typeof RTCPeerConnection === 'undefined';
 }
-const netFor = () => (params.get('net') === 'bc' ? bcTransport({ delayMs: Math.max(0, Number(params.get('delay')) || 0), jitterMs: Math.max(0, Number(params.get('jitter')) || 0), loss: Math.max(0, Math.min(0.5, Number(params.get('loss')) || 0)) }) : inHouse(peerTransport({ sig: /^(localhost|127\.)/.test(location.hostname) ? Number(params.get('sig')) || 0 : 0 })));
-function keepTest(u) { for (const k of ['net', 'delay', 'jitter', 'loss', 'sig', 'plain']) if (params.has(k)) u.searchParams.set(k, params.get(k)); return u; }
+const netFor = () => (params.get('net') === 'bc' ? bcTransport({ delayMs: Math.max(0, Number(params.get('delay')) || 0), jitterMs: Math.max(0, Number(params.get('jitter')) || 0), loss: Math.max(0, Math.min(0.5, Number(params.get('loss')) || 0)) }) : inHouse(peerTransport({ sig: /^(localhost|127\.)/.test(location.hostname) ? Number(params.get('sig')) || 0 : 0 }), true));
+function keepTest(u) { for (const k of ['net', 'delay', 'jitter', 'loss', 'sig', 'srv', 'plain']) if (params.has(k)) u.searchParams.set(k, params.get(k)); return u; }
 async function startHost(old = null) {
   if (old) oldTable(old); else newTable('host');
   ses.host = createHost({ runner: ses.runner, hostSeat: 0, now: realNow, castName, people: { all: CAST_IDS, base: bodyIdOf, made: isCustom, ok: (c) => CAST_IDS.includes(c) || !!customOf(c) }, onChange: () => { if (ses.host.lobby) showLobby(); }, onEvents: (evs) => deliver(evs, E.snapshotFor(ses.g, 0)) });
+  ses.host.build = BUILD;
   ses.host.frame = FP.srcOf(FRAMES, FRAMES.last); // (the table's frame is the host's picture: the welcome carries it)
   ses.host.frame2 = FP.srcOf(FRAMES_OF.N, FRAMES_OF.N.last); // (and the north frame's, in its own message)
   ses.host.place = myPlace(); ses.host.picks = view && view.placeId === 'soba' && view.place.effective ? picksLine(view.place.effective()) : ''; // (the room round: the welcome carries the host's place; his picks and frame follow it)
@@ -454,7 +456,7 @@ async function startFriend(id) {
 function sitDown(id, link, who, back) {
   const G = createGuest({ link, name: who.name, cast: who.cast, nowLocal: realNow, ...(who.tok ? { tok: who.tok } : {}) });
   if (ses.syncTimer) clearInterval(ses.syncTimer);
-  const again = !!ses.back; ses.guest = G;
+  const again = !!ses.back; ses.guest = G; G.build = BUILD;
   const inMenu = () => !menu.classList.contains('off');
   G.onWelcome = (m) => {
     if (m.v !== PROTO) { ses.back = null; if (inMenu()) M.error('version', () => location.reload()); else banner(tr('DRUGA VERZIJA IGRE'), tr('Osveži stranicu')); G.leave(true); return; } // (told before he fills anything in)
@@ -968,7 +970,7 @@ window.addEventListener('keydown', (e) => {
   }
   if (!ses.snap || !menu.classList.contains('off') || e.ctrlKey || e.metaKey || e.altKey) return; // (Ctrl+P, Ctrl+R and the like stay the browser's)
   if (e.code === 'Enter' || e.code === 'NumpadEnter') { if (wheel && wheel.kind === 'insult' && wheel.own) { e.preventDefault(); wheel.own.focus(); } else if (!wheel && (ses.mode === 'host' || ses.mode === 'friend') && !e.repeat && $('menuPanel').classList.contains('off') && !RULES.isOpen() && !HELP.isOpen()) { e.preventDefault(); openSayBox(); } return; }
-  if (e.code === 'Tab') { e.preventDefault(); if (!e.repeat && !RULES.isOpen() && $('menuPanel').classList.contains('off')) HELP.toggle(); return; } // (round 3: the "?" without the mouse)
+  if (e.code === 'Tab') { e.preventDefault(); if (WHO_HERE && WHO_HERE.takes()) return; if (!e.repeat && !RULES.isOpen() && $('menuPanel').classList.contains('off')) HELP.toggle(); return; } // (round 3: the "?" without the mouse)
   const d = wheel ? K.wheelPick(e.code) : K.digitOf(e.code);
   if (d >= 0) { e.preventDefault(); if (e.repeat) return; if (wheel) digitPick(d); else if (d < SUITS.length && !picker.classList.contains('off')) sendIntent({ type: 'suit', suit: SUITS[d][0] }); return; } // (the symbols: left to right)
   const act = K.actionOf(e.code);
@@ -1054,6 +1056,10 @@ function fillPeople() {
     peopleBox.append(r);
   }
 }
+// who is here, held on Tab (1 Jan: "sometimes some people connect only for mau mau ... i hope they have the option to check with tab"): only on the game's own page, in the house Tab is the house's. A short press is the "?" as before
+const WHO_HERE = SEAT ? null : createWhoHere({ tr, online: () => ses.mode === 'host' || ses.mode === 'friend', help: () => { if (ses.snap && menu.classList.contains('off') && !RULES.isOpen() && $('menuPanel').classList.contains('off')) HELP.toggle(); },
+  info: () => ({ host: ses.mode === 'host', me: ses.me, back: !!ses.back, in: !!(ses.guest && ses.guest.welcome && !ses.guest.closed), table: ses.link ? new URL(ses.link).searchParams.get('join') : ses.guest ? params.get('join') : '', door: ses.host ? ses.host.friends.filter((f) => f.seat < 0).length : 0, line: ownLine(), people: (ses.who || []).map(([seat, st, ms, , b]) => ({ seat, name: nameOf(seat), color: colorOf(seat), st, ms, b, word: st === 'here' ? '' : tr(WHO_TEXT[st]) })), ping: ses.guest && ses.guest.rtt > 0 ? Math.round(ses.guest.rtt * 1000) : null, error: ses.hostError ? String(ses.hostError.message || ses.hostError) : '' }) });
+window.__mmWho = WHO_HERE;
 function fillMenuPanel() {
   const P0 = $('menuPanel'); P0.innerHTML = ''; pauseBtn = null; const p = P0.appendChild(el('div', 'scroll')); // (the sheet's inside scrolls on a low window, its printed frame stays)
   if (panelView === 'keys') return fillKeysPanel(p);

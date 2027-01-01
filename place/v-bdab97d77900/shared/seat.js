@@ -11,6 +11,7 @@
 (() => {
   let P = null; try { P = window.parent !== window ? window.parent.PLACE : null; } catch { return; } // (a page of another origin holds this frame: not ours)
   if (!P || !P.heard) return;
+  if (P.line) try { P.line(window.frameElement, window); } catch (err) { console.warn('[seat]', err); }   // (its own lines to the others go over the house's server)
   const me = window.frameElement, tell = (type, data) => { try { P.heard(me, type, data || {}); } catch (err) { console.warn('[seat]', err); } };
   const src = document.currentScript && document.currentScript.src, wait = (ms) => new Promise((r) => setTimeout(r, ms));
   let holding = false; // (its frames wait: something is being made ready)

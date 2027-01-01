@@ -7,6 +7,7 @@
 // Only the loopback may be touched in Node: the others reach for window only when called.
 
 import { packLink } from './pack.js';
+import { wire, wireTransport, serverAt } from './wire.js';
 
 const rand = (n = 10) => { let s = ''; while (s.length < n) s += Math.random().toString(36).slice(2); return s.slice(0, n); };
 
@@ -118,13 +119,16 @@ export function peerTransport({ sig = 0 } = {}) {
   };
 }
 
-// A table inside the house (games/place): the house gives the way, its own server, where there is one (place/src/door/wire.js); a table there is called w-... Anywhere else, and where the server doesn't answer: `old`.
-let T = null;
-export function inHouse(old) {
-  let H = null; try { H = window.parent !== window && window.parent.placeTable; } catch { /* another site's frame */ } if (typeof H !== 'function') return old;
-  const own = async () => { const t = T || (T = Promise.resolve(H()).then((x) => { if (x) addEventListener('pagehide', () => x.end()); return x; })); let x = null; try { x = await t; } catch { /* none */ } if (!x && T === t) T = null; return x; };
-  return { kind: old.kind, async host(o) { const t = await own(); return t ? t.host(o) : old.host(/^w-/.test(o.id || '') ? { ...o, id: undefined } : o); }, async join(id, o) { if (!/^w-/.test(String(id))) return old.join(id, o); const t = await own(); if (!t) throw new Error('signal'); return t.join(id, o); } };
+// A table inside the house (games/place): the house gives the way, its own server, where there is one (wire.js); a table there is called w-... Alone in a page (`alone`: Mau Mau's own link), the page asks the server itself.
+// Where there is none, or it doesn't answer: `old`.
+let T = null, W = null;
+export function inHouse(old, alone = false) {
+  let H = null; try { H = window.parent !== window && window.parent.placeTable; } catch { /* another site's frame */ }
+  if (typeof H !== 'function') { if (!alone || window.parent !== window) return old; H = async () => { const urls = await serverAt(new URL('../../../server/address.json', import.meta.url)); if (!urls.length) return null; const w = wire(urls).start(); if (!await w.ready(6000)) { w.end(); return null; } W = w; return wireTransport(w); }; }
+  const own = async () => { const t = T || (T = Promise.resolve(H()).then((x) => { if (x) addEventListener('pagehide', () => x.end()); return x; })); let x = null; try { x = await t; } catch { /* none */ } if (!x && T === t) T = null; return x; }, other = (o) => old.host(/^w-/.test(o.id || '') ? { ...o, id: undefined } : o);
+  return { kind: old.kind, async host(o) { const t = await own(); if (!t) return other(o); try { return await t.host(o); } catch (e) { if (!alone) throw e; return other(o); } }, async join(id, o) { if (!/^w-/.test(String(id))) return old.join(id, o); const t = await own(); if (!t) throw new Error('signal'); return t.join(id, o); } };
 }
+export const ownLine = () => (W ? { up: W.up, ping: W.ping, cuts: W.cuts } : null);   // (this page's own socket to the server, for the list on Tab)
 
 // ---------------------------------------------------------------------------------------------
 // BroadcastChannel: host and friends as tabs of one browser (the local test). delayMs is one way.

@@ -3,7 +3,7 @@
 // States: loading -> loaded (drawn, frozen) -> awake (running) -> frozen again ... -> dead
 import { GAMES } from './games.js';
 
-export function createBoxes({ layer, canvas, who, volume, heard, rest = () => Promise.resolve(), hurried = () => false }) {
+export function createBoxes({ layer, canvas, who, volume, heard, rest = () => Promise.resolve(), hurried = () => false, line = () => false }) {
   const boxes = new Map(), wait = (ms) => new Promise((r) => setTimeout(r, ms));
   Object.assign(layer.style, { position: 'fixed', inset: '0', pointerEvents: 'none', zIndex: layer.style.zIndex || '10' });
   // (the games look for this: shared/seat.js)
@@ -13,6 +13,7 @@ export function createBoxes({ layer, canvas, who, volume, heard, rest = () => Pr
     who: (frame) => { const B = byFrame(frame); return B ? { ...who(), ...B.extra } : who(); },
     rest: (frame, ms) => { const B = byFrame(frame); return B ? rest(B, ms) : Promise.resolve(); },
     stills: (frame) => { const B = byFrame(frame); return !!B && !!B.G.match; },   // (a game that can stand still while he is away: shared/seat.js `still`)
+    line: (frame, win) => { const B = byFrame(frame); return !!B && !!B.G.rtc && line(win); },   // (a game with WebRTC of its own: over the house's server, where there is one. door/wire-rtc.js)
     now: (frame) => { const B = byFrame(frame); return !!B && hurried(B); },
     heard(frame, type, data) {
       const B = byFrame(frame); if (!B) return; B.seat = B.frame.contentWindow.SEAT || B.seat;

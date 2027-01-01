@@ -1,7 +1,7 @@
-// The house's own server (server/server.js, 1 Jan 2027): one secure web socket a page, everything goes through it. Two ways to use it: wireLines() is what room.js asks for (lines.js: open, find), wireTransport() what a game's
-// table asks for (mau-mau/src/net/transports.js: host, join). A link is the same as everywhere: sendCtl, sendRt, onCtl, onRt, onClose, congested, close.
-import { packLink } from '../../../mau-mau/src/net/pack.js';
-const TALK = { UP: 7000, ASK: 6000, BEAT: 4000, DEAD: 12000, HI: 1500 };   // ms: the socket opens; one answer; "still there?"; without a word: it is dead; my few words looked at again
+// The house's own server (server/server.js, 1 Jan 2027): one secure web socket a page, everything goes through it. Here: the socket, and the table made of it (transports.js: host, join). What a house makes of it: place/src/door/wire.js.
+// A link is the same as everywhere: sendCtl, sendRt, onCtl, onRt, onClose, congested, close.
+import { packLink } from './pack.js';
+export const TALK = { UP: 7000, ASK: 6000, BEAT: 4000, DEAD: 12000, HI: 1500 };   // ms: the socket opens; one answer; "still there?"; without a word: it is dead; my few words looked at again
 const bytesOf = (s) => new TextEncoder().encode(s), textOf = (b) => new TextDecoder().decode(b);
 
 // one page's socket: it comes back by itself, to the first of its addresses that answers. urls: [] or a function that gives them
@@ -55,51 +55,11 @@ export function wire(urls, { WS = globalThis.WebSocket } = {}) {
   });
 }
 
-// what room.js asks for. W: a wire
-export function wireLines(W) {
-  return {
-    kind: 'wire', quiet: 20, W,
-    open: (id, o) => W.open(id, o),
-    async find(ids, { ms = 6000, light = false, hi = null, onHi = null, same = () => true, other = true } = {}) {
-      if (!await W.ready(ms)) throw new Error('signal'); const { w } = await W.ask({ w: ids.filter((x) => !W.held.has(x)), hi: hi && hi() }); if (onHi) for (const [id, h] of w) if (h) onHi(h, id); if (light) return [];
-      const L = w.filter(([, h]) => !h || same(h)), out = []; for (const [id] of (L.length || !other ? L : w).sort(([, a], [, b]) => ((b && b.n) || 0) - ((a && a.n) || 0))) try { out.push({ id, link: await W.dial(id, hi && hi()) }); } catch (e) { if (e.message === 'signal') throw e; }
-      return out;
-    },
-  };
-}
-// WHERE THE SERVER IS: <public folder>/server/address.json, { "urls": ["wss://..."] }, outside every build, so a new address needs no new version. No such file, or an empty list: no server, everything as it was before it.
-// (six folders up: .../place/v-<hash>/games/place/src/door/)
-let asked = null;
-export const address = () => asked || (asked = (async () => {
+// WHERE THE SERVER IS: <public folder>/server/address.json, { "urls": ["wss://..."] }, outside every build, so a new address needs no new version. No such file, or an empty list: no server, everything as it was before it. On this machine: ?srv=ws://localhost:<port>
+export async function serverAt(url) {
   if (/^(localhost|127\.)/.test(location.hostname)) { const u = new URLSearchParams(location.search).get('srv'); return u && /^ws:\/\/(localhost|127\.0\.0\.1):\d+\/?$/.test(u) ? [u] : []; }
-  for (let n = 0; n < 3; n++) try { const r = await fetch(new URL('../../../../../../server/address.json', import.meta.url), { cache: 'no-store', signal: AbortSignal.timeout(5000) }); if (r.status === 404) return []; if (r.ok) { const j = await r.json(); return (Array.isArray(j.urls) ? j.urls : []).filter((u) => /^wss:\/\/[a-z0-9.-]+\/?$/.test(u)).slice(0, 4); } } catch { /* once more */ }
+  for (let n = 0; n < 3; n++) try { const r = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(5000) }); if (r.status === 404) return []; if (r.ok) { const j = await r.json(); return (Array.isArray(j.urls) ? j.urls : []).filter((u) => /^wss:\/\/[a-z0-9.-]+\/?$/.test(u)).slice(0, 4); } } catch { /* once more */ }
   return [];
-})());
-
-// THE HOUSE'S LINES: the own server where there is one, and the old way (lines.js peerLines, or null where this browser has no WebRTC) as a spare. Who keeps a house is findable both ways; who looks for one asks the server, and the
-// old way only while the server doesn't answer. So one of them being down never splits a house whose keeper stands on the other
-export function houseLines(spare, urls = address, o = {}) {
-  const W = wire(urls, o).start(), own = wireLines(W); let has = null, was = false; const there = () => has || (has = Promise.resolve(urls()).then((u) => { me.server = !!u.length; return me.server; }, () => false));
-  const up = async () => { if (!await there()) return false; const ok = await W.ready(was ? 1500 : TALK.UP); was = true; return ok; }, calm = (e) => { throw me.server && /browser/.test(e && e.message) ? new Error('signal') : e; };   // (a browser without WebRTC: no reason to give up where there is a server)
-  const none = () => { throw new Error(me.server ? 'signal' : 'browser'); };
-  const me = {
-    kind: 'peer', quiet: 45, W, server: null,
-    get via() { return me.server && W.up ? 'server' : 'old'; }, get relay() { return me.server && W.up ? null : spare ? spare.relay : null; }, get wait() { return me.server && W.up ? 0 : spare ? spare.wait : 0; }, get how() { return me.server && W.up ? 0 : spare ? spare.how : 0; }, get ping() { return W.up ? W.ping : null; },
-    diag: () => [`own server ${me.server == null ? 'not known yet' : !me.server ? 'none' : W.up ? `up, ${W.ping} ms` : 'does not answer'}, lost ${W.cuts} times`, ...(spare && spare.diag ? spare.diag() : [])],
-    async open(id, q) {
-      const L = []; let closed = false, mine = null; const add = (h) => { if (closed) h.close(); else L.push(h); }, all = { id, free() { if (mine) mine.close(); }, close() { closed = true; for (const h of L.splice(0)) h.close(); } };
-      if (await up()) { add(mine = await own.open(id, q)); if (spare) spare.open(id, q).then(add, () => {}); return all; }
-      if (!spare) none(); try { add(await spare.open(id, q)); } catch (e) { calm(e); }
-      if (me.server) (async () => { while (!closed) { if (await W.ready(20000)) try { add(mine = await own.open(id, q)); return; } catch (e) { if (e.message === 'taken' && q.taken) q.taken(); } await new Promise((r) => setTimeout(r, 3000)); } })();   // (the server is back: findable there too)
-      return all;
-    },
-    async find(ids, q) { if (await up()) return own.find(ids, q); if (!spare) none(); try { return await spare.find(ids, q); } catch (e) { return calm(e); } },
-    // what the house remembers (records): { key: value }, or null where there is no server
-    async load(code) { if (!await up()) return null; try { return (await W.ask({ s: code })).s || {}; } catch { return null; } },
-    save(code, key, v) { W.text({ p: [code, key, v] }); },
-    table: async () => (await up() ? wireTransport(wire(urls, o).start()) : null),   // (a game's table: a socket of its own, which goes with it)
-  };
-  return me;
 }
 
 // what a game's table asks for (host, join). A table on the server is called w-..., so nobody knocks at the wrong door

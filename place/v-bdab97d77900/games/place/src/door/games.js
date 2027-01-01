@@ -20,7 +20,7 @@ export const GAMES = {
   'magnetar': { url: '../pinball-fable/', name: 'MAGNETAR', color: '#ff4fd8', watch: true },
   'mau-mau': { url: '../mau-mau/', name: 'MAU MAU', color: '#cf2a1c', table: true, watch: true },
   'vojvoda': { url: '../vojvoda/', name: 'VOJVODA', color: '#d8b368', table: true },
-  'midlane': { url: '../midlane/', name: 'MIDLANE', color: '#7a5cff', pc: true, match: true, table: true, watch: true },
+  'midlane': { url: '../midlane/', name: 'MIDLANE', color: '#7a5cff', pc: true, match: true, table: true, watch: true, rtc: true },
   'tire': { url: '../tire/', name: 'TIRE', color: '#f5c431', icon: 'tire.svg', pc: true, opener: 'tire-pc.js', global: 'TirePC', fake: '../place/test/fake-tire.html', room: 'tire.js' },
   'crossroads': { url: '../air-hockey/', name: 'VAZDUŠNI HOKEJ', color: '#6ad0ff', table: true, lock: true, again: 1.5 },
 };

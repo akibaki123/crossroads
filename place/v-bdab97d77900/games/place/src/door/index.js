@@ -54,7 +54,7 @@ export function openDoor({ layer, params = new URLSearchParams(location.search),
   let moved = now(), standing = now(); // (when he last moved; when the house stood)
   const held = (key) => !!(door && door.held && door.held(key));   // (a machine that isn't there just now: its page is neither loaded nor thrown away)
   const useOf = (id) => uses().find((u) => u.id === id) || null, keyOf = (u) => u.table || u.id;
-  const X = createBoxes({ layer, canvas, who: () => ({ name: me.name, cast: me.person, quality, people: R ? R.people.size : 1 }), volume: () => vol, heard, rest: (B, ms) => T.rest(B, ms), hurried: (B) => T.now(B) });
+  const X = createBoxes({ layer, canvas, who: () => ({ name: me.name, cast: me.person, quality, people: R ? R.people.size : 1 }), volume: () => vol, heard, rest: (B, ms) => T.rest(B, ms), hurried: (B) => T.now(B), line: (win) => !!lines.give && lines.give(win) });
   const T = createTurns({ log: params.has('log') ? (window.PIECES = []) : null, now, still: () => now() - moved, playing: () => !!cur && !cur.up, urgent: (B) => !!cur && cur.B === B, first: () => (cur && cur.B) || (nearId && useOf(nearId) && X.boxes.get(keyOf(useOf(nearId)))) || null });
   const live = (B) => !!B && B.state !== 'dead' && (B.G.table ? !!B.live : B.ready);
 
