@@ -13,6 +13,7 @@ import { buildCasino } from './casino.js';
 import { buildIsland, BASE, VH, RX, RZ } from './island.js';
 import { buildStones } from './stones.js';
 import { buildIce } from './ice.js';
+import { buildFrost, coldAt } from './frost.js';
 import { buildStandins } from './standins.js';
 import { buildMapBoard } from './mapboard.js';
 import { buildSea, buildFall, buildUnder } from './water.js';
@@ -89,7 +90,7 @@ export async function buildPlace({ scene, renderer, quality } = {}) {
   const clear = [];   // blocks of ice one sees into
   buildIce(c, clear); mammothCol(c); mammothIce(c);
   const moving = buildStandins(c), mapBoard = buildMapBoard(c);
-  dressRock(c, rock);
+  dressRock(c, rock); buildFrost(c, rock);
   if (c.ids.length >= PARTS) console.warn('more parts than uHide holds', c.ids.length);
 
   // ---------- meshes ----------
@@ -272,5 +273,5 @@ function dressRock(c, rock) {
     else if (x > -10 && x < 16 && y > 28 && z > -16 && hung < 16 && far(x, z, 3.2)) { used.push([x, z]); hung++; const b = Math.max(25, y - 4 - (hung * 7 % 5) * 2); P.loose('swing', 0.8, x, y + 0.5, z, () => P.rod([x, y + 0.5, z], [x, b, z], 0.035, '#3a2a30', {}, 3).ico(0.42, hung % 2 ? '#ffe6a3' : '#ffb870', x, b, z, { glow: true, pulse: 1 }, 1).cyl(0.1, 0.34, 0.2, '#3a2a30', x, b + 0.34, z, {}, 7)); c.halo(x, b, z, '#ffb858', 2.4, 0.5); }
   }
   // grass and shrubs along the foot of the rock, where it meets the town's backs
-  for (const [x, y, z] of rock.ledges) if (y > 6 && y < 22 && !indoors(x, y, z) && (x * 7 + z * 3) % 1 < 0.25) P.ico(0.7, '#6a8a44', x, y + 0.1, z, { sy: 0.6, m: 'leaf' });
+  for (const [x, y, z] of rock.ledges) if (y > 6 && y < 22 && !indoors(x, y, z) && coldAt(x, y, z) < 0.2 && (x * 7 + z * 3) % 1 < 0.25) P.ico(0.7, '#6a8a44', x, y + 0.1, z, { sy: 0.6, m: 'leaf' });
 }

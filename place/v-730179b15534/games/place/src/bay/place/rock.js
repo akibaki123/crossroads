@@ -1,8 +1,9 @@
 // The huge rock over the bay: one profile (a wave that curls over the town) swept along its foot, broken up with noise and
 // ledges, lifted out of the way of the casino. Colours a triangle at a time: cream, rose and mauve strata, grass on the flats,
-// snow and ice on the cold side.
+// ice on the cold side (frost.js).
 import * as THREE from 'three';
 import { FOOT, HALL, DOME, sdPoly, grow, noise, hsh, clamp, sstep, lerp } from './lib.js';
+import { coldAt } from './frost.js';
 
 // (n: towards the town from the foot, y) for the wave at its full height
 const PROFILE = [[-0.6, -3], [-0.9, 3], [-1.7, 9], [-1.5, 16], [0.3, 23], [4, 30], [9, 36], [15, 40.4], [19.5, 41.3], [22.3, 40], [23.6, 42.2], [22.2, 45.4], [18, 49.4], [11, 53], [3, 54.4], [-6, 52], [-14, 46], [-20, 37], [-24, 27], [-27, 16], [-29, 4], [-30, -3]];
@@ -37,17 +38,17 @@ export function buildRock(pile) {
     }
     V.push(row);
   }
-  const band = ['#dcab8c', '#c4857c', '#a8707e', '#d29a84', '#8d6080'].map((c) => new THREE.Color(c)), grass = new THREE.Color('#6f8a46'), dry = new THREE.Color('#a89448'), ice = ['#a9d3ea', '#78b0da', '#97c6e4'].map((c) => new THREE.Color(c)), snow = new THREE.Color('#d5e6f4'), dark = new THREE.Color('#5a3a5c');
+  const band = ['#dcab8c', '#c4857c', '#a8707e', '#d29a84', '#8d6080'].map((c) => new THREE.Color(c)), grass = new THREE.Color('#6f8a46'), dry = new THREE.Color('#a89448'), ice = ['#a9d3ea', '#78b0da', '#97c6e4'].map((c) => new THREE.Color(c)), dark = new THREE.Color('#5a3a5c');
   const P = [], C = [], ledges = [], unders = [], e1 = new THREE.Vector3(), e2 = new THREE.Vector3();
   const tri = (a, b, c) => {
     e1.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]); e2.set(c[0] - a[0], c[1] - a[1], c[2] - a[2]); e1.cross(e2); const len = e1.length(); if (len < 1e-4) return; e1.divideScalar(len);
     const x = (a[0] + b[0] + c[0]) / 3, y = (a[1] + b[1] + c[1]) / 3, z = (a[2] + b[2] + c[2]) / 3, r = hsh(Math.round(x * 3), Math.round(y * 3), Math.round(z * 3));
     const q = band[Math.floor(y / 3.1 + noise(x * 0.05, 0, z * 0.05) * 1.6 + 40) % 5].clone(); q.lerp(band[(Math.floor(y / 1.1 + 7) % 5 + 5) % 5], 0.18);
-    const up = e1.y;
+    const up = e1.y, cold = coldAt(x, y, z);
     if (up < -0.3) { q.lerp(dark, 0.45); unders.push([x, y, z]); }
-    if (up > 0.6 && y > 2.5 && r < 0.93) { q.copy(noise(x * 0.12, z * 0.12) > 0.1 ? dry : grass).multiplyScalar(0.85 + r * 0.3); if (y > 6 && r < 0.3) ledges.push([x, y, z]); }
-    const dI = (x < -49 && z > 17 && z < 42 && y < 17 ? -14 : 0) + Math.hypot(x + 50, (z - 12) * 0.9, (y - 8) * 0.62) + noise(x * 0.11, y * 0.09, z * 0.11) * 9;
-    if (dI < 25) q.lerp(up > 0.45 ? snow : ice[Math.floor(y / 2.6 + noise(x * 0.1, 0, z * 0.1) * 2 + 30) % 3], dI < 17 ? 1 : 0.55);
+    if (up > 0.6 && y > 2.5 && r < 0.93 && cold < 0.22 + r * 0.1) { q.copy(noise(x * 0.12, z * 0.12) > 0.1 ? dry : grass).multiplyScalar(0.85 + r * 0.3); if (y > 6 && r < 0.3) ledges.push([x, y, z]); } else if (up > 0.6 && y > 6 && r < 0.3) ledges.push([x, y, z]);
+    // frozen round the mammoth, and less and less towards the town (frost.js; the snow on it and the rime down it are the shader's)
+    { const k = cold + noise(x * 0.11, y * 0.09, z * 0.11) * 0.22 * (1 - cold); if (k > 0.08) q.lerp(ice[Math.floor(y / 2.6 + noise(x * 0.1, 0, z * 0.1) * 2 + 30) % 3], sstep(0.08, 0.6, k) * (up < -0.3 ? 0.9 : 0.96)); }
     q.multiplyScalar(0.94 + r * 0.12);
     // over the hall and its dome nothing of the rock may hang below the roof: such a triangle is cut at the roof's height
     const low = Math.min(a[1], b[1], c[1]); if (low < CUT && [[1 / 3, 1 / 3], [0.1, 0.1], [0.8, 0.1], [0.1, 0.8], [0.45, 0.45], [0.05, 0.5], [0.5, 0.05]].some(([u, v]) => { const w = 1 - u - v, X = a[0] * w + b[0] * u + c[0] * v, Z = a[2] * w + b[2] * u + c[2] * v; return sdPoly(HALL, X, Z) < 0.4; })) {

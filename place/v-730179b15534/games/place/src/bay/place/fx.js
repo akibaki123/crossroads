@@ -16,7 +16,8 @@ export function buildPuffs(list, scale) {
       #include <fog_pars_vertex>
       void main() {
         vec3 c = aAt.xyz; float size = aAt.w, k = aP.x, ph = aP.y, a = aP.z; vU = position.xy; vC = aC; vK = k; vR = aP.w;
-        if (k > 6.5) { float f = sin(uTime * 11.0 + ph * 50.0) * 0.5 + sin(uTime * 17.0 + ph * 90.0) * 0.5; c.x += 0.05 * size * f; size *= 0.94 + 0.08 * f; }
+        if (k < -0.5) { float t = fract(uTime * (0.016 + 0.01 * aP.w) + ph); c.x += (t - 0.5) * 9.0; c.z += sin(ph * 31.0 + t * 4.0) * 1.2; size *= 0.8 + 0.4 * t; a *= sin(3.14159 * t); }   // (-1: cold mist that crawls)
+        else if (k > 6.5) { float f = sin(uTime * 11.0 + ph * 50.0) * 0.5 + sin(uTime * 17.0 + ph * 90.0) * 0.5; c.x += 0.05 * size * f; size *= 0.94 + 0.08 * f; }
         else if (k > 5.5) { float t = fract(uTime * (0.045 + 0.03 * ph) + ph * 7.0); c.y -= t * 11.0; c.x += sin(uTime * 0.6 + ph * 40.0) * 0.8 + t * 1.6; c.z += cos(uTime * 0.5 + ph * 23.0) * 0.6; a *= smoothstep(0.0, 0.1, t) * smoothstep(1.0, 0.93, t); }
         else if (k > 4.5) { float t = fract(uTime * (0.13 + 0.1 * ph) + ph * 9.0); c.y += t * (3.0 + 6.0 * aP.w); c.x += sin(uTime * 1.3 + ph * 40.0) * 0.5 * (0.3 + t) - t * t * 1.5; c.z += cos(uTime * 1.1 + ph * 31.0) * 0.5 * (0.3 + t); a *= smoothstep(0.0, 0.08, t) * (1.0 - t); size *= 1.0 - 0.5 * t; }
         else if (k > 3.5) { float t = fract(uTime * (1.1 + ph * 0.5) + ph * 7.0); vec2 d = vec2(sin(aP.w * 61.0), cos(aP.w * 43.0)); c.x += d.x * t * 2.6; c.z += abs(d.y) * t * 1.8; c.y += (t * 4.2 - t * t * 4.4) * (0.5 + aP.w); a *= 1.0 - t * t; }
@@ -25,7 +26,7 @@ export function buildPuffs(list, scale) {
         else if (k < 2.5) { float t = fract(uTime * 0.028 + ph); c.x += -t * t * 22.0 + sin(ph * 91.0) * (1.0 + t * 5.0); c.y += t * 24.0 - t * t * 4.0; c.z += cos(ph * 57.0) * (1.0 + t * 4.0) - t * 4.0; size *= 0.5 + t * 2.6; a *= smoothstep(0.0, 0.06, t) * (1.0 - t * t); vC = mix(vec3(1.0, 0.28, 0.04), aC, smoothstep(0.0, 0.17, t)); }
         else { float t = fract(uTime * 0.09 + ph); c.y += t * 5.0; c.x -= t * t * 2.0; size *= 0.3 + t; a *= sin(3.14159 * t); }
         vA = a;
-        vec4 mvPosition = modelViewMatrix * vec4(c, 1.0); mvPosition.xy += position.xy * size * uS * (k > 6.5 ? vec2(0.62, 1.0) : vec2(1.0)); gl_Position = projectionMatrix * mvPosition;
+        vec4 mvPosition = modelViewMatrix * vec4(c, 1.0); mvPosition.xy += position.xy * size * uS * (k > 6.5 ? vec2(0.62, 1.0) : k < -0.5 ? vec2(1.9, 0.42) : vec2(1.0)); if (k < -0.5) vA *= smoothstep(1.5, 7.0, -mvPosition.z); gl_Position = projectionMatrix * mvPosition;
         #include <fog_vertex>
       }`,
     fragmentShader: `varying vec2 vU; varying vec3 vC; varying float vA, vK, vR; uniform float uTime;

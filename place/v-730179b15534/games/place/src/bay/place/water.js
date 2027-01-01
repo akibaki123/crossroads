@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { NOISE, U } from './mat.js';
 import { SEA, LAND, ISLE, LOBE, BEACH, sdPoly, TAU } from './lib.js';
 import { stoneAway } from './stones.js';
+import { SEA_ICE } from './frost.js';
 
 export const BAY = { x: -2, z: 27, r: 84 };
 const BOX = [-92, -61, 180];   // the shore map's corner and side
@@ -64,7 +65,7 @@ export function buildSea(lamps, sunDir) {
         for (int i = 0; i < 24; i++) { vec3 L = uL[i].xyz - vP; float t = dot(L, R); if (t <= 0.0) continue; vec3 m = L - R * t; m.y *= 0.14; float w = uL[i].w * (0.5 + t * 0.012); c += uLc[i] * exp(-dot(m, m) / (w * w)) * 0.75 / (1.0 + t * 0.03); }
         { vec3 L = vec3(12.0, 17.0, 54.0) - vP; float t = dot(L, R); if (t > 0.0) { vec3 m = L - R * t; m.y *= 0.2; c += vec3(1.0, 0.25, 0.03) * exp(-dot(m, m) / 18.0) * 0.9 * uLava; } c += vec3(0.5, 0.11, 0.01) * uLava * smoothstep(22.0, 10.0, length(p - vec2(12.0, 54.0))) * (0.35 + 0.65 * ns(p * 0.8 + uTime * 0.4)); }
         float foam = smoothstep(1.5, 0.15, d) * smoothstep(0.25, 0.7, sin(d * 6.5 - uTime * 1.7) * 0.35 + ns(p * 2.2 + uTime * 0.3) * 0.9 - d * 0.18) + smoothstep(0.35, 0.05, d) * 0.6; foam *= smoothstep(-0.4, 0.0, d);
-        c = mix(c, vec3(0.72, 0.62, 0.7), clamp(foam, 0.0, 0.85));
+        c = mix(c, vec3(0.72, 0.62, 0.7), clamp(foam, 0.0, 0.85));${SEA_ICE}
         // the sea has run off: its bed, wet sand in ribs, the evening in the puddles, foam where the water still goes away
         if (uBed.z > 0.001) { float far_ = d < 14.9 ? d / 15.0 : 1.0 + max(0.0, length(p - vec2(-2.0, 27.0)) - 46.0) / 60.0, edge = uBed.z * 1.05 + 0.1 * (ns(p * 0.22) - 0.5) + 0.05 * (ns(p * 0.9) - 0.5), m = smoothstep(edge, edge - 0.09, far_) * step(p.y, uBed.y);
           if (m > 0.0) { float w1 = ns(p * 0.12) * 5.0, rib = sin(p.y * 4.2 + p.x * 0.8 + w1 * 2.0 + ns(p * 0.6) * 3.0), fade = 1.0 - smoothstep(0.25, 0.9, foot * 1.3), pud = smoothstep(0.5, 0.6, ns(p * 0.16 + 3.0) * 0.7 + ns(p * 0.7) * 0.3 - rib * 0.05 * fade); vec3 nb = normalize(vec3(0.12 * cos(p.y * 4.2 + w1 * 2.0) * fade * (1.0 - pud), 1.0, 0.3 * cos(p.y * 4.2 + p.x * 0.8 + w1 * 2.0) * fade * (1.0 - pud))), Rb = reflect(-V, nb); Rb.y = abs(Rb.y);

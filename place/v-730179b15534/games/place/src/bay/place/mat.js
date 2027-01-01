@@ -2,6 +2,7 @@
 // shader from where a point is, the lamps' light already in the corners, cold light on the ice side and the volcano's glow.
 // Glowing things: their own colour, some of them blinking. Both can drop a whole part (uHide).
 import * as THREE from 'three';
+import { COLD, FROST } from './frost.js';
 import { PARTS, PIVOTS } from './pile.js';
 import { S } from '../spots.js';
 import { HOME, FELT } from '../core/wave.js';
@@ -79,6 +80,7 @@ const STUFF = `
     c *= 0.86 + 0.2 * ns(uv * vec2(22.0, 3.0)) * far; c = mix(c, c * 0.62, 1.0 - smoothstep(0.0, w, leaf)); c = mix(c, vec3(0.5, 0.2, 0.09), (1.0 - smoothstep(0.0, w, abs(leaf) - 0.01)) * 0.5); c = mix(c, vec3(0.52, 0.22, 0.09), (1.0 - smoothstep(0.0, w, stem)) * 0.42); c = mix(c, vec3(0.6, 0.3, 0.12), (1.0 - smoothstep(0.0, w, r - 0.05)) * 0.6); }
   if (uWet > 0.001) { float w = uWet * (0.55 + 0.45 * ns(p.xz * 0.5 + p.y)) * mix(1.0, smoothstep(8.0, 3.5, length(p.xz - vec2(3.0, -11.5))), smoothstep(-10.0, -13.0, p.z) * smoothstep(20.0, 12.0, p.y) * smoothstep(-19.0, -15.0, p.x) * smoothstep(29.0, 25.0, p.x)); c *= 1.0 - 0.3 * w; wet = max(wet, w * 0.8); }
   diffuseColor.rgb = c;
+  ${FROST} diffuseColor.rgb = c;   // (the snow and the rime round the mammoth)
   // the light's two sides: cold by the ice, warm towards the volcano
   float cold = smoothstep(-24.0, -46.0, p.x) * smoothstep(-22.0, -6.0, p.z), inside = smoothstep(-10.0, -13.0, p.z) * smoothstep(20.0, 12.0, p.y) * smoothstep(-19.0, -15.0, p.x) * smoothstep(29.0, 25.0, p.x);
   diffuseColor.rgb *= mix(vec3(1.0), vec3(0.82, 0.96, 1.22), cold);
@@ -90,7 +92,7 @@ export function solidMat() {
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, U);
     sh.vertexShader = HIDE_V + LOOSE_V + 'uniform float uTime; attribute vec3 aLamp; varying vec3 vP, vNw, vLamp; varying float vM;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\n vP = position; ${LOOSE('uTime')}\n${HIDE}\n vNw = normal; vLamp = aLamp; vM = aM.x;`);
-    sh.fragmentShader = 'varying vec3 vP, vNw, vLamp; varying float vM; uniform float uTime, uLava, uWet, uDark;\n' + NOISE + RELIEF + sh.fragmentShader
+    sh.fragmentShader = 'varying vec3 vP, vNw, vLamp; varying float vM; uniform float uTime, uLava, uWet, uDark;\n' + NOISE + COLD + RELIEF + sh.fragmentShader
       .replace('#include <color_fragment>', `#include <color_fragment>\n${STUFF}`)
       // indoors the sun and the sky don't reach: what is there is the lamps'
       .replace('#include <opaque_fragment>', 'outgoingLight = mix(outgoingLight, outgoingLight * 0.62, inside);\n if (m == 19) outgoingLight -= (outgoingLight - totalEmissiveRadiance) * 0.55;\n#include <opaque_fragment>\n gl_FragColor.rgb *= 1.0 - 0.42 * uDark * (1.0 - inside * 0.6);')

@@ -4,7 +4,8 @@
 //   state: { bet: what the slate says, ph: 'idle' | 'fill' | 'up', n: the bet it runs on, c: the column offered [top, middle, bottom], q: [[...], [...], [...]] what lies in the squares (three a column), sw: 0 one swap for nothing, 1 one for a bet, 2 none left,
 //            i: the rung of the ladder he stands on (up), num: what the scale shows (up) }
 export const KINDS = ['cherry', 'orange', 'lemon', 'plum', 'strawberry', 'melon', 'seven', 'star', 'bell', 'bar'], WORTH = [20, 20, 20, 40, 40, 60, 60, 60, 120, 300], NINE = 300;
-export const POINTS = [1000, 750, 500, 400, 300, 100], PRIZE = [15, 10, 6, 4, 3, 2], LADDER = [0, 2, 3, 4, 6, 10, 15], TOP = LADDER.length - 1, MIN = 1, MAX = 10, NUMS = 13;
+export const POINTS = [1000, 750, 500, 400, 300, 100], PRIZE = [15, 10, 6, 4, 3, 2], LADDER = [0, 2, 3, 4, 6, 10, 15], TOP = LADDER.length - 1, MIN = 10, MAX = 100, STEP = 10, NUMS = 13;   // (bets 10 to 100 in tens since 1 Jan, 1 to 10 before; every prize is so many bets, so nothing of what it gives back has changed)
+export const betOf = (n) => Math.min(MAX, Math.max(MIN, Math.round((+n || 0) / STEP) * STEP));   // (an evening kept from before may have a smaller one on its slate)
 export const LINES = [[0, 3, 6], [1, 4, 7], [2, 5, 8], [0, 4, 8], [2, 4, 6]];   // cells of a square: column * 3 + row
 const off = (rng) => { const k = rng.int(10); return k === 9 ? rng.int(10) : k; };   // (a BAR is drawn twice: one in a hundred)
 export const offer = (rng) => [off(rng), off(rng), off(rng)];
@@ -13,8 +14,9 @@ export const points = (q) => hits(q).reduce((s, i) => s + WORTH[q[LINES[i][0]]],
 export const TIMES = [1, 1, 1.5, 2];                                               // how many squares have a line: one, two, three
 export function total(qs) { const p = qs.map(points), w = p.filter(Boolean).length, sum = p[0] + p[1] + p[2]; return { p, w, sum, all: sum * TIMES[w] }; }
 export const row = (all) => { return POINTS.findIndex((p) => all >= p); };   // (at least so many points: as the board says; -1 under 100)
+export const NEED = POINTS[POINTS.length - 1], lacks = (all) => (all < NEED ? NEED - all : 0);   // (under so many points it pays nothing; how many were missing)
 export const fits = (q, c) => { const k = q.length / 3, out = []; if (k > 2) return out; for (const L of LINES) { let ok = k > 0; for (let j = 0; j < k; j++) if (q[L[j]] !== c[L[k] % 3]) ok = false; if (ok) out.push(L.slice(0, k + 1)); } return out; };   // the lines this column would carry on in this square, as cells
-export const start = () => ({ bet: 1, ph: 'idle', n: 1, c: null, q: [[], [], []], sw: 2, i: 0, num: 0 });
+export const start = () => ({ bet: MIN, ph: 'idle', n: MIN, c: null, q: [[], [], []], sw: 2, i: 0, num: 0 });
 export const cost = (n, s) => (s.ph === 'idle' ? n : 0);
 export function roll(rng, bet, s) { // the bet is paid: empty squares, the first column
   if (s.ph !== 'idle') return { pay: 0, show: { k: 'no' }, state: s };
@@ -23,7 +25,7 @@ export function roll(rng, bet, s) { // the bet is paid: empty squares, the first
 export const moveCost = (v, s) => (v && v.swap && s.ph === 'fill' && s.sw === 1 ? s.n : 0);
 export function move(rng, v, s) {
   if (!v) return null; const shut = { ...s, ph: 'idle', c: null, sw: 2, i: 0, num: 0 };
-  if (v.bet !== undefined) return s.ph === 'idle' && Number.isInteger(v.bet) && v.bet >= MIN && v.bet <= MAX && v.bet !== s.bet ? { pay: 0, show: { k: 'bet', bet: v.bet }, state: { ...s, bet: v.bet } } : null;
+  if (v.bet !== undefined) return s.ph === 'idle' && Number.isInteger(v.bet) && v.bet === betOf(v.bet) && v.bet !== s.bet ? { pay: 0, show: { k: 'bet', bet: v.bet }, state: { ...s, bet: v.bet } } : null;
   if (s.ph === 'fill') {
     if (v.swap) { if (s.sw > 1) return null; const c = offer(rng); return { pay: 0, show: { k: 'swap', was: s.c, c, paid: s.sw === 1 ? s.n : 0 }, state: { ...s, c, sw: s.sw + 1 } }; }
     const b = v.put; if (!Number.isInteger(b) || b < 0 || b > 2 || s.q[b].length > 8) return null; const q = s.q.map((x, i) => (i === b ? [...x, ...s.c] : x)), show = { k: 'put', b, at: s.q[b].length / 3, put: s.c };
