@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { stuffMat, weld } from '../roulette-kit/stuff.js';
 import { makePool } from '../treasure/quads.js';
-import { KINDS, LADDER, TOP, MIN, MAX, NUMS, hits, points, total, row, fits } from './rules.js';
+import { KINDS, LADDER, TOP, MIN, MAX, STEP, NUMS, betOf, lacks, hits, points, total, row, fits } from './rules.js';
 import { still, MAKE, MANY, LIE, TLIE, OUT, SIDE, CELL, REST, SHELF, TRAY, DIAL, PAN, PLATE, BOWL, SIGNS, NUM, crateX, slope, cell, payAt, payKind } from './stall.js';
 import { makeBoards } from './boards.js';
 import { createSeller, PEOPLE } from './seller.js';
@@ -16,20 +16,20 @@ export async function build(ctx) {
   const stuff = stuffMat(ctx.renderer, { self: 0.2, gloss: 0.75 }), base = new THREE.Mesh(weld(still(me.cloth, me.seed)), stuff), pool = makePool(MAKE, MANY, stuff), boards = makeBoards(ctx, ctx.w(me.name)), hand = makeHand(stuff); base.castShadow = base.receiveShadow = true; G.add(base, pool.mesh, boards.mesh, hand.mesh);
   const him = await createSeller(G, { who: PEOPLE[ctx.spot] ? ctx.spot : 'fruit', lamp: lamp.map((x) => 0.12 + x * 0.6), rng: ctx.rng, w: ctx.w });
   // ---- what stands there now
-  const v = { ph: 'idle', bet: 1, n: 1, c: null, q: [[], [], []], sw: 2, i: 0, num: 0, credit: 0, pts: [null, null, null], sum: null, lost: false, hot: null, says: '' }, lift = [0, 1, 2].map(() => Array.from({ length: 9 }, () => ({ h: 0, s: 0 }))), tray = { p: TRAY.at.clone(), q: TLIE.clone(), on: false }, fly = [], mouse = { b: -1, held: false, p: null, touched: 0 };
+  const v = { ph: 'idle', bet: MIN, n: MIN, c: null, q: [[], [], []], so: 0, sw: 2, i: 0, num: 0, credit: 0, pts: [null, null, null], sum: null, lost: false, hot: null, says: '' }, lift = [0, 1, 2].map(() => Array.from({ length: 9 }, () => ({ h: 0, s: 0 }))), tray = { p: TRAY.at.clone(), q: TLIE.clone(), on: false }, fly = [], mouse = { b: -1, held: false, p: null, touched: 0 };
   let T = 0, busy = 0, cover = 1, needle = NUM(1), turn = 0, bag = 1, bagP = 0, pile = 0, camK = 0, bark = 6 + ctx.rng.next() * 12, still0 = 0, flash = [0, 0, 0], shown = false, handK = 0, bowl = 0;
-  const mine = () => ctx.mine(), tally = () => { v.pts = v.q.map((q) => (q.length === 9 ? points(q) : null)); }, near = () => { const c = ctx.camera.position; return Math.hypot(c.x - ctx.at[0], c.z - ctx.at[2]); };
-  const coins = (k, a, b, o = {}) => { for (let i = 0; i < k; i++) fly.push({ a: a.clone().add(V((ctx.rng.next() - 0.5) * 0.06, 0, (ctx.rng.next() - 0.5) * 0.06)), b: b.clone().add(V((ctx.rng.next() - 0.5) * 0.09, 0.01, (ctx.rng.next() - 0.5) * 0.07)), t: -i * (o.gap ?? 0.035), s: o.s ?? 0.34, arc: o.arc ?? 0.28 }); }, heap = (n) => Math.min(30, Math.ceil(2 + Math.sqrt(n) * 1.5));
+  const mine = () => ctx.mine(), tally = () => { v.pts = v.q.map((q) => (q.length === 9 ? points(q) : null)); v.so = total(v.q.map((q) => (q.length === 9 ? q : []))).all; }, near = () => { const c = ctx.camera.position; return Math.hypot(c.x - ctx.at[0], c.z - ctx.at[2]); };
+  const coins = (k, a, b, o = {}) => { for (let i = 0; i < k; i++) fly.push({ a: a.clone().add(V((ctx.rng.next() - 0.5) * 0.06, 0, (ctx.rng.next() - 0.5) * 0.06)), b: b.clone().add(V((ctx.rng.next() - 0.5) * 0.09, 0.01, (ctx.rng.next() - 0.5) * 0.07)), t: -i * (o.gap ?? 0.035), s: o.s ?? 0.34, arc: o.arc ?? 0.28 }); }, heap = (n) => Math.min(30, Math.ceil(2 + Math.sqrt(n / MIN) * 1.5)), few = (n) => Math.min(4, Math.ceil(n / MIN));
   const home = () => { tray.p.copy(TRAY.at); tray.q.copy(TLIE); };
   const fresh = () => S.go(0.2, (u) => { const k = 1 - ease(u); tray.p.copy(TRAY.at).add(V(0, 0.05 * k, -0.2 * k)); tray.q.copy(TLIE); });   // (he pushes the next one over)
 
   // ---- what happened, acted out
   async function open(show, p) {
-    tally(); v.sum = null; v.lost = false; coins(Math.min(4, show.n), V(-0.15, 1.45, 1.35), V(-0.5, SHELF + 0.03, -0.3), { s: 0.3 }); ctx.sound('fruit_pay', ctx.at); him.grab(); him.say('open', 1.4);
-    v.n = show.n; v.ph = 'open'; const was = v.q; v.q = [[], [], []]; v.pts = [null, null, null]; for (const q of was) if (q.length) { ctx.sound('fruit_tip', ctx.at); break; } tray.on = true; home(); v.c = null; await S.go(0.22, (u) => { cover = 1 - ease(u); }); cover = 0; v.c = show.c; him.offer(); await fresh(); v.ph = 'fill'; v.sw = 0; void p;
+    tally(); v.sum = null; v.lost = false; coins(few(show.n), V(-0.15, 1.45, 1.35), V(-0.5, SHELF + 0.03, -0.3), { s: 0.3 }); ctx.sound('fruit_pay', ctx.at); him.grab(); him.say('open', 1.4);
+    v.n = show.n; v.ph = 'open'; const was = v.q; v.q = [[], [], []]; v.pts = [null, null, null]; v.so = 0; for (const q of was) if (q.length) { ctx.sound('fruit_tip', ctx.at); break; } tray.on = true; home(); v.c = null; await S.go(0.22, (u) => { cover = 1 - ease(u); }); cover = 0; v.c = show.c; him.offer(); await fresh(); v.ph = 'fill'; v.sw = 0; void p;
   }
   async function swap(show) {
-    ctx.sound('fruit_swap', ctx.at); if (show.paid) { coins(Math.min(4, show.paid), V(-0.15, 1.45, 1.35), V(-0.5, SHELF + 0.03, -0.3), { s: 0.3 }); him.grumble('paid'); } else him.grumble('swap'); const a = tray.p.clone(), q = tray.q.clone(); him.offer();
+    ctx.sound('fruit_swap', ctx.at); if (show.paid) { coins(few(show.paid), V(-0.15, 1.45, 1.35), V(-0.5, SHELF + 0.03, -0.3), { s: 0.3 }); him.grumble('paid'); } else him.grumble('swap'); const a = tray.p.clone(), q = tray.q.clone(); him.offer();
     await S.go(0.2, (u) => { const k = ease(u); tray.p.lerpVectors(a, TRAY.at, k).add(V(0, 0.1 * k, -0.3 * k)); tray.q.slerpQuaternions(q, TLIE, k); }); v.c = show.c; v.sw++; await fresh();
   }
   async function put(show, p) {
@@ -39,8 +39,9 @@ export async function build(ctx) {
     if (full) { await back; const pt = points(v.q[b]); tally(); if (pt) { flash[b] = 1.2; ctx.sound(pt >= 120 ? 'fruit_line_big' : 'fruit_line', W(over)); if (pt >= 300) { ctx.look(0.35); him.shrug(); } await S.wait(0.22); } } else await back;
     if (!show.end) { v.c = show.c; him.offer(); await fresh(); return; }
     // all three are full: count
-    tray.on = false; cover = 0; const E = show.end; v.ph = 'count'; v.c = null; v.sum = { sum: E.sum, all: E.all, w: E.w, step: false, row: -1 }; await S.wait(E.sum ? 0.45 : 0.15); if (E.w > 1) { ctx.sound('fruit_times', ctx.at); flash = [1, 1, 1]; v.sum = { ...v.sum, step: true }; await S.wait(0.6); } v.sum = { ...v.sum, step: true, row: E.row };
-    if (E.row < 0) { ctx.sound('fruit_lose', ctx.at); him.lose(E.all >= 75 ? 'near' : 'lose'); await close(0.3); return; }
+    tray.on = false; cover = 0; const E = show.end; v.ph = 'count'; v.c = null; v.sum = { sum: E.sum, all: E.all, w: E.w, step: false, row: -1 }; await S.wait(E.sum ? 0.45 : 0.15); if (E.w > 1) { ctx.sound('fruit_times', ctx.at); flash = [1, 1, 1]; v.sum = { ...v.sum, step: true }; await S.wait(0.6); } v.sum = { ...v.sum, step: true, row: E.row, said: true };
+    if (E.row < 0) { ctx.sound('fruit_lose', ctx.at); him.lose(E.all >= 75 ? 'near' : 'lose', E.all ? lacks(E.all) : 0); await close(0.3);   // (a line and still nothing: he says what was missing, and so does the board)
+      return; }
     if (show.top) { await toTop(p, 'Z'); return; }
     ctx.sound('fruit_win', ctx.at); him.win(show.i >= 4 ? 1 : 0); if (show.i >= 4) ctx.cheer(0.35); await S.wait(0.5); v.i = show.i; pile = 0; him.count(); await S.wait(0.2); pile = heap(LADDER[v.i] * v.n); await S.wait(0.3); await weigh(show.num, 0.7); v.ph = 'up'; v.num = show.num;
   }
@@ -53,7 +54,7 @@ export async function build(ctx) {
   }
   async function take(show, p) { him.take = 1; him.say('take', 1.8); ctx.sound('fruit_take', ctx.at); v.ph = 'paid'; const k = pile; pile = 0; coins(k, PLATE.clone().add(V(0, 0.05, 0)), BOWL.clone().add(V(0, 0.05, 0)), { gap: 0.02, s: 0.42, arc: 0.4 }); if (show.i >= 4) ctx.cheer(show.i >= 9 ? 0.55 : 0.35); await S.wait(0.42 + k * 0.02); bowl = k; void p; v.num = 0; v.i = 0; v.ph = 'idle'; await close(0.05); }
   async function toTop(p) { v.i = TOP; him.win(2); ctx.sound('fruit_top', ctx.at); ctx.cheer(0.9); pile = 30; for (let i = 0; i < 4; i++) { flash = [1, 1, 1]; coins(14, V(PAN.x - 0.2, 1.7, -0.3), BOWL.clone().add(V((i - 1.5) * 0.02, 0.05, 0)), { gap: 0.03, s: 0.7, arc: 0.55 }); await S.wait(0.5); bowl = 24; } pile = 0; void p; await S.wait(0.5); v.num = 0; v.i = 0; v.ph = 'idle'; await close(0.05); }
-  async function close(s) { v.ph = 'idle'; v.sw = 2; v.c = null; v.n = v.bet = ctx.machine().state.bet; tray.on = true; home(); await S.go(0.25, (u) => { cover = ease(u); }); cover = 1; if (s) await S.wait(s); }
+  async function close(s) { v.ph = 'idle'; v.sw = 2; v.c = null; v.n = v.bet = betOf(ctx.machine().state.bet); tray.on = true; home(); await S.go(0.25, (u) => { cover = ease(u); }); cover = 1; if (s) await S.wait(s); }
 
   // ---- the mouse: a ray in the stall's own metres against flat places and round ones
   const inv = new THREE.Matrix4(), O = V(), D = V(), H = V(), N = V(), box = new THREE.Box3(), sph = new THREE.Sphere();
@@ -62,7 +63,7 @@ export async function build(ctx) {
   const crate = () => { const p = flat(0.06); if (!p) return -1; const s = along(p); if (s < -0.03 || s > SIDE + 0.02) return -1; for (let b = 0; b < 3; b++) if (Math.abs(p.x - crateX(b)) < SIDE / 2 + 0.035) return b; return -1; };
   const ball = (p, r) => { sph.center.copy(p); sph.radius = r; ray.ray.origin.copy(O); ray.ray.direction.copy(D); return ray.ray.intersectsSphere(sph); }, ray = { ray: new THREE.Ray() }, onTray = () => { box.min.set(-0.14, SHELF, -0.46); box.max.set(0.14, 1.76, 0.17); ray.ray.origin.copy(O); ray.ray.direction.copy(D); return ray.ray.intersectsBox(box); };
   function what() { // what lies under the mouse and can be done now: [name, what to ask for]
-    if (v.ph === 'idle') { const s = sign('slate'); if (s && Math.abs(s[0]) > 0.17) { const d = s[0] > 0 ? 1 : -1, b = v.bet + d; return b >= MIN && b <= MAX ? ['b' + d, { move: { bet: b } }] : null; } return sign('plank') || onTray() ? ['go', 'pay'] : null; }
+    if (v.ph === 'idle') { const s = sign('slate'); if (s && Math.abs(s[0]) > 0.17) { const d = s[0] > 0 ? 1 : -1, b = v.bet + d * STEP; return b >= MIN && b <= MAX ? ['b' + d, { move: { bet: b } }] : null; } return sign('plank') || onTray() ? ['go', 'pay'] : null; }
     if (v.ph === 'fill') { const b = crate(); if (b >= 0) return v.q[b].length < 9 ? ['put' + b, { move: { put: b } }] : null; if (sign('plank') && v.sw < 2) return ['go', 'swap']; return onTray() ? ['tray', 'hold'] : null; }
     if (v.ph === 'up') { H.set(DIAL.at.x, DIAL.at.y, DIAL.at.z); if (ball(H, DIAL.r)) { const t = (DIAL.at.z - O.z) / D.z, x = O.x + D.x * t - DIAL.at.x, y = O.y + D.y * t - DIAL.at.y, a = Math.atan2(x, y), g = v.num === 1 ? 1 : v.num === NUMS ? -1 : a > NUM(v.num) ? 1 : -1; return [g, { move: { go: g } }]; } if (sign('plate') || ball(V(PLATE.x, PLATE.y + 0.06, PLATE.z), 0.13)) return ['take', { move: { take: 1 } }]; }
     return null;
@@ -101,7 +102,7 @@ export async function build(ctx) {
     boards.draw(v, ctx.w(['sr', 'en'])); const upK = v.ph === 'up' || v.lost || (v.ph === 'count' && v.i > 0) ? 1 : 0; camK += (upK - camK) * (1 - Math.exp(-dt * 5)); const mix = (k) => W(VIEW[k].clone().lerp(NEAR[k], ease(clamp(camK)))); cam.at = mix('at'); cam.look = mix('look');
   }
   const cam = { at: W(VIEW.at), look: W(VIEW.look), sway: 0.22 };
-  function restore(s) { Object.assign(v, { ph: s.ph, bet: s.bet, n: s.n, c: s.c, q: s.q.map((x) => x.slice()), sw: s.sw, i: Math.min(s.i, TOP - 1), num: s.num, lost: false, hot: null, sum: null }); if (s.ph === 'idle') { v.n = s.bet; if (s.q.every((x) => x.length === 9)) { const E = total(s.q); v.sum = { ...E, step: true, row: row(E.all) }; } } tally(); for (const L of lift) for (const c of L) { c.h = 0; c.s = 0; } cover = s.ph === 'idle' ? 1 : 0; tray.on = s.ph !== 'up'; home(); needle = NUM(s.num || 1); turn = 0; bagP = 0; pile = s.ph === 'up' ? heap(LADDER[v.i] * s.n) : 0; fly.length = 0; mouse.held = false; busy = 0; }
+  function restore(s) { Object.assign(v, { ph: s.ph, bet: betOf(s.bet), n: s.n, c: s.c, q: s.q.map((x) => x.slice()), sw: s.sw, i: Math.min(s.i, TOP - 1), num: s.num, lost: false, hot: null, sum: null }); if (s.ph === 'idle') { v.n = v.bet; if (s.q.every((x) => x.length === 9)) { const E = total(s.q); v.sum = { ...E, step: true, row: row(E.all), said: true }; } } tally(); for (const L of lift) for (const c of L) { c.h = 0; c.s = 0; } cover = s.ph === 'idle' ? 1 : 0; tray.on = s.ph !== 'up'; home(); needle = NUM(s.num || 1); turn = 0; bagP = 0; pile = s.ph === 'up' ? heap(LADDER[v.i] * s.n) : 0; fly.length = 0; mouse.held = false; busy = 0; }
   // the slate's bet says what the board of prizes pays
   const DO = { open, swap, put, go, take, async bet(show) { v.bet = v.n = show.bet; v.sum = null; ctx.sound('fruit_chalk', ctx.at); }, async no() {} };
   restore(ctx.machine().state);

@@ -7,7 +7,7 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
 import { wearOf, thingGeos, THINGS, fitOf } from './wear.js';
 import { ROLES, SHAPES, KINDS, roleWear, dressOf, spacesOf } from './staff.js';
 import { DT, LATE } from './sim.js';
-const HANDS = { walk: 1, idle: 1, watch: 1, back: 1, stare: 1, home: 1, calm: 1, aside: 1 };   // (while he does this his hands are his own: a bag, a cup)
+const HANDS = { walk: 1, idle: 1, watch: 1, back: 1, stare: 1, home: 1, calm: 1, aside: 1, come: 1, by: 1 };   // (while he does this his hands are his own: a bag, a cup)
 const LIES = { held: 1, down: 1, hauled: 1, flung: 1 }, STILL = { ...LIES, caught: 1, hide: 1, fall: 1, sit: 1, hold: 1 };
 const CREWS = { medic: 'medic', cage: 'zoo' };   // (what who is sent for has on, as long as he is at it)
 export const SEEN = { NEAR: 9, MID: 24, NEARS: 24, MIDS: 55, FULL: 22 };   // m: whole bodies nearer than this, middling ones up to that; at most so many of each; beyond FULL they move every third picture
@@ -51,6 +51,7 @@ vWho = who; mat4 bn = boneOf(bw.x, who) * bw.z + boneOf(bw.y, who) * (1. - bw.z)
       return { id, b: -1, size: 2, a: new Float32Array(A), yaw: Math.atan2(p.dx, p.dz), x: p.x, y: p.y, z: p.z, px: p.x, py: p.y, pz: p.z, nx: p.x, ny: p.y, nz: p.z, ph: p.br * 6, v: 0, k: 0.94 + ((q * 57) % 1) * 0.12, w: p.i < sim.bodies ? 1 : 0.95 + ((q * 91) % 1) * 0.12, ox: 0, oz: 0, acc: 0, hy: 0, d: 99, shown: true, fresh: true, dye: -1, gore: 0, air: 1, things: [], carry: null, mate: -1, gone: 0 }; }); this.grip = new Map();   // (grip: i -> { x, y, z, yaw }: somebody a thing holds is where it holds him, until it lets go)
     this.slot = 0; this.spare = many; sim.L.forEach((p, i) => { this.P[i].things = worn[i].things.map((t) => { const id = M.addInstance(this.tids[THINGS.indexOf(t.kind)]); return { ...t, id, row: this.slot++, on: true }; }); const e = this.P[i]; this.clothe(p, e); M.setGeometryIdAt(e.id, this.ids[e.b][e.size]); });
     const g = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2); this.shade = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial({ map: blob(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), n); this.shade.frustumCulled = false; this.shade.renderOrder = 1; scene.add(this.shade);
+    this.talk = new Map();   // (i -> { x, z, until }: somebody beside a player: what he looks at, for the eye only, and till when his mouth goes: core/mooch-page.js)
     this.rides = new Map(); this.acts = new Map();   // (rides: i -> { x, y, z, yaw, v, pose(g, who) }: somebody a game carries about while he plays there (the lift): where he is, how fast his legs go, how he holds himself)
     this.T = 0; this.count = 0; this.scale = 1; this.bone = Array.from({ length: BONES }, () => new Float64Array(12)); this.ord = this.P.map((_, i) => i);
   }
@@ -136,8 +137,9 @@ vWho = who; mat4 bn = boneOf(bw.x, who) * bw.z + boneOf(bw.y, who) * (1. - bw.z)
     else if (p.br > 0.72) { g[UL] = 0.36 + breath; g[UR] = 0.52 + breath; g[OL] = g[OR] = 0.02; g[LL] = 1.5; g[LR] = 1.62; g[IL] = 1.2; g[IR] = 1.12; } // (arms folded)
     else if (p.br < 0.25) { g[OL] = 0.62; g[UL] = -0.3; g[LL] = 1.7; g[IL] = 1.25; }                         // (a hand on the hip)
     if ((st === 'stare' || st === 'calm')) { g[HY] = Math.max(-0.5, Math.min(0.5, sy)); if (st === 'calm') { g[CP] = 0.42 + Math.sin(t * 5) * 0.05; g[UL] = g[UR] = 0.62; g[LL] = g[LR] = 0.35; g[HP] = -0.35; g[TL] = g[TR] = 0.25; g[SL] = g[SR] = 0.4; g[OPEN] = 0.2 + 0.15 * Math.sin(t * 5); if (act === 'rise') { rate = 2.4; g[LIFT] = -0.2; g[TL] = 1.0; g[SL] = 1.5; g[CP] = 0.7; } } else if (p.br > 0.4 && p.br < 0.6) { g[UR] = 1.45; g[LR] = 0.1; } else if (p.br > 0.6 && p.br < 0.8) { g[UL] = g[UR] = 1.1; g[LL] = g[LR] = 2.3; g[OPEN] = 0.25; } }
+    if (st === 'by') { byPose(g, act === 'tip' && e.carry ? 'talk' : act, this.T - (e.actT = e.actWas === act ? e.actT : this.T), b); e.actWas = act; rate = 8; }
     // for the eye only, sim.js knows nothing of it: a shout with an arm up (e.wave: until when), and looking up at something in the sky (this.sky: { x, y, z, k: how many of them }), some pointing
-    const shout = e.wave > this.T && st !== 'won', sky = this.sky && !shout && p.f < 0.05 && st !== 'work' && st !== 'won' && !LIES[st] && !p.job && e.z > -5 && (p.br * 7.3) % 1 < this.sky.k && !ride && (!this.sky.r || Math.hypot(e.x - this.sky.x, e.z - this.sky.z) < this.sky.r) ? this.sky : null;
+    const shout = e.wave > this.T && st !== 'won' && st !== 'by', sky = this.sky && !shout && p.f < 0.05 && st !== 'work' && st !== 'won' && st !== 'by' && !LIES[st] && !p.job && e.z > -5 && (p.br * 7.3) % 1 < this.sky.k && !ride && (!this.sky.r || Math.hypot(e.x - this.sky.x, e.z - this.sky.z) < this.sky.r) ? this.sky : null;
     if (shout && walking) { g[UR] = 2.8 + Math.sin(t * 9) * 0.15; g[LR] = 0.3; g[OPEN] = 0.8; }
     if ((act === 'cheer' || shout) && !walking) { const j = Math.sin(t * 9); g[UL] = 2.75 + j * 0.2; g[UR] = 2.75 - j * 0.2; g[OL] = g[OR] = 0.3; g[LL] = g[LR] = 0.35 + j * 0.15; g[OPEN] = 0.6; g[HP] = -0.15; if (st !== 'sit') { g[TL] = g[TR] = 0.12 + j * 0.1; g[SL] = g[SR] = 0.24 + j * 0.2; } }
     if (act === 'groan' && !walking) { const q = Math.sin(t * 2.2) * 0.05; g[HP] = 0.42 + q; g[CP] += 0.14; if (p.br < 0.55) { g[UL] = g[UR] = 1.55; g[OL] = g[OR] = -0.05; g[LL] = g[LR] = 2.25; g[HP] = 0.2; } else { g[UL] = g[UR] = st === 'sit' ? 0.85 : 0.3; g[OL] = g[OR] = 0.4; g[LL] = g[LR] = 1.1; } g[OPEN] = 0.25; }
@@ -151,7 +153,7 @@ vWho = who; mat4 bn = boneOf(bw.x, who) * bw.z + boneOf(bw.y, who) * (1. - bw.z)
     if (sky) { let q = Math.atan2(sky.x - e.x, sky.z - e.z) - e.yaw; q -= 6.28319 * Math.round(q / 6.28319); const up = Math.atan2(sky.y - e.y - 1.6, Math.hypot(sky.x - e.x, sky.z - e.z)); if (Math.abs(q) < 2) { g[HY] = Math.max(-1.2, Math.min(1.2, q)); g[CY] = Math.max(-0.6, Math.min(0.6, q * 0.45)); g[HP] = -Math.min(0.85, up); if (!walking && st !== 'sit' && Math.abs(q) < 1.1 && (p.br * 13.7) % 1 < 0.45) { g[UR] = 1.5 + up; g[OR] = -0.1 - Math.max(-0.5, Math.min(0.5, q * 0.5)); g[LR] = 0.08; g[OPEN] = 0.3; } } }
     else if (act && !['duck', 'tie', 'mop', 'fix', 'bend', 'haul', 'maul', 'toss', 'drag', 'cpr', 'push', 'rise'].includes(act) && st !== 'won') { g[HY] = Math.max(-1.2, Math.min(1.2, sy)); g[CY] = Math.max(-0.5, Math.min(0.5, sy * 0.4)); }
     // the small life of a face and of hands that have nothing to do: eyes that wander, a short look at whoever comes near and away again, a word with the one beside him, a sip, a phone. For the eye only
-    const calm = !LIES[st] && !STILL[st] || st === 'sit' || st === 'play', easy = calm && !f && p.f < 0.05 && st !== 'work' && !p.job && !act, still = easy && !walking, near = e.size < 2; let aim = null;
+    const calm = !LIES[st] && !STILL[st] || st === 'sit' || st === 'play', easy = calm && !f && p.f < 0.05 && st !== 'work' && !p.job && !act, still = easy && !walking, near = e.size < 2; let aim = null; const tk = st === 'by' ? this.talk.get(p.i) : null; if (tk) { aim = Math.atan2(tk.x - e.x, tk.z - e.z) - e.yaw; aim -= 6.28319 * Math.round(aim / 6.28319); g[CY] = clampTo(aim * 0.3, 0.45); if (tk.until > this.T) { const o = Math.sin(t * 9.7) * Math.sin(t * 5.3 + 1); g[OPEN] = Math.max(0, 0.06 + 0.42 * Math.abs(o)); g[HP] += 0.05 * Math.sin(t * 3.1); } }   // (he talks to somebody: core/mooch-page.js)
     if (near && calm) {
       const beat = Math.floor(t * 0.7), wander = hash(p.i * 31, beat); g[GX] = (wander - 0.5) * 0.7; g[GY] = (hash(p.i * 57, beat) - 0.6) * 0.3;
       if (still && st !== 'play') { const m = this.sim.L[e.mate], o = e.mate >= 0 && this.P[e.mate], lo = Math.min(p.i, e.mate), hi = Math.max(p.i, e.mate); if (o && hash(lo * 211 + hi, Math.floor(this.T / 11)) < 0.62 && m.st !== 'gone') { let q = Math.atan2(o.x - e.x, o.z - e.z) - e.yaw; q -= 6.28319 * Math.round(q / 6.28319);
@@ -177,6 +179,31 @@ vWho = who; mat4 bn = boneOf(bw.x, who) * bw.z + boneOf(bw.y, who) * (1. - bw.z)
   }
   // which of them somebody could be looking at (eyes: x z fx fz)
   dispose() { this.mesh.dispose(); this.mat.dispose(); this.tex.dispose(); this.ttex.dispose(); this.shade.geometry.dispose(); this.shade.material.map.dispose(); this.shade.material.dispose(); this.shade.dispose(); this.mesh.removeFromParent(); this.shade.removeFromParent(); }
+}
+// the end of his fingers as he was made (sg -1: his right hand, 1: his left), and the arm (up, out, elbow, turned in) that brings it to his mouth, off from it by [aside, up, forward]: looked for once for every body, since none is built like another
+const TIPS = new Map(), REACH = new Map();
+export function tipOf(b, sg = -1) {
+  const key = b.id + sg; let t = TIPS.get(key); if (t) return t; const w = b.W[sg > 0 ? 0 : 1], E = b.J[sg > 0 ? 4 : 6], l = Math.hypot(w[0] - E[0], w[1] - E[1], w[2] - E[2]) || 1, d = [0, 1, 2].map((k) => (w[k] - E[k]) / l), S = b.sizes && b.sizes[0], bo = sg > 0 ? 4 : 6; let far = l + 0.1;
+  if (S && S.pos) { far = 0; for (let j = 0; j < S.pos.length / 3; j++) if (S.bone[j * 4] === bo && S.bone[j * 4 + 2] > 0.5) far = Math.max(far, (S.pos[j * 3] - E[0]) * d[0] + (S.pos[j * 3 + 1] - E[1]) * d[1] + (S.pos[j * 3 + 2] - E[2]) * d[2]); far = Math.max(l + 0.05, Math.min(l + 0.2, far)); }
+  t = d.map((v, k) => E[k] + v * (far - 0.02)); TIPS.set(key, t); return t;
+}
+export function toLips(b, off = [0.05, -0.02, 0.05]) {
+  const key = b.id + off; let q = REACH.get(key); if (q) return q; const J = b.J, tip = tipOf(b), w = b.W[1], M5 = new Float32Array(12), M6 = new Float32Array(12), I = new Float32Array(12); ident(I); const at = (M, p, i) => M[i * 4] * p[0] + M[i * 4 + 1] * p[1] + M[i * 4 + 2] * p[2] + M[i * 4 + 3], L = [b.lips[0] - off[0], b.lips[1] + off[1], b.lips[2] + off[2]];
+  const miss = ([u, o, l, i]) => { turn(M5, I, J[5], -u, 0, -o); turn(M6, M5, J[6], -l, i, l > 1.6 ? 0.35 : 0.12 * l); const d = Math.hypot(at(M6, tip, 0) - L[0], at(M6, tip, 1) - L[1], at(M6, tip, 2) - L[2]), h = Math.hypot(at(M6, w, 0) - b.hc[0], at(M6, w, 1) - b.hc[1], at(M6, w, 2) - b.hc[2]); return d + Math.max(0, b.R * 0.98 - h) * 1.5 + 0.012 * Math.abs(i - 0.3) + 0.02 * Math.max(0, o - 0.5) + 0.02 * Math.max(0, -o - 0.15); };
+  let best = null, m = 1e9; for (const u of [0.3, 0.7, 1.1, 1.5]) for (const o of [-0.1, 0.25, 0.6]) for (const l of [1.4, 1.9, 2.4]) for (const i of [0, 0.5, 1]) { const v = [u, o, l, i], k = miss(v); if (k < m) { m = k; best = v; } }
+  const lo = [0, -0.35, 1.0, -0.4], hi = [1.9, 1.1, 2.65, 1.4]; for (let st = 0.25; st > 0.004; st *= 0.6) for (let n = 0; n < 6; n++) for (let k = 0; k < 4; k++) for (const s of [-st, st]) { const v = best.slice(); v[k] = Math.max(lo[k], Math.min(hi[k], v[k] + s)); const c = miss(v); if (c < m) { m = c; best = v; } }
+  best.miss = m; REACH.set(key, best); return best;
+}
+// how somebody holds himself who stands beside a player (p.act; s: for how long he has been at it; b: his body)
+function byPose(g, act, s, b) {
+  const up = (a, b) => Math.max(0, Math.min(1, s / a, (b - s) / a)), lips = (u) => { const q = toLips(b); g[UR] = 0.3 + (q[0] - 0.3) * u; g[OR] = 0.1 + (q[1] - 0.1) * u; g[LR] = 1.3 + (q[2] - 1.3) * u; g[IR] = q[3] * u; };   // (lips 1: his right hand is at his mouth)
+  if (act === 'ask') lips(0.55 + 0.45 * Math.cos(s * 5.2));                                                         // (two fingers to his lips and away: a smoke?)
+  else if (act === 'smoke') { const c = (s + 2.3) % 4.2; lips(c > 2.6 ? Math.min(1, (c - 2.6) / 0.35, (4.2 - c) / 0.35) : 0); }
+  else if (act === 'time') { g[UL] = 0.62; g[OL] = 0.05; g[LL] = 1.55; g[IL] = 0.75; g[UR] = 0.72; g[OR] = -0.1; g[LR] = 1.5 + 0.12 * Math.max(0, Math.sin(s * 9)); g[IR] = 0.8; g[HP] = 0.1; }   // (he taps where a watch would be)
+  else if (act === 'take') { const u = up(0.3, 9); g[UR] = 0.3 + 0.85 * u; g[OR] = 0.04; g[LR] = 1.3 - 0.95 * u; g[CP] = 0.1 * u; }
+  else if (act === 'tip') { const q = toLips(b, [0.085, 0.01, 0.07]); g[CP] = 0.2; g[UL] = q[0]; g[OL] = q[1]; g[LL] = q[2]; g[IL] = q[3]; g[HP] = 0.06; }        // (leans in, a hand beside his mouth)
+  else if (act === 'shrug') { const u = up(0.25, 1.5); g[UL] = g[UR] = 0.2 + 0.2 * u; g[OL] = g[OR] = 0.1 + 0.35 * u; g[LL] = g[LR] = 0.3 + 1.2 * u; g[IL] = g[IR] = -0.35 * u; g[HP] = -0.08 * u; }
+  else if (act === 'talk') { g[UR] = 0.5 + 0.14 * Math.sin(s * 4.1); g[OR] = 0.14; g[LR] = 1.4 + 0.3 * Math.sin(s * 5.3); g[IR] = 0.1; }
 }
 const st0 = (p) => p.st !== 'sit' && p.st !== 'hold';
 const ident = (m) => { m.fill(0); m[0] = m[5] = m[10] = 1; };

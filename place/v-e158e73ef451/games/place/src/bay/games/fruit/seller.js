@@ -12,6 +12,7 @@ export const WORDS = {
   none: [['Nema više. Uzmi to.', 'No more. Take that one.']],
   lose: [['Eh, komšija. Biće bolje.', 'Ah well, neighbour. Next time.'], ['Ha! Hvala, dođi opet.', 'Ha! Thanks, come again.'], ['Svašta si ti tu složio.', 'What have you made here?']],
   near: [['Uh, za malo!', 'Ooh, that close!'], ['Još malo, pa ništa.', 'Nearly, and so nothing.']],
+  short: [['Fali ti # bodova do 100.', '# points short of 100.'], ['Lepo, ali fali još # bodova.', 'Nice, but # points too few.']],
   won: [['Hm. Ima tu nešto.', 'Hm. There is something here.'], ['Dobro si to složio.', 'You laid that well.'], ['Da izmerimo?', 'Shall we weigh it?']],
   big: [['Čekaj, čekaj, polako!', 'Wait, wait, slow down!'], ['Ko te je to naučio?', 'Who taught you that?']],
   up: [['Dobro, de.', 'All right then.'], ['Vaga ne laže.', 'Scales don\'t lie.'], ['Opet ti!', 'You again!'], ['Ma kako znaš?', 'How do you know?']],
@@ -29,7 +30,7 @@ export async function createSeller(group, { who, lamp, rng, w }) {
   const D = await createDealer(base, { role: o.role, staff: [o.body], lamp, top, rests: { 1: [0.3, top + 0.012, -0.2], [-1]: [-0.3, top + 0.012, -0.2] } });
   const go = (side, v, s, arc = 0.05) => { const p = L(v), q = D.reach(side, p[0], p[2]); return D.go(side, q[0], p[1], q[1], s, arc); }, head = D.body.hc[1] + HIM.y + D.group.position.y, last = {};
   const S = { D, base, says: '', sayK: 0, left: 0, mood: 0, laugh: 0, head: V(0, head, HIM.z + D.group.position.z) };
-  S.say = (k, secs = 1.9) => { const Q = WORDS[k]; let i = rng.int(Q.length); if (Q.length > 1 && i === last[k]) i = (i + 1) % Q.length; last[k] = i; S.says = w(Q[i]); S.line = k; S.left = secs; };
+  S.say = (k, secs = 1.9, n = '') => { const Q = WORDS[k]; let i = rng.int(Q.length); if (Q.length > 1 && i === last[k]) i = (i + 1) % Q.length; last[k] = i; S.says = w(Q[i]).replace('#', n); S.line = k; S.left = secs; };
   const LK = (x, y, z) => D.look(x, y - HIM.y, z - HIM.z), eyes = (v) => LK(v.x, v.y, v.z);
   Object.assign(S, {
     look: LK, player: () => LK(0, 1.75, 1.7),
@@ -38,7 +39,7 @@ export async function createSeller(group, { who, lamp, rng, w }) {
     async weigh() { eyes(PAN); await go(1, V(PAN.x - 0.12, PAN.y + 0.2, PAN.z - 0.1), 0.22, 0.08); },
     async count() { eyes(PLATE); await go(1, V(PLATE.x, SHELF + 0.07, PLATE.z - 0.06), 0.28, 0.12); },
     async sweep() { eyes(PLATE); await go(1, V(PLATE.x, SHELF + 0.05, PLATE.z - 0.04), 0.2, 0.1); await go(1, V(0.24, SHELF + 0.03, -0.42), 0.3, 0.03); },
-    lose(k) { S.player(); S.laugh = 1.5; D.nod(); S.say(k); }, fell() { S.player(); S.laugh = 2.2; S.say('fell', 2.4); },
+    lose(k, lacks = 0) { S.player(); S.laugh = 1.5; D.nod(); if (lacks) S.say('short', 3.2, lacks); else S.say(k); }, fell() { S.player(); S.laugh = 2.2; S.say('fell', 2.4); },
     win(k) { S.player(); if (k > 1) { D.shake(); S.say('top', 3); S.woe = 2.6; } else if (k > 0) { S.woe = 1.6; D.shake(); S.say('big', 2.4); } else { D.nod(); S.say('won'); } },
     refuse(k = 'broke') { S.player(); D.shake(); S.say(k, 1.8); }, grumble(k) { S.player(); D.shake(); S.say(k); }, shrug() { D.shrug(); },
     frame(dt) {

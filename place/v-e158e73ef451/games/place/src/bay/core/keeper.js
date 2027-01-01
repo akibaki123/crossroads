@@ -12,7 +12,7 @@
 // A machine for one that no player holds is played by the crowd (folk.js says when: K.play, K.clear). M.folk = { n: their bet } while what stands in it is theirs: no gold moves, nothing falls into it, and before a player is on,
 // their bonus is played to its end at once. What a player left in it (gold, a running bonus) keeps the crowd away (K.held).
 // `own` is the keeper's alone (OWN): what is in it goes into no message, no save and no snapshot. Whoever takes the house over starts with an empty one. That is where a secret lives until it happens.
-import { playGold } from './gold.js'; import { PARE } from './pare.js';
+import { playGold } from './gold.js'; import { PARE } from './pare.js'; import { createRule } from './mooch.js';
 import { radioRule } from '../../sound/radio-rule.js';   // (the town's own radio, S.radio: { on, st, vol }, the same for everybody here and none of the house's)
 import { createBook, put as putSlips, start as noSlips } from '../../lucky6/book.js';   // (the slips of SREĆNIH 6: S.l6; they are the person's, he carries them about: no table holds them)
 import * as Floor from '../../drops/rule.js';   // (what lies on the town's floor: S.drops; thrown out of a pocket, picked up into one, in the same breath as it goes to everybody)
@@ -30,7 +30,7 @@ export const EVENTS = { quakeEvery: 1200, gap: 3, keep: 40 };   // s: at least s
 export function createKeeper({ games, rng, now, gold = playGold(), onBet = () => {}, wall = () => Date.now() / 1000 }) {   // (wall: the real time in s; only the draws of SREĆNIH 6 go by it: they run while nobody is here)
   const G = {}; for (const g of games) for (const s of spotsOf(g)) G[s] = g;
   const K = { S: { gold: {}, m: {}, ev: { on: null, q: [], old: [] }, cues: [], drops: Floor.start(), radio: RADIO(), l6: noSlips() }, games: G, gold, hid: {}, folk: () => null };   // (folk(spot): who of the crowd sits on its chairs, from this page)
-  if (gold.use) gold.use(K.S.gold); const OWN = {}; K.sitters = () => []; K.staffed = () => true;   // (which chairs of a table people of the crowd sit on: the page says)
+  if (gold.use) gold.use(K.S.gold); const OWN = {}, mooch = createRule(); K.sitters = () => []; K.staffed = () => true;   // (which chairs of a table people of the crowd sit on: the page says)
   const book = K.book = createBook({ S: () => K.S, gold, now, wall, onBet }), sellsSlips = (who) => Object.keys(G).some((m) => G[m].slips && K.S.m[m].seats.includes(who));
   const clockOf = (g) => (typeof g.wait === 'number' ? g.wait : g.clock ?? 12), self = (g) => g.seats > 1 && !!g.auto && !g.live;
   const fresh = (g) => ({ state: g.start ? copy(g.start()) : {}, seats: Array(g.seats).fill(null), n: 0, last: null, bets: [], at: 0, until: 0 });
@@ -66,6 +66,7 @@ export function createKeeper({ games, rng, now, gold = playGold(), onBet = () =>
     const S = K.S, k = a && a.k;
     if (k === 'hi') { const out = []; for (const m in S.m) if (G[m]) { const d = getUp(m, who, true); if (d) out.push(d); } if (a.own && gold.put && Number.isSafeInteger(a.had) && a.had >= 0) gold.put(who, a.had); else gold.open(who, a.had); out.push(...book.hi(who, a.own ? a.l6 || [] : undefined)); out.push(did(null, { k: 'hi', who, h: a.h }, [who])); return out; }   // (come in, or come back after a refresh: he is on his feet)
     if (k === 'pare') return K.gift(who, PARE, 1);   // (the man at KASA: core/pare.js)
+    if (k === 'mooch') { const e = mooch.ask(who, a, now()); return e ? [{ e }] : []; }   // (somebody of the crowd beside a player: core/mooch.js. No money)
     if (k === 'l6') return book.ask(who, a, sellsSlips(who));
     if (k === 'cue') { // a game or the place tells the crowd something: every page that acts it out says so, the first one counts
       if (typeof a.key !== 'string' || S.cues.includes(a.key)) return []; S.cues.push(a.key); if (S.cues.length > 60) S.cues.shift(); return [{ cue: a.key, e: { k: 'cue', what: a.what, at: a.at, s: a.s, spot: a.spot, who: a.who, yaw: a.yaw, hunt: a.hunt, wait: a.wait, every: a.every, to: a.to, r: a.r, secs: a.secs, out: a.out, t: now() } }];
