@@ -24,7 +24,7 @@ import { buildPuffs, buildBombs, lavaGeo, lavaMat } from './fx.js';
 import { heatOf } from '../core/burn.js';
 import { buildSigns } from './signs.js';
 import { mammothCol, mammothIce, loadMammoth, iceMat } from './mammoth.js';
-import { WALKS } from './walks.js';
+import { WALKS, quarterOf } from './walks.js';
 import { shineOf, buildShine, blocksOf } from './shine.js';
 import { panesOf, buildPanes } from './panes.js';
 import { tvsOf, buildTvs } from './tv.js';
@@ -231,9 +231,9 @@ export async function buildPlace({ scene, renderer, quality } = {}) {
   return {
     hot: heatOf(island.flows, island.pools, S), solidAt,   // (is a foot at x, z, y on the island's lava: core/burn.js; something more to bump into)
     floorAt, blocked, fallen: (x, z) => { const q = ((x / S - VO[0]) / RX) ** 2 + ((z / S - VO[1]) / RZ) ** 2; return q < 0.8 ? 1 : q < 5 ? 2 : 0; }, walks, sockets,   // (fallen: in the volcano's cave 1, round it 2: there who comes down in a gap steps aside, walk.js)
-    frame, see, wave, indoors: (x, y, z) => roomed(x, y, z), under: () => (flot.mesh.visible ? Math.max(0, under.material.uniforms.uDeep.value) : 0), hide, solid: solid_,
+    frame, see, wave, indoors: (x, y, z) => roomed(x, y, z), quarter: (x, y, z) => (y > 1.3 && roomed(x, y, z) ? 'hall' : quarterOf(x, y, z)), under: () => (flot.mesh.visible ? Math.max(0, under.material.uniforms.uDeep.value) : 0), hide, solid: solid_,
     // beyond the contract (see the notes): where he starts, the cannons, the ice door, the mammoth's eyes
-    hall: { x0: -15, z0: -28, x1: 21, z1: -3, from: [2.19, 1.79, -11.7], out: [2.19, 1.79, -10.2], door: [2.19, 1.75, -7.2], wake: { at: [2.19, 1.75, -4.9], yaw: Math.PI } },   // the casino's room, where things hunt: its box, a point in it, where a beast sits down before it leaves, where people come in, where a hurt player wakes up
+    hall: { x0: -15, z0: -28, x1: 21, z1: -3, from: [2.19, 1.79, -11.7], out: [2.19, 1.79, -10.2], door: [2.19, 1.75, -7.2], wake: { at: [2.19, 1.75, -4.9], yaw: Math.PI }, pass: DOOR },   // the casino's room, where things hunt: its box, a point in it, where a beast sits down before it leaves, where people come in, where a hurt player wakes up
     start: (() => { const [x, z] = turn(ICE_DOOR[0], ICE_DOOR[1], ICE_YAW, 0, 2.3); return { x: x * S, y: G0 * S, z: z * S, yaw: ICE_YAW - Math.PI + 0.17, pitch: 0.26 }; })(),
     door: (k) => { doorWant = k; }, openEye: (side, k) => mammoth?.openEye(side, k), mammoth: mammoth?.group,
     lightUp: (c.lightUp || []).map((q) => q.map((v) => v * S)), scope: c.scope && [c.scope[0] * S, c.scope[1] * S, c.scope[2] * S, c.scope[3]],

@@ -8,6 +8,7 @@ import { HIS, parse } from './his.js';
 import { setPlayer } from '../core/sounds.js';
 import { store } from '../core/line.js';
 import { openPanel } from './panel.js';
+import { KINDS, arriveAt } from '../core/arrive.js';
 
 const baked = parse(HIS), mine = store.get('sound', {}) || {}, change = (n) => mine[n] ?? baked[n] ?? 1, made = new Map(), asked = new Set(); let worker = null, ctx = null, eng = null, house = 1, tuner = 1, held = false, near = null, t10 = 0, wait = 6, panel = null;
 export const heardLately = [];   // (the newest first: { name, times })
@@ -19,11 +20,22 @@ function begin() {
   if (ctx || held || document.hidden) return; const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
   try { ctx = new AC({ sampleRate: SR, latencyHint: 'interactive' }); } catch { return; }
   try { worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' }); worker.onmessage = ({ data }) => made.set(data.n, data.a); worker.onerror = () => { worker = null; for (const n of asked) if (!made.has(n)) setTimeout(() => made.set(n, make(n, SOUNDS[n])), 0); }; } catch { worker = null; }
-  eng = new Engine(ctx, { samples: (n) => made.get(n), ask, change, onHeard: (n) => { const i = heardLately.findIndex((h) => h.name === n), h = i >= 0 ? heardLately.splice(i, 1)[0] : { name: n, times: 0 }; h.times++; heardLately.unshift(h); if (heardLately.length > 12) heardLately.pop(); if (panel) panel.fresh = true; } }); level(); if (near) near.done = false; recorded();
+  eng = new Engine(ctx, { samples: (n) => made.get(n), ask, change, onHeard: (n) => { const i = heardLately.findIndex((h) => h.name === n), h = i >= 0 ? heardLately.splice(i, 1)[0] : { name: n, times: 0 }; h.times++; heardLately.unshift(h); if (heardLately.length > 12) heardLately.pop(); if (panel) panel.fresh = true; } }); level(); if (near) near.done = false; recorded(); openEars();
+}
+// HE COMES OUT OF THE DARK (core/arrive.js): for a moment all of it is dull, as through a wall, and opens with the light; the first time a soft swell of air and a wide chord goes with it. Made here, nobody has listened to it yet.
+let ears = null;
+export function arrive(kind) { const K = KINDS[kind]; if (!K || !K.hear) return; ears = { kind, K, at: performance.now(), lp: null }; begin(); openEars(); }
+const since = () => (ears ? (performance.now() - ears.at) / 1000 : 9);
+function openEars() {
+  if (!ears || ears.lp || !eng) return; const { K, kind } = ears, left = since(), T = ctx.currentTime, lp = ears.lp = ctx.createBiquadFilter(); if (left > K.secs * 0.7) { ears = null; return; } lp.type = 'lowpass'; lp.Q.value = 0.4; eng.master.disconnect(); eng.master.connect(lp); lp.connect(eng.lim);
+  const N = 24, C = new Float32Array(N + 1); for (let i = 0; i <= N; i++) C[i] = K.hear * (19000 / K.hear) ** arriveAt(kind, left + (K.secs - left) * i / N).clear; lp.frequency.value = C[0]; lp.frequency.setValueCurveAtTime(C, T + 0.01, Math.max(0.2, K.secs - left)); setTimeout(() => { if (ears && ears.lp === lp) ears = null; eng.master.disconnect(); eng.master.connect(ears && ears.lp ? ears.lp : eng.lim); lp.disconnect(); }, (K.secs - left) * 1000 + 200);
+  if (!K.swell) return; const out = ctx.createGain(); out.gain.setValueAtTime(0.0001, T); out.gain.exponentialRampToValueAtTime(0.16, T + 0.75); out.gain.setTargetAtTime(0.0001, T + 1.0, 0.95); out.connect(eng.master); out.connect(eng.room); const end = T + 5.5;
+  for (const [f, v, pan] of [[65.4, 0.5, 0], [130.8, 0.34, -0.3], [196, 0.3, 0.35], [261.6, 0.2, -0.55], [329.6, 0.17, 0.6], [392, 0.12, -0.2], [587.3, 0.08, 0.3]]) for (const d of [-0.0022, 0.0025]) { const o = ctx.createOscillator(), g = ctx.createGain(), p = ctx.createStereoPanner(); o.type = f < 140 ? 'sine' : 'triangle'; o.frequency.value = f * (1 + d); g.gain.value = v * 0.5; p.pan.value = pan; o.connect(g); g.connect(p); p.connect(out); o.start(T); o.stop(end); }
+  { const b = ctx.createBuffer(1, SR * 2, SR), q = b.getChannelData(0); for (let i = 0; i < q.length; i++) q[i] = Math.random() * 2 - 1; const s = ctx.createBufferSource(), F = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = b; s.loop = true; F.type = 'bandpass'; F.Q.value = 0.6; F.frequency.setValueAtTime(240, T); F.frequency.exponentialRampToValueAtTime(3600, T + 1.1); F.frequency.exponentialRampToValueAtTime(900, T + 4); g.gain.value = 0.5; s.connect(F); F.connect(g); g.connect(out); s.start(T); s.stop(end); }
 }
 const level = () => { if (eng) eng.volume(house * change('master')); };
 const unit = (v) => Math.max(0, Math.min(1, +v || 0)); export function setVolume(v, radio = v) { house = unit(v); tuner = unit(radio); level(); }
-export const loudness = () => (held ? 0 : tuner * change('master'));   // (for the town's radio, which has a way of its own to the ears: radio.js)
+export const loudness = () => (held ? 0 : tuner * change('master') * (ears ? 0.25 + 0.75 * arriveAt(ears.kind, since()).clear : 1));   // (for the town's radio, which has a way of its own to the ears: radio.js)
 export function suspend() { held = true; if (ctx) { eng.hush(0.01); setTimeout(() => { if (held) ctx.suspend(); }, 40); } }
 export function resume() { held = false; if (ctx) ctx.resume(); }
 const running = () => ctx && !held && !(window.AWAY && window.AWAY.silent) && ctx.state === 'running';   // (hidden and gone quiet: nothing new is begun)

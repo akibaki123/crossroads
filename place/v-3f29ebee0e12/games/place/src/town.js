@@ -10,9 +10,10 @@ import { AHEAD } from './wayin/cave.js';
 import { DARK, Tunnel, far } from './wayin/tunnel.js';
 import { darkSound } from './wayin/sound.js';
 import { build } from './door/build.js';
+import { kindOf } from './bay/core/arrive.js';
 export const WAY = { ROOM: 'prolaz', END: 2.4, BACK: 2.5, FADE: 0.28, DROP: 12, LATE: 60, HOME: 2.9, FROM: 8, COME: 4.6, LOOK: 0.3, STAY: 6.5, DEEP: 2.8 };   // m from the opening nobody gets past in the house; m where he comes back; s the town takes to go dark on the way back; s; s without a step forward till it is given up; m he walks by himself on the way out
 //   m from the opening: who is that near when the wall begins to part has it made; who comes that near later and faces it for LOOK s; it is kept as long as he stays that near; where the others see him stand while he is in there
-export const PASS = ['net', 'sig', 'srv', 'delay', 'jitter', 'log', 'crowd', 'px', 'seed', 'solo', 'nowarm'];   // (switches of the house's page that the town's knows too: tests)
+export const PASS = ['net', 'sig', 'srv', 'delay', 'jitter', 'log', 'crowd', 'px', 'seed', 'solo', 'nowarm', 'light'];   // (switches of the house's page that the town's knows too: tests)
 export const mayGo = (p, yaw) => p[1] < -0.35 && Math.cos(yaw) < -0.2;   // p: where he is in the passage, yaw: in its own frame. He walks into it, not out of it
 // is it time to make it. p, yaw: as above, also from outside; open: the wall 0..1; was: how far it was a moment ago; looked: s he has been looking at it
 export const mayLoad = (p, yaw, open, was, looked) => (p[1] < 0 ? mayGo(p, yaw) : open > 0 && was < 0.2 && was < open && Math.hypot(p[0], p[1]) < WAY.FROM) || (open > 0.9 && p[1] >= 0 && Math.hypot(p[0], p[1]) < WAY.COME && looked >= WAY.LOOK);
@@ -51,7 +52,7 @@ export class Town {
   dark(dt, keys, walk) {
     const t = this.tunnel; if (!t.on) return null; if (t.through) { const b = this.bay; if (b && b.me && this.yaw0 != null) { walk.yaw = wrap(this.yaw1 + b.me.yaw - this.yaw0); walk.pitch = b.me.pitch; } }
     const at = t.step(dt, keys, walk, this.bay ? 1 : Math.min(0.97, this.k)); if (at === 'door') this.enter(walk); else if (!this.bay && performance.now() - Math.max(this.k1, this.times.in) > WAY.LATE * 1000) { this.o.on.late(); this.giveUp(); return null; }
-    const e = t.eyes(); if (t.through) { const f = this.f, u = t.through; if (u >= 1 || !f) { t.on = false; t.snd.stop(0.5); if (this.plain) this.plain.remove(); if (f) Object.assign(f.style, { clipPath: '', opacity: '1', filter: '' }); this.times.dark = performance.now() - this.t0; this.going = false; this.o.on.gone(); return null; } this.o.look(e); Object.assign(f.style, { clipPath: t.clip(this.o.cam), opacity: String(Math.min(1, u / 0.3)), filter: `brightness(${(1 + 1.6 * (1 - u) ** 2).toFixed(2)})` }); }
+    const e = t.eyes(); if (t.through) { const f = this.f, u = t.through; if (u >= 1 || !f) { t.on = false; t.snd.stop(0.5); if (this.plain) this.plain.remove(); if (f) Object.assign(f.style, { clipPath: '', opacity: '1', filter: '' }); this.times.dark = performance.now() - this.t0; this.going = false; this.o.on.gone(); return null; } this.o.look(e); Object.assign(f.style, { clipPath: t.clip(this.o.cam), opacity: String(Math.min(1, u / 0.3)), filter: '' }); }   // (too bright for a moment, and how the eyes get used to it: the town's own, bay/core/arrive.js)
     return e;
   }
   draw(cam) { const t = this.tunnel, back = !t.shut && t.gap > 0; t.draw(cam, back); }   // (as long as the opening behind him isn't shut the house is drawn first, main.js)
@@ -62,11 +63,13 @@ export class Town {
     try { const s = this.plain = f.contentDocument.createElement('style'); s.textContent = 'body > :not(canvas) { opacity: 0 !important }'; f.contentDocument.head.append(s); } catch { /* its words show a moment early */ }
     f.style.clipPath = 'inset(50%)'; f.style.visibility = 'visible'; f.style.pointerEvents = 'auto';
     if (mouse) { const free = new Promise((r) => document.addEventListener('pointerlockchange', r, { once: true })); document.exitPointerLock(); await Promise.race([free, new Promise((r) => setTimeout(r, 600))]); } if (this.f !== f || !this.in) return;   // (a browser has one mouse: door/box.js)
-    f.focus(); f.contentWindow.focus(); b.enter({ held: held.filter((k) => this.o.keys[k]), mouse, hand: this.o.hand ? this.o.hand() : '' });   // (hand: the coins or the watch he has in it, held/bay.js)
+    f.focus(); f.contentWindow.focus(); b.enter({ held: held.filter((k) => this.o.keys[k]), mouse, hand: this.o.hand ? this.o.hand() : '', light: this.light() });   // (hand: the coins or the watch he has in it, held/bay.js)
   }
+  // how the light hits him out there: long and strong the first time in this browser (also for whoever had been in the town before there was any: his 1 Jan), then short; hardly at all when he was out only a moment. ?light=first: always so (a test copy)
+  light() { const w = this.o.params.get('light'), known = this.o.known && this.o.known('light'), k = w || kindOf(known, (performance.now() - (this.left ?? -1e9)) / 1000); if (this.o.learn) this.o.learn('light'); return k; }
   // out again: the town's lever or its board; nothing came of it (giveUp: too long without a step, or he is stuck)
   home(hand = null) { if (!this.in || this.going) return false; this.in = false; this.leave(true, hand); return true; }
   giveUp() { const t = this.tun; if (!t || !t.on || t.through) return false; t.on = false; this.leave(false); return true; }
-  leave(seen, hand = null) { const r = this.r, q = out(r, 0, -WAY.BACK); this.drop(seen); this.was = null; this.looked = 0; window.focus(); this.tunnel.jaw = seen ? 0 : DARK.HOLD * 0.5; this.o.on.back({ x: q[0], z: q[1], yaw: r.yaw, hand }); }
+  leave(seen, hand = null) { if (seen) this.left = performance.now(); const r = this.r, q = out(r, 0, -WAY.BACK); this.drop(seen); this.was = null; this.looked = 0; window.focus(); this.tunnel.jaw = seen ? 0 : DARK.HOLD * 0.5; this.o.on.back({ x: q[0], z: q[1], yaw: r.yaw, hand }); }
   say(s) { if (this.in && this.bay) this.bay.say(s, 3.4); }
 }
