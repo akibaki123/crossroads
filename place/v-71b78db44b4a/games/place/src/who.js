@@ -4,7 +4,7 @@
 //   O held: to the new version now, alone (door/update.js takes everybody over together).
 // Everything it says comes from door.roll(); `tell` and `rows` are pure (check.mjs "door told").
 import { versionName } from './door/names.js';
-export const TELL = { COMING: 20, OFF: 8, LOST: 2, HOLD: 0.8, OK: 7 };   // s a knock may take before it counts as one that doesn't get through; s without a line till it is said; s O is held; s good news stands
+export const TELL = { COMING: 45, SLOW: 5, OFF: 8, LOST: 2, HOLD: 0.8, OK: 7 };   // SLOW: s the introducing server may take for one answer before it is called slow; COMING: s a knock may take before it counts as one that doesn't get through; s without a line till it is said; s O is held; s good news stands
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const list = (L, en) => { const N = [...new Set(L)]; return N.length < 2 ? N[0] || (en ? 'Somebody' : 'Neko') : N.slice(0, -1).join(', ') + (en ? ' and ' : ' i ') + N[N.length - 1]; };
 // what is wrong or about to happen: [{ c: 'bad' | 'new' | 'wait', s: the text, short: for over a game }]
@@ -29,15 +29,21 @@ export function tell(r, en = false) {
       else add('bad', w(`${n} ${many ? 'su' : 'je'} na staroj verziji (${V(x.b)}), zato niste zajedno. Neka ${n} ${many ? 'pritisnu' : 'pritisne'} F5.`, `${n} ${many ? 'are' : 'is'} on an old version (${V(x.b)}), so you are not together. ${n} should press F5.`), w(`${n}: stara verzija, treba F5.`, `${n}: old version, needs F5.`));
     } else if (x.why === 'full') add('wait', w(`${n} hoće unutra, ali je kuća puna (${r.max}).`, `${n} wants in, but the house is full (${r.max}).`));
     else if (x.t < TELL.COMING) add('wait', w(`${n}: povezujem vas…`, `${n}: connecting you…`));
+    else if (Math.max(r.wait || 0, x.d ? x.d[1] : 0) > TELL.SLOW && x.t < 240) add('wait', w(`${n} je tu. Server koji vas spaja danas kasni, pa može da potraje koji minut. Igraj slobodno i ne osvežavaj stranicu.`, `${n} is there. The server that brings you together is slow today, so it may take a few minutes. Play on and do not refresh the page.`), w(`${n}: server kasni, spajam vas.`, `${n}: slow server, connecting you.`));
     else add('bad', w(`${n} je tu, ali veza između vas ne prolazi. ${r.relay === false ? 'Relej za teške veze ne odgovara. ' : r.relay ? 'Relej radi, probam dalje. ' : ''}Neka jedan od vas ugasi VPN ili proba internet sa telefona, pa F5.`, `${n} is there, but the line between you does not get through. ${r.relay === false ? 'The relay for difficult lines does not answer. ' : r.relay ? 'The relay works, trying on. ' : ''}One of you: VPN off, or the phone's internet, then F5.`), w(`${n}: veza ne prolazi.`, `${n}: the line does not get through.`));
   }
   return out;
+}
+// why a line doesn't open, in one look (so one picture of the board says it): the server's seconds, whose relay works, how far the last try got
+export function why(r, x, en = false) {
+  const w = (sr, e) => (en ? e : sr), d = x.d || [2, 0, 0], yn = (v) => (v === 1 || v === true ? w('da', 'yes') : v === 0 || v === false ? w('ne', 'no') : '?'), s = Math.max(d[1], r.wait || 0), how = d[2] || r.how || 0;
+  return [s ? `server ${s} s` : '', `${w('relej', 'relay')} ${yn(r.relay)}/${yn(d[0])}`, ['', w('bez odgovora', 'no answer'), w('odgovor da, linija ne', 'answer yes, line no'), w('linija pala', 'line failed')][how] || ''].filter(Boolean).join(' · ');
 }
 // the board's lines: those inside [{ name, what, line, c }], those not with him
 export function rows(r, en = false) {
   const w = (sr, e) => (en ? e : sr), P = r.people.map((p) => ({ name: p.name + (p.me ? w(' (ti)', ' (you)') : ''), what: p.lost ? w('linija pukla', 'line broke') : p.bay ? w('u kazinu', 'in the casino') : p.game === '…' ? w('igra nešto', 'at a game') : p.game ? w('igra ', 'plays ') + p.game : p.away ? w('drugi prozor', 'another window') : w('u kući', 'in the house'),
     line: p.lost ? '✕' : p.host ? w('drži kuću', 'host') : p.ms ? p.ms + ' ms' : p.me ? '' : '…', c: p.lost ? 'bad' : p.ms > 250 ? 'wait' : 'ok' }));
-  const A = r.apart.flatMap((x) => (x.names.length ? x.names : ['?']).map((n) => ({ name: n, what: x.why === 'build' ? (r.ver && x.b > r.ver ? w('nova verzija ', 'new version ') : w('stara verzija ', 'old version ')) + versionName(x.b, en) : x.why === 'full' ? w('nema mesta', 'no place left') : x.t < TELL.COMING ? w('povezuje se', 'connecting') : w('veza ne prolazi', 'no line gets through'), line: x.why === 'build' && !(r.ver && x.b > r.ver) ? (x.u ? w('prelazi', 'coming over') : 'F5') : '', c: 'bad' })));
+  const A = r.apart.flatMap((x) => (x.names.length ? x.names : ['?']).map((n) => ({ name: n, what: x.why === 'build' ? (r.ver && x.b > r.ver ? w('nova verzija ', 'new version ') : w('stara verzija ', 'old version ')) + versionName(x.b, en) : x.why === 'full' ? w('nema mesta', 'no place left') : x.t < TELL.COMING ? w('povezuje se', 'connecting') : w('veza ne prolazi: ', 'no line gets through: ') + why(r, x, en), line: x.why === 'build' && !(r.ver && x.b > r.ver) ? (x.u ? w('prelazi', 'coming over') : 'F5') : '', c: 'bad' })));
   return { in: P, out: A };
 }
 export const CSS = `.wh { position: fixed; right: 1.6vh; top: 4.6vh; z-index: 13; pointer-events: none; font: 800 max(12px, 1.5vh) "Trebuchet MS", "Segoe UI", system-ui, sans-serif; color: #ffeed2; text-align: right; } .wh.hide { display: none; }
@@ -65,8 +71,9 @@ export function createWho({ door, lang, free, hidden }) {
     if (!okTill) { const v = door.cameOver(); okTill = v ? now() + TELL.OK : -1; if (v) ok = en ? `New version (${versionName(v, true)}). You stand where you stood.` : `Nova verzija (${versionName(v)}). Stojiš gde si i stajao.`; } if (ok && now() > okTill) ok = '';
     let h = cornerHTML(r, en, ok); if (hold) h += `<div class="c new">${en ? 'Hold…' : 'Drži…'}<i style="transform:scaleX(${Math.min(1, (now() - hold) / TELL.HOLD).toFixed(2)})"></i></div>`;
     if (h !== was) { was = h; corner.innerHTML = h; } corner.className = 'wh' + (r.mode === 'game' ? ' slim' : ''); if (hold && now() - hold > TELL.HOLD) { hold = 0; door.over(); }
-    board.classList.toggle('on', shown); if (shown) { const b = boardHTML(r, en); if (b !== wasB) { wasB = b; board.innerHTML = b; } }
+    board.classList.toggle('on', shown); if (shown) { const b = boardHTML(r, en) + (r.apart.length || r.people.length < 2 ? `<p style="margin:1.2vh 0 0;opacity:.7">${took && now() - took < 4 ? (en ? 'Copied.' : 'Kopirano.') : en ? 'C: copy the details about the line' : 'C: kopiraj podatke o vezi'}</p>` : ''); if (b !== wasB) { wasB = b; board.innerHTML = b; } }
   };
+  let took = 0; addEventListener('keydown', (e) => { if (!shown || e.code !== 'KeyC' || e.repeat) return; e.preventDefault(); e.stopImmediatePropagation(); try { navigator.clipboard.writeText(door.diag()).then(() => { took = now(); draw(); }, () => {}); } catch { /* no clipboard here */ } }, true);   // (Tab and C: what the last tries to connect did, to send to whoever mends it)
   setInterval(draw, 200);
   return { draw, get shown() { return shown; }, tab(on) { on = on && free(); if (on !== shown) { shown = on; draw(); } }, o(on) { const r = on && !hold && free() && door.roll(); hold = r && r.up ? now() : on ? hold : 0; draw(); }, off() { shown = false; hold = 0; draw(); } };
 }

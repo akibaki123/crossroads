@@ -210,7 +210,7 @@ export function openDoor({ layer, params = new URLSearchParams(location.search),
   const busyNow = () => { if (news.late()) return { k: 'late' }; if (cur) { const g = cur.game || cur.u.game; return { k: 'game', n: GAMES[g] ? GAMES[g].name : '' }; } for (const B of X.boxes.values()) if (B.inn || (B.runs && others(B.key))) return { k: 'game', n: B.G.name }; return myBusy(); };   // (a table he runs for others, a match his page is in)
   const goNow = () => { if (!news.want() || news.late()) return false; news.went(); put(sessionStorage, 'new', { from: build.at, at: Date.now() }); backNow(); location.reload(); return true; };
   const together = createUpdate({ me, want: () => news.want(), busy: busyNow, look: () => news.look(), go: goNow });
-  const apartNow = () => [...R.apart.values()].map((x) => ({ key: x.key, why: x.why, names: x.names, b: x.b || 0, u: x.u ? 1 : 0, t: Math.round((x.since + R.clock) * 10) / 10 }));
+  const apartNow = () => [...R.apart.values()].map((x) => ({ key: x.key, why: x.why, names: x.names, b: x.b || 0, u: x.u ? 1 : 0, ...(x.d ? { d: x.d } : {}), t: Math.round((x.since + R.clock) * 10) / 10 }));
   function rolls(t) {
     if (t - rollAt < 0.5) return; rollAt = t; const upNow = R.mode === 'keeper' || R.mode === 'guest'; if (upNow) lineAt = t;
     if (R.mode === 'keeper') { const L = apartNow(), k = JSON.stringify(L); if (k !== (apartK || '[]') || (R.get('apart') || []).length !== L.length) { apartK = k; R.fact('apart', L.length ? L : null); } }
@@ -230,11 +230,13 @@ export function openDoor({ layer, params = new URLSearchParams(location.search),
 
   const door = {
     // everything who.js says. people: { id, name, me, host, ms, lost, away, bay, game } · apart: { why, names, b, t: s since } · up: update.js's view, or null · line: 'up' | 'lost' | 'off', for how many s · solo: the house was full · relay: does the free relay answer (lines.js), null: not known
+    // the same for somebody who has to find out why: a text without names of houses, people or addresses
+    diag() { if (!R) return ''; const r = door.roll(), D = R.debug(); return [`version ${build.at ? new Date(build.at).toISOString().slice(0, 16) : 'test'}, ${D.mode} ${D.gen}, ${r.people.length} inside, err ${D.err || '-'}`, `server ${r.wait} s, relay ${r.relay}, how ${r.how}`, ...r.apart.map((x) => `apart ${x.why} ${Math.round(x.t)} s, his ${(x.d || []).join('/')}`), ...(lines.diag ? lines.diag() : [])].join('\n'); },
     roll() {
       if (!R) return null; const t = now(), k = R.keeper(), upNow = R.mode === 'keeper' || R.mode === 'guest', IN = new Set(R.list().filter((P) => !P.lost).map((P) => P.name)), L = (R.mode === 'guest' ? R.get('apart') || [] : apartNow()).map((x) => ({ ...x, had: (x.names || []).length, names: (x.names || []).filter((n) => !IN.has(n)) })).filter((x) => x.names.length || !x.had);   // (who stands in here is not apart: the list is a moment behind him)
       return { house: houseName(code), code, blocked, ver: build.at, line: upNow || R.mode === 'off' ? 'up' : R.mode === 'lost' ? 'lost' : 'off', since: upNow ? 0 : t - lineAt, err: R.stats.err || '', solo: !!R.solo, max: MAX, up: upNow ? together.view : null, mode: door.busy ? 'game' : gone_ ? 'bay' : 'house',
         people: R.list().map((P) => { const u = P.use && useOf(P.use), at_ = R.get('at:' + P.id), g = at_ ? GAMES[at_.slice(at_.lastIndexOf('/') + 1).split('#')[0]] : u && GAMES[u.game]; return { id: P.id, name: P.name, me: P.id === me.id, host: P.id === k, ms: P.id === me.id && R.mode === 'guest' ? Math.round((R.debug().rtt || 0) * 1000) : P.ms | 0, lost: !!P.lost, away: !!P.away && !door.inBay(P.id), bay: door.inBay(P.id), game: g ? g.name : u ? '…' : '' }; }),
-        apart: L.map((x) => ({ why: x.why, names: x.names || [], b: x.b || 0, u: x.u, t: Math.max(0, R.now() - x.t) })), relay: lines.relay ?? null };
+        apart: L.map((x) => ({ why: x.why, names: x.names || [], b: x.b || 0, u: x.u, d: x.d, t: Math.max(0, R.now() - x.t) })), relay: lines.relay ?? null, wait: lines.wait || 0, how: lines.how || 0 };
     },
     busyWith(f) { myBusy = f; }, over: () => goNow(),   // (what the house itself has him busy with, main.js; to the new version now, alone)
     cameOver() { const n = get(sessionStorage, 'new'); if (!n) return 0; put(sessionStorage, 'new', null); return Date.now() - n.at < 120000 && build.at > n.from ? build.at : 0; },   // (this page is the new one he was taken to: its time, said once)

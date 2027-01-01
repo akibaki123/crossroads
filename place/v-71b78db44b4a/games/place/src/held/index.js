@@ -4,12 +4,10 @@ import { THINGS, FAKES, thing, places } from './list.js';
 import { Pointer, WHEEL } from './wheel.js';
 import { WheelLook } from './look.js';
 import { rule, gone } from './rule.js';
-import { KLUB } from '../map.js';
 export const USE = 'house/held';
 export class Held {
   // o: { S: state.held, door, save, test, name(word) -> the word, body(id) -> gait.js Body | null, down(id): he lies, may(): the wheel may open, busy(): something of the house is in his hand (a beer) and has to go first, changed(id, was, now, t), list: what there is here (left out: everything), things: what list.js calls `o` }
-  constructor(o) { Object.assign(this, o); this.cur = ''; this.prev = ''; this.out = ''; this.T = 0; this.at = -9; this.said = ''; this.last = {}; this.q = null; this.used = new Set(); this.look = new WheelLook((t) => (t.name ? t.name : this.name(t.word))); this.list = this.test ? [...THINGS, ...FAKES] : o.list || (KLUB ? THINGS.filter((t) => t.id !== 'gun') : THINGS);   // (?klub: nobody comes to a club like that with a pistol, his 31 Dec)
-   
+  constructor(o) { Object.assign(this, o); this.cur = ''; this.prev = ''; this.out = ''; this.T = 0; this.at = -9; this.said = ''; this.last = {}; this.q = null; this.used = new Set(); this.look = new WheelLook((t) => (t.name ? t.name : this.name(t.word))); this.list = this.test ? [...THINGS, ...FAKES] : o.list || THINGS;   // (the pistol too, with the club as before it: his 1 Jan 01:14; it was only ever to go from the doorman's table)
     this.door.on('act', ({ use, msg, id, t }) => { if (use !== USE) return; const r = rule(this.S, msg, id); if (r) this.changed(id, r.was, r.now, t); }); this.door.on('leave', ({ id }) => gone(this.S, id)); }
   has(id) { const h = this.save.get('has'); return h === 'all' || h.includes(id) || (this.test && id.startsWith('proba')); }
   get my() { return this.door.me && this.door.me.id; }
