@@ -7,7 +7,7 @@ import { createKeeper, spotsOf } from './core/keeper.js';
 import { rngOf, realSeed } from './core/rng.js';
 import { Walk, LEGS } from './core/walk.js';
 import { standUp } from './core/stand.js'; import { freeSpot, Presses, Notice, ROOMY } from '../unstuck.js';
-import { Machine } from './core/show.js';
+import { Machine, FAST, LAGS } from './core/show.js';
 import { createFolk } from './core/folk.js';
 import { createStake } from './core/stake.js';
 import { createAuto, createRun, autoButton, twiceButton, HOLD, LATE as LATE_BET } from './core/auto.js';
@@ -26,6 +26,7 @@ import { Bounty } from './crowd/bounty.js';
 import { createMooch } from './core/mooch-page.js'; import { pareAt } from './core/pare.js'; import { ANGLE } from './crowd/look.js'; import { Deck, DECK } from './core/deck.js'; import { Ride } from './core/ride.js';
 import { EYE } from '../plan.js'; import { waveAt, REST, WAVE, PHASE_AT, felt, feltAt } from './core/wave.js';
 import { Dust } from './core/quake.js';
+import { Arrive } from './core/arrive.js'; import { SUN_AT } from './place/sky.js';
 import { t, w, lang, setLang } from './core/words.js';
 import { GAMES } from './games/list.js';
 import { S } from './spots.js';
@@ -89,7 +90,7 @@ function ctxOf(spot, game) {
   const crowds = () => !!(mac.now && mac.now.folk), hush = () => mac.quiet || stage.fast;   // (it is the crowd that plays; it is being caught up, unseen)
   const cue = (what, s, p, o) => { const k = typeof o === 'string' ? `${what}:${spot}:${o}` : key(what); if (!hush()) line.ask({ k: 'cue', key: k, what, s: Math.max(0, Math.min(1, s)), at: (p || A).map((x) => Math.round(x * 100) / 100), spot, ...(typeof o === 'object' ? o : null) }); };
   return {
-    socket: place.sockets[spot], spot, at: A, size: spots[spot].size, me: line.me.id, stage, wait: (s) => stage.wait(s), rng: rngOf(realSeed()), now: () => (line ? line.now() - mac.back : 0), bet: () => stake.bet, gold: () => keeper.S.gold[line.me.id] ?? 0, purse: () => pocket(), lightAt: (x, y, z) => (place.lightAt ? place.lightAt(x, y, z) : [0.25, 0.22, 0.2]), say: (s) => { if (hush()) return; if (seated === spot && s) say(s); }, w, t, quality: Q, sound: (n, p, o) => { if (!hush() && (stage.rate === 1 || stage.loud)) sound(n, p, { ...o, spot, crowd: crowds() }); }, renderer, scene, camera: cam,
+    socket: place.sockets[spot], spot, at: A, size: spots[spot].size, me: line.me.id, stage, wait: (s) => stage.wait(s), rng: rngOf(realSeed()), now: () => (line ? line.now() - mac.back : 0), bet: () => stake.bet, gold: () => keeper.S.gold[line.me.id] ?? 0, purse: () => pocket(), lightAt: (x, y, z) => (place.lightAt ? place.lightAt(x, y, z) : [0.25, 0.22, 0.2]), say: (s) => { if (hush()) return; if (seated === spot && s) say(s); }, w, t, quality: Q, sound: (n, p, o) => { if (!hush() && stage.hears(n)) sound(n, p, { ...o, spot, crowd: crowds() }); }, renderer, scene, camera: cam,
     own: () => mac.own, askOwn: () => line.ask({ k: 'own', m: spot }),   // (own: what only I was told, keeper.js)
     crowds, machine: () => (mac.past ? { ...keeper.machine(spot), ...mac.past } : keeper.machine(spot)), mine: () => seated === spot, elsewhere: () => !!seated && seated !== spot,
     // what goes on away from any machine (the plane): the house's clock, a word to the keeper about this table, his own body (walk.js), the friends, the crowd as it is seen, something to bump into (metres, in the spot's frame)
@@ -130,7 +131,7 @@ async function setUp(spot, game) {
 for (const s in keeper.games) { const m = new Machine(s, keeper.games[s]); machines.set(s, m); m.state = keeper.machine(s).state;
   m.began = (p) => { if (p.folk && !m.quiet) { line.ask({ k: 'saw', m: s, n: p.n }); crowd && crowd.react(s, 'press', 0.45); } };
   m.gone = (p) => line.ask({ k: 'saw', m: s, n: p.n, end: 1 });   // (he has turned away in the middle of it)
-  m.done = (p) => { if (!p.hold) shownWin(p); if (p.was && seated === s && !costly(m.game, p.state) && costly(m.game, p.was)) soon = 0;   // (a bonus has opened: a click left over from before doesn't begin it)
+  m.done = (p) => { m.won = p.pay > 0; if (!p.hold) shownWin(p); if (p.was && seated === s && !costly(m.game, p.state) && costly(m.game, p.was)) soon = 0;   // (a bonus has opened: a click left over from before doesn't begin it)
     if (p.folk && m.awake) { line.ask({ k: 'saw', m: s, n: p.n, end: 1 }); if (crowd && !m.quiet) { const x = p.pay / Math.max(1, p.bet); if (x >= 8) crowd.react(s, 'cheer', x >= 40 ? 3.4 : 1.7); else if (!p.pay && Math.random() < 0.13) crowd.react(s, 'groan', 1.4); } } tellOn('done', { spot: s, ...p }); }; }
 const settleAll = () => { for (const [s, m] of machines) m.put(keeper.machine(s).state); };
 // who of the machines moves on this page: the one he sits at, what flies by itself, and what he could see from where he stands; the rest stands still and is caught up when he looks again
@@ -191,12 +192,16 @@ function shownWin(p, cut = false) {
 }
 const cutWins = (spot, who) => { for (const p of [...unseen]) if (p.spot === spot && p.who === who && !(p.show && p.show.out && spot === 'cougars')) shownWin(p, true); };   // (the cougar's: he lies there and watches it being counted, it is in the number of his pocket when the beast goes: onHurt)
 const pocketOf = (who) => { let n = keeper.S.gold[who] ?? 0; for (const p of unseen) if (p.who === who) n -= p.pay; return Math.max(0, n); };
-const stake = createStake(), auto = createAuto(store.get('auto', 5), (n) => store.set('auto', n)), run_ = createRun(auto), bump = (d) => { if (!auto.on || !spins()) stake.more(d); };   // (the bet stays as it is while a run of spins is on)
+const stake = createStake(), auto = createAuto(store.get('auto', 5), (n) => store.set('auto', n)), run_ = createRun(auto), quick = { on: !!store.get('fast', false), flip() { quick.on = !quick.on; store.set('fast', quick.on); } }, bump = (d) => { if (!auto.on || !spins()) stake.more(d); };   // (the bet stays as it is while a run of spins is on)
 const mach = () => machines.get(seated), costly = (g, S) => !g.cost || g.cost(g.min, S) > 0;
 // ×2 on the machine: what the next press costs, twice as much (not while a run of spins is on, not in free spins, never more than he has)
-const priceOf = (v) => (v.auto && v.auto.price ? v.auto.price() : stake.bet), canTwice = () => { const v = mach().view, g = keeper.games[seated], q = v.auto.two, n = priceOf(v); return !auto.on && costly(g, keeper.machine(seated).state) && n < g.max && Math.min(g.max, n * 2) <= (keeper.S.gold[line.me.id] ?? 0) && (!q.can || !!q.can()); }, double = () => { const v = mach().view; mach().two.press(); sound('slot_button', spots[seated].at); if (!canTwice()) return; if (v.twice) v.twice(); else stake.twice(); };
+const priceOf = (v) => (v.auto && v.auto.price ? v.auto.price() : stake.bet), canTwice = () => { const v = mach().view, g = keeper.games[seated], q = v.auto.two, n = priceOf(v); return !auto.on && costly(g, keeper.machine(seated).state) && n < g.max && Math.min(g.max, n * 2) <= (keeper.S.gold[line.me.id] ?? 0) && (!q.can || !!q.can()); }, double = () => { const v = mach().view; mach().two.press(); sound('slot_button', spots[seated].at); if (auto.on) { quick.flip(); return; } if (!canTwice()) return; if (v.twice) v.twice(); else stake.twice(); };
 // HIS CLICK WHILE IT PLAYS (core/show.js, tap): reels slam, a count runs to its end; nothing left to hurry: he wants the next one, which begins as soon as this one is over (KEEP s, then it is forgotten: a click never waits behind a big win)
 const KEEP = 0.6, spins = () => !!mach().view && !!mach().view.auto && !mach().view.auto.next && keeper.games[seated].seats === 1, reels = () => spins() && !mach().view.auto.many, asking = () => reels() && askedN === keeper.machine(seated).n && performance.now() - askedAt < 1200;
+// HOW FAST THE PLAY BEFORE HIM MAY GO (core/show.js): his own run with BRZO on; somebody else's as soon as the next one waits behind it (his machine is quicker than this page shows it). Free spins never
+const hasteOf = (m) => { const p = m.now, g = m.game; if (!p || p.folk || m.catching || g.seats !== 1 || !m.two || !costly(g, p.was ?? p.state)) return null; m.stage.x = p.pay / Math.max(1, p.bet || 1); if (p.who === line.me.id) return seated === m.spot && auto.on && quick.on ? FAST : null; const n = m.q.filter((q) => !q.folk).length; return n > 2 ? LAGS : n ? FAST : null; };
+// s to the next spin of his run: a win stays to be read
+const gapOf = (o, m) => (!quick.on || !costly(m.game, keeper.machine(m.spot).state) ? o.gap : m.won ? FAST.read : FAST.gap);
 const acting = () => { if (!seated || keeper.games[seated].seats !== 1) return false; const m = mach(); return !!m.now && !m.now.folk && m.now.who === line.me.id && !m.catching; };
 function tap() { const m = mach(), v = m.view, was = m.stage.tap(); if (was === 'late' && reels()) soon = T + KEEP; { const q = v && (v.nudge ? v : v.hands); if (q && q.nudge) q.nudge(); } tellOn('tap', was); return was; }
 function press(d) {
@@ -341,7 +346,7 @@ function frame(dt, real = dt) {   // (real: s that have gone by since the last p
   const slow = floor && !still() ? floor.step(dt, me, { go: ['KeyW', 'KeyS', 'KeyA', 'KeyD'].some((q) => keys.has(q)), hurry: keys.has('ShiftLeft') || keys.has('ShiftRight'), jump: keys.has('Space') }, mx || my) : null;
   if (map && map.open) { mx = my = 0; if (me.path || hurt.on || seated) map.close(); }
   if (!still()) { const fine = me.scoped ? cam.fov / 70 : 1; me.yaw -= mx * 0.0022 * speed * fine; me.pitch = Math.max(-1.45, Math.min(1.45, me.pitch - my * 0.0022 * speed * fine)); } mx = my = 0;
-  quakeFrame(dt); if (place.sail) place.sail(line.now());   // (the boat first: who is on it, and his eyes, go with it in the same picture)
+  quakeFrame(dt); if (light) light.frame(dt, quake.on); if (place.sail) place.sail(line.now());   // (the boat first: who is on it, and his eyes, go with it in the same picture)
   const k = (a, b) => (keys.has(a) || keys.has(b) ? 1 : 0); const feet = hurt.on && !hurt.lying ? { f: 0, r: 0 } : BAY.walk || { f: k('KeyW', 'ArrowUp') - k('KeyS', 'ArrowDown'), r: k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft'), run: keys.has('ShiftLeft') || keys.has('ShiftRight'), jump: keys.has('Space') }; if (slow != null) { feet.top = slow; feet.jump = false; } { const q = hurt.feet(feet, dt); if (q) { feet.f = q.f; feet.r = q.r; feet.run = feet.jump = false; feet.top = q.top; } } const x0 = me.x, z0 = me.z; if (!seated && me.ride) deck.step(dt, feet); if (seated && afloat(keeper.games[seated])) deck.sit(Math.max(0, keeper.machine(seated).seats.indexOf(line.me.id))); else if (!still()) { me.step(dt, feet); if (!me.path && !me.ride && !hurt.on && notice.frame(dt, me, feet.f, feet.r)) say(t('bay_stuck'), 5); } if (slow != null) { floor.fit(me); floor.own(dt); }
   if (hurt.on && hurt.lying && crowd && (me.x !== x0 || me.z !== z0) && hurt.t > 2 && !crowd.sim.inRoom({ x: me.x, y: me.y, z: me.z })) { me.x = x0; me.z = z0; me.vx = me.vz = 0; }   // (he can't drag himself out of the hall: the medic has to find him)
   burn.frame(dt, friends.list, innerHeight, cam.fov); if (locals) locals.frame(dt); outOfWater(dt); if (me.ride && !seated && deck.gone && !hurt.on) ashore();
@@ -350,9 +355,9 @@ function frame(dt, real = dt) {   // (real: s that have gone by since the last p
   if (soon && (!seated || soon < T)) soon = 0; if (soon && !mach().busy) { soon = 0; if (!down) { press(true); press(false); } }   // (he pressed while the crowd's last play was still running out)
   if (down) { down += dt; const g = keeper.games[seated]; if (g && g.lever && !clanked && down > 1.1) { clanked = true; const v = mach().view; act((v && v.clank && v.clank()) || null); tellOn('clank', { spot: seated }); } }
   if (seated && mach().btn) autoRun(dt);
-  if (seated && auto.on && spins()) { if (!line.ready || hurt.on) auto.off(); else { const g = keeper.games[seated], M = keeper.machine(seated), o = mach().view.auto, n = o.price ? o.price() : stake.bet, free = !costly(g, M.state), w = auto.frame(dt, { idle: !mach().busy && !asking() && !down && !tapped, free, self: !!o.free, rich: (keeper.S.gold[line.me.id] ?? 0) >= n, gap: o.gap }); if (w === 'poor') { say(t('bay_none')); sound('slot_button', spots[seated].at); } if (w === 'play') { press(true); auto.up = g.lever ? HOLD : 1e-6; } } }
+  if (seated && auto.on && spins()) { if (!line.ready || hurt.on) auto.off(); else { const g = keeper.games[seated], M = keeper.machine(seated), o = mach().view.auto, n = o.price ? o.price() : stake.bet, free = !costly(g, M.state), w = auto.frame(dt, { idle: !mach().busy && !asking() && !down && !tapped, free, self: !!o.free, rich: (keeper.S.gold[line.me.id] ?? 0) >= n, gap: gapOf(o, mach()) }); if (w === 'poor') { say(t('bay_none')); sound('slot_button', spots[seated].at); } if (w === 'play') { press(true); auto.up = g.lever ? HOLD : 1e-6; } } }
   if (auto.up && (auto.up -= dt) <= 0) { auto.up = 0; press(false); }
-  for (const m of machines.values()) if (m.view) { awaken(m, dt); if (m.awake) m.onTime(line.now()); m.frame(real, T); if (m.btn && (m.awake || seated === m.spot)) { if (seated !== m.spot) m.btn.over = false; if (m.two) { if (seated !== m.spot) m.two.over = false; m.two.still(dt, seated !== m.spot || canTwice()); } m.btn.frame(dt, auto, seated === m.spot, autoNote(m), w([['DESNI KLIK', 'UGASI'], ['RIGHT CLICK', 'OFF']])); } }
+  for (const m of machines.values()) if (m.view) { awaken(m, dt); if (m.awake) m.onTime(line.now()); m.stage.haste = hasteOf(m); m.frame(real, T); if (m.btn && (m.awake || seated === m.spot)) { if (seated !== m.spot) m.btn.over = false; if (m.two) { if (seated !== m.spot) m.two.over = false; { const k = seated === m.spot && auto.on; m.two.still(dt, seated !== m.spot || k || canTwice(), k ? w(['BRZO', 'FAST']) : '×2', k && quick.on); } } m.btn.frame(dt, auto, seated === m.spot, autoNote(m), w([['DESNI KLIK', 'UGASI'], ['RIGHT CLICK', 'OFF']])); } }
   for (const s in keeper.games) { const m = machines.get(s); if (!m.view && !m.building && !m.tried && spots[s] && (keeper.games[s].live ? 0 : 1) * Math.hypot(spots[s] ? spots[s].at[0] - me.x : 1e9, spots[s] ? spots[s].at[2] - me.z : 1e9) < 45 || (!m.view && !m.building && !m.tried && peeked(spots[s]))) { m.tried = true; setUp(s, keeper.games[s]); } }
   // his eyes
   if (ride.on) ey = me.y; ey += (me.y - ey) * (1 - Math.exp(-dt * (me.path || !me.on ? 40 : 16))); bob += me.on ? me.v * dt : 0; const amp = me.on ? Math.min(1, me.v / 3) * 0.022 : 0; { const f = hands && hands.whole() ? Math.max(0, -me.pitch) * EYE.down : 0; eye.set(me.x + Math.sin(me.yaw) * f, ey + LEGS.eye + Math.abs(Math.sin(bob * 2.1)) * amp, me.z + Math.cos(me.yaw) * f); } seatK += ((still() ? 1 : 0) - seatK) * (1 - Math.exp(-dt * 6)); if (seatK < 0.002) seatK = 0;
@@ -383,14 +388,16 @@ function hud() {
   if (HOUSE && T > purseT) { purseT = T + 0.4; purse(); }
   const gold = pocket(), s = `${gold}<small>${t('bay_pocket')}</small>`; if (s !== goldS) { goldS = s; $('gold').innerHTML = s; }
 }
-const draw = () => { if (hands) hands.shoot(); renderer.render(scene, cam); };
+const draw = () => { if (hands) hands.shoot(); renderer.render(scene, cam); if (light) light.draw(); };
+// the light that hits him when he comes out of the dark (core/arrive.js). In the house; by itself only with ?light=first|again|soon
+const light = place.start && !P.has('flat') && (HOUSE || P.has('light')) ? new Arrive({ scene, cam, renderer, quality: Q, sun: SUN_AT, door: spots.iceslot.at, yaw: spots.iceslot.yaw }) : null, hit = (kind) => { if (!light || !kind) return; light.begin(kind); SOUND.arrive(kind); };
 // ---- in the house. His purse: all that is his here is told to the house (it keeps it with him); before the keeper has said what he has, nothing is
 let out = false, purseT = 0; const TOOK = {}, took = (k) => { TOOK[k] = Math.round(performance.now() / 100) / 10; }; /* (s since this page was asked for: what the dark is made of) */ const purse = () => { if (line && line.sure) HOUSE.keep(Math.max(0, keeper.worth(line.me.id) - (floor ? floor.owed() : 0)), (keeper.S.l6.p[line.me.id] || {}).L); };   // (his slips with it, SREĆNIH 6; left out: nobody has said a word about them, what the house has stays)
 // made ready while he walks in the dark: EVERY game stands (till 30 Dec only those within 45 m did: 17 more were built, their shaders made and their pictures sent to the card while he walked from the ice to the plane, which is where it stuttered), its shaders are made, everything has been drawn once
 async function ready() {
   took('page'); told(0.55); const all = Object.keys(keeper.games).filter((s) => spots[s]).sort((a, b) => Math.hypot(spots[a].at[0] - me.x, spots[a].at[2] - me.z) - Math.hypot(spots[b].at[0] - me.x, spots[b].at[2] - me.z)), pause = () => new Promise((r) => setTimeout(r, 0));
   for (const [i, s] of all.entries()) { told(0.55 + 0.2 * i / all.length); const m = machines.get(s); if (m.tried || (P.has('nowarm') && Math.hypot(spots[s].at[0] - me.x, spots[s].at[2] - me.z) > 45)) continue; m.tried = true; await setUp(s, keeper.games[s]); await pause(); }
-  took('games'); told(0.75); frame(0.001); scene.updateMatrixWorld(); await Promise.race([renderer.compileAsync(scene, cam).catch(() => {}), new Promise((r) => setTimeout(r, 15000))]); took('shaders'); told(0.88); draw(); await pause(); await warm(); took('things'); told(0.96); frame(0.001); draw(); renderer.getContext().finish(); took('picture');
+  took('games'); told(0.75); frame(0.001); scene.updateMatrixWorld(); await Promise.race([renderer.compileAsync(scene, cam).catch(() => {}), new Promise((r) => setTimeout(r, 15000))]); took('shaders'); told(0.88); draw(); await pause(); await warm(); if (light) light.warm(); took('things'); told(0.96); frame(0.001); draw(); renderer.getContext().finish(); took('picture');
 }
 // every mesh once before the card, wherever it stands and whether it is seen or not, a few at a time, into a corner of a picture nobody sees: its shape, its pictures and its shader are there when he comes to it
 async function warm() {
@@ -402,10 +409,10 @@ async function warm() {
   catch (err) { console.error('[bay] warm:', err); } scene.traverse((o) => { if (o.isLight) o.layers.disable(LAYER); }); R.shadowMap.needsUpdate = shadows;
 }
 // he steps out: held, the keys he walks with (their key-down went to the house)
-function enter({ held = [], mouse = false, hand = '' } = {}) { out = true; hands.begin(hand); line.again(); SOUND.resume(); for (const k of held) keys.add(k); canvas.focus(); if (mouse) lock(); run(); }
+function enter({ held = [], mouse = false, hand = '', light: how = '' } = {}) { out = true; hands.begin(hand); line.again(); SOUND.resume(); hit(how); for (const k of held) keys.add(k); canvas.focus(); if (mouse) lock(); run(); }
 function goHome() { if (!out) return false; purse(); return HOUSE.home(hands.held.cur); }
 function close() { if (out) purse(); out = false; if (radio) radio.cut(); SOUND.suspend(); renderer.setAnimationLoop(null); keys.clear(); if (document.pointerLockElement) document.exitPointerLock(); line.leave(); } if (HOUSE) addEventListener('pagehide', () => { if (out) purse(); });
-const BAY = window.__bay = { SOUND, me, keeper, machines, folk, place, spots, hurt, scene, cam, renderer, stake, auto, run_, lastBets, tap, double, canTwice, act, THREE, GAMES, get ride() { return ride; }, on: (n, f) => (on[n] = on[n] || []).push(f), get line() { return line; }, get crowd() { return crowd; }, get seated() { return seated; }, get cpu() { return cpu; }, get quake() { return quake; }, get waveBy() { return waveBy; }, near, say, TOOK, menu: M, setTo, enter, close, end: () => { renderer.dispose(); renderer.forceContextLoss(); }, walk: null, sitAt, getUp, press, use, frame, draw, step(s, h = 1 / 30) { for (let k = s; k > 1e-4; k -= h) { if (clock) { clock.t += Math.min(h, k); line.tick(); } frame(Math.min(h, k)); } }, async run(s, h = 1 / 30) { for (let k = s; k > 1e-4; k -= h) { BAY.step(Math.min(h, k), h); await new Promise((r) => (BAY.mc.port1.onmessage = r, BAY.mc.port2.postMessage(0))); } }, mc: new MessageChannel(), ctxOf, look };
+const BAY = window.__bay = { SOUND, me, keeper, machines, folk, place, spots, hurt, scene, cam, renderer, stake, auto, quick, run_, lastBets, tap, double, canTwice, act, THREE, GAMES, light, hit, get ride() { return ride; }, on: (n, f) => (on[n] = on[n] || []).push(f), get line() { return line; }, get crowd() { return crowd; }, get seated() { return seated; }, get cpu() { return cpu; }, get quake() { return quake; }, get waveBy() { return waveBy; }, near, say, TOOK, menu: M, setTo, enter, close, end: () => { renderer.dispose(); renderer.forceContextLoss(); }, walk: null, sitAt, getUp, press, use, frame, draw, step(s, h = 1 / 30) { for (let k = s; k > 1e-4; k -= h) { if (clock) { clock.t += Math.min(h, k); line.tick(); } frame(Math.min(h, k)); } }, async run(s, h = 1 / 30) { for (let k = s; k > 1e-4; k -= h) { BAY.step(Math.min(h, k), h); await new Promise((r) => (BAY.mc.port1.onmessage = r, BAY.mc.port2.postMessage(0))); } }, mc: new MessageChannel(), ctxOf, look };
 
 told(0.25); let made = null; try { made = P.get('crowd') === '0' ? null : await import('./crowd/index.js'); } catch (err) { console.warn('[bay] no crowd:', err.message); }
 if (made) crowd = await made.createCrowd({ scene, place, spots, extra: (await Promise.all(GAMES.filter((g) => g.people).map((g) => g.people().catch((err) => { console.warn('[bay] no people of', g.id, err.message); return []; })))).flat(), count: +P.get('crowd') || undefined });
@@ -439,4 +446,4 @@ words(); if (P.has('stats')) { $('stats').style.display = 'block'; let n = 0, la
 if (HOUSE) await ready(); else if (!STEP) { if (!P.has('net') || P.has('warm')) await ready(); run(); }   // (?net: the pages of the tests open at once)
 setInterval(() => { if (document.hidden && (!HOUSE || out) && radio) radio.frame(1, me, still()); }, 1000);   // (nobody sees the page: the radio plays on, and does what the others do to it)
 function run() { let last = performance.now(); renderer.setAnimationLoop(() => { const now = performance.now(), gone = (now - last) / 1000; last = now; frame(Math.min(0.1, gone), gone); draw(); tellOn('frame'); }); }
-BAY.ready = true; if (HOUSE) HOUSE.ready(BAY);
+if (!HOUSE && P.get('light')) hit(P.get('light')); BAY.ready = true; if (HOUSE) HOUSE.ready(BAY);

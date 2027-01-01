@@ -1,5 +1,6 @@
 // The long dog as he is seen: the wall, the lead, the bowl, the prize at the far end, and the show. Everything here only acts out what rules.js decided. The dog: dog.js; his reels: art.js; what it is all made of: kit.js.
 import { stepBet } from '../../core/stake.js';
+import { FAST } from '../../core/show.js';
 import * as THREE from 'three';
 import { settle, BONE, FIRST, FULL, TOP, SYM, SPECIAL, GIVES, multOf } from './rules.js';
 import { Heap, shiny, canvas, tex, rand, clamp, mix, sm } from './kit.js';
@@ -113,14 +114,14 @@ export async function build(ctx) {
       const W = show.w, on = !!show.free, B = on ? show.bet : p.bet, R3 = settle(W.slice(0, FIRST), on); if (on !== fr.on) { fr.on = on; cloth(on); } if (on) { fr.left = Math.max(0, show.left - (show.add || 0)); fr.won = show.won - p.pay; } calm = 0; mood = 'spin'; held = ctx.money(); pot = 0; if (who !== ctx.me) { tug(); push[1] = 1; } if (goal.len !== LEN0) goal.len = LEN0; say(name()); lit([]); BU.uMode.value = 1; tagSay('×1'); dog.to.lie = 0; dog.to.shut = 0;
       look(-0.55, { pitch: 0.42, wag: 1, ears: 0.35, brow: 0.7, jaw: 0.15, shut: 0, neck: 0, roll: 0 }); await S.reels([0, 1, 2].map((r) => reel(r, W[r], 0.8 + r * 0.24)));
       if (!R3.runs.length) { mood = 'idle'; BU.uMode.value = 0; sigh = 1.5; ctx.sound('dog_sigh', at); if (show.end) await ending(show, B); return; }
-      BU.uMode.value = 2; const nb = B / 10; let n = FIRST, Q = R3, sum = 0; const total = (q, k) => Math.round(q.sum * multOf(k, on) * nb); sum = total(Q, 3); lit(cells(W, Q, 3), 0.75); ctx.sound('dog_hit', at); say(String(sum), true); look(0.15, { pitch: 0.1, jaw: 0.6, brow: 1 }); await S.part(() => S.wait(0.42));
+      BU.uMode.value = 2; const nb = B / 10; let n = FIRST, Q = R3, sum = 0; const total = (q, k) => Math.round(q.sum * multOf(k, on) * nb); sum = total(Q, 3); lit(cells(W, Q, 3), 0.75); ctx.sound('dog_hit', at); say(String(sum), true); look(0.15, { pitch: 0.1, jaw: 0.6, brow: 1 }); await S.part(() => S.wait(0.42), false, sum / B);
       for (;;) {
-        const w = W[n], long = n + 1; look(0.72, { pitch: 0, jaw: 0.35, brow: 1, ears: 0.2, shut: -0.12 }); vel[n] = 16; pos[n] = 0; const slow = long >= 9, secs = long === FULL ? 2.6 : slow ? 1.7 : long >= 6 ? 1.15 : 0.85; const g = S.part(() => grow(long, 0.5)), s = S.reels([reel(n, w, secs + 0.12, slow, { tease: true })]); await g;   // (every added one is waited for: a click stops it, or hurries his stretching)
+        const w = W[n], long = n + 1; look(0.72, { pitch: 0, jaw: 0.35, brow: 1, ears: 0.2, shut: -0.12 }); vel[n] = 16; pos[n] = 0; const slow = long >= 9, secs = long === FULL ? 2.6 : slow ? 1.7 : long >= 6 ? 1.15 : 0.85; const g = S.part(() => grow(long, 0.5), false, sum / B), s = S.reels([reel(n, w, secs + 0.12, slow, { tease: true, haste: !slow && sum / B < FAST.big })]); await g;   // (every added one is waited for: a click stops it, or hurries his stretching)
         tagSay(long >= FULL ? '888' : '×' + multOf(long, on)); push[0] = 0; sum = total(Q, long); if (long < FULL) say(String(sum), true); look(-0.35, { pitch: 0.4, brow: slow ? -0.5 : 0.5, jaw: 0.1, wag: slow ? 0.5 : 1 }); await s; n = long;
         if (n >= FULL) break;
         const was = Q.runs.filter((q) => q.to === n - 1).length; Q = settle(W.slice(0, n), on); if (!Q.runs.some((q) => q.to === n) || !was) break;
         sum = total(Q, n); lit(cells(W, Q, n), 0.75); ctx.sound('dog_hit', at); say(String(sum), true); dog.to.nod = 1; S.wait(0.16).then(() => { dog.to.nod = 0; });
-        if (n === 6 || n === 9 || n === 11) { ctx.look(n === 6 ? 0.3 : 0.6); if (n >= 9) { ctx.cheer(n === 9 ? 0.4 : 0.65); ctx.gather(n === 9 ? 0.5 : 0.8); } ctx.sound('dog_wonder', at); look(-1.35, { pitch: 0.12, brow: 1, ears: 0.7, jaw: 0.8, wag: 0.3 }); await S.part(() => S.wait(n === 6 ? 0.95 : 1.35)); } else { look(0.2, { jaw: 0.6, pitch: 0.1, brow: 1 }); await S.part(() => S.wait(0.38)); }
+        if (n === 6 || n === 9 || n === 11) { ctx.look(n === 6 ? 0.3 : 0.6); if (n >= 9) { ctx.cheer(n === 9 ? 0.4 : 0.65); ctx.gather(n === 9 ? 0.5 : 0.8); } ctx.sound('dog_wonder', at); look(-1.35, { pitch: 0.12, brow: 1, ears: 0.7, jaw: 0.8, wag: 0.3 }); await S.part(() => S.wait(n === 6 ? 0.95 : 1.35), false, sum / B); } else { look(0.2, { jaw: 0.6, pitch: 0.1, brow: 1 }); await S.part(() => S.wait(0.38), false, sum / B); }
       }
       if (n >= FULL) await fullWall(p, W);
       else { const times = p.pay / Math.max(1, B); lit(cells(W, Q, n), 0.75); await S.part(() => countTo(p.pay, sum * 0.6, clamp(0.3 + times * 0.05, 0.3, 2.6), times)); if (times >= 15) { ctx.cheer(times >= 60 ? 0.8 : 0.45); ctx.gather(0.35); await S.part(() => S.wait(1)); } else await S.part(() => S.wait(0.3)); }

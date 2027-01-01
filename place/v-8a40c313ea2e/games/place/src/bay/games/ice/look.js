@@ -1,5 +1,5 @@
 // The ice slot as it is seen: a gate hewn out of the mammoth's block, its leaf the slot itself. Everything here only acts out what rules.js decided. It is also the door of the bay: one steps out of it at the
-// start, and the lever held down until it clanks swings it open again (rules.js move 'door'). The great moment with the eye: eye.js.
+// start, and the lever held down until it clanks lets it down again (rules.js move 'door'): the leaf sinks straight into the floor. (Till 1 Jan it swung out like a door, and lay through the ice fishing's table and whoever stood at it, and over a third of the first view.) The great moment with the eye: eye.js.
 import { stepBet } from '../../core/stake.js';
 import * as THREE from 'three';
 import { iceMat } from '../../place/mammoth.js';
@@ -8,7 +8,7 @@ import { Heap, iceOf, reelsOf, wheelOf, bandTex, canvas, tex, rand, X, RW, MID, 
 import { eyeOf } from './eye.js';
 import { makeHype } from '../hype-kit/index.js';
 const V = THREE.Vector3, clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), ease = (u) => u * u * (3 - 2 * u), BIG = [20, 100];
-export const DOOR = { w: 4.3, h: 4.95, x: -2.15, z: 0.3, open: 1.5, secs: 1.7, deep: 1.28, keep: 4.75 };   // m; x, z its hinge; open: radians; keep: m round the hinge nobody may stand in when it moves
+export const DOOR = { w: 4.3, h: 4.95, down: 4.9, secs: 1.7, deep: 1.28, keep: 1.3, wide: 2.5, near: 3.2 };   // m; down: how far the leaf sinks (its upper edge is then a sill of ice in the floor); keep, wide: so far before it and to each side nobody may stand when it comes up; near: whoever is that close keeps it down
 export const LEVER = { at: [-2.72, 1.75, 0.78], up: 0.1, down: 1.4, long: 1.65 }, DISC = { in: 0.05, out: 0.86 }, STAND = [-3.55, 1.75];
 const N = 240;   // splinters
 
@@ -23,8 +23,8 @@ export async function build(ctx) {
   // the dark behind the leaf: blue at the edge, black further in
   { const D = DOOR.deep, b = new THREE.BoxGeometry(DOOR.w, DOOR.h, D, 1, 1, 6), q = b.groups[4]; { const I = Array.from(b.index.array); I.splice(q.start, q.count); b.setIndex(I); b.clearGroups(); } const g = b.toNonIndexed(), P = g.attributes.position, c = new Float32Array(P.count * 3), k = new THREE.Color(); for (let i = 0; i < P.count; i++) { const u = clamp((P.getZ(i) / D + 0.5) * 1.7 - 0.7); k.set(0x1f5a86).multiplyScalar(u * u); k.toArray(c, i * 3); } g.setAttribute('color', new THREE.BufferAttribute(c, 3)); keep(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, transparent: true, depthWrite: true }))).position.set(0, DOOR.h / 2, 0.22 - D / 2); }   // (drawn after the block's own ice, which would show in it)
   const hall = own[own.length - 1]; hall.renderOrder = 3;
-  // ---- the leaf: a slab with a window, hung on its left edge
-  const hinge = new THREE.Group(), leaf = new THREE.Group(); hinge.position.set(DOOR.x, 0, DOOR.z); leaf.position.set(-DOOR.x, 0, -DOOR.z); hinge.add(leaf); G.add(hinge);
+  // ---- the leaf: a slab with a window, all that is the slot on it; it goes up and down in the gate
+  const leaf = new THREE.Group(); G.add(leaf);
   const L = new Heap(), wt = MID + 1.6, wb = MID - 1.6, hw = DOOR.w / 2 - 0.05, sw = hw - 1.86, o = { amp: 0.06, s: 0.56, tone: 1.06 }; L.block(hw * 2, wb - 0.05, 0.62, 0, (wb + 0.05) / 2, -0.03, o).block(hw * 2, DOOR.h - 0.04 - wt, 0.62, 0, (wt + DOOR.h - 0.04) / 2, -0.03, o).block(sw, wt - wb, 0.62, -hw + sw / 2, MID, -0.03, { ...o, amp: 0.03 }).block(sw, wt - wb, 0.62, hw - sw / 2, MID, -0.03, { ...o, amp: 0.03 });
   L.add(new THREE.BoxGeometry(3.74, 3.3, 0.06), 0x0c2a48, 0, MID, -0.28).block(3.8, 3.3, 0.12, 0, MID, -0.33, { amp: 0.05, s: 0.7 }); for (const x of [-0.61, 0.61]) L.block(0.1, 3.3, 0.3, x, MID, 0.2, { amp: 0.018, s: 0.3, tone: 1.25 });
   L.block(2.7, 0.16, 0.5, 0, 0.2, 0.48, { amp: 0.03, s: 0.3 }).block(2.7, 0.2, 0.12, 0, 0.27, 0.74, { amp: 0.035, s: 0.3, tone: 1.2 }).block(0.14, 0.3, 0.5, -1.32, 0.32, 0.48, { amp: 0.03, s: 0.3 }).block(0.14, 0.3, 0.5, 1.32, 0.32, 0.48, { amp: 0.03, s: 0.3 });
@@ -73,23 +73,23 @@ export async function build(ctx) {
 
   // ---- the door
   let doorK = 0, want = 0, moved = 0, ajar = 0; const seen = new Set(), loc = (x, z) => { V1.set(x, at[1], z); return G.worldToLocal(V1); }, wor = (x, z, y = 0) => { V2.set(x, y, z); return G.localToWorld(V2).toArray(); };
-  const within = (o) => { const p = loc(o.x, o.z), x = p.x - DOOR.x, z = p.z - DOOR.z; return x > -0.35 && z > -2.8 && Math.hypot(x, z) < DOOR.keep && Math.abs(o.y - at[1]) < 3; }, clear = () => !within(me) && !ctx.friends().some(within);
-  const swing = (dt) => { const k0 = doorK; if (want > doorK) doorK = Math.min(1, doorK + dt / DOOR.secs); else if (want < doorK) doorK = Math.max(0, doorK - dt / DOOR.secs * 1.15); if (k0 !== doorK) { hinge.rotation.y = -DOOR.open * ease(doorK); if (!k0) { ctx.sound('ice_door', at); burst(46, 0, 2.5, 0.4, 4.4, 4.9, 0.1, 1.2); } if (!doorK) { ctx.sound('ice_shut', at); burst(26, 0.2, 2.6, 0.4, 4.2, 4.8, 0.08, 1.1); if (moved > 0.5) ctx.shake(0.25); } hall.visible = doorK > 0; } };
+  const within = (o) => { const p = loc(o.x, o.z); return Math.abs(p.x) < DOOR.wide && p.z > -2.8 && p.z < DOOR.keep && Math.abs(o.y - at[1]) < 3; }, by = (o) => within(o) || (Math.hypot(o.x - at[0], o.z - at[2]) < DOOR.near && Math.abs(o.y - at[1]) < 3), clear = () => !by(me) && !ctx.friends().some(by), sink = () => { leaf.position.y = -DOOR.down * ease(doorK); };
+  const swing = (dt) => { const k0 = doorK; if (want > doorK) doorK = Math.min(1, doorK + dt / DOOR.secs); else if (want < doorK) doorK = Math.max(0, doorK - dt / DOOR.secs * 1.15); if (k0 !== doorK) { sink(); if (!k0) { ctx.sound('ice_door', at); burst(46, 0, 2.5, 0.4, 4.4, 4.9, 0.1, 1.2); } else if (doorK < 1 && rnd() < dt * 26) burst(2, 0, 0.1, 0.5, 4.2, 0.1, 0.07, 1.5); if (!doorK) { ctx.sound('ice_shut', at); burst(26, 0.2, 2.6, 0.4, 4.2, 4.8, 0.08, 1.1); if (moved > 0.5) ctx.shake(0.25); } hall.visible = doorK > 0; } };
   hall.visible = false;
   // nobody plays while it stands open: a pull shuts it first, and who still stands in it is shoved out (each on his own page)
   let coming = null;   // (he is on his way out of it, just come: whatever the crowd plays meanwhile waits)
-  const shutUp = async () => { if (coming) await coming; if (!doorK && !want) return; if (S.fast) { want = doorK = 0; hinge.rotation.y = 0; hall.visible = false; return; } if (within(me) && !me.path) await me.carry({ points: [['me'], wor(0.6, DOOR.keep + 0.6)], secs: 0.8, look: false }); want = 0; while (doorK > 0 && !S.fast) await S.wait(0.05); };
+  const shutUp = async () => { if (coming) await coming; if (!doorK && !want) return; if (S.fast) { want = doorK = 0; sink(); hall.visible = false; return; } if (within(me) && !me.path) await me.carry({ points: [['me'], wor(0.6, DOOR.keep + 0.6)], secs: 0.6, look: false }); want = 0; while (doorK > 0 && !S.fast) await S.wait(0.05); };
   // out of the dark, onto the place where one starts
   const out0 = ctx.place && ctx.place.start, first = out0 && out0.at && eyeOf ? out0.at.slice() : null, yawOut = first ? out0.yaw : 0, floor = at[1];
   const IN = -0.5, stepOut = (secs) => { const p = loc(first[0], first[2]), x = p.x, z = p.z; return me.carry({ points: [wor(x, IN), wor(x, IN * 0.4), wor(x, z * 0.55), [first[0], floor, first[2]]], secs, look: false, afoot: true }); };
-  if (first && Math.hypot(me.x - first[0], me.z - first[2]) < 0.3) { doorK = want = 1; hinge.rotation.y = -DOOR.open; hall.visible = true; const [x, , z] = wor(0, IN); me.x = x; me.z = z; me.yaw = yawOut; coming = S.wait(ctx.home ? 0.02 : 0.5).then(() => stepOut(ctx.home ? 1.5 : 3)).then(() => { coming = null; }); }
+  if (first && Math.hypot(me.x - first[0], me.z - first[2]) < 0.3) { doorK = want = 1; sink(); hall.visible = true; const [x, , z] = wor(0, IN); me.x = x; me.z = z; me.yaw = yawOut; coming = S.wait(ctx.home ? 0.02 : 0.5).then(() => stepOut(ctx.home ? 1.5 : 3)).then(() => { coming = null; }); }
   // the lever clanked: it opens; who pulled it walks in, the dark, and it lets him out again (in the house: it puts him back into the black passage, src/town.js)
   async function doorShow(who) {
     mood = 'wheel'; want = 1; moved = 1; bent = 1.12; ctx.look(0.35); const mine = who === ctx.me && first;
     if (!mine) { await S.wait(9.2); bent = 0; mood = 'idle'; for (let k = 0; k < 40 && !clear() && !S.fast; k++) await S.wait(0.25); await shutUp(); return; }
     const turn = (to, secs) => { const a = me.yaw, d = to - a - 6.28319 * Math.round((to - a) / 6.28319); return S.go(secs, (u) => { me.yaw = a + d * ease(u); me.pitch *= 0.95; }); };
-    ctx.up(); await S.wait(0.35); bent = 0; const face = wor(0, -4); S.go(5.2, () => { if (!me.path) return; const d = Math.atan2(face[0] - me.x, face[2] - me.z) - me.yaw; me.yaw += (d - 6.28319 * Math.round(d / 6.28319)) * 0.08; me.pitch += (0.05 - me.pitch) * 0.05; });
-    await me.carry({ points: [['me'], wor(-3.5, 4.4), wor(-1.0, 5.5), wor(0.2, 3.6), wor(0.1, 1.2), wor(0, IN)], secs: 5.4, look: false }); if (ctx.home && ctx.home()) return;   // (he is in the house again)
+    ctx.up(); await S.wait(0.35); bent = 0; const face = wor(0, -4); S.go(4.2, () => { if (!me.path) return; const d = Math.atan2(face[0] - me.x, face[2] - me.z) - me.yaw; me.yaw += (d - 6.28319 * Math.round(d / 6.28319)) * 0.08; me.pitch += (0.05 - me.pitch) * 0.05; });
+    await me.carry({ points: [['me'], wor(-2.7, 1.95), wor(-1.8, 2.3), wor(-0.5, 1.95), wor(0, 0.9), wor(0, IN)], secs: 4.4, look: false }); if (ctx.home && ctx.home()) return;   // (he is in the house again)
     const stay = me.carry({ points: [wor(0, IN), wor(0, IN - 0.03), wor(0, IN)], secs: 2.1, look: false }); await S.wait(0.3); await turn(yawOut, 1.4); await stay; await stepOut(2.4); mood = 'idle'; for (let k = 0; k < 240 && !clear() && !S.fast; k++) await S.wait(0.25); await shutUp();
   }
 
@@ -156,7 +156,7 @@ export async function build(ctx) {
     },
     told(e) { if (e.k !== 'paid') return; away = { t: 0, n: coinsFor(e.n), to: G.worldToLocal(new V(...e.to)).toArray() }; heaped = pot = 0; },
     restore(state) { lit([]); mood = 'idle'; still = 9; bent = 0; say(TITLE()); disc.visible = false; W.uOn.value = -1; (state.at || [0, 0, 0]).forEach((p, r) => { put(r, p); cap(R.uV, r, 0); const f = (state.ice || []).includes(r); frozen[r] = f; cap(R.uIce, r, f ? 1 : 0); cap(R.uFrost, r, f ? 0 : 0.2); frostTo[r] = 0.2; bulge[r].visible = f; bulge[r].scale.set(1, 1, 1); bulge[r].position.y = MID; }); if (eye) eye.rest(); },
-    dispose() { HK.dispose(); removeEventListener('pointermove', onMove, true); removeEventListener('pointerdown', onMove, true); removeEventListener('pointerup', onUp, true); removeEventListener('blur', onUp); stx.dispose(); if (eye) eye.dispose(); for (const m of own) { m.removeFromParent(); m.geometry.dispose(); m.material.dispose(); if (m.dispose) m.dispose(); } R.uMap.value.dispose(); W.uMap.value.dispose(); bt.dispose(); hinge.removeFromParent(); },
+    dispose() { HK.dispose(); removeEventListener('pointermove', onMove, true); removeEventListener('pointerdown', onMove, true); removeEventListener('pointerup', onUp, true); removeEventListener('blur', onUp); stx.dispose(); if (eye) eye.dispose(); for (const m of own) { m.removeFromParent(); m.geometry.dispose(); m.material.dispose(); if (m.dispose) m.dispose(); } R.uMap.value.dispose(); W.uMap.value.dispose(); bt.dispose(); leaf.removeFromParent(); },
   };
   say(TITLE()); return V4;
 }
